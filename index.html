@@ -4327,9 +4327,25 @@ function renderTracker() {
     }).join('')}</tbody></table></div>`;
 }
 
+// stale = the tab's last scan is older than the cache time (or it was never scanned this session)
+const olStale = tab => !OL.scanAt[tab] || Date.now() - OL.scanAt[tab] > Math.max(1, STORE.ol.ttl || 15) * 60e3;
+function olAutoRefresh() { if (APP.view === 'outliers' && hasOdds() && !OL.busy && olStale(STORE.ol.tab)) scanOutliers(false); }   // fresh games come from the caches for free
+// one prop opened (Analyze / Chart): re-check just that game's odds when they're older than the cache time
+async function olRefreshEvent(rowId) {
+  const r = OL.rows.find(x => x.id === rowId); if (!r || !hasOdds()) return;
+  const e = [...OL.data.entries()].find(([, v]) => v.sport === r.sport && (v.data?.id === r.eventId || v.ev?.id === r.eventId));
+  if (!e) return; const [id, v] = e, ttlS = Math.max(60, Math.min(1800, (STORE.ol.ttl || 15) * 60));
+  if (Date.now() - v.t < ttlS * 1000) return;
+  try {
+    const mk = olMarketsFor(v.sport).join(','), data = await olOddsGet(`${OL_SPORTS[v.sport].key}/events/${id}/odds`, { ...bookParams(), markets: mk, oddsFormat: 'american' }, ttlS);
+    const t = Date.now(); OL.data.set(id, { ...v, data: { ...data, id }, t, mk });
+    const cache = olCacheLoad(); cache[id] = { t, mk, bk: STORE.ol.books, data }; olCacheSave(cache);
+    computeOutliers(); renderOutliers();
+  } catch (err) { logReq('outliers event refresh', 'error', err.message); }
+}
 function bindOutliers() {
   const o = () => STORE.ol;
-  const saveRender = () => { save(); renderOutliers(); };
+  const saveRender = () => { save(); renderOutliers(); olAutoRefresh(); };   // filters: instant redraw, then refresh if the data is stale
   $('olKey').addEventListener('change', e => { o().key = e.target.value.trim(); saveRender(); });
   $('olTabs').addEventListener('click', e => { const b = e.target.closest('[data-oltab]'); if (!b || OL.busy || !OL_TABS.includes(b.dataset.oltab)) return; o().tab = b.dataset.oltab === 'SOC' ? (o().socLeague || 'EPL') : b.dataset.oltab; OL.errors = []; $('olMarket').value = ''; saveRender(); });
   $('olAlt').addEventListener('change', e => { o().alt = e.target.checked; saveRender(); });
@@ -4350,8 +4366,8 @@ function bindOutliers() {
     const b = e.target.closest('[data-track]'); if (b) { trackOutlier(b.dataset.track); return; }
     if (e.target.closest('[data-olchartclose]')) { OL.chart = null; renderOutliers(); return; }
     if (e.target.closest('[data-olanclose]')) { AN.open = null; renderOutliers(); return; }
-    const an = e.target.closest('[data-olan]'); if (an) { if (AN.open === an.dataset.olan) { AN.open = null; renderOutliers(); } else anOpen(an.dataset.olan); return; }
-    const c = e.target.closest('[data-olchart]'); if (c) { OL.chart = OL.chart === c.dataset.olchart ? null : c.dataset.olchart; renderOutliers(); if (OL.chart) $('olBody').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+    const an = e.target.closest('[data-olan]'); if (an) { olRefreshEvent(an.dataset.olan); if (AN.open === an.dataset.olan) { AN.open = null; renderOutliers(); } else anOpen(an.dataset.olan); return; }
+    const c = e.target.closest('[data-olchart]'); if (c) { olRefreshEvent(c.dataset.olchart); OL.chart = OL.chart === c.dataset.olchart ? null : c.dataset.olchart; renderOutliers(); if (OL.chart) $('olBody').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
   });
 
   bindFirst();
@@ -4780,16 +4796,18 @@ function renderGLO() {
     </div>`;
   }).join('')}</div>`;
 }
+// moneyline tool: reload a sport when its lines are older than 10 minutes (the background snapshot or cache answers for free when fresh)
+function gloAutoRefresh() { const m = GLO.msg[STORE.glo.tab]; if (!GLO.busy && (hasOdds() || SERVER.on) && (!m || Date.now() - m.t > 10 * 60e3)) gloScan(false); }
 function bindGLO() {
-  $('gloTabs').addEventListener('click', e => { const b = e.target.closest('[data-glotab]'); if (!b || GLO.busy || !OL_TABS.includes(b.dataset.glotab)) return; STORE.glo.tab = b.dataset.glotab === 'SOC' ? (STORE.glo.socLeague || 'EPL') : b.dataset.glotab; GLO.err = ''; save(); renderGLO(); });
+  $('gloTabs').addEventListener('click', e => { const b = e.target.closest('[data-glotab]'); if (!b || GLO.busy || !OL_TABS.includes(b.dataset.glotab)) return; STORE.glo.tab = b.dataset.glotab; GLO.err = ''; save(); renderGLO(); gloAutoRefresh(); });
   $('gloScanBtn').addEventListener('click', () => gloScan(false));
   $('gloRefreshBtn').addEventListener('click', () => gloScan(true));
-  $('gloML').addEventListener('change', e => { STORE.glo.ml = e.target.checked; save(); renderGLO(); });
-  $('gloSP').addEventListener('change', e => { STORE.glo.sp = e.target.checked; save(); renderGLO(); });
-  $('gloSort').addEventListener('change', e => { STORE.glo.sort = e.target.value; save(); renderGLO(); });
-  $('gloSide').addEventListener('change', e => { STORE.glo.side = e.target.value; save(); renderGLO(); });
-  $('gloTOT').addEventListener('change', e => { STORE.glo.tot = e.target.checked; save(); renderGLO(); });
-  $('gloMinEV').addEventListener('change', e => { const v = num(e.target.value); if (v !== null) STORE.glo.minEV = v; save(); renderGLO(); });
+  $('gloML').addEventListener('change', e => { STORE.glo.ml = e.target.checked; save(); renderGLO(); if (GLO.msg[STORE.glo.tab]) gloAutoRefresh(); });
+  $('gloSP').addEventListener('change', e => { STORE.glo.sp = e.target.checked; save(); renderGLO(); if (GLO.msg[STORE.glo.tab]) gloAutoRefresh(); });
+  $('gloSort').addEventListener('change', e => { STORE.glo.sort = e.target.value; save(); renderGLO(); if (GLO.msg[STORE.glo.tab]) gloAutoRefresh(); });
+  $('gloSide').addEventListener('change', e => { STORE.glo.side = e.target.value; save(); renderGLO(); if (GLO.msg[STORE.glo.tab]) gloAutoRefresh(); });
+  $('gloTOT').addEventListener('change', e => { STORE.glo.tot = e.target.checked; save(); renderGLO(); if (GLO.msg[STORE.glo.tab]) gloAutoRefresh(); });
+  $('gloMinEV').addEventListener('change', e => { const v = num(e.target.value); if (v !== null) STORE.glo.minEV = v; save(); renderGLO(); if (GLO.msg[STORE.glo.tab]) gloAutoRefresh(); });
   $('gloBody').addEventListener('click', e => { const b = e.target.closest('[data-glotrack]'); if (b) trackGLO(b.dataset.glotrack); });
 }
 
@@ -7008,7 +7026,7 @@ const nameKey = n => normName(n).split(' ').slice(-1)[0];
 async function oddsEventList(sport) {
   const c = AF.evList[sport];
   if (c && Date.now() - c.t < 10 * 60e3) return c.list;
-  const list = await oddsGet(`${OL_SPORTS[sport].key}/events`, {});   // free call
+  const list = await olOddsGet(`${OL_SPORTS[sport].key}/events`, {}, 600);   // free call (shared with Prop Outliers)
   AF.evList[sport] = { t: Date.now(), list };
   return list;
 }
@@ -7038,13 +7056,14 @@ function playerIndex(groups) {
   };
 }
 const AF_LADDER = { nba_20: 19.5, nba_30: 29.5 };   // "20+ / 30+ points" = Over 19.5 / 29.5 on the points ladder
-async function autoFillLines(sport, force = false) {
+async function autoFillLines(sport, force = false, only = null) {
   if (!hasOdds() || !OL_SPORTS[sport] || !SPORTS[sport].props) return 0;
-  if (AF.busy) { AF.pending = true; return 0; }
+  if (AF.busy) { AF.pending = true; AF.pendingOnly = AF.pendingOnly === undefined ? only : AF.pendingOnly && AF.pendingOnly === only ? only : null; return 0; }
   const ttl = STORE.ol.ttl * 60e3, now = Date.now();
   AF.evAt ||= {}; AF.miss ||= {};
   // only games not filled recently (each game has its own timer, so games loaded later still get filled)
-  const sims = [...APP.simCache.values()].filter(x => x.ev.sport === sport && x.gate.players && x.players.length && x.ev.state === 'pre' &&
+  // `only` = one game is open (Simulator): fetch just that game's props, not the whole slate
+  const sims = [...APP.simCache.values()].filter(x => x.ev.sport === sport && (!only || x.ev.eventId === only) && x.gate.players && x.players.length && x.ev.state === 'pre' &&
     (force || !AF.evAt[`${sport}:${x.ev.eventId}`] || now - AF.evAt[`${sport}:${x.ev.eventId}`] > ttl));
   if (!sims.length) return 0;
   AF.busy = true; AF.msg = 'Loading sportsbook lines…'; renderAfStatus();
@@ -7064,7 +7083,7 @@ async function autoFillLines(sport, force = false) {
       if (!entry && !force && c && covers(c.mk) && Date.now() - c.t < ttl) entry = { data: c.data, t: c.t };
       if (!entry) {
         try {
-          const data = await oddsGet(`${OL_SPORTS[sport].key}/events/${oe.id}/odds`, { ...bookParams(), markets: need.join(','), oddsFormat: 'american' });
+          const data = await olOddsGet(`${OL_SPORTS[sport].key}/events/${oe.id}/odds`, { ...bookParams(), markets: need.join(','), oddsFormat: 'american' }, force ? 60 : Math.max(60, Math.min(1800, (STORE.ol.ttl || 15) * 60)));
           entry = { data, t: Date.now() };
           cache[oe.id] = { t: entry.t, mk: need.join(','), bk: STORE.ol.books, data };
         } catch (e) { errs++; AF.evAt[`${sport}:${sim.ev.eventId}`] = Date.now(); if (/401|429/.test(e.message)) { AF.msg = e.message; break; } continue; }
@@ -7122,7 +7141,7 @@ async function autoFillLines(sport, force = false) {
   } catch (e) { AF.msg = e.message; }
   finally { AF.busy = false; }
   renderAfStatus();
-  if (AF.pending) { AF.pending = false; setTimeout(() => autoFillSoon(), 50); }
+  if (AF.pending) { const o = AF.pendingOnly; AF.pending = false; AF.pendingOnly = undefined; setTimeout(() => autoFillSoon(false, o), 50); }
   return filled;
 }
 function renderAfStatus() {
@@ -7137,12 +7156,13 @@ function refreshPlayerViews() {
   renderAfStatus();
 }
 let afTimer = null;
-function autoFillSoon(force = false) {
+function autoFillSoon(force = false, only) {
   clearTimeout(afTimer);
   afTimer = setTimeout(async () => {
     if (!OL_SPORTS[APP.sport]) return;
     if (APP.view === 'props') refreshAllSims();
-    await autoFillLines(APP.sport, force);
+    // a single game open in the Simulator → only that game; Prop Finder and the rest → the whole slate
+    await autoFillLines(APP.sport, force, only !== undefined ? only : APP.view === 'sim' ? APP.eventId : null);
     refreshPlayerViews();   // redraw even when nothing filled, so each empty box shows why
   }, 300);
 }
@@ -7180,7 +7200,7 @@ function bind() {
     if (APP.view === 'slate') renderSlate();
     if (APP.view === 'props') { refreshAllSims(); renderPropFinder(); autoFillSoon(); }
     if (APP.view === 'audit') renderAudit();
-    if (APP.view === 'outliers') renderOutliers();
+    if (APP.view === 'outliers') { renderOutliers(); olAutoRefresh(); if (GLO.msg[STORE.glo.tab]) gloAutoRefresh(); }
     if (APP.view === 'first') renderFirst();
     if (APP.view === 'analyzer') { renderAnalyzer(); openAnalyzer(false); }
     if (APP.view === 'testing') openTesting();
