@@ -2,7 +2,7 @@
 // Opt-in shared cache: a request that adds `_c=<seconds>` is answered from Netlify Blobs when an identical request
 // (same path + params) was fetched within that many seconds, by any device. Only the Prop Outliers section and its
 // moneyline tool send `_c`; every other caller behaves exactly as before (no `_c` → always a live call).
-import { sameSite, json, store } from './_shared.mjs';
+import { sameSite, json } from './_shared.mjs';
 const MAX_TTL = 1800;   // never serve odds older than 30 minutes from the cache
 const hashKey = async s => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 40); };
 export default async (req) => {
@@ -23,7 +23,9 @@ export default async (req) => {
   let st = null, ck = null;
   if (ttl) {
     try {
-      st = await store(); ck = `oddscache/${await hashKey(`${path}?${pub}`)}`;
+      // strong consistency: an answer stored a second ago is visible to the next request (default reads can lag ~60 s)
+      st = globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({ name: 'apexquant', consistency: 'strong' });
+      ck = `oddscache/${await hashKey(`${path}?${pub}`)}`;
       const hit = await st.get(ck, { type: 'json' });
       if (hit && Date.now() - hit.t < ttl * 1000)
         return new Response(hit.body, { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-cache': 'HIT', 'x-cache-age': String(Math.round((Date.now() - hit.t) / 1000)), 'x-requests-remaining': hit.rem || '' } });
