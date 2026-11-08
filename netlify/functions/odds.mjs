@@ -1,5 +1,10 @@
 // /api/odds/* → The Odds API with the key kept on the server (set ODDS_API_KEY in Netlify).
-import { sameSite, json } from './_shared.mjs';
+// Opt-in shared cache: a request that adds `_c=<seconds>` is answered from Netlify Blobs when an identical request
+// (same path + params) was fetched within that many seconds, by any device. Only the Prop Outliers section and its
+// moneyline tool send `_c`; every other caller behaves exactly as before (no `_c` → always a live call).
+import { sameSite, json, store } from './_shared.mjs';
+const MAX_TTL = 1800;   // never serve odds older than 30 minutes from the cache
+const hashKey = async s => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 40); };
 export default async (req) => {
   const url = new URL(req.url);
   const key = process.env.ODDS_API_KEY;
@@ -12,8 +17,22 @@ export default async (req) => {
     return new Response(await r.text(), { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   }
   if (!/^[a-z0-9_]+(\/events(\/[a-z0-9]+\/odds)?|\/odds)?$/i.test(path)) return json({ error: 'bad path' }, 400);
-  const qs = new URLSearchParams(url.search); qs.delete('apiKey'); qs.set('apiKey', key);
+  const qs = new URLSearchParams(url.search); qs.delete('apiKey');
+  const ttl = Math.min(MAX_TTL, Math.max(0, parseInt(qs.get('_c') || '0', 10) || 0)); qs.delete('_c');
+  const pub = [...qs.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('&');
+  let st = null, ck = null;
+  if (ttl) {
+    try {
+      st = await store(); ck = `oddscache/${await hashKey(`${path}?${pub}`)}`;
+      const hit = await st.get(ck, { type: 'json' });
+      if (hit && Date.now() - hit.t < ttl * 1000)
+        return new Response(hit.body, { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-cache': 'HIT', 'x-cache-age': String(Math.round((Date.now() - hit.t) / 1000)), 'x-requests-remaining': hit.rem || '' } });
+    } catch { st = null; }   // cache trouble never blocks a live call
+  }
+  qs.set('apiKey', key);
   const r = await fetch(`https://api.the-odds-api.com/v4/sports/${path}?${qs}`);
-  return new Response(await r.text(), { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-requests-remaining': r.headers.get('x-requests-remaining') || '' } });
+  const body = await r.text(), rem = r.headers.get('x-requests-remaining') || '';
+  if (st && ck && r.ok) { try { await st.setJSON(ck, { t: Date.now(), body, rem }); } catch {} }
+  return new Response(body, { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-cache': ttl ? 'MISS' : 'OFF', 'x-requests-remaining': rem } });
 };
 export const config = { path: '/api/odds/*' };

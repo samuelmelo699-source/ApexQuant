@@ -483,10 +483,7 @@
       <nav class="row" id="olTabs">
         <button type="button" data-oltab="NFL">🏈 NFL <span class="xs muted" data-olcount="NFL"></span></button>
         <button type="button" data-oltab="NBA">🏀 NBA <span class="xs muted" data-olcount="NBA"></span></button>
-        <button type="button" data-oltab="NHL">🏒 NHL <span class="xs muted" data-olcount="NHL"></span></button>
-        <button type="button" data-oltab="CBB">🎓 NCAAB <span class="xs muted" data-olcount="CBB"></span></button>
-        <button type="button" data-oltab="SOC">⚽ Soccer</button>
-        <select id="olSocLeague" aria-label="Soccer league" class="hidden"></select>
+        <select id="olSocLeague" aria-label="Soccer league" class="hidden" disabled></select>
       </nav>
       <div class="inset grid g4 xs">
         <div><label class="muted" for="olKey">The Odds API key</label><input id="olKey" type="password" autocomplete="off" placeholder="paste key" style="width:100%">
@@ -531,15 +528,7 @@
       </div>
       <nav class="row" id="gloTabs">
         <button type="button" data-glotab="NFL">🏈 NFL</button>
-        <button type="button" data-glotab="CFB">🏟️ CFB</button>
         <button type="button" data-glotab="NBA">🏀 NBA</button>
-        <button type="button" data-glotab="NHL">🏒 NHL</button>
-        <button type="button" data-glotab="CBB">🎓 NCAAB</button>
-        <button type="button" data-glotab="CBA">🇨🇳 CBA</button>
-        <button type="button" data-glotab="JPN">🇯🇵 Japan</button>
-        <button type="button" data-glotab="KBL">🇰🇷 KBL</button>
-        <button type="button" data-glotab="NBL">🇦🇺 NBL</button>
-        <button type="button" data-glotab="SOC">⚽ Soccer</button>
         <select id="gloSocLeague" aria-label="Soccer league" class="hidden"></select>
       </nav>
       <div class="row xs" style="gap:1rem;flex-wrap:wrap;align-items:flex-end">
@@ -3755,7 +3744,10 @@ const OL_MARKETS = {
 const OL_DEFAULTS = { key: '', sports: ['NFL', 'NBA'], alt: true, minHit: 0, sort: 'ev', side: 'all', books: 'sharp', min: -150, max: 1000, minEV: 5, minBooks: 3, ttl: 15, maxAge: 30, hideStale: true, q: '' };
 STORE.ol = { ...OL_DEFAULTS, ...(STORE.ol || {}) };
 for (const k of SOC_KEYS) { OL_SPORTS[k] = { key: SPORTS[k].oddsKey, days: 4 }; OL_MARKETS[k] = { main: Object.keys(MKT_META_SOC), alt: [] }; }
-if (!OL_SPORTS[STORE.ol.tab]) STORE.ol.tab = 'NBA';
+// Prop Outliers + its moneyline tool cover NBA and NFL only (saves Odds API credits). OL_SPORTS itself stays
+// complete because the Simulator / Prop Finder line loader uses it for the other sports.
+const OL_TABS = ['NBA', 'NFL'];
+if (!OL_TABS.includes(STORE.ol.tab)) STORE.ol.tab = 'NBA';
 if (STORE.ol.regions && !STORE.ol.books) STORE.ol.books = STORE.ol.regions;
 STORE.bank = { bankroll: 1000, kelly: 0.25, maxPct: 2, ...(STORE.bank || {}) };
 STORE.bets = Array.isArray(STORE.bets) ? STORE.bets : [];
@@ -3858,6 +3850,34 @@ function renderServerPanel() {
     (rows ? `<div class="table-wrap"><table><thead><tr><th></th><th>Game</th><th>Player</th><th>Bet</th><th>Price</th><th>EV</th><th>Fair</th></tr></thead><tbody>${rows}</tbody></table></div>` : '<div class="xs muted">No upcoming outliers from the last server scan.</div>') : '');
 }
 
+// Prop Outliers / moneyline tool requests: identical requests in flight share one promise, answers are kept in
+// memory for `ttl` seconds, and through the server proxy the answer comes from the shared Netlify cache when any
+// device fetched the same thing within `ttl` (x-cache: HIT → no credit spent).
+const OLQ = { inflight: new Map(), mem: new Map(), live: 0, hits: 0 };
+async function olOddsGet(path, params, ttl) {
+  const key = `${path}?${new URLSearchParams(params)}`, m = OLQ.mem.get(key);
+  if (m && Date.now() - m.t < ttl * 1000) { if (/\/odds$/.test(path)) OLQ.hits++; return m.data; }
+  if (OLQ.inflight.has(key)) return OLQ.inflight.get(key);
+  const job = (async () => {
+    let data;
+    if (SERVER.proxy) {
+      const res = await fetch(`/api/odds/${path}?${new URLSearchParams({ ...params, _c: String(ttl) })}`, { cache: 'no-store' });
+      const rem = res.headers.get('x-requests-remaining'), hit = res.headers.get('x-cache') === 'HIT';
+      if (rem) OL.credits = +rem;
+      const paid = /\/odds$/.test(path);   // the event list is free; only odds requests cost credits
+      if (paid) hit ? OLQ.hits++ : OLQ.live++;
+      logReq(`odds-api ${path}${params.markets ? ' (' + params.markets.split(',').length + ' mkts)' : ''}`, res.status, hit ? `shared cache (${res.headers.get('x-cache-age')}s old), no credits` : rem ? `${rem} credits left` : '');
+      if (res.status === 401) throw new Error('Server key rejected (401): wrong key, or it is out of credits. Check ODDS_API_KEY in Netlify, then redeploy.');
+      if (res.status === 429) throw new Error('Rate limited / out of credits (429).');
+      if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { http: res.status });
+      data = await res.json();
+    } else { data = await oddsGet(path, params); if (/\/odds$/.test(path)) OLQ.live++; }
+    OLQ.mem.set(key, { t: Date.now(), data });
+    return data;
+  })();
+  OLQ.inflight.set(key, job);
+  try { return await job; } finally { OLQ.inflight.delete(key); }
+}
 async function oddsGet(path, params) {
   // server key (Netlify) first: no key needed on this device; otherwise the key saved in this browser
   const url = SERVER.proxy ? `/api/odds/${path}?${new URLSearchParams(params)}` : `${ODDS_API}${path}?${new URLSearchParams({ ...params, apiKey: STORE.ol.key })}`;
@@ -4008,6 +4028,7 @@ function computeOutliers() {
 /* ---------- scanning ---------- */
 async function scanOutliers(force = false) {
   if (OL.busy) return;
+  if (!OL_TABS.includes(STORE.ol.tab)) { STORE.ol.tab = 'NBA'; save(); renderOutliers(); return; }   // NBA / NFL only: nothing else may spend credits here
   if (!hasOdds()) { $('olStatus').innerHTML = '<span class="amber">Add your Odds API key first.</span>'; return; }
   OL.busy = true; OL.errors = []; $('olScanBtn').disabled = true;
   const tab0 = STORE.ol.tab;
@@ -4026,10 +4047,10 @@ async function scanOutliers(force = false) {
   const bk = STORE.ol.books;
   try {
     const tab = STORE.ol.tab;
-    OL.events = [];
+    OL.events = []; const l0 = OLQ.live, h0 = OLQ.hits;
     for (const sport of [tab]) {
       $('olStatus').textContent = `Loading ${sport} games…`;
-      for (const e of await oddsGet(`${OL_SPORTS[sport].key}/events`, {})) {
+      for (const e of await olOddsGet(`${OL_SPORTS[sport].key}/events`, {}, force ? 120 : 600)) {
         const t = new Date(e.commence_time).getTime();
         if (t > now && t < now + OL_SPORTS[sport].days * 864e5) OL.events.push({ sport, ev: e });
       }
@@ -4045,7 +4066,7 @@ async function scanOutliers(force = false) {
           OL.data.set(ev.id, { sport, ev, data: { ...c.data, id: ev.id }, t: c.t, mk: c.mk });
         } else {
           try {
-            const data = await oddsGet(`${OL_SPORTS[sport].key}/events/${ev.id}/odds`, { ...bookParams(), markets: mk, oddsFormat: 'american' });
+            const data = await olOddsGet(`${OL_SPORTS[sport].key}/events/${ev.id}/odds`, { ...bookParams(), markets: mk, oddsFormat: 'american' }, force ? 60 : Math.max(60, Math.min(1800, (STORE.ol.ttl || 15) * 60)));
             const t = Date.now();
             OL.data.set(ev.id, { sport, ev, data: { ...data, id: ev.id }, t, mk });
             cache[ev.id] = { t, mk, bk, data };
@@ -4057,7 +4078,7 @@ async function scanOutliers(force = false) {
     await Promise.all([worker(), worker(), worker()]);
     const live = new Set(OL.events.map(x => x.ev.id));
     for (const [k, v] of [...OL.data.entries()]) if (v.sport === tab && !live.has(k)) OL.data.delete(k);   // other tabs keep their results
-    OL.scanAt[tab] = Date.now(); OL.nEvents[tab] = OL.events.length;
+    OL.scanAt[tab] = Date.now(); OL.nEvents[tab] = OL.events.length; OL.callStat = { live: OLQ.live - l0, shared: OLQ.hits - h0 };
     olCacheSave(cache);
   } catch (e) { OL.errors.push(e.message); }
   finally { OL.busy = false; $('olScanBtn').disabled = false; }
@@ -4121,8 +4142,9 @@ function renderOutliers() {
   const rows = base.filter(r => !(o.hideStale && r.stale)).sort(olSortFn(o.sort || 'ev')).slice(0, 250);
   const errs = OL.errors.length ? `<div class="banner bad">${OL.errors.map(esc).join('<br>')}</div>` : '';
   const nG = [...OL.data.values()].filter(v => v.sport === o.tab).length;
+  const cs = OL.callStat && OL.scanAt[o.tab] ? ` · last scan: ${OL.callStat.live} paid request${OL.callStat.live === 1 ? '' : 's'}${OL.callStat.shared ? `, ${OL.callStat.shared} from cache (free)` : ''}` : '';
   $('olStatus').innerHTML = nG
-    ? `${spLabel(o.tab)}: ${nG} games · ${OL.rows.filter(r => r.sport === o.tab).length} prices checked · <b class="green">${rows.length} outliers</b>${hiddenStale ? ` · ${hiddenStale} stale hidden` : ''}${o.minHit && o.tab !== APP.sport && !OL.rows.some(r => r.sport === o.tab && olHit(r)) ? `<div class="amber">Hit rates need ${o.tab} game logs: pick ${o.tab} at the top of the page once, then come back.</div>` : ''}`
+    ? `${spLabel(o.tab)}: ${nG} games · ${OL.rows.filter(r => r.sport === o.tab).length} prices checked · <b class="green">${rows.length} outliers</b>${hiddenStale ? ` · ${hiddenStale} stale hidden` : ''}<span class="muted">${cs}</span>${o.minHit && o.tab !== APP.sport && !OL.rows.some(r => r.sport === o.tab && olHit(r)) ? `<div class="amber">Hit rates need ${o.tab} game logs: pick ${o.tab} at the top of the page once, then come back.</div>` : ''}`
     : (hasOdds() ? `Press Scan ${spLabel(o.tab)} to load ${spLabel(o.tab)} props.${o.tab === 'CBB' ? ' NCAAB props are priced against the other books only (no college player model).' : ''} Other tabs aren't touched.` : '<span class="amber">Add your Odds API key to start.</span>');
   if (!rows.length) { $('olBody').innerHTML = errs + (nG ? '<div class="inset xs muted">No outliers match. Try a lower minimum EV or a wider odds range.</div>' : ''); return; }
   const chartRow = OL.chart ? OL.rows.find(r => r.id === OL.chart) : null, chartX = chartRow ? paFromOutlier(chartRow) : null;
@@ -4309,7 +4331,7 @@ function bindOutliers() {
   const o = () => STORE.ol;
   const saveRender = () => { save(); renderOutliers(); };
   $('olKey').addEventListener('change', e => { o().key = e.target.value.trim(); saveRender(); });
-  $('olTabs').addEventListener('click', e => { const b = e.target.closest('[data-oltab]'); if (!b || OL.busy) return; o().tab = b.dataset.oltab === 'SOC' ? (o().socLeague || 'EPL') : b.dataset.oltab; OL.errors = []; $('olMarket').value = ''; saveRender(); });
+  $('olTabs').addEventListener('click', e => { const b = e.target.closest('[data-oltab]'); if (!b || OL.busy || !OL_TABS.includes(b.dataset.oltab)) return; o().tab = b.dataset.oltab === 'SOC' ? (o().socLeague || 'EPL') : b.dataset.oltab; OL.errors = []; $('olMarket').value = ''; saveRender(); });
   $('olAlt').addEventListener('change', e => { o().alt = e.target.checked; saveRender(); });
   $('olBooks').addEventListener('change', e => { o().books = e.target.value; saveRender(); });
   $('olHideStale').addEventListener('change', e => { o().hideStale = e.target.checked; saveRender(); });
@@ -4610,6 +4632,7 @@ async function applyBookGameLines(sport, force = false) {
    job's snapshot is fresh or the app already downloaded it in the last 30 min).
    ===================================================================== */
 STORE.glo = { tab: 'NBA', ml: true, sp: true, tot: true, minEV: 2, sort: 'ev', side: 'all', ...(STORE.glo || {}) };
+if (!OL_TABS.includes(STORE.glo.tab)) STORE.glo.tab = 'NBA';
 const GLO = { rows: [], busy: false, msg: {}, err: '' };
 async function glFetch(sport, force = false) {
   let c = GL.data[sport];
@@ -4617,7 +4640,7 @@ async function glFetch(sport, force = false) {
   const sv = await serverLines(sport);
   if (sv?.length) { const last = sv[sv.length - 1]; if (!c || last.t > c.t) c = GL.data[sport] = { t: last.t, list: last.list, server: true }; }
   if (hasOdds() && (force || !c || Date.now() - c.t > glTtl())) {
-    const list = await oddsGet(`${GL_KEYS[sport]}/odds`, { bookmakers: SHARP_SET, markets: isSoc(sport) || BOOKS_ONLY[sport] ? 'h2h,totals' : 'h2h,spreads,totals', oddsFormat: 'american' });
+    const list = await olOddsGet(`${GL_KEYS[sport]}/odds`, { bookmakers: SHARP_SET, markets: isSoc(sport) || BOOKS_ONLY[sport] ? 'h2h,totals' : 'h2h,spreads,totals', oddsFormat: 'american' }, force ? 60 : 600);
     c = GL.data[sport] = { t: Date.now(), list };
   }
   if (c) try { const all = JSON.parse(localStorage.getItem(GL_CACHE_KEY) || '{}'); all[sport] = c; localStorage.setItem(GL_CACHE_KEY, JSON.stringify(all)); } catch {}
@@ -4682,6 +4705,7 @@ function gloCompute(sport, c) {
 }
 async function gloScan(force = false) {
   const sport = STORE.glo.tab; if (GLO.busy) return;
+  if (!OL_TABS.includes(sport)) { STORE.glo.tab = 'NBA'; save(); renderGLO(); return; }   // NBA / NFL only
   if (!hasOdds() && !SERVER.on) { GLO.err = 'Add your Odds API key (or turn on the background job) first.'; renderGLO(); return; }   // (CBA via API-Sports needs the server too)
   GLO.busy = true; GLO.err = ''; renderGLO();
   try {
@@ -4757,7 +4781,7 @@ function renderGLO() {
   }).join('')}</div>`;
 }
 function bindGLO() {
-  $('gloTabs').addEventListener('click', e => { const b = e.target.closest('[data-glotab]'); if (!b || GLO.busy) return; STORE.glo.tab = b.dataset.glotab === 'SOC' ? (STORE.glo.socLeague || 'EPL') : b.dataset.glotab; GLO.err = ''; save(); renderGLO(); });
+  $('gloTabs').addEventListener('click', e => { const b = e.target.closest('[data-glotab]'); if (!b || GLO.busy || !OL_TABS.includes(b.dataset.glotab)) return; STORE.glo.tab = b.dataset.glotab === 'SOC' ? (STORE.glo.socLeague || 'EPL') : b.dataset.glotab; GLO.err = ''; save(); renderGLO(); });
   $('gloScanBtn').addEventListener('click', () => gloScan(false));
   $('gloRefreshBtn').addEventListener('click', () => gloScan(true));
   $('gloML').addEventListener('change', e => { STORE.glo.ml = e.target.checked; save(); renderGLO(); });
@@ -7143,8 +7167,8 @@ function bind() {
     renderChrome(); syncSport();
   };
   $('socLeague').addEventListener('change', e => switchSport(e.target.value));
-  $('olSocLeague').addEventListener('change', e => { if (OL.busy) return; STORE.ol.tab = STORE.ol.socLeague = e.target.value; OL.errors = []; $('olMarket').value = ''; save(); renderOutliers(); });
-  $('gloSocLeague').addEventListener('change', e => { if (GLO.busy) return; STORE.glo.tab = STORE.glo.socLeague = e.target.value; GLO.err = ''; save(); renderGLO(); });
+  $('olSocLeague').addEventListener('change', e => { if (OL.busy || true) return; STORE.ol.tab = STORE.ol.socLeague = e.target.value; OL.errors = []; $('olMarket').value = ''; save(); renderOutliers(); });
+  $('gloSocLeague').addEventListener('change', e => { if (GLO.busy || true) return; STORE.glo.tab = STORE.glo.socLeague = e.target.value; GLO.err = ''; save(); renderGLO(); });
   $('sportPills').addEventListener('click', e => {
     const b = e.target.closest('[data-sport]'); if (!b) return;
     switchSport(b.dataset.sport === 'SOC' ? (isSoc(APP.sport) ? APP.sport : STORE.socLeague || 'EPL') : b.dataset.sport);

@@ -108,3 +108,11 @@ NFL: QB / top 2 RBs / top 3 WRs / TE with season per-game stats (CMP, ATT, pass 
 yds, REC, rec yds, TD; TGT, REC, rec yds, TD, target share), each tagged with the opponent's rank in that stat
 allowed to the position over its last 5 games; the opponent defense's pass/rush yards, pass/rush TDs and points
 allowed ranks; plays-per-game rank. Slate projections: Pass / Rush / Rec yards and receptions.
+
+## Prop Outliers API budget
+Prop Outliers and its moneyline tool cover **NBA and NFL only** (other sports can't trigger requests there; the
+Simulator / Prop Finder line loaders are unchanged). Their Odds API calls go through `olOddsGet`: identical
+requests in flight share one call, answers are reused in memory, and the server proxy keeps a shared cache
+(Netlify Blobs) when the request carries `_c=<seconds>`: props reuse an answer up to your cache time (default
+15 min; Refresh accepts ≤ 60 s), game lines 10 min, the free event list 10 min. Other sections never send `_c`,
+so they behave exactly as before. The status line shows paid vs cached requests for each scan.
