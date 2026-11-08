@@ -518,7 +518,8 @@
       <div id="olServer"></div>
       <div id="olBody"></div>
     </div>
-    <div class="card stack" id="gloSection">
+    <!-- moneyline / spread / total outliers: removed from Prop Outliers (kept hidden so nothing else breaks; never loads) -->
+    <div class="card stack hidden" id="gloSection" aria-hidden="true">
       <div class="row between">
         <div>
           <h2 class="sm xb">💵 Moneyline, spread &amp; total outliers</h2>
@@ -4719,7 +4720,9 @@ function gloCompute(sport, c) {
   }
   return rows;
 }
+const GLO_OFF = true;   // the moneyline / spread / total outliers section is removed: it never fetches
 async function gloScan(force = false) {
+  if (GLO_OFF) return;
   const sport = STORE.glo.tab; if (GLO.busy) return;
   if (!OL_TABS.includes(sport)) { STORE.glo.tab = 'NBA'; save(); renderGLO(); return; }   // NBA / NFL only
   if (!hasOdds() && !SERVER.on) { GLO.err = 'Add your Odds API key (or turn on the background job) first.'; renderGLO(); return; }   // (CBA via API-Sports needs the server too)
@@ -4797,7 +4800,7 @@ function renderGLO() {
   }).join('')}</div>`;
 }
 // moneyline tool: reload a sport when its lines are older than 10 minutes (the background snapshot or cache answers for free when fresh)
-function gloAutoRefresh() { const m = GLO.msg[STORE.glo.tab]; if (!GLO.busy && (hasOdds() || SERVER.on) && (!m || Date.now() - m.t > 10 * 60e3)) gloScan(false); }
+function gloAutoRefresh() { if (GLO_OFF) return; const m = GLO.msg[STORE.glo.tab]; if (!GLO.busy && (hasOdds() || SERVER.on) && (!m || Date.now() - m.t > 10 * 60e3)) gloScan(false); }
 function bindGLO() {
   $('gloTabs').addEventListener('click', e => { const b = e.target.closest('[data-glotab]'); if (!b || GLO.busy || !OL_TABS.includes(b.dataset.glotab)) return; STORE.glo.tab = b.dataset.glotab; GLO.err = ''; save(); renderGLO(); gloAutoRefresh(); });
   $('gloScanBtn').addEventListener('click', () => gloScan(false));
@@ -7200,7 +7203,7 @@ function bind() {
     if (APP.view === 'slate') renderSlate();
     if (APP.view === 'props') { refreshAllSims(); renderPropFinder(); autoFillSoon(); }
     if (APP.view === 'audit') renderAudit();
-    if (APP.view === 'outliers') { renderOutliers(); olAutoRefresh(); if (GLO.msg[STORE.glo.tab]) gloAutoRefresh(); }
+    if (APP.view === 'outliers') { renderOutliers(); olAutoRefresh(); }
     if (APP.view === 'first') renderFirst();
     if (APP.view === 'analyzer') { renderAnalyzer(); openAnalyzer(false); }
     if (APP.view === 'testing') openTesting();
