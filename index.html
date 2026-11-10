@@ -3,7 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>APEXQUANT — Multi-Sport Simulator</title>
+<title>ModelCitizenApp — Multi-Sport Simulator</title>
+<link rel="icon" type="image/png" href="img/favicon-64.png">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <meta name="theme-color" content="#070b14">
 <style>
   *, *::before, *::after { box-sizing: border-box; }
@@ -32,7 +34,8 @@
   h1, h2, h3, h4 { margin: 0; }
 
   header { border-bottom: 1px solid var(--line); background: rgba(9,13,22,.96); padding-top: env(safe-area-inset-top, 0); }
-  .logo { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg,#10b981,#0d9488); display: grid; place-items: center; color: #04130d; font-weight: 900; }
+  .logo { width: 40px; height: 40px; border-radius: 50%; display: block; filter: drop-shadow(0 0 6px rgba(234,179,8,.35)); }
+  .brandrow { display: flex; align-items: center; gap: .6rem; min-width: 0; } .brand { letter-spacing: .01em; } .brand .app { font-size: .72em; font-weight: 700; color: var(--muted); margin-left: .12em; } .gold { background: linear-gradient(180deg,#fde68a,#d4a017 55%,#b7791f); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: .875rem; padding: .875rem; }
   .inset { background: rgba(9,13,22,.9); border: 1px solid var(--line); border-radius: .75rem; padding: .75rem; }
@@ -311,11 +314,11 @@
   <div class="wrap stack">
     <div class="row between">
       <div class="row">
-        <div class="logo">AQ</div>
+        <div class="brandrow"><img class="logo" src="img/logo-192.png" alt="ModelCitizenApp" width="40" height="40">
         <div>
-          <div class="xb">APEX<span class="green">QUANT</span></div>
+          <div class="xb brand">Model<span class="gold">Citizen</span><span class="app">App</span></div>
           <div class="xs muted" id="statusText">Starting…</div>
-        </div>
+        </div></div>
         <div class="row" role="group" aria-label="Sport" id="sportPills" style="margin-left:.5rem">
           <button type="button" data-sport="NFL">🏈 NFL</button>
           <button type="button" data-sport="CFB">🏟️ CFB</button>
@@ -779,7 +782,7 @@
   </section>
 
   <p class="note center">Model output only. Not betting advice. Lines and injuries come from ESPN's public API and can lag the books.</p>
-  <p class="note center mono" id="buildTag">APEXQUANT version 2026-11-03 · soccer · NCAAB + sort · model % uses no betting lines · stages 1-5: projections, defense vs position, auto-tuning, line movement, weather, lineups, referees, background job</p>
+  <p class="note center mono" id="buildTag">ModelCitizenApp version 2026-11-03 · soccer · NCAAB + sort · model % uses no betting lines · stages 1-5: projections, defense vs position, auto-tuning, line movement, weather, lineups, referees, background job</p>
 </main>
 
 <script>
@@ -4466,7 +4469,7 @@ function bindOutliers() {
   $('trCsvBtn').addEventListener('click', () => {
     const head = ['placed', 'game', 'start', 'pick', 'book', 'price', 'stake', 'ev_at_bet', 'close_fair_prob', 'clv', 'status', 'profit'];
     const lines = [head.join(','), ...STORE.bets.map(b => [b.placedAt, b.label, b.start, b.pick, b.book, b.price, b.stake, (b.ev ?? '').toString(), b.close?.pWin ?? '', clvOf(b) ?? '', b.status, betProfit(b)].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))];
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' })); a.download = `apexquant_bets_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' })); a.download = `modelcitizen_bets_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
   });
   // closing-line watcher: game lines every schedule sync, props in the 15-min window before start
   setInterval(() => {
@@ -6265,7 +6268,7 @@ function sbCourtSvg(sp, ev) {
       <rect width="${W}" height="${H}" fill="url(#sbPlank)"/><rect x="2" y="2" width="${W - 4}" height="${H - 4}" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="4"/>
       <line x1="470" y1="0" x2="470" y2="500" stroke="#fff" stroke-opacity=".85" stroke-width="3"/><circle cx="470" cy="250" r="60" fill="rgba(251,124,107,.18)" stroke="#fff" stroke-opacity=".85" stroke-width="3"/>
       ${key(0, 1)}${key(940, -1)}
-      <text x="470" y="262" text-anchor="middle" font-size="30" font-weight="900" fill="#fff" fill-opacity=".55" font-family="sans-serif" letter-spacing="2">AQ</text>
+      <text x="470" y="262" text-anchor="middle" font-size="30" font-weight="900" fill="#fff" fill-opacity=".55" font-family="sans-serif" letter-spacing="2">MC</text>
       ${ev ? `<text transform="translate(330 250) rotate(-90)" text-anchor="middle" font-size="34" font-weight="900" fill="#0f172a" fill-opacity=".12" font-family="sans-serif" letter-spacing="8">${esc(ev.homeAbbr)}</text>
       <text transform="translate(610 250) rotate(90)" text-anchor="middle" font-size="34" font-weight="900" fill="#0f172a" fill-opacity=".12" font-family="sans-serif" letter-spacing="8">${esc(ev.homeAbbr)}</text>` : ''}
       <rect x="250" y="-14" width="440" height="12" rx="3" fill="#1f2937"/>`;
@@ -7669,13 +7672,13 @@ function backupAll() {
   const data = {};
   for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('apexquant.')) data[k] = localStorage.getItem(k); }
   const blob = new Blob([JSON.stringify({ app: 'apexquant', at: new Date().toISOString(), data })], { type: 'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `apexquant_backup_${new Date().toISOString().slice(0, 10)}.json`; a.click();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `modelcitizen_backup_${new Date().toISOString().slice(0, 10)}.json`; a.click();
   $('bkMsg').textContent = `Backup downloaded (${Object.keys(data).length} items). It contains your API key, so keep the file private.`;
 }
 async function restoreAll(file) {
   try {
     const j = JSON.parse(await file.text());
-    if (j.app !== 'apexquant' || !j.data) throw new Error('not an APEXQUANT backup');
+    if (j.app !== 'apexquant' || !j.data) throw new Error('not a ModelCitizen backup');
     RESTORING = true; clearTimeout(saveTimer); PRED.dirty = false;   // don't let this page's old data overwrite the restore on reload
     for (const [k, v] of Object.entries(j.data)) if (k.startsWith('apexquant.')) localStorage.setItem(k, v);
     $('bkMsg').textContent = 'Restored. Reloading…';

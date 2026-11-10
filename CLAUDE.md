@@ -1,9 +1,11 @@
-# APEXQUANT — instructions for Claude
+# ModelCitizenApp (formerly APEXQUANT) — instructions for Claude
 
 Read this before changing anything. It applies to whoever is working on the repo, from any Claude account.
 The owner is **samuelmelo699**. README.md describes every feature in more detail.
 
 ## What this is
+The app was renamed from APEXQUANT to **ModelCitizenApp** (logo: `img/`). Internal save keys stay `apexquant.*` on purpose, because renaming them would wipe users' saved data. Same for the Blobs store name `apexquant`.
+
 A sports-betting model and simulator, live at https://melomodel.netlify.app (Netlify auto-deploys `main` from GitHub).
 - `index.html`: the whole app, vanilla JS in one file (no build step, no framework).
 - `netlify/functions/`: server side (Netlify Functions v2 + Netlify Blobs).
