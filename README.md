@@ -1,4 +1,4 @@
-# APEXQUANT
+# ModelCitizenApp (formerly APEXQUANT)
 
 Single-page NFL / CFB / NBA / NHL simulator, prop outlier finder and bet tracker, using ESPN's public API and The Odds API.
 
