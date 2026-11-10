@@ -293,7 +293,9 @@
 .sb-vg{border-top:1px dashed var(--line-2);padding-top:.35rem;margin-top:.15rem;color:#fcd34d}.sb-vg b{color:#fde68a}
 .sb-ou td,.sb-ou th{text-align:right}.sb-ou td:first-child,.sb-ou th:first-child{text-align:left}.sb-ou td.g{color:#4ade80;font-weight:700}.sb-ou tr.vg td{background:rgba(251,191,36,.07)}
 .sb-vtag{font-size:.58rem;font-weight:800;color:#0b1220;background:#fbbf24;border-radius:4px;padding:0 .25rem;vertical-align:middle}
-.sb-ldp{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin-top:.3rem}
+.sb-ldp{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.5rem 0 .2rem;padding:.55rem .65rem;border:1px solid rgba(251,191,36,.35);border-radius:12px;background:rgba(251,191,36,.06)}
+.sb-loadbtn{font-weight:800;font-size:.9rem;padding:.55rem 1rem;border-radius:10px;border:0;cursor:pointer;color:#1a1305;background:linear-gradient(180deg,#fde68a,#f59e0b);box-shadow:0 2px 10px rgba(245,158,11,.35)}
+.sb-loadbtn.ok{background:linear-gradient(180deg,#bbf7d0,#22c55e);box-shadow:0 2px 10px rgba(34,197,94,.3)}.sb-loadbtn:disabled{opacity:.6;cursor:wait}
 .sb-ouh{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-top:.4rem}.sb-chips{display:flex;gap:.3rem;flex-wrap:wrap}.sb-chips .on{border-color:#2dd4bf;color:#2dd4bf}
 .sb-big{font-size:1.25rem;font-weight:800;line-height:1.2}
 .sb-split{display:flex;height:8px;border-radius:4px;overflow:hidden}.sb-split i{display:block;height:100%}
@@ -6779,6 +6781,8 @@ function sbCardsHtml(ev, s) {
 /* Vegas prop lines for Sim Breakdown.
    1) free: reuse any odds this browser already holds for the game (Prop Outliers / Simulator caches);
    2) on request only: one per-event call through the shared server cache (a cache HIT costs 0 credits). */
+const SB_PROP_TTL = 3600;   // loaded prop lines are kept and reused for 1 hour (also the server-cache window)
+const sbPropAge = ev => { const t = STORE.sbPropAt?.[`${ev.sport}:${ev.eventId}`]; return t ? (Date.now() - t) / 1000 : null; };
 function sbPropMarkets(s) { return [...new Set((s.players || []).filter(r => !r.binary).map(r => MODEL_TO_ODDS[r.market]).filter(Boolean))]; }
 function sbFillProps(ev, s, data, t) {
   const groups = buildGroups(data, ev.sport), find = playerIndex(groups); let n = 0;
@@ -6794,24 +6798,28 @@ function sbFillProps(ev, s, data, t) {
 }
 function sbPropsFromCache(ev, s) {
   if (!OL_SPORTS[ev.sport]) return 0;
-  const ttl = Math.max(15, STORE.ol.ttl || 15) * 60e3 * 2, now = Date.now(), cands = [];
+  const ttl = SB_PROP_TTL * 1000, now = Date.now(), cands = [];
   for (const v of OL.data.values()) if (v.sport === ev.sport && v.data) cands.push({ data: v.data, t: v.t });
   for (const c of Object.values(olCacheLoad())) if (c.data) cands.push({ data: c.data, t: c.t });
   const mine = cands.filter(c => now - c.t < ttl && c.data.home_team && glMatch(ev, [c.data])).sort((a, b) => b.t - a.t);
   let n = 0; for (const c of mine) n += sbFillProps(ev, s, c.data, c.t);
+  if (n && mine[0]) { const k = `${ev.sport}:${ev.eventId}`; (STORE.sbPropAt ||= {}); if (!(STORE.sbPropAt[k] > mine[0].t)) { STORE.sbPropAt[k] = mine[0].t; save(); } }
   return n;
 }
 async function sbLoadProps(ev, s) {
   const btn = $('sbLoadProps'), msg = $('sbPropMsg'), say = t => { if (msg) msg.textContent = t; };
   if (!hasOdds()) return say('Odds server not available.');
+  const age = sbPropAge(ev);
+  if (age !== null && age < SB_PROP_TTL) { say(`Already loaded ${Math.max(1, Math.round(age / 60))} min ago: using the saved lines (free) until ${new Date(Date.now() + (SB_PROP_TTL - age) * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`); return; }
   if (btn) btn.disabled = true; say('Loading this game\'s prop lines…');
   try {
     const list = await oddsEventList(ev.sport), oe = matchOddsEvent(ev, list);
     if (!oe) { say('This game isn\'t on the sportsbooks yet.'); return; }
     const mk = sbPropMarkets(s); if (!mk.length) { say('No prop markets for this game.'); return; }
-    const data = await olOddsGet(`${OL_SPORTS[ev.sport].key}/events/${oe.id}/odds`, { ...bookParams(), markets: mk.join(','), oddsFormat: 'american' }, Math.max(60, Math.min(1800, (STORE.ol.ttl || 15) * 60)));
+    const data = await olOddsGet(`${OL_SPORTS[ev.sport].key}/events/${oe.id}/odds`, { ...bookParams(), markets: mk.join(','), oddsFormat: 'american' }, SB_PROP_TTL);
     const t = Date.now(), cache = olCacheLoad(); cache[oe.id] = { t, mk: mk.join(','), bk: STORE.ol.books, data: { ...data, id: oe.id } }; olCacheSave(cache);
     const n = sbFillProps(ev, s, data, t);
+    if (n) { (STORE.sbPropAt ||= {})[`${ev.sport}:${ev.eventId}`] = t; save(); }
     say(n ? `Loaded ${n} Vegas prop lines.` : 'The books haven\'t posted player props for this game yet (usually up by the afternoon).');
     const el = $('sbOU'); if (el && APP.view === 'breakdown' && SB.eid === ev.eventId) { el.innerHTML = sbOUHtml(ev, s); const m2 = $('sbPropMsg'); if (m2) m2.textContent = n ? `Loaded ${n} Vegas prop lines.` : 'The books haven\'t posted player props for this game yet.'; }
   } catch (e) { say(/401|429/.test(e.message) ? 'Odds API key problem (' + e.message + ')' : 'Couldn\'t load lines: ' + e.message); }
@@ -6848,6 +6856,9 @@ function sbOUHtml(ev, s) {
   }).sort((x, y) => (y.edge == null ? -1 : Math.abs(y.edge)) - (x.edge == null ? -1 : Math.abs(x.edge)) || y.r.mean - x.r.mean);
   const nV = props.filter(r => STORE.propBook[r.id]?.line != null).length;
   return `${tot}
+    ${OL_SPORTS[ev.sport] && ev.state !== 'post' ? (() => { const age = sbPropAge(ev), fresh = age !== null && age < SB_PROP_TTL, left = fresh ? Math.ceil((SB_PROP_TTL - age) / 60) : 0;
+      return `<div class="sb-ldp"><button type="button" class="sb-loadbtn ${fresh ? 'ok' : ''}" id="sbLoadProps">${fresh ? `✓ Vegas lines loaded · good for ${left} more min` : age !== null ? '↻ Refresh Vegas prop lines' : '⬇ Load Vegas prop lines'}</button>
+        <span class="xs muted" id="sbPropMsg">${fresh ? `${nV} player lines saved. Reused free until ${new Date(Date.now() + left * 60e3).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.` : `Tap once for this game's Vegas lines: about ${sbPropMarkets(s).length} API credits (free if anyone loaded it in the last hour). They're then kept for 1 hour.`}</span></div>`; })() : ''}
     <div class="sb-ouh"><b class="sm">Player props</b>
       <div class="sb-chips">${mkList.map(m => `<button type="button" class="btn-soft xs ${m === SB.ouMk ? 'on' : ''}" data-oumk="${m}">${MK[m]}</button>`).join('')}</div>
       <div class="sb-chips">${['', B, A].map(t => `<button type="button" class="btn-soft xs ${(SB.ouTeam || '') === t ? 'on' : ''}" data-outm="${esc(t)}">${t ? esc(t) : 'Both'}</button>`).join('')}</div></div>
@@ -6857,8 +6868,7 @@ function sbOUHtml(ev, s) {
       <td>${hasV ? `${sbFmtMl(bk.over) || '—'} / ${sbFmtMl(bk.under) || '—'}` : '<span class="muted">not loaded</span>'}</td><td>${vo != null ? pct(vo) : '<span class="muted">—</span>'}</td>
       <td>${edge != null ? `<b style="color:${Math.abs(edge) < 0.02 ? 'var(--muted)' : '#4ade80'}">${edge >= 0 ? 'Over' : 'Under'} +${(Math.abs(edge) * 100).toFixed(1)}%</b>` : '<span class="muted">—</span>'}</td></tr>`).join('')}
     </tbody></table></div>
-    ${OL_SPORTS[ev.sport] && ev.state === 'pre' ? `<div class="sb-ldp"><button type="button" class="btn-soft xs" id="sbLoadProps">${nV ? '↻ Refresh Vegas prop lines' : '⬇ Load Vegas prop lines'}</button><span class="xs muted" id="sbPropMsg">${nV ? `Vegas lines for ${nV} player markets.` : 'No Vegas prop lines for this game yet.'} One tap loads this game only: about ${sbPropMarkets(s).length} API credits, or free if anyone loaded it in the last ${Math.max(1, Math.min(30, STORE.ol.ttl || 15))} min.</span></div>` : ''}
-    <div class="xs muted">Model % = the chance the player goes over or under that line, from his projection. Rows without a Vegas line use the model's own fair line. Lines already loaded in the Simulator, Prop Finder or Prop Outliers show up here for free.</div>`;
+    <div class="xs muted">Model % = the chance the player goes over or under that line, from his projection. Rows without a Vegas line use the model's own fair line (the book hasn't posted that player). Lines already loaded in the Simulator, Prop Finder or Prop Outliers show up here for free.</div>`;
 }
 /* ---------- 5. 100-dot "not a sure thing" grid ---------- */
 function sbDotsHtml(ev, s) {

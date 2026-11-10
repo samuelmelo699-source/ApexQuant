@@ -3,7 +3,7 @@
 // (same path + params) was fetched within that many seconds, by any device. Only the Prop Outliers section and its
 // moneyline tool send `_c`; every other caller behaves exactly as before (no `_c` → always a live call).
 import { sameSite, json } from './_shared.mjs';
-const MAX_TTL = 1800;   // never serve odds older than 30 minutes from the cache
+const MAX_TTL = 3600;   // never serve odds older than 1 hour from the cache (only Sim Breakdown's prop button asks for the full hour)
 const hashKey = async s => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 40); };
 export default async (req) => {
   const url = new URL(req.url);
