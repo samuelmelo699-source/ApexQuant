@@ -1,0 +1,48 @@
+# APEXQUANT — instructions for Claude
+
+Read this before changing anything. It applies to whoever is working on the repo, from any Claude account.
+The owner is **samuelmelo699**. README.md describes every feature in more detail.
+
+## What this is
+A sports-betting model and simulator, live at https://melomodel.netlify.app (Netlify auto-deploys `main` from GitHub).
+- `index.html`: the whole app, vanilla JS in one file (no build step, no framework).
+- `netlify/functions/`: server side (Netlify Functions v2 + Netlify Blobs).
+  - `odds.mjs`: proxy to The Odds API with the key kept server-side. It has an opt-in shared cache: requests with `_c=<sec>` (max 1800) are served from Blobs (strong consistency).
+  - `data.mjs`: server data (line snapshots, alerts, closing lines).
+  - `snapshot.mjs`: scheduled every 30 min (line movement / closing lines). Leave it alone unless asked.
+  - `apisports.mjs`: API-Sports proxy.
+- Data: ESPN public APIs (scoreboard, summary, gamelogs, rosters, injuries) are fetched directly from the browser and are free. The Odds API is paid and always goes through `/api/odds/*`.
+- Netlify environment variables: `ODDS_API_KEY` (paid, credit-limited) and `APISPORTS_KEY`. Changing an env var needs a redeploy to take effect.
+
+## Hard rules (the owner has set these; don't break them)
+1. **The model's % never uses Vegas or betting lines.** `projection()` ignores the lines (the anchoring branch is `if (false && ...)`). Vegas numbers may be *shown next to* the model for comparison, but never fed into the sims or the model %.
+2. **Don't touch the fair-odds display.** The owner cancelled that change.
+3. **API keys never go in code, files, commits or chat.** They live only in Netlify env vars. If someone pastes a key in chat, don't use or store it, and suggest regenerating it.
+4. **Protect Odds API credits.**
+   - Sim Breakdown must never call The Odds API. It uses ESPN's free line plus prop lines already loaded elsewhere (`STORE.propBook`). Odds autofill is blocked while that tab is open.
+   - Prop Outliers covers NBA and NFL only, uses the shared `_c` cache, and de-dupes requests in flight (`olOddsGet`). Don't add sports or uncached calls.
+   - Smart refresh fetches only what's needed: one game in the Simulator, the whole slate only in Prop Finder.
+5. **Netlify credits: every push to `main` is a production deploy that costs 15 credits** (300/month on the free plan). When the credits run out, the whole site is paused until the billing cycle resets.
+   - **Don't push to `main` until the owner says "push it"** (or clearly asks to deploy). Batch changes into one push.
+   - For commits that don't change the site (docs, this file), put `[skip netlify]` in the commit message so Netlify skips the build.
+   - Branch deploys and deploy previews cost 0 credits, so use a branch when the owner wants to preview something.
+6. **Preview first when asked:** if the owner says "let me preview", show screenshots or a preview and wait for approval.
+7. **Commits:** authored by whoever is doing the work. Don't put anyone's email address in files.
+
+## How the code is organized (`index.html`)
+- Module prefixes: `SB` (Sim Breakdown), `SBN` (its NBA game engine), `AN` (Analyze), `TS` (Player Lab), `SC` (Schedules), `MS`/`MSN` (Matchup Sheet), `OL` (Prop Outliers), `OLQ` (`olOddsGet` dedupe), `PA` (Prop Analyzer), `GL`/`GLO` (moneyline outliers, switched off with `GLO_OFF`), `PRED` (prediction log), `GR` (finals/grading), `FS` (First Basket).
+- `simulate(ev, P)` is seeded (`mulberry32(hashStr(eventId))`) and returns win %, medians, projections, and every sim's score (`simA` / `simH`).
+- `playerMarkets(ev, sim)` gives per-player projections (`nba_pts`, `nba_reb`, `nba_ast`, `nba_3pm`, `nba_stl`, `nba_blk`, …).
+- Views are listed in arrays like `for (const v of ['sim','slate',…,'breakdown',…])`. A new tab needs its section, a nav button, an entry in those arrays, the ticker-hidden list if relevant, and a viewNav handler.
+- Tab order: Simulator, Slate & Edges, Player Lab, Prop Finder, Prop Outliers, Prop Analyzer, Sim Breakdown, First Basket, Team Ratings, Schedules, Daily Recap, Model Report, Roster Audit.
+
+## Gotchas already hit (don't reintroduce)
+- Windows "animation effects off" (prefers-reduced-motion) used to skip the Sim Breakdown game and leave an empty court. The sample game and counters always animate.
+- Safari: the ESPN teams endpoint can fail, so Schedules falls back to the hardcoded `SC_TEAMS`.
+- Dates and rest days use Eastern Time (`scDay` / `scGap`), not UTC.
+- NBA lineup slots are S1–S5 / B1–B5 (any position, official starters), not position-locked.
+- Double-double hit rate means ≥10 in two categories, not >0.
+- Netlify Blobs must use `consistency: 'strong'`, or the second request misses the cache.
+
+## Testing
+Cloud sandboxes usually can't reach ESPN or Netlify, so test with Playwright and mocked responses (route ESPN and `/api/odds/*` to fixtures). Check that no `/api/odds` requests fire where they shouldn't. On phone width (390px) check there's no horizontal scroll. When a linked computer with a browser is available, verify on the live site after deploying.
