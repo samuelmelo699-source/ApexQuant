@@ -256,7 +256,7 @@
 .sb-oc{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:.35rem;vertical-align:middle}
 .sb-pbp{max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:2px;margin-top:.3rem}.sb-pbpw summary{cursor:pointer;color:var(--muted)}
 @media (max-width:900px){.sb-boxes{grid-template-columns:minmax(0,1fr)}}
-@media (max-width:620px){.sb-feed{display:none}.sb-tv{aspect-ratio:4/3}.sb-stage{top:16%;left:-14%;right:-14%}}
+@media (max-width:620px){.sb-feed{display:none}}
 
 .sb-search{width:100%;background:var(--panel-2);border:1px solid var(--line-2);border-radius:10px;padding:.5rem .7rem;color:var(--text);font-size:.85rem}
 .sb-games{display:flex;gap:.4rem;overflow-x:auto;padding-bottom:.2rem;scrollbar-width:thin}
@@ -301,7 +301,7 @@
 .sb-acc{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}.sb-spark{flex:1;min-width:160px;height:60px}
 .sb-tbl{overflow-x:auto}.sb-tbl table{width:100%;border-collapse:collapse}.sb-tbl th{color:var(--muted);text-align:left;font-weight:600;padding:.3rem .4rem;border-bottom:1px solid var(--line)}
 .sb-tbl td{padding:.3rem .4rem;border-bottom:1px solid var(--line);white-space:nowrap}.sb-tbl tr.miss td{background:rgba(251,113,133,.06)}
-@media (max-width:620px){.sb-lab span{display:none}.sb-v span{font-size:.68rem}.sb-dotwrap{grid-template-columns:1fr}.sb-dots{max-width:230px}.sb-r{grid-template-columns:1fr 84px 1fr}.sb-bug{font-size:.75rem}.sb-tick{display:none}.sb-slip{font-size:.68rem;padding:.3rem .5rem}.sb-mini{font-size:.66rem}}
+@media (max-width:620px){.sb-tv{aspect-ratio:1/1;max-height:none}.sb-stage{top:20%;left:-8%;right:-8%;bottom:9%}.sb-slip{max-width:52%}.sb-lab span{display:none}.sb-v span{font-size:.68rem}.sb-dotwrap{grid-template-columns:1fr}.sb-dots{max-width:230px}.sb-r{grid-template-columns:1fr 84px 1fr}.sb-bug{font-size:.75rem}.sb-tick{display:none}.sb-slip{font-size:.68rem;padding:.3rem .5rem}.sb-mini{font-size:.66rem}}
 @media (prefers-reduced-motion:reduce){.sb-dot{animation:none;opacity:1}.sb-v i{transition:none}}
 </style>
 </head>
@@ -6286,7 +6286,7 @@ function sbCourtSvg(sp, ev) {
 }
 function sbBroadcast(ev, s) {
   const host = $('sbBroad'); if (!host) return;
-  if (ev.sport === 'NBA') { let T = null; try { T = sbNbaTeams(ev, s); } catch {} if (T) { SBN.paused = false; return sbNbaBroadcast(ev, s, T); } }   // full players + box score
+  if (ev.sport === 'NBA' || ev.sport === 'CBB') { let T = null; try { T = sbNbaTeams(ev, s); } catch {} if (T) { SBN.paused = false; return sbNbaBroadcast(ev, s, T); } }   // full players + box score
   const n = s.n, rng = mulberry32((hashStr(ev.eventId) ^ (SB.pick * 2654435761)) >>> 0), idx = Math.floor(rng() * n);
   const a = s.simA[idx], h = s.simH[idx], sc = sbGameScript(ev, a, h, (hashStr(ev.eventId) + idx) >>> 0), per = sc.per, sp = ev.sport;
   const nPl = sp === 'NBA' || sp === 'CBB' ? 5 : sp === 'NHL' ? 6 : 11;
@@ -6369,7 +6369,19 @@ function sbAnimateGame(ev, sc, A, H, nPl) {
    close each quarter, the bench plays the middle stretch). Nothing here touches the betting lines or the odds API. */
 const SBN = { speed: 2, paused: false, tok: 0 };
 function sbNbaTeams(ev, s) {
-  const rows = (s.players || []).filter(r => /^nba_(pts|reb|ast|3pm|stl|blk)$/.test(r.market));
+  let rows = (s.players || []).filter(r => /^nba_(pts|reb|ast|3pm|stl|blk)$/.test(r.market));
+  // the Simulator only publishes player rows once the roster check passes; the sample game always wants players,
+  // so build them straight from the model's player projections, then from the plain roster, then generic positions
+  if (ev.sport === 'NBA' && new Set(rows.filter(r => r.market === 'nba_pts').map(r => r.team)).size < 2) { try { rows = playerMarkets(ev, s).filter(r => /^nba_(pts|reb|ast|3pm|stl|blk)$/.test(r.market)); } catch { rows = []; } }
+  const synth = side => {
+    const tid = side === 'a' ? ev.awayTeamId : ev.homeTeamId, abbr = side === 'a' ? ev.awayAbbr : ev.homeAbbr, teamPts = side === 'a' ? s.avgAway : s.avgHome;
+    const SH = [0.21, 0.17, 0.15, 0.13, 0.11, 0.08, 0.07, 0.05, 0.03], POS = ['PG', 'SG', 'SF', 'PF', 'C', '6th', '7th', '8th', '9th'];
+    let ro = teamRoster(ev.sport, tid).filter(r => !['out', 'inactive'].includes(effStatus(r)));
+    const gi = g => g === 'G' ? 0 : g === 'F' ? 1 : g === 'C' ? 2 : 1; ro = ro.slice(0, 9);
+    if (ro.length >= 5) { const st = ro.slice(0, 5).sort((x, y) => gi(x.group) - gi(y.group)); ro = [...st, ...ro.slice(5)]; }
+    return Array.from({ length: 9 }, (_, i) => { const r = ro[i], big = i === 4 || i === 3 || r?.group === 'C', grd = i < 2 || r?.group === 'G';
+      return { id: r ? String(r.playerId) : `${abbr}-${i}`, name: r ? r.playerName : `${abbr} ${POS[i]}`, slot: i < 5 ? `S${i + 1}` : `B${i - 4}`, pts: teamPts * SH[i], reb: (big ? 9 : grd ? 3.5 : 5.5) * (i < 5 ? 1 : 0.5), ast: (grd ? 6 : big ? 2 : 3) * (i < 5 ? 1 : 0.5), tpm: grd ? 2.2 : big ? 0.3 : 1.5, stl: 0.8, blk: big ? 1.2 : 0.4, jersey: r?.jersey || '' }; });
+  };
   const out = {};
   for (const side of ['a', 'h']) {
     const abbr = side === 'a' ? ev.awayAbbr : ev.homeAbbr, tid = side === 'a' ? ev.awayTeamId : ev.homeTeamId, by = new Map();
@@ -6379,8 +6391,9 @@ function sbNbaTeams(ev, s) {
       const k = { nba_pts: 'pts', nba_reb: 'reb', nba_ast: 'ast', nba_3pm: 'tpm', nba_stl: 'stl', nba_blk: 'blk' }[r.market];
       p[k] = r.mean || 0; if (!p.slot && r.slot) p.slot = r.slot; by.set(r.playerId, p);
     }
-    const list = [...by.values()].filter(p => p.pts > 0.3);
-    for (const p of list) { const reg = REG.players.get(playerKey('NBA', tid, p.id)); p.jersey = reg?.jersey || ''; p.short = p.name.split(' ').slice(-1)[0].replace(/^(Jr\.?|Sr\.?|II|III|IV)$/, '') || p.name.split(' ').slice(-2, -1)[0] || p.name; if (/^(Jr\.?|Sr\.?|II|III|IV)$/.test(p.name.split(' ').slice(-1)[0])) p.short = p.name.split(' ').slice(-2, -1)[0]; }
+    let list = [...by.values()].filter(p => p.pts > 0.3);
+    if (list.length < 5) list = synth(side);
+    for (const p of list) { const reg = REG.players.get(playerKey('NBA', tid, p.id)); p.jersey = p.jersey || reg?.jersey || ''; p.short = p.name.split(' ').slice(-1)[0].replace(/^(Jr\.?|Sr\.?|II|III|IV)$/, '') || p.name.split(' ').slice(-2, -1)[0] || p.name; if (/^(Jr\.?|Sr\.?|II|III|IV)$/.test(p.name.split(' ').slice(-1)[0])) p.short = p.name.split(' ').slice(-2, -1)[0]; }
     const st = list.filter(p => /^S\d/.test(p.slot)).sort((x, y) => x.slot.localeCompare(y.slot));
     const rest = list.filter(p => !st.includes(p)).sort((x, y) => y.pts - x.pts);
     while (st.length < 5 && rest.length) st.push(rest.shift());
@@ -6399,7 +6412,7 @@ function sbNbaFive(T, t) {
   return s;
 }
 function sbNbaScript(ev, s, a, h, seed, T) {
-  const rng = mulberry32(seed), per = SB_PERIODS('NBA');
+  const rng = mulberry32(seed), per = SB_PERIODS(ev.sport);
   const pickW = (arr, w) => { const ws = arr.map(w), tot = ws.reduce((x, y) => x + y, 0); let r = rng() * tot; for (let i = 0; i < arr.length; i++) { r -= ws[i]; if (r <= 0) return arr[i]; } return arr[arr.length - 1]; };
   // 1. scoring outcomes per team (threes, twos, free-throw trips) that add up exactly to the sim's final score
   const outcomes = side => {
@@ -6495,14 +6508,17 @@ function sbNbaBroadcast(ev, s, T) {
       <text class="sb-nm" y="-55" text-anchor="middle" font-size="11" font-weight="800" fill="#fff" stroke="rgba(0,0,0,.7)" stroke-width="3" paint-order="stroke" font-family="sans-serif"></text></g>`; };
   host.innerHTML = `<div class="sb-tv">
     <div class="sb-crowd"></div>
-    <div class="sb-stage"><svg class="sb-court" viewBox="0 0 940 500" preserveAspectRatio="none">${sbCourtSvg('NBA', ev)}
-      </svg><svg class="sb-sprites" id="sbSprites"><ellipse id="sbBallSh" rx="6" ry="2.5" fill="rgba(0,0,0,.4)"/><g id="sbPlayers">${[0, 1, 2, 3, 4].map(k => dot('a', k)).join('')}${[0, 1, 2, 3, 4].map(k => dot('h', k)).join('')}</g>
+    <div class="sb-stage"><svg class="sb-court" viewBox="0 0 940 500" preserveAspectRatio="none">${sbCourtSvg(ev.sport, ev)}
+      </svg><svg class="sb-sprites" id="sbSprites"><defs><pattern id="sbStripe" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#f8fafc"/><rect width="3" height="6" fill="#111827"/></pattern></defs>
+      <g id="sbBench">${['a', 'h'].map(sd => Array.from({ length: 6 }, (_, k) => `<g class="sb-bp" data-bx="${(sd === 'a' ? 150 : 640) + k * 30}"><rect x="-8" y="-20" width="16" height="16" rx="4" fill="${sd === 'h' ? SB_TEAL : SB_CORAL}" opacity=".75"/><circle cy="-25" r="5" fill="#94a3b8" opacity=".85"/><rect x="-11" y="-6" width="22" height="5" rx="2" fill="#334155"/></g>`).join('')).join('')}</g>
+      <g id="sbRefs">${[0, 1, 2].map(k => `<g class="sb-ref" data-ref="${k}"><ellipse rx="12" ry="4" fill="rgba(0,0,0,.3)"/><rect x="-6" y="-13" width="4" height="13" rx="2" fill="#111827"/><rect x="2" y="-13" width="4" height="13" rx="2" fill="#111827"/><rect x="-10" y="-35" width="20" height="23" rx="5" fill="url(#sbStripe)" stroke="#111827" stroke-width="1.5"/><circle cy="-41" r="6" fill="#94a3b8" stroke="#475569"/></g>`).join('')}</g>
+      <ellipse id="sbBallSh" rx="6" ry="2.5" fill="rgba(0,0,0,.4)"/><g id="sbPlayers">${[0, 1, 2, 3, 4].map(k => dot('a', k)).join('')}${[0, 1, 2, 3, 4].map(k => dot('h', k)).join('')}</g>
       <circle id="sbBall" r="6" fill="#f97316" stroke="#7c2d12" stroke-width="1.5"/><g id="sbPops"></g></svg></div>
     <div class="sb-slip"><div class="xs muted">MODEL · ${n.toLocaleString()} SIMS</div><div><b>${esc(fav.ab)} to win</b> <span class="mono" style="color:#4ade80">${pct(fav.p)}</span></div><div class="xs muted">Sim #${(idx + 1).toLocaleString()} of ${n.toLocaleString()}</div></div>
     <div class="sb-mini mono"><div><span>${esc(ev.awayAbbr)}</span><b id="sbMa">0</b></div><div><span>${esc(ev.homeAbbr)}</span><b id="sbMh">0</b></div><div class="xs" id="sbMp">${per.lab}1</div></div>
     <div class="sb-feed" id="sbFeed"></div>
     <div class="sb-bug"><div class="sb-tm" style="--c:${SB_CORAL}"><span>${esc(ev.awayAbbr)}</span><b id="sbBa">0</b></div><div class="sb-tm" style="--c:${SB_TEAL}"><span>${esc(ev.homeAbbr)}</span><b id="sbBh">0</b></div>
-      <div class="sb-clk"><span id="sbBp">${per.lab}1</span><b id="sbBc">12:00</b></div><div class="sb-tick" id="sbTick">TIP-OFF</div></div>
+      <div class="sb-clk"><span id="sbBp">${per.lab}1</span><b id="sbBc">${per.len}:00</b></div><div class="sb-tick" id="sbTick">TIP-OFF</div></div>
   </div>
   <div class="sb-ctl"><button type="button" class="btn-soft xs" data-sbc="pause" id="sbPause">⏸ Pause</button>${[1, 2, 4, 8].map(v => `<button type="button" class="btn-soft xs ${SBN.speed === v ? 'on' : ''}" data-sbc="${v}">${v}×</button>`).join('')}<button type="button" class="btn-soft xs" data-sbc="end">⏭ Final</button></div>
   <div class="sb-facts">
@@ -6538,7 +6554,7 @@ function sbNbaAnimate(ev, sc, A, H, T) {
   const setFive = (sd, f) => { five[sd] = f; f.forEach((p, k) => { const e = g[sd + k]; if (!e) return; e.querySelector('.sb-jn').textContent = p.jersey || (k + 1); e.querySelector('.sb-nm').textContent = p.short; }); };
   setFive('a', T.a.starters); setFive('h', T.h.starters); paintBox();
   // the floor is tilted with CSS (rotateX 42° inside a 700px perspective); project floor points into the flat sprite layer
-  const spr = $('sbSprites'), stage = spr.parentElement, TH = 42 * Math.PI / 180, PD = 700;
+  const spr = $('sbSprites'), stage = spr.parentElement, TH = 42 * Math.PI / 180, PD = 700, refs = [...spr.querySelectorAll('.sb-ref')], bench = [...spr.querySelectorAll('.sb-bp')]; let benchDone = false;
   let SW = 1, SH = 1;
   const proj = (x, y) => { const u = x / 940 * SW, v = y / 500 * SH, yv = v - SH, Y = SH + yv * Math.cos(TH), Z = yv * Math.sin(TH), k = PD / (PD - Z);
     return [SW / 2 + (u - SW / 2) * k, SH / 2 + (Y - SH / 2) * k, k]; };
@@ -6552,7 +6568,7 @@ function sbNbaAnimate(ev, sc, A, H, T) {
     if (x.kind === 'make' || x.kind === 'ft') { const v = x.pts + (x.and1 ? 1 : 0); if (x.side === 'a') sA += v; else sH += v; }
     if (!fsDone && (x.kind === 'make' || x.kind === 'miss')) { fsDone = true; const p = x.putback ? x.firstMiss : x.shooter, r = $('sbFsRes'); if (r) r.innerHTML = `<b>${esc(p.name)}</b> <span class="muted">(${esc(ab(x.side))})</span> ${x.kind === 'make' && !x.putback ? '<span style="color:#4ade80">made it</span>' : '<span class="muted">missed</span>'}`; }
     if (!fbDone && x.kind === 'make') { fbDone = true; const r = $('sbFbRes'); if (r) r.innerHTML = `<b>${esc(x.shooter.name)}</b> <span class="muted">(${esc(ab(x.side))}) · ${x.pts === 3 ? '3PT' : '2PT'} · ${sbClock(x.t, per)}</span>`; }
-    feed(`<span class="muted">${x.kind === 'tip' ? `${per.lab}1 12:00` : sbClock(x.t, per)}</span> ${sbNbaText(x, ev, per)}`, x.kind === 'make' || x.kind === 'ft' ? (x.side === 'a' ? 'ca' : 'ch') : '');
+    feed(`<span class="muted">${x.kind === 'tip' ? `${per.lab}1 ${per.len}:00` : sbClock(x.t, per)}</span> ${sbNbaText(x, ev, per)}`, x.kind === 'make' || x.kind === 'ft' ? (x.side === 'a' ? 'ca' : 'ch') : '');
     setTxt('sbBa', sA); setTxt('sbBh', sH); setTxt('sbMa', sA); setTxt('sbMh', sH);
     setTxt('sbTick', sbNbaText(x, ev, per).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').toUpperCase());
     paintBox();
@@ -6562,7 +6578,7 @@ function sbNbaAnimate(ev, sc, A, H, T) {
     if (shown < 0) { const r = $('sbTipRes'); if (r) r.innerHTML = `<b>${esc(ab(sc.tipW))}</b> wins the tip`; }
     if (!fsDone && sc.fs) { const r = $('sbFsRes'); if (r) r.innerHTML = `<b>${esc(sc.fs.name)}</b> <span class="muted">(${esc(ab(sc.fsSide))})</span>`; }
     if (!fbDone && sc.fb) { const r = $('sbFbRes'); if (r) r.innerHTML = `<b>${esc(sc.fb.shooter.name)}</b> <span class="muted">(${esc(ab(sc.fb.side))}) · ${sc.fb.pts === 3 ? '3PT' : '2PT'} · ${sbClock(sc.fb.t, per)}</span>`; }
-    const pb = $('sbPbp'); if (pb && shown < plays.length - 1) pb.innerHTML = plays.map(x => `<div><span class="muted">${x.kind === 'tip' ? `${per.lab}1 12:00` : sbClock(x.t, per)}</span> ${sbNbaText(x, ev, per)}</div>`).reverse().join('');
+    const pb = $('sbPbp'); if (pb && shown < plays.length - 1) pb.innerHTML = plays.map(x => `<div><span class="muted">${x.kind === 'tip' ? `${per.lab}1 ${per.len}:00` : sbClock(x.t, per)}</span> ${sbNbaText(x, ev, per)}</div>`).reverse().join('');
     shown = plays.length - 1; five = { a: T.a.starters, h: T.h.starters };
     setTxt('sbBa', A); setTxt('sbBh', H); setTxt('sbMa', A); setTxt('sbMh', H); setTxt('sbBp', 'FINAL'); setTxt('sbMp', 'FINAL'); setTxt('sbBc', ''); paintLine(per.n, true); paintBox();
     setTxt('sbTick', `FINAL · ${H > A ? ev.homeAbbr : ev.awayAbbr} WINS ${Math.max(A, H)}–${Math.min(A, H)} · ONE OF ${SB.sim.n.toLocaleString()} SIMS`);
@@ -6624,8 +6640,8 @@ function sbNbaAnimate(ev, sc, A, H, T) {
       }
     }
     // ---- move players (they run toward their spots, with a little sway); far players drawn first ----
-    if (stage.clientWidth !== SW || stage.clientHeight !== SH) { SW = stage.clientWidth || 1; SH = stage.clientHeight || 1; spr.setAttribute('viewBox', `0 0 ${SW} ${SH}`); }
-    const t = now / 1000, k = 1 - Math.exp(-dt * SBN.speed / 260), base = SW / 940 * 0.95, order = [];
+    if (stage.clientWidth !== SW || stage.clientHeight !== SH) { SW = stage.clientWidth || 1; SH = stage.clientHeight || 1; spr.setAttribute('viewBox', `0 0 ${SW} ${SH}`); benchDone = false; }
+    const t = now / 1000, k = 1 - Math.exp(-dt * SBN.speed / 260), base = SW / 940 * (SW < 560 ? 1.45 : 0.95), order = [];
     for (const id in g) { const e = g[id]; if (!e) continue; const tg = tgt[id] || pos[id], w = id.charCodeAt(1) * 1.7 + (id[0] === 'h' ? 3 : 0);
       const gx = tg[0] + Math.sin(t * 1.3 + w) * 7, gy = tg[1] + Math.cos(t * 1.1 + w) * 6, ox = pos[id][0], oy = pos[id][1];
       pos[id][0] += (gx - ox) * k; pos[id][1] += (gy - oy) * k;
@@ -6634,6 +6650,11 @@ function sbNbaAnimate(ev, sc, A, H, T) {
       const legs = e.firstElementChild.nextElementSibling; legs.setAttribute('transform', sp > 0.25 ? `translate(0 ${(Math.sin(t * 14 + w) * 1.5).toFixed(2)})` : '');
       e.querySelector('.sb-nm').setAttribute('transform', pos[id][0] < ox - 0.3 ? 'scale(-1 1)' : ''); e.querySelector('.sb-jn').setAttribute('transform', pos[id][0] < ox - 0.3 ? 'scale(-1 1)' : '');
       order.push([py, e]); }
+    // refs: lead on the baseline, trail behind the play, centre on the far sideline; benches sit along the far sideline
+    { const lead = O === 'a' ? [930, 360] : [10, 360], trail = O === 'a' ? [560, 485] : [380, 485], ctr = O === 'a' ? [700, 12] : [240, 12];
+      [lead, trail, ctr].forEach((tg, r) => { const id = 'r' + r; pos[id] ||= [470, r === 2 ? 12 : 485]; pos[id][0] += (tg[0] - pos[id][0]) * k * 0.8; pos[id][1] += (tg[1] - pos[id][1]) * k * 0.8;
+        const [px, py, dk] = proj(pos[id][0], pos[id][1]), e = refs[r]; if (e) e.setAttribute('transform', `translate(${px.toFixed(1)} ${py.toFixed(1)}) scale(${(base * dk * 0.95).toFixed(3)})`); });
+      if (!benchDone) { benchDone = true; bench.forEach(e => { const [px, py, dk] = proj(+e.dataset.bx, -26); e.setAttribute('transform', `translate(${px.toFixed(1)} ${py.toFixed(1)}) scale(${(base * dk * 0.8).toFixed(3)})`); }); } }
     order.sort((x, y) => x[0] - y[0]); const gp = $('sbPlayers'); order.forEach(([, e], i) => { if (gp.children[i] !== e) gp.insertBefore(e, gp.children[i]); });
     // ---- ball: dribbled by the holder, flies on passes and shots ----
     let tx, ty;
