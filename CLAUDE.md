@@ -21,7 +21,7 @@ A sports-betting model and simulator, live at https://melomodel.netlify.app (Net
 2. **Don't touch the fair-odds display.** The owner cancelled that change.
 3. **API keys never go in code, files, commits or chat.** They live only in Netlify env vars. If someone pastes a key in chat, don't use or store it, and suggest regenerating it.
 4. **Protect Odds API credits.**
-   - Sim Breakdown must never call The Odds API. It uses ESPN's free line plus prop lines already loaded elsewhere (`STORE.propBook`). Odds autofill is blocked while that tab is open.
+   - Sim Breakdown never calls The Odds API on its own: opening it, simulating and switching games cost 0 credits. It uses ESPN's free game line, prop lines already loaded elsewhere (`STORE.propBook`), and odds already cached in the browser (`sbPropsFromCache`). The only paid call is the **⬇ Load Vegas prop lines** button: one game, one per-event request through the shared `_c` cache. Odds autofill is blocked while that tab is open.
    - Prop Outliers covers NBA and NFL only, uses the shared `_c` cache, and de-dupes requests in flight (`olOddsGet`). Don't add sports or uncached calls.
    - Smart refresh fetches only what's needed: one game in the Simulator, the whole slate only in Prop Finder.
 5. **Netlify credits: every push to `main` is a production deploy that costs 15 credits** (300/month on the free plan). When the credits run out, the whole site is paused until the billing cycle resets.
