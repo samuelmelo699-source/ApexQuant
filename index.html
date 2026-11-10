@@ -287,6 +287,10 @@
 .sb-hsvg{width:100%;height:auto;display:block;max-height:300px}
 .sb-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.6rem}
 .sb-card{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:.7rem .8rem;display:flex;flex-direction:column;gap:.3rem}
+.sb-vg{border-top:1px dashed var(--line-2);padding-top:.35rem;margin-top:.15rem;color:#fcd34d}.sb-vg b{color:#fde68a}
+.sb-ou td,.sb-ou th{text-align:right}.sb-ou td:first-child,.sb-ou th:first-child{text-align:left}.sb-ou td.g{color:#4ade80;font-weight:700}.sb-ou tr.vg td{background:rgba(251,191,36,.07)}
+.sb-vtag{font-size:.58rem;font-weight:800;color:#0b1220;background:#fbbf24;border-radius:4px;padding:0 .25rem;vertical-align:middle}
+.sb-ouh{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-top:.4rem}.sb-chips{display:flex;gap:.3rem;flex-wrap:wrap}.sb-chips .on{border-color:#2dd4bf;color:#2dd4bf}
 .sb-big{font-size:1.25rem;font-weight:800;line-height:1.2}
 .sb-split{display:flex;height:8px;border-radius:4px;overflow:hidden}.sb-split i{display:block;height:100%}
 .sb-dotwrap{display:grid;grid-template-columns:minmax(0,230px) 1fr;gap:1rem;align-items:center}
@@ -6177,6 +6181,7 @@ function renderBreakdown(keepAnim) {
       <div id="sbBroad"></div><p class="sb-cap">One game proves nothing.</p></div>
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">3</span><h3>Every sim, by final margin</h3><button type="button" class="btn-soft xs" id="sbReplay">↻ Replay</button></div><div id="sbHist"></div></div>
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">4</span><h3>Results</h3></div><div id="sbCards">${sbCardsHtml(ev, s)}</div></div>
+    <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">+</span><h3>Overs &amp; unders</h3><span class="xs muted">model % from the sims · Vegas for comparison</span></div><div id="sbOU">${sbOUHtml(ev, s)}</div></div>
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">5</span><h3>Not a sure thing</h3></div><div id="sbDots">${sbDotsHtml(ev, s)}</div></div>
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">6</span><h3>Model vs. reality</h3><label class="xs muted"><input type="checkbox" id="sbLogAll" ${SB.logAll ? 'checked' : ''}> all sports</label></div><div id="sbLog"></div></div>`;
   sbBroadcast(ev, s);
@@ -6684,10 +6689,13 @@ function sbHist(ev, s) {
       <line x1="${zeroX}" x2="${zeroX}" y1="8" y2="${Hh - padB + 4}" stroke="#e2e8f0" stroke-dasharray="4 4"/>
       <text x="${zeroX}" y="${Hh - 8}" fill="#e2e8f0" font-size="12" text-anchor="middle" font-weight="700">0</text>
       ${ticks.map(([x, t]) => x > 10 && x < W - 10 ? `<text x="${x.toFixed(1)}" y="${Hh - 10}" fill="#94a3b8" font-size="11" text-anchor="middle">${t}</text>` : '').join('')}
+      ${(() => { const V = sbVegas(ev); if (V?.spread == null) return ''; const m = -V.spread;
+        let x = m === 0 ? zeroX : m > 0 ? zeroX + half + ((m - 0.5) / w) * bw : zeroX - half - ((-m - 0.5) / w) * bw; x = Math.max(4, Math.min(W - 4, x));
+        return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="30" y2="${Hh - padB}" stroke="#fbbf24" stroke-width="2" stroke-dasharray="6 4"/><text x="${x.toFixed(1)}" y="${x > W - 120 ? 44 : 44}" fill="#fbbf24" font-size="12" font-weight="800" text-anchor="${x > W - 140 ? 'end' : x < 140 ? 'start' : 'middle'}" stroke="#0b1220" stroke-width="3" paint-order="stroke">Vegas ${esc(sbFmtSpread(ev, V.spread))}</text>`; })()}
       <text x="8" y="18" fill="${SB_CORAL}" font-size="12" font-weight="700">← ${esc(ev.awayAbbr)} wins</text>
       <text x="${W - 8}" y="18" fill="${SB_TEAL}" font-size="12" font-weight="700" text-anchor="end">${esc(ev.homeAbbr)} wins →</text>
     </svg>
-    <div class="xs muted">Each bar = ${w === 1 ? 'one exact margin' : `a ${w}-point band of final margins`} (${esc(ev.homeAbbr)} score − ${esc(ev.awayAbbr)} score); the end bars include everything past them. Sims come from the model's ratings, injuries and home edge only — the betting lines are never used.</div>`;
+    <div class="xs muted">${sbVegas(ev)?.spread != null ? '<span style="color:#fbbf24">┆</span> amber line = where the Vegas spread lands (for comparison only). ' : ''}Each bar = ${w === 1 ? 'one exact margin' : `a ${w}-point band of final margins`} (${esc(ev.homeAbbr)} score − ${esc(ev.awayAbbr)} score); the end bars include everything past them. Sims come from the model's ratings, injuries and home edge only — the betting lines are never used.</div>`;
   const paint = upto => {
     const b = upto >= n ? full : sbBins(s, upto);
     const hOf = v => max ? v / max * (Hh - padB - 28) : 0;     // bars fill up as the sims come in
@@ -6706,20 +6714,79 @@ function sbHist(ev, s) {
   requestAnimationFrame(step2);
 }
 
+/* Vegas line for comparison only: ESPN's free line already on the event (or one you already loaded elsewhere).
+   Never fetched from here, never fed into the sims. spread = home spread (negative = home favoured). */
+function sbVegas(ev) {
+  const L = linesFor(ev), sp = L.spread, tot = L.total, ml = L.homeMl != null && L.awayMl != null ? noVig(L.awayMl, L.homeMl) : null;
+  if (sp == null && tot == null && !ml) return null;
+  return { spread: sp, total: isSoc(ev.sport) && !(ev.odds?.total || STORE.lines[`${ev.sport}:${ev.eventId}`]?.total) ? null : tot, ml, homeMl: L.homeMl, awayMl: L.awayMl };
+}
+const sbFmtSpread = (ev, sp) => sp == null ? '—' : sp === 0 ? 'Pick' : sp < 0 ? `${ev.homeAbbr} ${sp}` : `${ev.awayAbbr} −${sp}`;
+const sbFmtMl = o => o == null ? '' : o > 0 ? `+${o}` : String(o);
 /* ---------- 4. results cards ---------- */
 function sbCardsHtml(ev, s) {
   const A = ev.homeAbbr, B = ev.awayAbbr, mm = s.medMargin;
   const marg = mm === 0 ? 'Even' : `${mm > 0 ? A : B} by ${Math.abs(mm)}`;
   const draw = SPORTS[ev.sport].draws ? ` · draw ${pct(s.pDraw)}` : '';
-  return `<div class="sb-cards">
+  const V = sbVegas(ev);
+  let cover = null, over = null;
+  if (V?.spread != null) { const need = -V.spread; let c = 0, pu = 0; for (let i = 0; i < s.n; i++) { if (s.mar[i] > need) c++; else if (s.mar[i] === need) pu++; } cover = { home: c / s.n, push: pu / s.n }; }
+  if (V?.total != null) { let o = 0; for (let i = 0; i < s.n; i++) if (s.simA[i] + s.simH[i] > V.total) o++; over = o / s.n; }
+  const vline = h => V ? `<div class="sb-vg xs">${h}</div>` : '';
+  const out = `<div class="sb-cards">
     <div class="sb-card"><div class="xs muted">Win probability</div><div class="sb-big"><span style="color:${SB_TEAL}">${esc(A)} ${pct(s.pHome)}</span></div>
       <div class="sb-split"><i style="width:${(s.pAway * 100).toFixed(1)}%;background:${SB_CORAL}"></i>${SPORTS[ev.sport].draws ? `<i style="width:${(s.pDraw * 100).toFixed(1)}%;background:#94a3b8"></i>` : ''}<i style="width:${(s.pHome * 100).toFixed(1)}%;background:${SB_TEAL}"></i></div>
-      <div class="xs muted">${esc(B)} ${pct(s.pAway)}${draw}</div></div>
-    <div class="sb-card"><div class="xs muted">Median margin</div><div class="sb-big" style="color:${mm > 0 ? SB_TEAL : mm < 0 ? SB_CORAL : 'var(--text)'}">${esc(marg)}</div><div class="xs muted">half the sims land on each side of this</div></div>
-    <div class="sb-card"><div class="xs muted">Median projected total</div><div class="sb-big">${s.medTotal}</div><div class="xs muted">avg score ${esc(B)} ${s.avgAway.toFixed(1)} – ${esc(A)} ${s.avgHome.toFixed(1)}</div></div>
-  </div>`;
+      <div class="xs muted">${esc(B)} ${pct(s.pAway)}${draw}</div>
+      ${vline(V?.ml ? `Vegas ${esc(A)} ${sbFmtMl(V.homeMl)} / ${esc(B)} ${sbFmtMl(V.awayMl)} → <b>${esc(A)} ${pct(V.ml.home)}</b> no-vig · model ${s.pHome >= V.ml.home ? '+' : '−'}${(Math.abs(s.pHome - V.ml.home) * 100).toFixed(1)}%` : 'Vegas moneyline not posted')}</div>
+    <div class="sb-card"><div class="xs muted">Median margin</div><div class="sb-big" style="color:${mm > 0 ? SB_TEAL : mm < 0 ? SB_CORAL : 'var(--text)'}">${esc(marg)}</div><div class="xs muted">half the sims land on each side of this</div>
+      ${vline(V?.spread != null ? `Vegas <b>${esc(sbFmtSpread(ev, V.spread))}</b> · model ${mm + V.spread >= 0 ? `${A} +${(mm + V.spread).toFixed(1)}` : `${B} +${(-(mm + V.spread)).toFixed(1)}`} vs. the line · ${esc(A)} covers in <b>${pct(cover.home)}</b> of sims${cover.push > 0.001 ? `, push ${pct(cover.push)}` : ''}` : 'Vegas spread not posted')}</div>
+    <div class="sb-card"><div class="xs muted">Median projected total</div><div class="sb-big">${s.medTotal}</div><div class="xs muted">avg score ${esc(B)} ${s.avgAway.toFixed(1)} – ${esc(A)} ${s.avgHome.toFixed(1)}</div>
+      ${vline(V?.total != null ? `Vegas <b>${V.total}</b> · model ${s.medTotal >= V.total ? '+' : ''}${(s.medTotal - V.total).toFixed(1)} · over in <b>${pct(over)}</b> of sims` : 'Vegas total not posted')}</div>
+  </div>${V ? `<div class="xs muted">Vegas numbers are ESPN's free line, shown only to compare. They don't change the model's numbers and cost no API credits.</div>` : ''}`;
+  return out;
 }
 
+/* ---------- overs & unders: game total + player props. Model % comes from the sims / player projections;
+   Vegas lines are only ones already on the page (ESPN's free total, prop lines loaded earlier in Simulator / Prop Finder).
+   Nothing is fetched here. ---------- */
+function sbOUHtml(ev, s) {
+  const V = sbVegas(ev), n = s.n, A = ev.homeAbbr, B = ev.awayAbbr;
+  const overAt = L => { let o = 0, u = 0; for (let i = 0; i < n; i++) { const t = s.simA[i] + s.simH[i]; if (t > L) o++; else if (t < L) u++; } return { o: o / n, u: u / n, p: 1 - (o + u) / n }; };
+  const step = s.cfg?.kind === 'poisson' || ev.sport === 'NHL' || isSoc(ev.sport) ? 1 : ev.sport === 'NFL' || ev.sport === 'CFB' ? 3 : 5;
+  const base = V?.total ?? Math.round(s.medTotal) + 0.5, rows = [-2, -1, 0, 1, 2].map(k => base + k * step).filter(L => L > 0);
+  const L0 = V?.total;
+  const vgO = L0 != null ? devig(linesFor(ev).overOdds, linesFor(ev).underOdds) : null;
+  const tot = `<div class="sb-tbl"><table class="xs mono sb-ou"><thead><tr><th>Game total</th><th>Model over</th><th>Model under</th><th>Vegas</th><th>Vegas over (no-vig)</th><th>Model vs Vegas</th></tr></thead><tbody>
+    ${rows.map(L => { const r = overAt(L), isV = L0 != null && L === L0, ov = linesFor(ev).overOdds, un = linesFor(ev).underOdds;
+      return `<tr class="${isV ? 'vg' : ''}"><td><b>${L}</b>${isV ? ' <span class="sb-vtag">VEGAS</span>' : ''}</td><td class="${r.o >= 0.5 ? 'g' : ''}">${pct(r.o)}</td><td class="${r.u > 0.5 ? 'g' : ''}">${pct(r.u)}${r.p > 0.004 ? ` <span class="muted">push ${pct(r.p, 0)}</span>` : ''}</td>
+        <td>${isV ? `O ${sbFmtMl(ov) || '—'} / U ${sbFmtMl(un) || '—'}` : '<span class="muted">alt</span>'}</td><td>${isV && vgO != null ? pct(vgO) : '<span class="muted">—</span>'}</td>
+        <td>${isV && vgO != null ? `<b style="color:${r.o - vgO >= 0 ? '#4ade80' : '#fb7185'}">Over ${r.o - vgO >= 0 ? '+' : '−'}${(Math.abs(r.o - vgO) * 100).toFixed(1)}%</b>` : '<span class="muted">—</span>'}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <div class="xs muted">Model median total <b>${s.medTotal}</b> (avg ${esc(B)} ${s.avgAway.toFixed(1)} + ${esc(A)} ${s.avgHome.toFixed(1)}).${L0 == null ? ' No Vegas total posted yet, so the rows are centred on the model.' : ''}</div>`;
+  // player props
+  const MK = { nba_pts: 'PTS', nba_reb: 'REB', nba_ast: 'AST', nba_3pm: '3PM', nba_pra: 'PRA', nba_stl: 'STL', nba_blk: 'BLK', pass_yds: 'Pass yds', rush_yds: 'Rush yds', rec_yds: 'Rec yds', rec: 'Rec', pass_td: 'Pass TD', nhl_sog: 'SOG', nhl_pts: 'Pts', nhl_ast: 'Ast', nhl_saves: 'Saves' };
+  const props = (s.players || []).filter(r => !r.binary && MK[r.market] && r.mean > 0);
+  if (!props.length) return tot;
+  const mkList = [...new Set(props.map(r => r.market))];
+  if (!SB.ouMk || !mkList.includes(SB.ouMk)) SB.ouMk = mkList[0];
+  const rowsP = props.filter(r => r.market === SB.ouMk && (!SB.ouTeam || r.team === SB.ouTeam)).map(r => {
+    const bk = STORE.propBook[r.id], hasV = bk && bk.line != null, line = hasV ? bk.line : r.fair ?? Math.max(0.5, Math.round(r.mean * 2) / 2 - 0.5);
+    const pr = probAtLine(r, line), d = pr.over + pr.under || 1, mo = pr.over / d, vo = hasV && bk.over && bk.under ? devig(bk.over, bk.under) : null;
+    return { r, bk, hasV, line, mo, vo, edge: vo == null ? null : mo - vo };
+  }).sort((x, y) => (y.edge == null ? -1 : Math.abs(y.edge)) - (x.edge == null ? -1 : Math.abs(x.edge)) || y.r.mean - x.r.mean);
+  const nV = props.filter(r => STORE.propBook[r.id]?.line != null).length;
+  return `${tot}
+    <div class="sb-ouh"><b class="sm">Player props</b>
+      <div class="sb-chips">${mkList.map(m => `<button type="button" class="btn-soft xs ${m === SB.ouMk ? 'on' : ''}" data-oumk="${m}">${MK[m]}</button>`).join('')}</div>
+      <div class="sb-chips">${['', B, A].map(t => `<button type="button" class="btn-soft xs ${(SB.ouTeam || '') === t ? 'on' : ''}" data-outm="${esc(t)}">${t ? esc(t) : 'Both'}</button>`).join('')}</div></div>
+    <div class="sb-tbl"><table class="xs mono sb-ou"><thead><tr><th>Player</th><th>Model proj</th><th>Line</th><th>Model over</th><th>Model under</th><th>Vegas O / U</th><th>Vegas over (no-vig)</th><th>Model vs Vegas</th></tr></thead><tbody>
+    ${rowsP.map(({ r, bk, hasV, line, mo, vo, edge }) => `<tr><td><span style="color:${r.team === A ? SB_TEAL : SB_CORAL}">${esc(r.team)}</span> ${esc(r.name)}</td><td><b>${r.mean.toFixed(1)}</b></td>
+      <td>${line}${hasV ? ' <span class="sb-vtag">VEGAS</span>' : ' <span class="muted">model</span>'}</td><td class="${mo >= 0.5 ? 'g' : ''}">${pct(mo)}</td><td class="${mo < 0.5 ? 'g' : ''}">${pct(1 - mo)}</td>
+      <td>${hasV ? `${sbFmtMl(bk.over) || '—'} / ${sbFmtMl(bk.under) || '—'}` : '<span class="muted">not loaded</span>'}</td><td>${vo != null ? pct(vo) : '<span class="muted">—</span>'}</td>
+      <td>${edge != null ? `<b style="color:${Math.abs(edge) < 0.02 ? 'var(--muted)' : '#4ade80'}">${edge >= 0 ? 'Over' : 'Under'} +${(Math.abs(edge) * 100).toFixed(1)}%</b>` : '<span class="muted">—</span>'}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="xs muted">Model % = chance the player goes over/under that line from his projection. ${nV ? `Vegas prop lines loaded for ${nV} player markets in this game.` : 'No Vegas prop lines loaded for this game yet, so each row uses the model\'s own fair line.'} Prop lines show here once they've been loaded in the Simulator or Prop Finder. This tab never loads them, so it costs no credits.</div>`;
+}
 /* ---------- 5. 100-dot "not a sure thing" grid ---------- */
 function sbDotsHtml(ev, s) {
   const homeFav = s.pHome >= s.pAway, fav = homeFav ? ev.homeAbbr : ev.awayAbbr, dog = homeFav ? ev.awayAbbr : ev.homeAbbr, dogName = homeFav ? (ev.awayName || ev.awayAbbr) : (ev.homeName || ev.homeAbbr);
@@ -6780,6 +6847,8 @@ function sbInit() {
       else { SBN.speed = +v; document.querySelectorAll('[data-sbc]').forEach(b => b.classList.toggle('on', b.dataset.sbc === v)); }
       return; }
     if (e.target.closest('#sbReplay')) { const ev = sbEvent(); if (ev && SB.sim) sbHist(ev, SB.sim); return; }
+    const om = e.target.closest('[data-oumk],[data-outm]');
+    if (om) { if (om.dataset.oumk) SB.ouMk = om.dataset.oumk; else SB.ouTeam = om.dataset.outm; const ev = sbEvent(); if (ev && SB.sim) $('sbOU').innerHTML = sbOUHtml(ev, SB.sim); return; }
     if (e.target.closest('#sbMore')) { SB.logN += 25; sbPaintLog(); }
   });
   $('view-breakdown').addEventListener('change', e => { if (e.target.id === 'sbLogAll') { SB.logAll = e.target.checked; sbPaintLog(); } });
