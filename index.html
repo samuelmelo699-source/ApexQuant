@@ -6286,7 +6286,7 @@ function sbCourtSvg(sp, ev) {
 }
 function sbBroadcast(ev, s) {
   const host = $('sbBroad'); if (!host) return;
-  if (ev.sport === 'NBA' || ev.sport === 'CBB') { let T = null; try { T = sbNbaTeams(ev, s); } catch {} if (T) { SBN.paused = false; return sbNbaBroadcast(ev, s, T); } }   // full players + box score
+  if (ev.sport === 'NBA' || ev.sport === 'CBB') { let T = null; try { T = sbNbaTeams(ev, s); } catch {} if (T) { SBN.paused = false; SBN.done = false; return sbNbaBroadcast(ev, s, T); } }   // full players + box score
   const n = s.n, rng = mulberry32((hashStr(ev.eventId) ^ (SB.pick * 2654435761)) >>> 0), idx = Math.floor(rng() * n);
   const a = s.simA[idx], h = s.simH[idx], sc = sbGameScript(ev, a, h, (hashStr(ev.eventId) + idx) >>> 0), per = sc.per, sp = ev.sport;
   const nPl = sp === 'NBA' || sp === 'CBB' ? 5 : sp === 'NHL' ? 6 : 11;
@@ -6308,7 +6308,7 @@ function sbBroadcast(ev, s) {
 }
 function sbAnimateGame(ev, sc, A, H, nPl) {
   const token = ++SB.anim, per = sc.per, perMs = 3200, total = per.n * perMs;
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduce = false;   // the sample game is the point of this view: always play it (Windows 'animation effects off' used to skip it)
   const pls = [...document.querySelectorAll('#sbPlayers .sb-pl')], ball = $('sbBall'), pops = $('sbPops');
   const rng = mulberry32(hashStr(ev.eventId) + A * 31 + H);
   const ph = pls.map(() => [rng() * 6.28, rng() * 6.28, 0.6 + rng() * 0.8]);
@@ -6520,7 +6520,7 @@ function sbNbaBroadcast(ev, s, T) {
     <div class="sb-bug"><div class="sb-tm" style="--c:${SB_CORAL}"><span>${esc(ev.awayAbbr)}</span><b id="sbBa">0</b></div><div class="sb-tm" style="--c:${SB_TEAL}"><span>${esc(ev.homeAbbr)}</span><b id="sbBh">0</b></div>
       <div class="sb-clk"><span id="sbBp">${per.lab}1</span><b id="sbBc">${per.len}:00</b></div><div class="sb-tick" id="sbTick">TIP-OFF</div></div>
   </div>
-  <div class="sb-ctl"><button type="button" class="btn-soft xs" data-sbc="pause" id="sbPause">⏸ Pause</button>${[1, 2, 4, 8].map(v => `<button type="button" class="btn-soft xs ${SBN.speed === v ? 'on' : ''}" data-sbc="${v}">${v}×</button>`).join('')}<button type="button" class="btn-soft xs" data-sbc="end">⏭ Final</button></div>
+  <div class="sb-ctl"><button type="button" class="btn-soft xs on" data-sbc="play" id="sbPlay">▶ Play</button><button type="button" class="btn-soft xs" data-sbc="pause" id="sbPause">⏸ Pause</button>${[1, 2, 4, 8].map(v => `<button type="button" class="btn-soft xs ${SBN.speed === v ? 'on' : ''}" data-sbc="${v}">${v}×</button>`).join('')}<button type="button" class="btn-soft xs" data-sbc="end">⏭ Final</button></div>
   <div class="sb-facts">
     <div class="sb-fact"><div class="xs muted">Jump ball</div><div><b>${esc(sc.jA.name)}</b> vs <b>${esc(sc.jH.name)}</b></div><div class="xs" id="sbTipRes">…</div></div>
     <div class="sb-fact"><div class="xs muted">First shot</div><div id="sbFsRes">…</div></div>
@@ -6582,10 +6582,16 @@ function sbNbaAnimate(ev, sc, A, H, T) {
     shown = plays.length - 1; five = { a: T.a.starters, h: T.h.starters };
     setTxt('sbBa', A); setTxt('sbBh', H); setTxt('sbMa', A); setTxt('sbMh', H); setTxt('sbBp', 'FINAL'); setTxt('sbMp', 'FINAL'); setTxt('sbBc', ''); paintLine(per.n, true); paintBox();
     setTxt('sbTick', `FINAL · ${H > A ? ev.homeAbbr : ev.awayAbbr} WINS ${Math.max(A, H)}–${Math.min(A, H)} · ONE OF ${SB.sim.n.toLocaleString()} SIMS`);
-    const pz = $('sbPause'); if (pz) pz.disabled = true;
+    SBN.done = true; const pz = $('sbPause'); if (pz) pz.classList.remove('on'); const pl = $('sbPlay'); if (pl) { pl.textContent = '↻ Replay'; pl.classList.remove('on'); }
+    // leave everyone on the floor (post-game spots) instead of an empty court
+    SW = stage.clientWidth || 1; SH = stage.clientHeight || 1; spr.setAttribute('viewBox', `0 0 ${SW} ${SH}`);
+    const base = SW / 940 * (SW < 560 ? 1.45 : 0.95);
+    for (const id in g) { const e = g[id]; if (!e) continue; const k = +id[1], [px, py, dk] = proj(id[0] === 'a' ? 380 - k * 28 : 560 + k * 28, 150 + k * 50); e.setAttribute('transform', `translate(${px.toFixed(1)} ${py.toFixed(1)}) scale(${(base * dk).toFixed(3)})`); }
+    refs.forEach((e, r) => { const [px, py, dk] = proj(470, 60 + r * 160); e.setAttribute('transform', `translate(${px.toFixed(1)} ${py.toFixed(1)}) scale(${(base * dk * 0.95).toFixed(3)})`); });
+    bench.forEach(e => { const [px, py, dk] = proj(+e.dataset.bx, -26); e.setAttribute('transform', `translate(${px.toFixed(1)} ${py.toFixed(1)}) scale(${(base * dk * 0.8).toFixed(3)})`); });
+    { const [px, py] = proj(470, 250); ball.setAttribute('cx', px); ball.setAttribute('cy', py - 4); sh.setAttribute('cx', px); sh.setAttribute('cy', py); }
   };
   SBN.finish = finish;
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
   const frame = now => {
     if (token !== SBN.tok || !document.body.contains(ball)) return;
     const dt = Math.min(64, now - last); last = now;
@@ -6729,7 +6735,6 @@ function sbHist(ev, s) {
     if (upto >= n) $('sbWon').innerHTML = `<b style="color:${SB_TEAL}">${esc(ev.homeName || ev.homeAbbr)}</b> won <b class="mono">${pct(hw / n)}</b> of them.`;
     else $('sbWon').innerHTML = `<span class="muted">${esc(ev.homeAbbr)} winning ${pct(upto ? hw / upto : 0)} so far…</span>`;
   };
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return paint(n);
   const dur = 2200, t0 = performance.now();
   const step2 = now => { if (token !== SB.hAnim || !document.body.contains(host)) return; const f = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - f, 3); paint(Math.max(1, Math.round(n * e))); if (f < 1) requestAnimationFrame(step2); };
   requestAnimationFrame(step2);
@@ -6863,9 +6868,12 @@ function sbInit() {
     if (e.target.closest('#sbAgain')) { SB.pick++; const ev = sbEvent(); if (ev && SB.sim) sbBroadcast(ev, SB.sim); return; }
     const c = e.target.closest('[data-sbc]');
     if (c) { const v = c.dataset.sbc;
-      if (v === 'pause') { SBN.paused = !SBN.paused; c.textContent = SBN.paused ? '▶ Play' : '⏸ Pause'; }
+      if (v === 'pause') { if (!SBN.done) { SBN.paused = true; $('sbPause')?.classList.add('on'); $('sbPlay')?.classList.remove('on'); } }
+      else if (v === 'play') {
+        if (SBN.done) { const ev = sbEvent(); if (ev && SB.sim) sbBroadcast(ev, SB.sim); }   // replay the same game from the tip
+        else { SBN.paused = false; $('sbPlay')?.classList.add('on'); $('sbPause')?.classList.remove('on'); } }
       else if (v === 'end') { SBN.tok++; SBN.finish?.(); }
-      else { SBN.speed = +v; document.querySelectorAll('[data-sbc]').forEach(b => b.classList.toggle('on', b.dataset.sbc === v)); }
+      else { SBN.speed = +v; document.querySelectorAll('[data-sbc]').forEach(b => { if (/^\d+$/.test(b.dataset.sbc)) b.classList.toggle('on', b.dataset.sbc === v); }); }
       return; }
     if (e.target.closest('#sbReplay')) { const ev = sbEvent(); if (ev && SB.sim) sbHist(ev, SB.sim); return; }
     const om = e.target.closest('[data-oumk],[data-outm]');
