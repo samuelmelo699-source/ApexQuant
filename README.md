@@ -109,6 +109,15 @@ yds, REC, rec yds, TD; TGT, REC, rec yds, TD, target share), each tagged with th
 allowed to the position over its last 5 games; the opponent defense's pass/rush yards, pass/rush TDs and points
 allowed ranks; plays-per-game rank. Slate projections: Pass / Rush / Rec yards and receptions.
 
+## 🔬 Sim Breakdown (any sport)
+Pick a game to see what the model's own simulation says, built from ratings, injuries and home edge with the betting lines blanked out. Opening this tab never calls The Odds API: it uses data already loaded, ESPN results (free) and the local prediction log, and odds autofill is switched off while it's open.
+1. **Matchup ratings**: offense, defense, pace, last-10 form and injury cost for both teams, shown as side-by-side bars.
+2. **One sample sim**: a single simulated game played out in broadcast style, with the score counting up by period ("One game proves nothing.").
+3. **Margin histogram**: every sim's final margin, with away wins in coral to the left of zero and home wins in teal to the right, plus an animated sim counter. Positive margins are shifted down by 1 before binning so the bin next to zero isn't short.
+4. **Results**: win probability, median margin and median total.
+5. **Not a sure thing**: a 100-dot grid with the underdog's wins in coral.
+6. **Model vs. reality**: past graded games, showing the projection next to the actual score, misses included, plus running accuracy.
+
 ## Prop Outliers API budget
 Prop Outliers and its moneyline tool cover **NBA and NFL only** (other sports can't trigger requests there; the
 Simulator / Prop Finder line loaders are unchanged). Their Odds API calls go through `olOddsGet`: identical
