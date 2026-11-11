@@ -3,13 +3,15 @@
 import { chromium } from 'playwright';
 const b = await chromium.launch(), p = await b.newPage();
 await p.route('**/api/odds/**', r => r.request().url().includes('/ping') ? r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"key":false}' }) : r.abort());
+p.on('requestfailed', r => { if (/espn/.test(r.url())) console.log('FAIL', r.url().slice(0, 140), r.failure()?.errorText); });
+p.on('response', r => { if (/espn.*scoreboard/.test(r.url())) console.log('RESP', r.status(), r.url().slice(0, 140)); });
 await p.goto('https://modelcitizenapp.netlify.app/', { waitUntil: 'domcontentloaded' });
 await p.waitForTimeout(6000);
 const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 160)); });
 console.log('PILLS', await p.evaluate(() => [...document.querySelectorAll('#sportPills [data-sport]')].map(x => x.dataset.sport + (x.offsetParent ? '' : '(hidden)')).join(' ')));
 await p.evaluate(() => { const b = document.querySelector('#sportPills [data-sport="CBB"]'); if (b) b.click(); else if (typeof switchSport === 'function') switchSport('CBB'); });
 for (let i = 0; i < 40; i++) { await p.waitForTimeout(3000); const ok = await p.evaluate(() => Boolean(REG.autoAt?.CBB) && !APP.loading); if (ok) break; }
-console.log('STATE', JSON.stringify(await p.evaluate(() => ({ sport: APP.sport, loading: APP.loading, evs: [...REG.events.values()].filter(e => e.sport === 'CBB').length, autoAt: REG.autoAt, log: (window.LOG_SUMS || window.REQLOG || []).slice?.(-8) })))); console.log('ERRS', errs.slice(0, 8));
+console.log('STATE', JSON.stringify(await p.evaluate(() => ({ sport: APP.sport, loading: APP.loading, evs: [...REG.events.values()].filter(e => e.sport === 'CBB').length, autoAt: REG.autoAt, log: (window.LOG_SUMS || window.REQLOG || []).slice?.(-8) })))); console.log('ERRS ' + JSON.stringify(errs.slice(0, 10)));
 await p.waitForTimeout(3000);
 const out = await p.evaluate(() => {
   const res = { meta: REG.autoMeta?.CBB, lgTotal: REG.leagueTotal?.CBB, teams: Object.keys(REG.auto).filter(k => k.startsWith('CBB:')).length, rows: [] };
