@@ -293,6 +293,18 @@
 .sb-vg{border-top:1px dashed var(--line-2);padding-top:.35rem;margin-top:.15rem;color:#fcd34d}.sb-vg b{color:#fde68a}
 .sb-tbl table.sb-ou td,.sb-tbl table.sb-ou th{text-align:right;white-space:nowrap}.sb-tbl table.sb-ou td:first-child,.sb-tbl table.sb-ou th:first-child{text-align:left}.sb-tbl table.sb-ou th{vertical-align:bottom}.sb-ou td.g{color:#4ade80;font-weight:700}.sb-ou tr.vg td{background:rgba(251,191,36,.07)}
 .sb-vtag{font-size:.58rem;font-weight:800;color:#0b1220;background:#fbbf24;border-radius:4px;padding:0 .25rem;vertical-align:middle}
+.sb-top{display:flex;gap:.5rem;align-items:center}.sb-top .sb-search{flex:1;min-width:0}
+.sb-tipbtn{flex:0 0 auto;font-weight:800;font-size:.85rem;padding:.5rem .85rem;border-radius:10px;border:1px solid #f97316;background:rgba(249,115,22,.12);color:#fdba74;cursor:pointer}.sb-tipbtn.on{background:#f97316;color:#1a0d02}
+.sb-tips{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:.55rem;margin:.2rem 0 .4rem}
+.sb-tip{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:.32rem;padding:.6rem .7rem;border-radius:12px;border:1px solid var(--line-2);background:var(--panel-2);font-size:.8rem;color:var(--text)}
+.sb-tip:hover{border-color:#f97316}.sb-tip.on{border-color:#2dd4bf;box-shadow:0 0 0 1px #2dd4bf inset}
+.sb-tiph{display:flex;justify-content:space-between;gap:.4rem}.sb-tiph span{color:var(--muted);font-size:.72rem}
+.sb-tipj{display:grid;grid-template-columns:2.6rem 1fr auto;gap:.4rem;align-items:center}.sb-tipj>div:first-child{font-weight:800}
+.sb-tipbar{display:flex;height:7px;border-radius:4px;overflow:hidden}.sb-tipbar i{display:block;height:100%}
+.sb-tipf{font-size:.74rem;color:var(--muted)}.sb-tipf b{color:var(--text)}
+.sb-sts{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.15rem}.sb-sth{font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-bottom:.1rem}
+.sb-str{display:grid;grid-template-columns:1fr auto 2.6rem;gap:.3rem;font-size:.72rem;padding:.08rem 0}.sb-str span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sb-str b{text-align:right}
+.sb-str.top{color:#fde68a}.sb-str.top b{color:#fbbf24}
 .sb-ldp{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.5rem 0 .2rem;padding:.55rem .65rem;border:1px solid rgba(251,191,36,.35);border-radius:12px;background:rgba(251,191,36,.06)}
 .sb-loadbtn{font-weight:800;font-size:.9rem;padding:.55rem 1rem;border-radius:10px;border:0;cursor:pointer;color:#1a1305;background:linear-gradient(180deg,#fde68a,#f59e0b);box-shadow:0 2px 10px rgba(245,158,11,.35)}
 .sb-loadbtn.ok{background:linear-gradient(180deg,#bbf7d0,#22c55e);box-shadow:0 2px 10px rgba(34,197,94,.3)}.sb-loadbtn:disabled{opacity:.6;cursor:wait}
@@ -663,7 +675,8 @@
         <h2 class="sm xb">🔬 Sim Breakdown</h2>
         <p class="note" style="margin:0">What the model's simulation says about one game: the ratings that go in, one sample game, every sim's final margin, and how often the favourite still loses. Built only from the model's ratings, injuries and home edge. It never uses the betting lines and never spends odds-API credits.</p>
       </div>
-      <input type="search" id="sbSearch" class="sb-search" placeholder="Search games: team or player…" autocomplete="off">
+      <div class="sb-top"><input type="search" id="sbSearch" class="sb-search" placeholder="Search games: team or player…" autocomplete="off"><button type="button" class="sb-tipbtn" id="sbTipsBtn">🏀 Jump tips</button></div>
+      <div id="sbTips" class="hidden"></div>
       <div id="sbGames" class="sb-games"></div>
     </div>
     <div id="sbBody" class="stack"></div>
@@ -6175,6 +6188,7 @@ function renderBreakdown(keepAnim) {
       const when = e.state === 'pre' ? new Date(e.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : esc(e.statusText || (e.state === 'post' ? 'Final' : 'Live'));
       return `<button type="button" class="sb-g ${ev && e.eventId === ev.eventId ? 'on' : ''}" data-sbev="${esc(e.eventId)}"><b>${esc(e.awayAbbr)} @ ${esc(e.homeAbbr)}</b><span>${when}</span></button>`;
     }).join('');
+  { const tb = $('sbTipsBtn'); if (tb) tb.classList.toggle('hidden', APP.sport !== 'NBA'); const tp = $('sbTips'); if (tp) { if (APP.sport !== 'NBA') { tp.classList.add('hidden'); SB.tipsOpen = false; tb?.classList.remove('on'); } else if (SB.tipsOpen) tp.innerHTML = sbTipsHtml(); } }
   if (!ev) { $('sbBody').innerHTML = ''; return; }
   if (keepAnim && SB.eid === ev.eventId && SB.sim && $('sbRatings')) { $('sbRatings').innerHTML = sbRatingsHtml(ev, SB.sim); return; }   // late data: refresh the ratings only, don't restart the animations
   SB.eid = ev.eventId;
@@ -6681,6 +6695,69 @@ function sbNbaAnimate(ev, sc, A, H, T) {
   requestAnimationFrame(frame);
 }
 
+/* ---------- Jump tips: every NBA game's opening tip at a glance (free: ESPN box scores only) ---------- */
+// the 10 starters and each one's chance to score the game's first points, from real data only:
+// P(team scores first) from the tip (jump records × how often the tip winner scores first) × the player's share of
+// his team's first shots in recent box scores (+1 smoothing). No projections involved.
+function sbTipStarters(ev, t) {
+  const official = REG.pregame[`NBA:${ev.eventId}`]?.starters || {}, out = {};
+  for (const side of ['a', 'h']) {
+    const tid = side === 'a' ? ev.awayTeamId : ev.homeTeamId, pTip = side === 'h' ? t.pHome : t.pAway;
+    const pTeam = pTip * t.rFirst + (1 - pTip) * (1 - t.rFirst);
+    let five = [], conf = Boolean(official[String(tid)]?.length);
+    if (conf) five = official[String(tid)].map(id => { const r = REG.players.get(playerKey('NBA', tid, id)); return { id: String(id), name: r?.playerName || '?' }; });
+    else try { five = buildSlots('NBA', tid, ev).filter(x => x.player && /^S\d/.test(x.slot)).map(x => ({ id: String(x.player.playerId), name: x.player.playerName })); } catch {}
+    const FS = firstShotStats(tid), ids = new Set(five.map(x => x.id));
+    const bench = Object.entries(FS.cnt).filter(([id]) => !ids.has(id)).reduce((a, [, v]) => a + v, 0);
+    const Wd = five.reduce((a, x) => a + (FS.cnt[x.id] || 0) + 1, 0) + bench + 0.5;
+    out[side] = { pTeam, conf, n: FS.n, five: five.map(x => ({ ...x, shots: FS.cnt[x.id] || 0, made: FS.made[x.id] || 0, p: pTeam * 0.97 * ((FS.cnt[x.id] || 0) + 1) / Wd })).sort((a, b) => b.p - a.p) };
+  }
+  return out;
+}
+const sbEtDay = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'America/New_York' });
+function sbTipsHtml() {
+  // tonight only: the first ET day that still has games (the slate can hold several days)
+  let evs = sbEvents().filter(e => e.state !== 'post').sort((a, b) => new Date(a.start) - new Date(b.start));
+  if (evs.length) { const d0 = sbEtDay(evs[0].start); evs = evs.filter(e => sbEtDay(e.start) === d0); }
+  if (!evs.length) return '<div class="xs muted">No NBA games left on the slate.</div>';
+  const TS = tipStats();
+  if (!TS.games) return `<div class="xs muted">${SB.tipLoading ? '⏳ Loading recent jump balls from ESPN box scores…' : 'No jump-ball history loaded yet.'}</div>`;
+  const rec = j => j ? `<b>${esc(j.name)}</b><span class="mono muted"> ${j.w}-${j.n - j.w}</span>` : '<span class="muted">unknown</span>';
+  const cards = evs.map(ev => {
+    const t = tipFor(ev, TS), pf = Math.max(t.pHome, t.pAway), homeFav = t.pHome >= t.pAway, fav = homeFav ? ev.homeAbbr : ev.awayAbbr;
+    const sf = pf * t.rFirst + (1 - pf) * (1 - t.rFirst);
+    const posted = Object.keys(REG.pregame[`NBA:${ev.eventId}`]?.starters || {}).length > 0;
+    const when = ev.state === 'pre' ? new Date(ev.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : esc(ev.statusText || 'Live');
+    return `<button type="button" class="sb-tip ${ev.eventId === SB.eid ? 'on' : ''}" data-sbev="${esc(ev.eventId)}">
+      <div class="sb-tiph"><b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b><span>${when}${posted ? ' · ✅ starters' : ''}</span></div>
+      <div class="sb-tipj"><div style="color:${SB_CORAL}">${esc(ev.awayAbbr)}</div><div>${rec(t.away)}</div><div class="mono" style="color:${SB_CORAL}">${pct(t.pAway, 0)}</div></div>
+      <div class="sb-tipbar"><i style="width:${(t.pAway * 100).toFixed(1)}%;background:${SB_CORAL}"></i><i style="width:${(t.pHome * 100).toFixed(1)}%;background:${SB_TEAL}"></i></div>
+      <div class="sb-tipj"><div style="color:${SB_TEAL}">${esc(ev.homeAbbr)}</div><div>${rec(t.home)}</div><div class="mono" style="color:${SB_TEAL}">${pct(t.pHome, 0)}</div></div>
+      <div class="sb-tipf">Wins the tip: <b style="color:${homeFav ? SB_TEAL : SB_CORAL}">${esc(fav)} ${pct(pf, 0)}</b> · Scores first: <b>${esc(fav)} ${pct(sf, 0)}</b></div>
+      ${(() => { const S = sbTipStarters(ev, t), all = [...S.a.five.map(x => ({ ...x, sd: 'a' })), ...S.h.five.map(x => ({ ...x, sd: 'h' }))].sort((x, y) => y.p - x.p), top = all[0];
+        if (!all.length) return '';
+        const col = (sd, abbr, c) => `<div class="sb-st"><div class="sb-sth" style="color:${c}">${esc(abbr)} starters${S[sd].conf ? ' ✅' : ''}</div>${S[sd].five.map(x => `<div class="sb-str ${x === top || (top && x.id === top.id) ? 'top' : ''}"><span>${esc(x.name)}</span><span class="mono muted" title="took his team's first shot / made his team's first basket, last ${S[sd].n} games">${x.shots}/${S[sd].n}</span><b class="mono">${pct(x.p, 0)}</b></div>`).join('')}</div>`;
+        return `<div class="sb-sts">${col('a', ev.awayAbbr, SB_CORAL)}${col('h', ev.homeAbbr, SB_TEAL)}</div>
+          ${top ? `<div class="sb-tipf">Most likely first scorer: <b style="color:${top.sd === 'h' ? SB_TEAL : SB_CORAL}">${esc(top.name)} ${pct(top.p, 1)}</b></div>` : ''}`; })()}
+    </button>`;
+  }).join('');
+  return `<div class="sb-tips">${cards}</div><div class="xs muted">Real data only, from ${TS.games} recent NBA box scores: each team's jumper is whoever usually takes their opening tip (tonight's starters once posted), with his tip record (W-L). The tip winner scores first about ${pct(TS.rFirst, 0)} of the time. Each starter's % = his team's chance to score first × how often he took his team's first shot recently (the x/y column). ✅ = official starters posted; otherwise the projected five. Tap a game to open its breakdown.</div>`;
+}
+async function sbToggleTips() {
+  const el = $('sbTips'), btn = $('sbTipsBtn'); if (!el) return;
+  SB.tipsOpen = !SB.tipsOpen; el.classList.toggle('hidden', !SB.tipsOpen); btn?.classList.toggle('on', SB.tipsOpen);
+  if (!SB.tipsOpen) return;
+  el.innerHTML = sbTipsHtml();
+  if (tipStats().games >= 20 || SB.tipLoading) return;
+  // not enough jump-ball history in this browser yet: pull recent NBA box scores from ESPN (free, no odds credits)
+  SB.tipLoading = true; el.innerHTML = sbTipsHtml();
+  try {
+    let evs = sbEvents().filter(e => e.state !== 'post').sort((a, b) => new Date(a.start) - new Date(b.start));
+    if (evs.length) { const d0 = sbEtDay(evs[0].start); evs = evs.filter(e => sbEtDay(e.start) === d0); }
+    if (evs.some(e => !teamGames('NBA', e.homeTeamId).length)) { await seasonResultEvents('NBA'); TEAM_GAMES.memo?.clear?.(); }
+    await ensureBoxes(evs, 6);
+  } catch {} finally { SB.tipLoading = false; if (SB.tipsOpen && $('sbTips')) $('sbTips').innerHTML = sbTipsHtml(); }
+}
 /* ---------- 3. margin histogram with a sim counter ---------- */
 function sbBins(s, upto) {
   const sp = s.ev.sport, poisson = SPORTS[sp].kind === 'poisson';
@@ -6933,6 +7010,7 @@ function sbInit() {
       else { SBN.speed = +v; document.querySelectorAll('[data-sbc]').forEach(b => { if (/^\d+$/.test(b.dataset.sbc)) b.classList.toggle('on', b.dataset.sbc === v); }); }
       return; }
     if (e.target.closest('#sbReplay')) { const ev = sbEvent(); if (ev && SB.sim) sbHist(ev, SB.sim); return; }
+    if (e.target.closest('#sbTipsBtn')) { sbToggleTips(); return; }
     if (e.target.closest('#sbLoadProps')) { const ev = sbEvent(); if (ev && SB.sim) sbLoadProps(ev, SB.sim); return; }
     const om = e.target.closest('[data-oumk],[data-outm]');
     if (om) { if (om.dataset.oumk) SB.ouMk = om.dataset.oumk; else SB.ouTeam = om.dataset.outm; const ev = sbEvent(); if (ev && SB.sim) $('sbOU').innerHTML = sbOUHtml(ev, SB.sim); return; }
