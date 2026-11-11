@@ -307,6 +307,9 @@
 .sb-tipf{font-size:.74rem;color:var(--muted)}.sb-tipf b{color:var(--text)}
 .sb-sts{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.15rem}.sb-sth{font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-bottom:.1rem}
 .sb-str{display:grid;grid-template-columns:1fr auto 2.6rem;gap:.3rem;font-size:.72rem;padding:.08rem 0}.sb-str span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sb-str b{text-align:right}
+.sb-ftteam{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;font-size:.85rem}
+.sb-tbl table.sb-ftd td,.sb-tbl table.sb-ftd th{text-align:right;white-space:nowrap}.sb-tbl table.sb-ftd td:first-child,.sb-tbl table.sb-ftd th:first-child{text-align:left}
+.sb-ftbar{width:38%;min-width:80px}.sb-ftbar i{display:block;height:8px;border-radius:4px;min-width:2px}
 .sb-strf{grid-template-columns:1fr auto 2.6rem}.sb-strf i{font-style:normal;font-size:.62rem}
 .sb-str.top{color:#fde68a}.sb-str.top b{color:#fbbf24}
 .sb-ldp{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.5rem 0 .2rem;padding:.55rem .65rem;border:1px solid rgba(251,191,36,.35);border-radius:12px;background:rgba(251,191,36,.06)}
@@ -6217,6 +6220,7 @@ function renderBreakdown(keepAnim) {
       <div id="sbBroad"></div><p class="sb-cap">One game proves nothing.</p></div>
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">3</span><h3>Every sim, by final margin</h3><button type="button" class="btn-soft xs" id="sbReplay">↻ Replay</button></div><div id="sbHist"></div></div>
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">4</span><h3>Results</h3></div><div id="sbCards">${sbCardsHtml(ev, s)}</div></div>
+    ${ev.sport === 'NFL' || ev.sport === 'CFB' ? `<div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">🏈</span><h3>First TD scorer in all ${s.n.toLocaleString()} sims</h3></div><div id="sbFtdAll">${sbFtdAllHtml(ev, s)}</div></div>` : ''}
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">+</span><h3>Overs &amp; unders</h3><span class="xs muted">model % from the sims · Vegas for comparison</span></div><div id="sbOU">${sbOUHtml(ev, s)}</div></div>
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">5</span><h3>Not a sure thing</h3></div><div id="sbDots">${sbDotsHtml(ev, s)}</div></div>
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">6</span><h3>Model vs. reality</h3><label class="xs muted"><input type="checkbox" id="sbLogAll" ${SB.logAll ? 'checked' : ''}> all sports</label></div><div id="sbLog"></div></div>`;
@@ -6839,6 +6843,55 @@ function sbNflTdCard(ev, asBtn = true) {
 }
 const sbNflHasData = () => Object.entries(boxCache()).some(([k, b]) => (k.startsWith('NFL:') || k.startsWith('CFB:')) && b.td);
 
+/* ---------- NFL: who scores the first touchdown, counted over every sim ----------
+   Each sim's final score is split into drives exactly the way the sample game does it (scoring units, punts/turnovers,
+   alternating possessions after a 50/50 coin toss); the first touchdown drive's scorer is drawn by the players'
+   anytime-TD odds. Counting that over all sims gives each player's first-TD share. */
+function sbNflFirstTdAll(ev, s, T) {
+  if (SB.ftdAll?.key === SB.key) return SB.ftdAll;
+  const cand = side => [T[side].qb, ...T[side].rush, ...T[side].tgt].filter((p, i, a) => a.indexOf(p) === i);
+  const C = { a: cand('a'), h: cand('h') }, W = { a: C.a.map(p => p.td + 0.01), h: C.h.map(p => p.td + 0.01) };
+  const WT = { a: W.a.reduce((x, y) => x + y, 0), h: W.h.reduce((x, y) => x + y, 0) };
+  const cnt = new Map(), team = { a: 0, h: 0 }; let none = 0;
+  for (let i = 0; i < s.n; i++) {
+    const rng = mulberry32((hashStr(ev.eventId) + i * 7919) >>> 0), A = s.simA[i], H = s.simH[i];
+    // where each team's first TD drive falls in its own drive list (scoring drives and empty drives interleaved evenly)
+    const firstIdx = pts => {
+      const u = sbSplitUnits('NFL', pts, rng), sc = u.filter(x => x !== 2 && x !== 1), nTd = sc.filter(x => x >= 6).length;
+      if (!nTd) return Infinity;
+      const D = Math.max(11, sc.length + 4), keys = [];
+      for (let k = 0; k < sc.length; k++) keys.push([(k + rng()) / sc.length, true]);
+      for (let k = 0; k < D - sc.length; k++) keys.push([(k + rng()) / (D - sc.length), false]);
+      keys.sort((x, y) => x[0] - y[0]);
+      // the scoring drives are in random order, so each one is a TD with probability nTd / sc.length
+      let pos = 0; for (const [, isScore] of keys) { if (isScore && rng() < nTd / sc.length) return pos; pos++; }
+      return keys.length;
+    };
+    const fa = firstIdx(A), fh = firstIdx(H), recv = rng() < 0.5 ? 'a' : 'h';
+    if (fa === Infinity && fh === Infinity) { none++; continue; }
+    const ord = sd => (sd === 'a' ? fa : fh) * 2 + (sd === recv ? 0 : 1), side = ord('a') < ord('h') ? 'a' : 'h';
+    team[side]++;
+    let r = rng() * WT[side], k = 0; for (; k < W[side].length - 1; k++) { r -= W[side][k]; if (r <= 0) break; }
+    const p = C[side][k], key = side + '|' + p.id; cnt.set(key, (cnt.get(key) || 0) + 1);
+  }
+  const rows = [...cnt.entries()].map(([k, n]) => { const [side, id] = k.split('|'); return { side, p: C[side].find(x => x.id === id), n }; }).sort((x, y) => y.n - x.n);
+  SB.ftdAll = { key: SB.key, rows, team, none, n: s.n };
+  return SB.ftdAll;
+}
+function sbFtdAllHtml(ev, s) {
+  let T = null; try { T = sbNflTeams(ev, s); } catch {}
+  if (!T) return '<div class="xs muted">Player projections aren\'t ready for this game yet.</div>';
+  const R = sbNflFirstTdAll(ev, s, T), n = R.n, max = R.rows[0]?.n || 1, ab = sd => sd === 'a' ? ev.awayAbbr : ev.homeAbbr;
+  const row = x => `<tr><td><span style="color:${x.side === 'a' ? SB_CORAL : SB_TEAL}">${esc(ab(x.side))}</span> ${esc(x.p.name)} <span class="muted">${esc((x.p.slot || '').replace(/\d$/, ''))}</span></td>
+    <td class="sb-ftbar"><i style="width:${(x.n / max * 100).toFixed(1)}%;background:${x.side === 'a' ? SB_CORAL : SB_TEAL}"></i></td><td class="mono">${x.n.toLocaleString()}</td><td class="mono b">${pct(x.n / n, 1)}</td></tr>`;
+  const top = R.rows.slice(0, SB.ftdAllN || 12), rest = R.rows.slice(top.length).reduce((a, x) => a + x.n, 0);
+  return `<div class="sb-ftteam"><span><b style="color:${SB_CORAL}">${esc(ev.awayAbbr)}</b> scored the first TD in <b class="mono">${R.team.a.toLocaleString()}</b> sims (${pct(R.team.a / n, 1)})</span><span><b style="color:${SB_TEAL}">${esc(ev.homeAbbr)}</b> in <b class="mono">${R.team.h.toLocaleString()}</b> (${pct(R.team.h / n, 1)})</span>${R.none ? `<span class="muted">no TD: ${R.none.toLocaleString()} (${pct(R.none / n, 1)})</span>` : ''}</div>
+    <div class="sb-tbl"><table class="xs sb-ftd"><thead><tr><th>First TD scorer</th><th></th><th>Sims</th><th>Share</th></tr></thead><tbody>${top.map(row).join('')}
+      ${rest ? `<tr class="muted"><td>Everyone else</td><td></td><td class="mono">${rest.toLocaleString()}</td><td class="mono">${pct(rest / n, 1)}</td></tr>` : ''}
+      ${R.none ? `<tr class="muted"><td>No touchdown in the game</td><td></td><td class="mono">${R.none.toLocaleString()}</td><td class="mono">${pct(R.none / n, 1)}</td></tr>` : ''}</tbody></table></div>
+    ${R.rows.length > top.length ? `<button type="button" class="btn-soft xs" id="sbFtdMore">Show all ${R.rows.length} players</button>` : ''}
+    <div class="xs muted">Every one of the ${n.toLocaleString()} simulated games was played to its first touchdown: who has the ball first (coin toss), when each team's scoring drives come, and who scores by his anytime-TD odds from the model. This is the model's view; the 🏈 First TD card above uses recent real games only.</div>`;
+}
 /* ---------- NFL sample game: drive-by-drive play-by-play from the model's player projections ----------
    The final score is one of the sims. It is split into scoring drives (TD + PAT / missed PAT / two-point try, field
    goals, safeties) and the rest of the possessions become punts, turnovers and turnovers on downs. Carries, targets,
@@ -7385,6 +7438,7 @@ function sbInit() {
       else { SBN.speed = +v; document.querySelectorAll('[data-sbc]').forEach(b => { if (/^\d+$/.test(b.dataset.sbc)) b.classList.toggle('on', b.dataset.sbc === v); }); }
       return; }
     if (e.target.closest('#sbReplay')) { const ev = sbEvent(); if (ev && SB.sim) sbHist(ev, SB.sim); return; }
+    if (e.target.closest('#sbFtdMore')) { SB.ftdAllN = 99; const ev = sbEvent(); if (ev && SB.sim) $('sbFtdAll').innerHTML = sbFtdAllHtml(ev, SB.sim); return; }
     if (e.target.closest('#sbTipsBtn')) { sbToggleTips(); return; }
     if (e.target.closest('#sbLoadProps')) { const ev = sbEvent(); if (ev && SB.sim) sbLoadProps(ev, SB.sim); return; }
     const om = e.target.closest('[data-oumk],[data-outm]');
