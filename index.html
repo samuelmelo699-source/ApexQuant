@@ -307,6 +307,7 @@
 .sb-tipf{font-size:.74rem;color:var(--muted)}.sb-tipf b{color:var(--text)}
 .sb-sts{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.15rem}.sb-sth{font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-bottom:.1rem}
 .sb-str{display:grid;grid-template-columns:1fr auto 2.6rem;gap:.3rem;font-size:.72rem;padding:.08rem 0}.sb-str span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sb-str b{text-align:right}
+.sb-tbl table.sb-ftd .sb-sep{border-left:1px solid var(--line-2)}.sb-tbl table.sb-ftd tr.sb-grp th{text-align:center;color:var(--text);font-size:.68rem;border-bottom:0}
 .sb-ftteam{display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;font-size:.85rem}
 .sb-tbl table.sb-ftd td,.sb-tbl table.sb-ftd th{text-align:right;white-space:nowrap}.sb-tbl table.sb-ftd td:first-child,.sb-tbl table.sb-ftd th:first-child{text-align:left}
 .sb-ftbar{width:38%;min-width:80px}.sb-ftbar i{display:block;height:8px;border-radius:4px;min-width:2px}
@@ -6881,16 +6882,36 @@ function sbNflFirstTdAll(ev, s, T) {
 function sbFtdAllHtml(ev, s) {
   let T = null; try { T = sbNflTeams(ev, s); } catch {}
   if (!T) return '<div class="xs muted">Player projections aren\'t ready for this game yet.</div>';
-  const R = sbNflFirstTdAll(ev, s, T), n = R.n, max = R.rows[0]?.n || 1, ab = sd => sd === 'a' ? ev.awayAbbr : ev.homeAbbr;
-  const row = x => `<tr><td><span style="color:${x.side === 'a' ? SB_CORAL : SB_TEAL}">${esc(ab(x.side))}</span> ${esc(x.p.name)} <span class="muted">${esc((x.p.slot || '').replace(/\d$/, ''))}</span></td>
-    <td class="sb-ftbar"><i style="width:${(x.n / max * 100).toFixed(1)}%;background:${x.side === 'a' ? SB_CORAL : SB_TEAL}"></i></td><td class="mono">${x.n.toLocaleString()}</td><td class="mono b">${pct(x.n / n, 1)}</td></tr>`;
-  const top = R.rows.slice(0, SB.ftdAllN || 12), rest = R.rows.slice(top.length).reduce((a, x) => a + x.n, 0);
+  const R = sbNflFirstTdAll(ev, s, T), n = R.n, ab = sd => sd === 'a' ? ev.awayAbbr : ev.homeAbbr;
+  const V = STORE.sbTdBook?.[`${ev.sport}:${ev.eventId}`] || null, vAny = k => V?.any?.[k], vFirst = k => V?.first?.[k];
+  const am = o => o == null ? '—' : o > 0 ? `+${o}` : String(o);
+  const edge = (m, v) => v == null ? '<span class="muted">—</span>' : `<b style="color:${Math.abs(m - v) < 0.01 ? 'var(--muted)' : m > v ? '#4ade80' : '#fb7185'}">${m >= v ? '+' : '−'}${(Math.abs(m - v) * 100).toFixed(1)}%</b>`;
+  const rowsBy = new Map((s.players || []).filter(r => r.team === ev.awayAbbr || r.team === ev.homeAbbr).map(r => [`${r.playerId}|${r.market}`, r]));
+  const yardsOf = x => { const mk = /QB/.test(x.p.slot) ? 'pass_yds' : /RB/.test(x.p.slot) ? 'rush_yds' : 'rec_yds'; return rowsBy.get(`${x.p.id}|${mk}`) || rowsBy.get(`${x.p.id}|rec_yds`) || rowsBy.get(`${x.p.id}|rush_yds`) || null; };
+  const all = R.rows.slice(), seen = new Set(all.map(x => x.side + '|' + x.p.id));
+  for (const sd of ['a', 'h']) for (const p of T[sd].all) if (!seen.has(sd + '|' + p.id)) all.push({ side: sd, p, n: 0 });   // players who never scored first still get a row
+  const top = all.slice(0, SB.ftdAllN || 12), rest = R.rows.slice(Math.min(top.length, R.rows.length)).reduce((acc, x) => acc + x.n, 0);
+  const row = x => {
+    const k = normName(x.p.name), pf = x.n / n, va = vAny(k), vf = vFirst(k), any = rowsBy.get(`${x.p.id}|anytime_td`)?.prob ?? x.p.td, y = yardsOf(x);
+    let yCells = '<td class="muted">—</td><td></td><td></td><td></td>';
+    if (y) { const bk = STORE.propBook[y.id], hasV = bk?.line != null, line = hasV ? bk.line : (y.fair ?? Math.round(y.mean) - 0.5), pr = probAtLine(y, line), d = (pr.over + pr.under) || 1, mo = pr.over / d;
+      yCells = `<td class="mono">${y.mean.toFixed(1)} <span class="muted">${y.market === 'pass_yds' ? 'pass' : y.market === 'rush_yds' ? 'rush' : 'rec'}</span></td><td class="mono">${line}${hasV ? ' <span class="sb-vtag">VEGAS</span>' : ' <span class="muted">model</span>'}</td><td class="mono ${mo >= 0.5 ? 'g' : ''}">${pct(mo, 0)}</td><td class="mono ${mo < 0.5 ? 'g' : ''}">${pct(1 - mo, 0)}</td>`; }
+    return `<tr><td><span style="color:${x.side === 'a' ? SB_CORAL : SB_TEAL}">${esc(ab(x.side))}</span> ${esc(x.p.name)} <span class="muted">${esc((x.p.slot || '').replace(/\d$/, ''))}</span></td>
+      <td class="mono">${x.n.toLocaleString()}</td><td class="mono b">${pct(pf, 1)}</td><td class="mono muted">${pf > 0 ? am(toAmerican(pf)) : '—'}</td><td class="mono">${vf ? `${am(vf.best.price)} <span class="muted">${pct(vf.fair, 1)}</span>` : '<span class="muted">—</span>'}</td><td>${edge(pf, vf?.fair)}</td>
+      <td class="mono b sb-sep">${pct(any, 0)}</td><td class="mono">${va ? `${am(va.best.price)} <span class="muted">${pct(va.fair, 0)}${va.oneSided ? '*' : ''}</span>` : '<span class="muted">—</span>'}</td><td>${edge(any, va?.fair)}</td>
+      <td class="sb-sep"></td>${yCells}</tr>`;
+  };
+  const loaded = V ? Math.round((Date.now() - V.t) / 60000) : null;
   return `<div class="sb-ftteam"><span><b style="color:${SB_CORAL}">${esc(ev.awayAbbr)}</b> scored the first TD in <b class="mono">${R.team.a.toLocaleString()}</b> sims (${pct(R.team.a / n, 1)})</span><span><b style="color:${SB_TEAL}">${esc(ev.homeAbbr)}</b> in <b class="mono">${R.team.h.toLocaleString()}</b> (${pct(R.team.h / n, 1)})</span>${R.none ? `<span class="muted">no TD: ${R.none.toLocaleString()} (${pct(R.none / n, 1)})</span>` : ''}</div>
-    <div class="sb-tbl"><table class="xs sb-ftd"><thead><tr><th>First TD scorer</th><th></th><th>Sims</th><th>Share</th></tr></thead><tbody>${top.map(row).join('')}
-      ${rest ? `<tr class="muted"><td>Everyone else</td><td></td><td class="mono">${rest.toLocaleString()}</td><td class="mono">${pct(rest / n, 1)}</td></tr>` : ''}
-      ${R.none ? `<tr class="muted"><td>No touchdown in the game</td><td></td><td class="mono">${R.none.toLocaleString()}</td><td class="mono">${pct(R.none / n, 1)}</td></tr>` : ''}</tbody></table></div>
-    ${R.rows.length > top.length ? `<button type="button" class="btn-soft xs" id="sbFtdMore">Show all ${R.rows.length} players</button>` : ''}
-    <div class="xs muted">Every one of the ${n.toLocaleString()} simulated games was played to its first touchdown: who has the ball first (coin toss), when each team's scoring drives come, and who scores by his anytime-TD odds from the model. This is the model's view; the 🏈 First TD card above uses recent real games only.</div>`;
+    ${OL_SPORTS[ev.sport] && ev.state !== 'post' ? `<div class="sb-ldp"><button type="button" class="sb-loadbtn ${loaded !== null && loaded < 60 ? 'ok' : ''}" data-sbload="1">${loaded !== null && loaded < 60 ? `✓ Vegas TD odds loaded · ${Math.max(1, 60 - loaded)} min left` : '⬇ Load Vegas TD &amp; prop lines'}</button><span class="xs muted">${V ? `First TD and anytime TD odds from ${loaded} min ago (best price shown, % = no-vig).` : 'Loads this game\'s Vegas first TD, anytime TD and yardage lines in one tap (the same button as below; kept for 1 hour).'}</span></div>` : ''}
+    <div class="sb-tbl"><table class="xs sb-ftd"><thead>
+      <tr class="sb-grp"><th></th><th colspan="5">First TD scorer</th><th colspan="3" class="sb-sep">Anytime TD</th><th class="sb-sep"></th><th colspan="4">Yards prop</th></tr>
+      <tr><th>Player</th><th>Sims</th><th>Model</th><th title="the model's fair odds">Fair</th><th title="best Vegas price and no-vig %">Vegas</th><th>Model vs Vegas</th><th class="sb-sep">Model</th><th>Vegas</th><th>Model vs Vegas</th><th class="sb-sep"></th><th>Proj</th><th>Line</th><th>Over</th><th>Under</th></tr></thead>
+      <tbody>${top.map(row).join('')}
+      ${rest ? `<tr class="muted"><td>Everyone else</td><td class="mono">${rest.toLocaleString()}</td><td class="mono">${pct(rest / n, 1)}</td><td colspan="11"></td></tr>` : ''}
+      ${R.none ? `<tr class="muted"><td>No touchdown in the game</td><td class="mono">${R.none.toLocaleString()}</td><td class="mono">${pct(R.none / n, 1)}</td><td colspan="11"></td></tr>` : ''}</tbody></table></div>
+    ${all.length > top.length ? `<button type="button" class="btn-soft xs" id="sbFtdMore">Show all ${all.length} players</button>` : ''}
+    <div class="xs muted">First TD "Model" = share of the ${n.toLocaleString()} sims in which he scored the game's first touchdown; "Fair" = those odds with no vig. Anytime TD "Model" = the model's chance he scores at any point. Vegas = best price across books with its no-vig %${V && Object.values(V.any || {}).some(a => a.oneSided) ? ' (* only "Yes" offered, so ~7% vig removed)' : ''}. Yards prop = his main yardage market: model projection, the line (Vegas once loaded, otherwise the model's), and the model's over/under %. Green = model higher than Vegas.</div>`;
 }
 /* ---------- NFL sample game: drive-by-drive play-by-play from the model's player projections ----------
    The final score is one of the sims. It is split into scoring drives (TD + PAT / missed PAT / two-point try, field
@@ -7288,7 +7309,30 @@ function sbCardsHtml(ev, s) {
    2) on request only: one per-event call through the shared server cache (a cache HIT costs 0 credits). */
 const SB_PROP_TTL = 3600;   // loaded prop lines are kept and reused for 1 hour (also the server-cache window)
 const sbPropAge = ev => { const t = STORE.sbPropAt?.[`${ev.sport}:${ev.eventId}`]; return t ? (Date.now() - t) / 1000 : null; };
-function sbPropMarkets(s) { return [...new Set((s.players || []).filter(r => !r.binary).map(r => MODEL_TO_ODDS[r.market]).filter(Boolean))]; }
+function sbPropMarkets(s) { const m = [...new Set((s.players || []).filter(r => !r.binary).map(r => MODEL_TO_ODDS[r.market]).filter(Boolean))]; if ((s.players || []).some(r => r.market === 'anytime_td')) m.push('player_anytime_td', 'player_1st_td'); return m; }
+// Vegas TD scorer odds (yes/no markets): no-vig chance per player, averaged over books, and the best Yes price
+function sbParseTdOdds(data) {
+  const acc = { any: {}, first: {} };
+  for (const bm of data?.bookmakers || []) for (const m of bm.markets || []) {
+    const kind = m.key === 'player_anytime_td' ? 'any' : m.key === 'player_1st_td' ? 'first' : null; if (!kind) continue;
+    const yes = {}, no = {};
+    for (const o of m.outcomes || []) { const who = o.description || (/^(yes|no)$/i.test(o.name) ? '' : o.name); if (!who || !Number.isFinite(+o.price)) continue; (/^no$/i.test(o.name) ? no : yes)[normName(who)] = { name: who, price: +o.price }; }
+    const tot = kind === 'first' ? Object.values(yes).reduce((a, q) => a + implied(q.price), 0) : 0;   // first-TD: the whole board adds to 100% + vig
+    for (const [k, q] of Object.entries(yes)) {
+      const fair = kind === 'first' ? (tot > 0 ? implied(q.price) / tot : null) : (no[k] ? devig(q.price, no[k].price) : implied(q.price) / 1.07);
+      const a = (acc[kind][k] ||= { name: q.name, fs: [], best: null, oneSided: !no[k] && kind === 'any' });
+      if (fair != null) a.fs.push(fair); if (!a.best || q.price > a.best.price) a.best = { price: q.price, book: bm.title || bm.key };
+    }
+  }
+  for (const kind of ['any', 'first']) for (const a of Object.values(acc[kind])) a.fair = a.fs.length ? a.fs.reduce((x, y) => x + y, 0) / a.fs.length : null;
+  return acc;
+}
+function sbSaveTdOdds(ev, data, t) {
+  const o = sbParseTdOdds(data); if (!Object.keys(o.any).length && !Object.keys(o.first).length) return 0;
+  (STORE.sbTdBook ||= {})[`${ev.sport}:${ev.eventId}`] = { t, any: o.any, first: o.first };
+  for (const k of Object.keys(STORE.sbTdBook)) if (Date.now() - STORE.sbTdBook[k].t > 3 * 864e5) delete STORE.sbTdBook[k];
+  save(); return Object.keys(o.any).length + Object.keys(o.first).length;
+}
 function sbFillProps(ev, s, data, t) {
   const groups = buildGroups(data, ev.sport), find = playerIndex(groups); let n = 0;
   for (const r of s.players || []) {
@@ -7308,6 +7352,7 @@ function sbPropsFromCache(ev, s) {
   for (const c of Object.values(olCacheLoad())) if (c.data) cands.push({ data: c.data, t: c.t });
   const mine = cands.filter(c => now - c.t < ttl && c.data.home_team && glMatch(ev, [c.data])).sort((a, b) => b.t - a.t);
   let n = 0; for (const c of mine) n += sbFillProps(ev, s, c.data, c.t);
+  if (mine[0] && ['NFL', 'CFB'].includes(ev.sport) && !STORE.sbTdBook?.[`${ev.sport}:${ev.eventId}`]) sbSaveTdOdds(ev, mine[0].data, mine[0].t);
   if (n && mine[0]) { const k = `${ev.sport}:${ev.eventId}`; (STORE.sbPropAt ||= {}); if (!(STORE.sbPropAt[k] > mine[0].t)) { STORE.sbPropAt[k] = mine[0].t; save(); } }
   return n;
 }
@@ -7315,7 +7360,7 @@ async function sbLoadProps(ev, s) {
   const btn = $('sbLoadProps'), msg = $('sbPropMsg'), say = t => { if (msg) msg.textContent = t; };
   if (!hasOdds()) return say('Odds server not available.');
   const age = sbPropAge(ev);
-  if (age !== null && age < SB_PROP_TTL) { say(`Already loaded ${Math.max(1, Math.round(age / 60))} min ago: using the saved lines (free) until ${new Date(Date.now() + (SB_PROP_TTL - age) * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`); return; }
+  if (age !== null && age < SB_PROP_TTL && !(['NFL', 'CFB'].includes(ev.sport) && !STORE.sbTdBook?.[`${ev.sport}:${ev.eventId}`])) { say(`Already loaded ${Math.max(1, Math.round(age / 60))} min ago: using the saved lines (free) until ${new Date(Date.now() + (SB_PROP_TTL - age) * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`); return; }
   if (btn) btn.disabled = true; say('Loading this game\'s prop lines…');
   try {
     const list = await oddsEventList(ev.sport), oe = matchOddsEvent(ev, list);
@@ -7323,9 +7368,11 @@ async function sbLoadProps(ev, s) {
     const mk = sbPropMarkets(s); if (!mk.length) { say('No prop markets for this game.'); return; }
     const data = await olOddsGet(`${OL_SPORTS[ev.sport].key}/events/${oe.id}/odds`, { ...bookParams(), markets: mk.join(','), oddsFormat: 'american' }, SB_PROP_TTL);
     const t = Date.now(), cache = olCacheLoad(); cache[oe.id] = { t, mk: mk.join(','), bk: STORE.ol.books, data: { ...data, id: oe.id } }; olCacheSave(cache);
-    const n = sbFillProps(ev, s, data, t);
+    let n = sbFillProps(ev, s, data, t);
+    if (['NFL', 'CFB'].includes(ev.sport)) n += sbSaveTdOdds(ev, data, t);
     if (n) { (STORE.sbPropAt ||= {})[`${ev.sport}:${ev.eventId}`] = t; save(); }
     say(n ? `Loaded ${n} Vegas prop lines.` : 'The books haven\'t posted player props for this game yet (usually up by the afternoon).');
+    { const f = $('sbFtdAll'); if (f && APP.view === 'breakdown' && SB.eid === ev.eventId) f.innerHTML = sbFtdAllHtml(ev, s); }
     const el = $('sbOU'); if (el && APP.view === 'breakdown' && SB.eid === ev.eventId) { el.innerHTML = sbOUHtml(ev, s); const m2 = $('sbPropMsg'); if (m2) m2.textContent = n ? `Loaded ${n} Vegas prop lines.` : 'The books haven\'t posted player props for this game yet.'; }
   } catch (e) { say(/401|429/.test(e.message) ? 'Odds API key problem (' + e.message + ')' : 'Couldn\'t load lines: ' + e.message); }
   finally { const b = $('sbLoadProps'); if (b) b.disabled = false; }
@@ -7440,7 +7487,7 @@ function sbInit() {
     if (e.target.closest('#sbReplay')) { const ev = sbEvent(); if (ev && SB.sim) sbHist(ev, SB.sim); return; }
     if (e.target.closest('#sbFtdMore')) { SB.ftdAllN = 99; const ev = sbEvent(); if (ev && SB.sim) $('sbFtdAll').innerHTML = sbFtdAllHtml(ev, SB.sim); return; }
     if (e.target.closest('#sbTipsBtn')) { sbToggleTips(); return; }
-    if (e.target.closest('#sbLoadProps')) { const ev = sbEvent(); if (ev && SB.sim) sbLoadProps(ev, SB.sim); return; }
+    if (e.target.closest('#sbLoadProps') || e.target.closest('[data-sbload]')) { const ev = sbEvent(); if (ev && SB.sim) sbLoadProps(ev, SB.sim); return; }
     const om = e.target.closest('[data-oumk],[data-outm]');
     if (om) { if (om.dataset.oumk) SB.ouMk = om.dataset.oumk; else SB.ouTeam = om.dataset.outm; const ev = sbEvent(); if (ev && SB.sim) $('sbOU').innerHTML = sbOUHtml(ev, SB.sim); return; }
     if (e.target.closest('#sbMore')) { SB.logN += 25; sbPaintLog(); }
