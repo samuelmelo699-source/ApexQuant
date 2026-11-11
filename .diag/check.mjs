@@ -31,7 +31,9 @@ const D1prev = await d1(2026), D1cur = await d1(2027);
 const P = solve(prev.g, D1prev, null, 1, 3, 30, true);
 const top = Object.entries(P.O).filter(([i]) => i !== 'NON-D1').map(([i, o]) => [i, o + P.D[i]]).sort((a, b) => b[1] - a[1]);
 console.log('PREV top5 net', top.slice(0, 5).map(x => x[0] + ':' + x[1].toFixed(1)).join(' '), '| bottom', top.slice(-3).map(x => x[0] + ':' + x[1].toFixed(1)).join(' '), '| NON-D1', (P.O['NON-D1'] + P.D['NON-D1']).toFixed(1));
+console.log('ESPN odds sample', JSON.stringify((await j(`${B}/scoreboard?groups=50&limit=400&dates=${ymd(new Date())}`)).events.find(e => e.competitions[0].odds?.[0]?.overUnder)?.competitions[0].odds[0]).slice(0, 600));
 const cur = await games(new Date(Date.UTC(2026, 10, 1)), new Date(Date.UTC(2026, 10, 12)));
+console.log('CUR games', cur.g.length);
 const today = (await j(`${B}/scoreboard?groups=50&limit=400&dates=${ymd(new Date())}`)).events.filter(e => e.competitions[0].odds?.[0]?.overUnder);
 const evalWith = (label, R) => {
   let sAbs = 0, tSum = 0, tAbs = 0, n = 0, flips = 0;
@@ -39,7 +41,7 @@ const evalWith = (label, R) => {
     const sp = typeof o.spread === 'number' ? (o.homeTeamOdds?.favorite ? -Math.abs(o.spread) : o.awayTeamOdds?.favorite ? Math.abs(o.spread) : o.spread) : null; if (sp === null) continue;
     const g = id => ({ o: R.O[id] ?? R.O['NON-D1'] ?? 0, d: R.D[id] ?? R.D['NON-D1'] ?? 0 }), H = g(h), A = g(a);
     const ptsH = R.mu + H.o + A.d + (c.neutralSite ? 0 : 1.5), ptsA = R.mu + A.o + H.d - (c.neutralSite ? 0 : 1.5);
-    const mSp = -(ptsH - ptsA), mT = ptsH + ptsA; sAbs += Math.abs(mSp - sp); tSum += mT - o.overUnder; tAbs += Math.abs(mT - o.overUnder); n++; if (Math.abs(sp) >= 4 && Math.sign(mSp) !== Math.sign(sp)) flips++; }
+    const mSp = -(ptsH - ptsA), mT = ptsH + ptsA; if (n < 6 && label.startsWith('NOW')) console.log('DBG', e.shortName, 'vegas', sp, o.details, 'model', mSp.toFixed(1), 'H', h, H.o.toFixed(1), H.d.toFixed(1), 'A', a, A.o.toFixed(1), A.d.toFixed(1), 'mu', R.mu.toFixed(1)); sAbs += Math.abs(mSp - sp); tSum += mT - o.overUnder; tAbs += Math.abs(mT - o.overUnder); n++; if (Math.abs(sp) >= 4 && Math.sign(mSp) !== Math.sign(sp)) flips++; }
   console.log(label.padEnd(44), 'games', n, '| spread MAE', (sAbs / n).toFixed(2), '| total bias', (tSum / n).toFixed(2), 'MAE', (tAbs / n).toFixed(2), '| flips', flips);
 };
 // current app method: half of last season's raw standings per-game edge, margins capped by lowering the winner
