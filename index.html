@@ -307,6 +307,7 @@
 .sb-tipf{font-size:.74rem;color:var(--muted)}.sb-tipf b{color:var(--text)}
 .sb-sts{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.15rem}.sb-sth{font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-bottom:.1rem}
 .sb-str{display:grid;grid-template-columns:1fr auto 2.6rem;gap:.3rem;font-size:.72rem;padding:.08rem 0}.sb-str span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sb-str b{text-align:right}
+.sb-strf{grid-template-columns:1fr auto 2.6rem}.sb-strf i{font-style:normal;font-size:.62rem}
 .sb-str.top{color:#fde68a}.sb-str.top b{color:#fbbf24}
 .sb-ldp{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:.5rem 0 .2rem;padding:.55rem .65rem;border:1px solid rgba(251,191,36,.35);border-radius:12px;background:rgba(251,191,36,.06)}
 .sb-loadbtn{font-weight:800;font-size:.9rem;padding:.55rem 1rem;border-radius:10px;border:0;cursor:pointer;color:#1a1305;background:linear-gradient(180deg,#fde68a,#f59e0b);box-shadow:0 2px 10px rgba(245,158,11,.35)}
@@ -322,7 +323,7 @@
 .sb-acc{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}.sb-spark{flex:1;min-width:160px;height:60px}
 .sb-tbl{overflow-x:auto}.sb-tbl table{width:100%;border-collapse:collapse}.sb-tbl th{color:var(--muted);text-align:left;font-weight:600;padding:.3rem .4rem;border-bottom:1px solid var(--line)}
 .sb-tbl td{padding:.3rem .4rem;border-bottom:1px solid var(--line);white-space:nowrap}.sb-tbl tr.miss td{background:rgba(251,113,133,.06)}
-@media (max-width:620px){.sb-tv{aspect-ratio:1/1;max-height:none}.sb-stage{top:20%;left:-8%;right:-8%;bottom:9%}.sb-slip{max-width:52%}.sb-lab span{display:none}.sb-v span{font-size:.68rem}.sb-dotwrap{grid-template-columns:1fr}.sb-dots{max-width:230px}.sb-r{grid-template-columns:1fr 84px 1fr}.sb-bug{font-size:.75rem}.sb-tick{display:none}.sb-slip{font-size:.68rem;padding:.3rem .5rem}.sb-mini{font-size:.66rem}}
+@media (max-width:620px){.sb-sts{grid-template-columns:1fr}.sb-jb{top:24%;font-size:.78rem}.sb-tv{aspect-ratio:1/1;max-height:none}.sb-stage{top:20%;left:-8%;right:-8%;bottom:9%}.sb-slip{max-width:52%}.sb-lab span{display:none}.sb-v span{font-size:.68rem}.sb-dotwrap{grid-template-columns:1fr}.sb-dots{max-width:230px}.sb-r{grid-template-columns:1fr 84px 1fr}.sb-bug{font-size:.75rem}.sb-tick{display:none}.sb-slip{font-size:.68rem;padding:.3rem .5rem}.sb-mini{font-size:.66rem}}
 @media (prefers-reduced-motion:reduce){.sb-dot{animation:none;opacity:1}.sb-v i{transition:none}}
 </style>
 </head>
@@ -2251,6 +2252,18 @@ function parseBox(sport, d) {
   if (teams.length !== 2 || !comp.status?.type?.completed && !d.header?.competitions?.[0]?.status?.type?.completed) return null;
   const other = id => teams.find(t => t.id !== String(id))?.id;
   const B = { t: Date.now(), date: comp.date || '', teams, refs: (d.gameInfo?.officials || []).map(o => o.displayName || o.fullName).filter(Boolean).slice(0, 4), allowed: {}, fouls: {}, fta: {} };
+  if (sport === 'NFL' || sport === 'CFB') {   // touchdown order: the game's first TD and each team's first TD scorer (from ESPN's scoring plays)
+    const idOf = {}; for (const blk of d.boxscore?.players || []) for (const st of blk.statistics || []) for (const a of st.athletes || []) if (a.athlete?.id) idOf[normName(a.athlete.displayName || '')] = String(a.athlete.id);
+    B.td = { first: null, tf: {} };
+    for (const sp of d.scoringPlays || []) {
+      const tx = `${sp.type?.text || ''} ${sp.text || ''}`; if (!/touchdown/i.test(sp.type?.text || '') && !/\bTD\b|touchdown/i.test(sp.text || '')) continue;
+      const tid = String(sp.team?.id || ''); if (!tid) continue;
+      const m = String(sp.text || '').match(/^(.+?)\s+\d+\s+(?:Yd|Yard)/i), name = m ? m[1].trim() : '';
+      const rec = { t: tid, n: name, id: String(sp.participants?.[0]?.athlete?.id || idOf[normName(name)] || '') };
+      if (!B.td.first) B.td.first = rec;
+      if (!B.td.tf[tid]) B.td.tf[tid] = rec;
+    }
+  }
   if (sport === 'NBA') {   // opening tip: the two jumpers (with their teams), who got the ball, who made the first field goal
     B.tip = null;
     const teamOfAth = {}, nameOfAth = {};
@@ -2352,7 +2365,7 @@ function parseBox(sport, d) {
 async function ensureBoxes(events, perTeam = 6) {
   const sport = events[0]?.sport; if (!['NBA', 'NFL', 'NHL'].includes(sport) || BOX.busy) return 0;
   const c = boxCache(), want = new Set();
-  for (const ev of events) for (const tid of [ev.awayTeamId, ev.homeTeamId]) for (const g of teamGames(sport, tid).slice(0, perTeam)) if (g.id && (!c[`${sport}:${g.id}`] || ((sport === 'NFL' && c[`${sport}:${g.id}`].pl === undefined) || sport === 'NBA' && (c[`${sport}:${g.id}`].tip === undefined || c[`${sport}:${g.id}`].fs === undefined || c[`${sport}:${g.id}`].pl === undefined || (c[`${sport}:${g.id}`].pl[0] && c[`${sport}:${g.id}`].pl[0].length < 16) || c[`${sport}:${g.id}`].zn === undefined)))) want.add(g.id);
+  for (const ev of events) for (const tid of [ev.awayTeamId, ev.homeTeamId]) for (const g of teamGames(sport, tid).slice(0, perTeam)) if (g.id && (!c[`${sport}:${g.id}`] || ((sport === 'NFL' && (c[`${sport}:${g.id}`].pl === undefined || c[`${sport}:${g.id}`].td === undefined)) || sport === 'NBA' && (c[`${sport}:${g.id}`].tip === undefined || c[`${sport}:${g.id}`].fs === undefined || c[`${sport}:${g.id}`].pl === undefined || (c[`${sport}:${g.id}`].pl[0] && c[`${sport}:${g.id}`].pl[0].length < 16) || c[`${sport}:${g.id}`].zn === undefined)))) want.add(g.id);
   if (!want.size) return 0;
   BOX.busy = true;
   const queue = [...want]; let n = 0;
@@ -6191,7 +6204,7 @@ function renderBreakdown(keepAnim) {
       const when = e.state === 'pre' ? new Date(e.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : esc(e.statusText || (e.state === 'post' ? 'Final' : 'Live'));
       return `<button type="button" class="sb-g ${ev && e.eventId === ev.eventId ? 'on' : ''}" data-sbev="${esc(e.eventId)}"><b>${esc(e.awayAbbr)} @ ${esc(e.homeAbbr)}</b><span>${when}</span></button>`;
     }).join('');
-  { const tb = $('sbTipsBtn'); if (tb) tb.classList.toggle('hidden', APP.sport !== 'NBA'); const tp = $('sbTips'); if (tp) { if (APP.sport !== 'NBA') { tp.classList.add('hidden'); SB.tipsOpen = false; tb?.classList.remove('on'); } else if (SB.tipsOpen) tp.innerHTML = sbTipsHtml(); } }
+  { const tb = $('sbTipsBtn'), tipSport = APP.sport === 'NBA' || APP.sport === 'NFL'; if (tb) { tb.classList.toggle('hidden', !tipSport); tb.textContent = APP.sport === 'NFL' ? '🏈 First TD' : '🏀 Jump tips'; } const tp = $('sbTips'); if (tp) { if (!tipSport) { tp.classList.add('hidden'); SB.tipsOpen = false; tb?.classList.remove('on'); } else if (SB.tipsOpen) tp.innerHTML = sbTipsHtml(); } }
   if (!ev) { $('sbBody').innerHTML = ''; return; }
   if (keepAnim && SB.eid === ev.eventId && SB.sim && $('sbRatings')) { $('sbRatings').innerHTML = sbRatingsHtml(ev, SB.sim); return; }   // late data: refresh the ratings only, don't restart the animations
   SB.eid = ev.eventId;
@@ -6309,6 +6322,7 @@ function sbCourtSvg(sp, ev) {
 }
 function sbBroadcast(ev, s) {
   const host = $('sbBroad'); if (!host) return;
+  if (ev.sport === 'NFL' || ev.sport === 'CFB') { let T = null; try { T = sbNflTeams(ev, s); } catch {} if (T) { SBN.paused = false; SBN.done = false; return sbNflBroadcast(ev, s, T); } }
   if (ev.sport === 'NBA' || ev.sport === 'CBB') { let T = null; try { T = sbNbaTeams(ev, s); } catch {} if (T) { SBN.paused = false; SBN.done = false; return sbNbaBroadcast(ev, s, T); } }   // full players + box score
   const n = s.n, rng = mulberry32((hashStr(ev.eventId) ^ (SB.pick * 2654435761)) >>> 0), idx = Math.floor(rng() * n);
   const a = s.simA[idx], h = s.simH[idx], sc = sbGameScript(ev, a, h, (hashStr(ev.eventId) + idx) >>> 0), per = sc.per, sp = ev.sport;
@@ -6746,10 +6760,20 @@ function sbTipCard(ev, TS = tipStats(), asBtn = true) {
           ${top ? `<div class="sb-tipf">Most likely first scorer: <b style="color:${top.sd === 'h' ? SB_TEAL : SB_CORAL}">${esc(top.name)} ${pct(top.p, 1)}</b></div>` : ''}`; })()}
     </${tag}>`;
 }
-function sbTipsHtml() {
-  // tonight only: the first ET day that still has games (the slate can hold several days)
+function sbTipGames() {
+  // NBA: tonight (the first ET day that still has games). NFL: this week's games (next 7 days from the first one)
   let evs = sbEvents().filter(e => e.state !== 'post').sort((a, b) => new Date(a.start) - new Date(b.start));
-  if (evs.length) { const d0 = sbEtDay(evs[0].start); evs = evs.filter(e => sbEtDay(e.start) === d0); }
+  if (!evs.length) return evs;
+  if (APP.sport === 'NFL') { const t0 = new Date(evs[0].start).getTime(); return evs.filter(e => new Date(e.start).getTime() - t0 < 6.5 * 864e5); }
+  const d0 = sbEtDay(evs[0].start); return evs.filter(e => sbEtDay(e.start) === d0);
+}
+function sbTipsHtml() {
+  let evs = sbTipGames();
+  if (APP.sport === 'NFL') {
+    if (!evs.length) return '<div class="xs muted">No NFL games left this week.</div>';
+    if (!sbNflHasData()) return `<div class="xs muted">${SB.tipLoading ? '⏳ Loading recent touchdowns from ESPN box scores…' : 'No touchdown history loaded yet.'}</div>`;
+    return `<div class="sb-tips">${evs.map(ev => sbNflTdCard(ev, true)).join('')}</div><div class="xs muted">Real data only, from recent ESPN box scores: how often each team scored the game's first TD, and each skill player's TDs · times he scored his team's first TD. Player % = his team's chance to score the first TD × his share of the team's recent touchdowns. The coin toss is 50/50. Tap a game to open its breakdown.</div>`;
+  }
   if (!evs.length) return '<div class="xs muted">No NBA games left on the slate.</div>';
   const TS = tipStats();
   if (!TS.games) return `<div class="xs muted">${SB.tipLoading ? '⏳ Loading recent jump balls from ESPN box scores…' : 'No jump-ball history loaded yet.'}</div>`;
@@ -6762,16 +6786,353 @@ async function sbToggleTips() {
   SB.tipsOpen = !SB.tipsOpen; el.classList.toggle('hidden', !SB.tipsOpen); btn?.classList.toggle('on', SB.tipsOpen);
   if (!SB.tipsOpen) return;
   el.innerHTML = sbTipsHtml();
-  if (tipStats().games >= 20 || SB.tipLoading) return;
+  if ((APP.sport === 'NFL' ? sbNflHasData() && Object.values(boxCache()).filter(b => b.td).length >= 20 : tipStats().games >= 20) || SB.tipLoading) return;
   // not enough jump-ball history in this browser yet: pull recent NBA box scores from ESPN (free, no odds credits)
   SB.tipLoading = true; el.innerHTML = sbTipsHtml();
   try {
-    let evs = sbEvents().filter(e => e.state !== 'post').sort((a, b) => new Date(a.start) - new Date(b.start));
-    if (evs.length) { const d0 = sbEtDay(evs[0].start); evs = evs.filter(e => sbEtDay(e.start) === d0); }
-    if (evs.some(e => !teamGames('NBA', e.homeTeamId).length)) { await seasonResultEvents('NBA'); TEAM_GAMES.memo?.clear?.(); }
+    const evs = sbTipGames(), sp = APP.sport;
+    if (evs.some(e => !teamGames(sp, e.homeTeamId).length)) { await seasonResultEvents(sp); TEAM_GAMES.memo?.clear?.(); }
     await ensureBoxes(evs, 6);
   } catch {} finally { SB.tipLoading = false; if (SB.tipsOpen && $('sbTips')) $('sbTips').innerHTML = sbTipsHtml(); }
 }
+
+/* ---------- NFL: first touchdown (real data only) — the football version of the jump tip ----------
+   From recent ESPN box scores (free): how often each team scored the game's first TD, and who scored each team's first
+   TD / how many TDs each skill player has. No projections and no betting lines. */
+function sbNflTdStats(sport, teamId) {
+  const c = boxCache(), tid = String(teamId), out = { n: 0, first: 0, ftd: {}, tds: {}, teamTds: 0 };
+  for (const [k, b] of Object.entries(c)) {
+    if (!k.startsWith(sport + ':') || !b.td || !(b.teams || []).some(t => t.id === tid)) continue;
+    out.n++;
+    if (b.td.first && b.td.first.t === tid) out.first++;
+    const f = b.td.tf?.[tid]; if (f?.id) out.ftd[f.id] = (out.ftd[f.id] || 0) + 1;
+    for (const r of b.pl || []) if (String(r[2]) === tid || r[2] === (b.teams.find(t => t.id === tid)?.abbr)) { const td = (+r[11] || 0) + (+r[14] || 0); if (td) { out.tds[String(r[0])] = (out.tds[String(r[0])] || 0) + td; out.teamTds += td; } }
+  }
+  return out;
+}
+function sbNflFirstTd(ev) {
+  const sp = ev.sport, A = sbNflTdStats(sp, ev.awayTeamId), H = sbNflTdStats(sp, ev.homeTeamId);
+  const ra = (A.first + 1) / (A.n + 2), rh = (H.first + 1) / (H.n + 2);       // shrunk rates of scoring a game's first TD
+  const pAway = ra * (1 - rh) / (ra * (1 - rh) + rh * (1 - ra) || 1);
+  const side = (S, tid, pTeam) => {
+    let slots = []; try { slots = buildSlots(sp, tid, ev).filter(x => x.player && /^(QB|RB1|RB2|WR1|WR2|WR3|TE1)$/.test(x.slot)); } catch {}
+    const W = S.teamTds + 0.3 * slots.length + 1.5;          // +1.5 = defence / special teams / everyone else
+    return slots.map(x => { const id = String(x.player.playerId), tds = S.tds[id] || 0, f = S.ftd[id] || 0;
+      return { id, name: x.player.playerName, pos: x.slot.replace(/\d$/, ''), tds, ftd: f, p: pTeam * 0.96 * (tds + 0.3) / W }; }).sort((a, b) => b.p - a.p);
+  };
+  return { n: Math.min(A.n, H.n) || Math.max(A.n, H.n), nA: A.n, nH: H.n, pAway, pHome: 1 - pAway, a: side(A, ev.awayTeamId, pAway), h: side(H, ev.homeTeamId, 1 - pAway) };
+}
+function sbNflTdCard(ev, asBtn = true) {
+  const F = sbNflFirstTd(ev), tag = asBtn ? 'button' : 'div', homeFav = F.pHome >= F.pAway, fav = homeFav ? ev.homeAbbr : ev.awayAbbr;
+  const all = [...F.a.map(x => ({ ...x, sd: 'a' })), ...F.h.map(x => ({ ...x, sd: 'h' }))].sort((x, y) => y.p - x.p), top = all[0];
+  const when = ev.state === 'pre' ? new Date(ev.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : esc(ev.statusText || 'Live');
+  const col = (list, sd, abbr, c, n) => `<div class="sb-st"><div class="sb-sth" style="color:${c}">${esc(abbr)} skill players</div>${list.map(x => `<div class="sb-str sb-strf ${top && x.id === top.id ? 'top' : ''}"><span>${esc(x.name)} <i class="muted">${x.pos}</i></span><span class="mono muted" title="TDs / times he scored his team's first TD, last ${n} games">${x.tds} · ${x.ftd}/${n}</span><b class="mono">${pct(x.p, 0)}</b></div>`).join('')}</div>`;
+  return `<${tag} class="sb-tip ${asBtn && ev.eventId === SB.eid ? 'on' : ''} ${asBtn ? '' : 'flat'}" ${asBtn ? `type="button" data-sbev="${esc(ev.eventId)}"` : ''}>
+    <div class="sb-tiph"><b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b><span>${when}</span></div>
+    <div class="sb-tipj"><div style="color:${SB_CORAL}">${esc(ev.awayAbbr)}</div><div class="muted">scored the game's first TD</div><div class="mono" style="color:${SB_CORAL}">${pct(F.pAway, 0)}</div></div>
+    <div class="sb-tipbar"><i style="width:${(F.pAway * 100).toFixed(1)}%;background:${SB_CORAL}"></i><i style="width:${(F.pHome * 100).toFixed(1)}%;background:${SB_TEAL}"></i></div>
+    <div class="sb-tipj"><div style="color:${SB_TEAL}">${esc(ev.homeAbbr)}</div><div class="muted">scored the game's first TD</div><div class="mono" style="color:${SB_TEAL}">${pct(F.pHome, 0)}</div></div>
+    <div class="sb-tipf">Coin toss: 50/50 · First TD: <b style="color:${homeFav ? SB_TEAL : SB_CORAL}">${esc(fav)} ${pct(Math.max(F.pHome, F.pAway), 0)}</b> <span class="muted">(last ${F.nA} / ${F.nH} games)</span></div>
+    ${all.length ? `<div class="sb-sts">${col(F.a, 'a', ev.awayAbbr, SB_CORAL, F.nA)}${col(F.h, 'h', ev.homeAbbr, SB_TEAL, F.nH)}</div>
+      ${top ? `<div class="sb-tipf">Most likely first TD scorer: <b style="color:${top.sd === 'h' ? SB_TEAL : SB_CORAL}">${esc(top.name)} ${pct(top.p, 1)}</b></div>` : ''}` : ''}
+  </${tag}>`;
+}
+const sbNflHasData = () => Object.entries(boxCache()).some(([k, b]) => (k.startsWith('NFL:') || k.startsWith('CFB:')) && b.td);
+
+/* ---------- NFL sample game: drive-by-drive play-by-play from the model's player projections ----------
+   The final score is one of the sims. It is split into scoring drives (TD + PAT / missed PAT / two-point try, field
+   goals, safeties) and the rest of the possessions become punts, turnovers and turnovers on downs. Carries, targets,
+   completions and touchdowns go to real players by their projections (rush attempts, receptions, anytime-TD odds). */
+const SBF = { speed: 2, paused: false, tok: 0 };
+function sbNflTeams(ev, s) {
+  const rows = s.players || [], out = {};
+  for (const side of ['a', 'h']) {
+    const abbr = side === 'a' ? ev.awayAbbr : ev.homeAbbr, tid = side === 'a' ? ev.awayTeamId : ev.homeTeamId, by = new Map();
+    for (const r of rows) {
+      if (r.team !== abbr) continue;
+      const p = by.get(r.playerId) || { id: String(r.playerId), name: r.name, slot: r.slot || '', att: 0, cmp: 0, pyd: 0, car: 0, ryd: 0, rec: 0, cyd: 0, td: 0.05 };
+      const v = r.binary ? r.prob : r.mean;
+      ({ pass_att: () => p.att = v, pass_cmp: () => p.cmp = v, pass_yds: () => p.pyd = v, rush_att: () => p.car = v, rush_yds: () => { p.ryd = v; if (!p.car) p.car = v / 4.4; }, rec: () => p.rec = v, rec_yds: () => p.cyd = v, anytime_td: () => p.td = v }[r.market] || (() => {}))();
+      if (!p.slot && r.slot) p.slot = r.slot; by.set(r.playerId, p);
+    }
+    let list = [...by.values()];
+    if (!list.some(p => p.slot === 'QB')) {          // no projections yet: the depth chart, or generic positions
+      let sl = []; try { sl = buildSlots(ev.sport, tid, ev).filter(x => x.player); } catch {}
+      const base = { QB: { att: 33, cmp: 21, car: 3, td: 0.12 }, RB1: { car: 15, rec: 3, td: 0.4 }, RB2: { car: 6, rec: 1.5, td: 0.15 }, WR1: { rec: 5.5, td: 0.35 }, WR2: { rec: 4, td: 0.25 }, WR3: { rec: 2.8, td: 0.15 }, TE1: { rec: 3.5, td: 0.22 } };
+      list = Object.entries(base).map(([slot, b]) => { const x = sl.find(y => y.slot === slot); return { id: x ? String(x.player.playerId) : `${abbr}-${slot}`, name: x ? x.player.playerName : `${abbr} ${slot}`, slot, att: 0, cmp: 0, pyd: 0, car: 0, ryd: 0, rec: 0, cyd: 0, td: 0.05, ...b }; });
+    }
+    for (const p of list) { const reg = REG.players.get(playerKey(ev.sport, tid, p.id)); p.jersey = reg?.jersey || ''; const w = p.name.split(' ').filter(x => !/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(x)); p.short = w[w.length - 1] || p.name; }
+    const qb = list.filter(p => p.slot === 'QB').sort((a, b) => b.att - a.att)[0] || list[0];
+    const rush = list.filter(p => p.car > 0.3 || /^RB/.test(p.slot)).sort((a, b) => b.car - a.car).slice(0, 4);
+    const tgt = list.filter(p => p.rec > 0.3 && p !== qb).sort((a, b) => b.rec - a.rec).slice(0, 6);
+    if (!qb || !rush.length || !tgt.length) return null;
+    out[side] = { abbr, qb, rush, tgt, all: [qb, ...new Set([...rush, ...tgt].filter(p => p !== qb))], passRate: clamp((qb.att || 33) / ((qb.att || 33) + rush.reduce((a, p) => a + p.car, 0) + 1), 0.45, 0.68) };
+  }
+  return out;
+}
+function sbNflScript(ev, A, H, seed, T) {
+  const rng = mulberry32(seed), per = SB_PERIODS(ev.sport), gauss = () => { let u = 0, v = 0; while (!u) u = rng(); while (!v) v = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  const pickW = (arr, w) => { const ws = arr.map(w), tot = ws.reduce((x, y) => x + y, 0); let r = rng() * tot; for (let i = 0; i < arr.length; i++) { r -= ws[i]; if (r <= 0) return arr[i]; } return arr[arr.length - 1]; };
+  // 1. scoring units → drive outcomes per team (safeties happen on the other team's drive)
+  const units = { a: sbSplitUnits('NFL', A, rng), h: sbSplitUnits('NFL', H, rng) }, outs = { a: [], h: [] }, safetyOn = { a: 0, h: 0 };
+  for (const sd of ['a', 'h']) for (const u of units[sd]) {
+    if (u === 7) outs[sd].push({ kind: 'td', pat: 'xp' }); else if (u === 6) outs[sd].push({ kind: 'td', pat: 'miss' }); else if (u === 8) outs[sd].push({ kind: 'td', pat: '2pt' });
+    else if (u === 3) outs[sd].push({ kind: 'fg' }); else if (u === 2) safetyOn[sd === 'a' ? 'h' : 'a']++; else if (u === 1) outs[sd].push({ kind: 'one' });   // only a 1-point score left (a conversion safety): rare, but keeps the sim score exact
+  }
+  let D = Math.max(11, outs.a.length + safetyOn.a + 4, outs.h.length + safetyOn.h + 4);
+  const fill = sd => {
+    const empty = []; for (let i = 0; i < D - outs[sd].length; i++) { const r = rng(); empty.push(i < safetyOn[sd] ? { kind: 'safety' } : r < 0.7 ? { kind: 'punt' } : r < 0.8 ? { kind: 'int' } : r < 0.88 ? { kind: 'fum' } : { kind: 'downs' }); }
+    const sc = outs[sd]; for (let i = sc.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [sc[i], sc[j]] = [sc[j], sc[i]]; }
+    for (let i = empty.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [empty[i], empty[j]] = [empty[j], empty[i]]; }
+    return [...sc.map((x, i) => [(i + rng()) / sc.length, x]), ...empty.map((x, i) => [(i + rng()) / empty.length, x])].sort((x, y) => x[0] - y[0]).map(x => x[1]);
+  };
+  const dA = fill('a'), dH = fill('h');
+  // 2. coin toss: the winner defers, so the other team receives the opening kickoff
+  const tossW = rng() < 0.5 ? 'a' : 'h', recv = tossW === 'a' ? 'h' : 'a';
+  const order = []; for (let i = 0; i < D; i++) { order.push([recv, (recv === 'a' ? dA : dH)[i]]); order.push([recv === 'a' ? 'h' : 'a', (recv === 'a' ? dH : dA)[i]]); }
+  // 3. play-by-play for every drive
+  const plays = [{ kind: 'toss', side: tossW, recv, t: 0 }], box = {};
+  const N = order.length; let start = 25;
+  const runner = sd => pickW(T[sd].rush.concat(T[sd].qb.car > 1 ? [T[sd].qb] : []), p => p.car + 0.2);
+  const target = sd => pickW(T[sd].tgt, p => p.rec + 0.2);
+  order.forEach(([sd, o], di) => {
+    const t0 = di / N * per.n, t1 = (di + 1) / N * per.n, opp = sd === 'a' ? 'h' : 'a', drive = [];
+    let y = clamp(start, 5, 80);
+    const push = (p, extra = {}) => drive.push({ side: sd, y0: y, ...p, ...extra });
+    // the scorer is decided first so touchdowns go to players by their anytime-TD odds
+    const scorer = o.kind === 'td' ? pickW([T[sd].qb, ...T[sd].rush, ...T[sd].tgt].filter((p, i, a) => a.indexOf(p) === i), p => p.td + 0.01) : null;
+    const goal = o.kind === 'td' ? 100 : o.kind === 'fg' ? 62 + Math.floor(rng() * 20) : 0;
+    const nPlays = o.kind === 'td' || o.kind === 'fg' ? 4 + Math.floor(rng() * 6) : 2 + Math.floor(rng() * 4);
+    for (let k = 0; k < nPlays; k++) {
+      const last = k === nPlays - 1, pass = rng() < T[sd].passRate;
+      if (o.kind === 'td' && last) break;
+      let gain;
+      if ((o.kind === 'td' || o.kind === 'fg') && !last) gain = Math.max(1, Math.round((goal - y) / (nPlays - k) + gauss() * 4));
+      else gain = Math.round(pass ? (rng() < 0.62 ? 8 + gauss() * 6 : 0) : 3.5 + gauss() * 3.5);
+      gain = clamp(gain, -5, Math.max(0, (o.kind === 'td' ? 99 : 94) - y));
+      if (o.kind === 'safety' && last) { push({ kind: 'safetyplay', who: T[sd].qb, gain: -y - 1 }); y = 0; break; }
+      if (o.kind === 'int' && last) { const to = target(sd); push({ kind: 'int', qb: T[sd].qb, to }); break; }
+      if (o.kind === 'fum' && last) { push({ kind: 'fum', who: runner(sd) }); break; }
+      if (pass) { const to = target(sd), comp = gain > 0; push({ kind: 'pass', qb: T[sd].qb, to, comp, gain: comp ? gain : 0 }); if (comp) y += gain; }
+      else { const who = runner(sd); push({ kind: 'run', who, gain }); y += gain; }
+      if (o.kind === 'fg' && y >= goal) break;
+    }
+    if (o.kind === 'td') {
+      const g = 100 - y, isQb = scorer === T[sd].qb, viaPass = !isQb && (scorer.rec > scorer.car || !T[sd].rush.includes(scorer));
+      if (viaPass) push({ kind: 'pass', qb: T[sd].qb, to: scorer, comp: true, gain: g, td: true }); else push({ kind: 'run', who: scorer, gain: g, td: true });
+      y = 100;
+      if (o.pat === 'xp') push({ kind: 'xp', good: true }); else if (o.pat === 'miss') push({ kind: 'xp', good: false });
+      else { const to = target(sd); push({ kind: 'two', qb: T[sd].qb, to }); }
+      start = 25;
+    } else if (o.kind === 'fg') { push({ kind: 'fg', dist: 100 - y + 17 }); start = 25; }
+    else if (o.kind === 'punt') { const dist = clamp(Math.round(45 + gauss() * 6), 30, 62); push({ kind: 'punt', dist }); start = clamp(100 - (y + dist), 5, 40); }
+    else if (o.kind === 'int' || o.kind === 'fum') start = clamp(100 - y + Math.round(gauss() * 8), 10, 70);
+    else if (o.kind === 'downs') { push({ kind: 'downs' }); start = clamp(100 - y, 10, 70); }
+    else if (o.kind === 'safety') { push({ kind: 'safetypts', side: opp, def: true }); start = 35; }
+    else if (o.kind === 'one') { push({ kind: 'onept' }); start = 25; }
+    drive.forEach((p, k) => { p.t = Math.min(per.n - 1e-6, t0 + (t1 - t0) * (k + 0.5) / drive.length); p.di = di; plays.push(p); });
+  });
+  // points by quarter / first TD / first score
+  const line = { a: Array(per.n).fill(0), h: Array(per.n).fill(0) }, pts = p => p.td ? 6 : p.kind === 'xp' ? (p.good ? 1 : 0) : p.kind === 'two' ? 2 : p.kind === 'fg' ? 3 : p.kind === 'safetypts' ? 2 : p.kind === 'onept' ? 1 : 0;
+  for (const p of plays) { const v = pts(p); if (v) { const sd = p.kind === 'safetypts' ? p.side : p.side; line[sd][Math.floor(p.t)] += v; } p.pts = v; }
+  const firstTd = plays.find(p => p.td), firstScore = plays.find(p => p.pts);
+  return { plays, line, per, tossW, recv, firstTd, firstScore };
+}
+const sbYds = n => `${n} yd${Math.abs(n) === 1 ? '' : 's'}`;
+function sbNflText(p, ev) {
+  const ab = sd => sd === 'a' ? ev.awayAbbr : ev.homeAbbr, nm = x => esc(x?.short || '?');
+  switch (p.kind) {
+    case 'toss': return `Coin toss: <b>${esc(ab(p.side))}</b> wins and defers · ${esc(ab(p.recv))} receives`;
+    case 'pass': return p.comp ? `${nm(p.qb)} pass to <b>${nm(p.to)}</b> for ${sbYds(p.gain)}${p.td ? ' · <b>TOUCHDOWN</b>' : ''}` : `${nm(p.qb)} incomplete to ${nm(p.to)}`;
+    case 'run': return `<b>${nm(p.who)}</b> run for ${sbYds(p.gain)}${p.td ? ' · <b>TOUCHDOWN</b>' : ''}`;
+    case 'xp': return p.good ? 'Extra point is good' : 'Extra point no good';
+    case 'two': return `Two-point try: ${nm(p.qb)} to <b>${nm(p.to)}</b>, good`;
+    case 'fg': return `<b>${esc(ab(p.side))} field goal</b> from ${sbYds(p.dist)} is good`;
+    case 'punt': return `${esc(ab(p.side))} punts ${sbYds(p.dist)}`;
+    case 'int': return `${nm(p.qb)} pass <b>intercepted</b> (intended for ${nm(p.to)})`;
+    case 'fum': return `${nm(p.who)} <b>fumbles</b>, recovered by the defense`;
+    case 'downs': return `Turnover on downs`;
+    case 'safetyplay': return `${nm(p.who)} tackled in the end zone`;
+    case 'onept': return `<b>1-point safety</b> on a conversion try · ${esc(ab(p.side))}`;
+    case 'safetypts': return `<b>SAFETY</b> · 2 points ${esc(ab(p.side))}`;
+  }
+  return '';
+}
+function sbNflCredit(box, p) {
+  const B = id => box[id] || (box[id] = { c: 0, a: 0, py: 0, ptd: 0, int: 0, car: 0, ry: 0, rtd: 0, rec: 0, tgt: 0, cy: 0, ctd: 0 });
+  if (p.kind === 'pass') { const q = B(p.qb.id), r = B(p.to.id); q.a++; r.tgt++; if (p.comp) { q.c++; q.py += p.gain; r.rec++; r.cy += p.gain; if (p.td) { q.ptd++; r.ctd++; } } }
+  else if (p.kind === 'run') { const r = B(p.who.id); r.car++; r.ry += p.gain; if (p.td) r.rtd++; }
+  else if (p.kind === 'int') { const q = B(p.qb.id); q.a++; q.int++; B(p.to.id).tgt++; }
+  else if (p.kind === 'fum') { B(p.who.id).car++; }
+}
+function sbNflBoxHtml(ev, T, box, side) {
+  const t = T[side], ab = side === 'a' ? ev.awayAbbr : ev.homeAbbr, col = side === 'a' ? SB_CORAL : SB_TEAL;
+  const row = p => { const b = box[p.id] || {}; const td = (b.ptd || 0) + (b.rtd || 0) + (b.ctd || 0);
+    return `<tr><td>${p.jersey ? `<span class="muted">#${esc(p.jersey)}</span> ` : ''}${esc(p.name)} <span class="muted">${esc(p.slot || '')}</span></td>
+      <td>${p === t.qb ? `${b.c || 0}/${b.a || 0}, ${b.py || 0}` : '<span class="muted">—</span>'}</td><td>${p === t.qb ? `${b.ptd || 0}/${b.int || 0}` : ''}</td>
+      <td>${b.car ? `${b.car}-${b.ry}` : '<span class="muted">0</span>'}</td><td>${b.tgt ? `${b.rec}/${b.tgt}, ${b.cy}` : '<span class="muted">0</span>'}</td><td class="b">${(b.rtd || 0) + (b.ctd || 0) || ''}</td>
+      <td class="muted">${p === t.qb ? Math.round(p.pyd || 0) + ' py' : p.car >= 1 ? Math.round(p.ryd || 0) + ' ry' : Math.round(p.cyd || 0) + ' cy'}</td></tr>`; };
+  return `<div class="sb-box"><div class="sb-boxh" style="border-color:${col}"><b style="color:${col}">${esc(ab)}</b></div><div class="sb-tbl"><table class="xs mono"><thead><tr><th>Player</th><th title="completions/attempts, yards">Pass</th><th title="passing TDs / interceptions">TD/INT</th><th title="carries-yards">Rush</th><th title="catches/targets, yards">Rec</th><th>TD</th><th title="the model's projected yards">Proj</th></tr></thead><tbody>${t.all.map(row).join('')}</tbody></table></div></div>`;
+}
+function sbNflBroadcast(ev, s, T) {
+  const host = $('sbBroad'), n = s.n, rng = mulberry32((hashStr(ev.eventId) ^ (SB.pick * 2654435761)) >>> 0), idx = Math.floor(rng() * n);
+  const A = s.simA[idx], H = s.simH[idx], sc = sbNflScript(ev, A, H, (hashStr(ev.eventId) + idx * 7919) >>> 0, T), per = sc.per;
+  const fav = s.pHome >= s.pAway ? { ab: ev.homeAbbr, p: s.pHome } : { ab: ev.awayAbbr, p: s.pAway };
+  const fig = (sd, k, named) => { const c = sd === 'h' ? SB_TEAL : SB_CORAL, d = sd === 'h' ? '#0f766e' : '#9f1239';
+    return `<g class="sb-pl" data-pl="${sd}${k}"><ellipse rx="11" ry="3.5" fill="rgba(0,0,0,.35)"/><g class="sb-legs"><rect x="-6" y="-12" width="4.5" height="12" rx="2" fill="#e5e7eb"/><rect x="1.5" y="-12" width="4.5" height="12" rx="2" fill="#e5e7eb"/></g>
+      <rect x="-10" y="-32" width="20" height="22" rx="5" fill="${c}" stroke="${d}" stroke-width="2"/><circle cy="-38" r="7" fill="${c}" stroke="${d}" stroke-width="2"/><rect x="-6" y="-38" width="12" height="3" rx="1.5" fill="#e5e7eb" opacity=".9"/>
+      <text class="sb-jn" y="-17" text-anchor="middle" font-size="10" font-weight="900" fill="#0b1220" font-family="sans-serif"></text>${named ? `<text class="sb-nm" y="-50" text-anchor="middle" font-size="11" font-weight="800" fill="#fff" stroke="rgba(0,0,0,.7)" stroke-width="3" paint-order="stroke" font-family="sans-serif"></text>` : ''}</g>`; };
+  const F = sbNflHasData() ? sbNflFirstTd(ev) : null;
+  host.innerHTML = `<div class="sb-tv">
+    <div class="sb-crowd"></div>
+    <div class="sb-stage"><svg class="sb-court" viewBox="0 0 940 500" preserveAspectRatio="none">${sbCourtSvg('NFL', ev)}</svg>
+      <svg class="sb-sprites" id="sbSprites"><line id="sbLos" stroke="#60a5fa" stroke-width="3" opacity=".9"/><line id="sbFd" stroke="#facc15" stroke-width="3" opacity=".9"/>
+      <g id="sbPlayers">${Array.from({ length: 11 }, (_, k) => fig('a', k, k >= 5)).join('')}${Array.from({ length: 11 }, (_, k) => fig('h', k, k >= 5)).join('')}</g>
+      <ellipse id="sbBallSh" rx="5" ry="2" fill="rgba(0,0,0,.4)"/><ellipse id="sbBall" rx="7" ry="4.5" fill="#92400e" stroke="#451a03" stroke-width="1.5"/><g id="sbPops"></g></svg></div>
+    <div class="sb-slip"><div class="xs muted">MODEL · ${n.toLocaleString()} SIMS</div><div><b>${esc(fav.ab)} to win</b> <span class="mono" style="color:#4ade80">${pct(fav.p)}</span></div><div class="xs muted">Sim #${(idx + 1).toLocaleString()} of ${n.toLocaleString()}</div></div>
+    <div class="sb-mini mono"><div><span>${esc(ev.awayAbbr)}</span><b id="sbMa">0</b></div><div><span>${esc(ev.homeAbbr)}</span><b id="sbMh">0</b></div><div class="xs" id="sbMp">${per.lab}1</div></div>
+    <div class="sb-feed" id="sbFeed"></div>
+    <div class="sb-jb" id="sbJb"><div class="sb-jbt">COIN TOSS</div><div><b style="color:${sc.tossW === 'a' ? SB_CORAL : SB_TEAL}">${esc(sc.tossW === 'a' ? ev.awayAbbr : ev.homeAbbr)}</b> wins and defers</div><div class="xs">${F ? `First TD: <b>${esc(F.pHome >= F.pAway ? ev.homeAbbr : ev.awayAbbr)} ${pct(Math.max(F.pHome, F.pAway), 0)}</b>` : `${esc(sc.recv === 'a' ? ev.awayAbbr : ev.homeAbbr)} receives`}</div></div>
+    <div class="sb-bug"><div class="sb-tm" style="--c:${SB_CORAL}"><span>${esc(ev.awayAbbr)}</span><b id="sbBa">0</b></div><div class="sb-tm" style="--c:${SB_TEAL}"><span>${esc(ev.homeAbbr)}</span><b id="sbBh">0</b></div>
+      <div class="sb-clk"><span id="sbBp">${per.lab}1</span><b id="sbBc">${per.len}:00</b></div><div class="sb-tick" id="sbTick">KICKOFF</div></div>
+  </div>
+  <div class="sb-ctl"><button type="button" class="btn-soft xs on" data-sbc="play" id="sbPlay">▶ Play</button><button type="button" class="btn-soft xs" data-sbc="pause" id="sbPause">⏸ Pause</button>${[1, 2, 4, 8].map(v => `<button type="button" class="btn-soft xs ${SBN.speed === v ? 'on' : ''}" data-sbc="${v}">${v}×</button>`).join('')}<button type="button" class="btn-soft xs" data-sbc="end">⏭ Final</button></div>
+  ${F ? `<div class="sb-tipwrap"><div class="xs muted sb-tiplab">🏈 First touchdown · real data (same as First TD)</div>${sbNflTdCard(ev, false)}</div>` : ''}
+  <div class="sb-facts">
+    <div class="sb-fact"><div class="xs muted">Coin toss (this sim)</div><div id="sbTipRes">…</div></div>
+    <div class="sb-fact"><div class="xs muted">First score</div><div id="sbFsRes">…</div></div>
+    <div class="sb-fact"><div class="xs muted">First touchdown</div><div id="sbFbRes">…</div></div>
+  </div>
+  <table class="sb-ls mono"><thead><tr><th></th>${Array.from({ length: per.n }, (_, i) => `<th>${per.lab}${i + 1}</th>`).join('')}<th>F</th></tr></thead>
+    <tbody><tr><td style="color:${SB_CORAL}">${esc(ev.awayAbbr)}</td>${sc.line.a.map((v, i) => `<td data-lq="a${i}">·</td>`).join('')}<td data-lq="aF">·</td></tr>
+    <tr><td style="color:${SB_TEAL}">${esc(ev.homeAbbr)}</td>${sc.line.h.map((v, i) => `<td data-lq="h${i}">·</td>`).join('')}<td data-lq="hF">·</td></tr></tbody></table>
+  <div class="sb-boxes" id="sbBoxes"></div>
+  <details class="sb-pbpw"><summary class="xs">Full play-by-play</summary><div class="sb-pbp xs" id="sbPbp"></div></details>`;
+  sbNflAnimate(ev, sc, A, H, T);
+}
+function sbNflAnimate(ev, sc, A, H, T) {
+  const token = ++SBN.tok; SB.anim++;
+  const per = sc.per, plays = sc.plays, box = {}, ab = sd => sd === 'a' ? ev.awayAbbr : ev.homeAbbr;
+  const dur = p => p.kind === 'toss' ? 3600 : p.kind === 'xp' || p.kind === 'safetypts' ? 900 : p.kind === 'punt' || p.kind === 'fg' ? 1700 : 1500;
+  const starts = []; let acc = 0; for (const p of plays) { starts.push(acc); acc += dur(p); } const total = acc;
+  const g = {}; for (const sd of ['a', 'h']) for (let k = 0; k < 11; k++) g[sd + k] = document.querySelector(`[data-pl="${sd}${k}"]`);
+  const ball = $('sbBall'), bsh = $('sbBallSh'), pops = $('sbPops'), los = $('sbLos'), fd = $('sbFd');
+  const spr = $('sbSprites'), stage = spr.parentElement, TH = 42 * Math.PI / 180, PD = 700, refs = [], bench = [];
+  let SW = 1, SH = 1;
+  const proj = (x, y) => { const u = x / 940 * SW, v = y / 500 * SH, yv = v - SH, Y = SH + yv * Math.cos(TH), Z = yv * Math.sin(TH), k = PD / (PD - Z); return [SW / 2 + (u - SW / 2) * k, SH / 2 + (Y - SH / 2) * k, k]; };
+  const X = (sd, yd) => sd === 'a' ? 80 + yd * 7.8 : 860 - yd * 7.8, dir = sd => sd === 'a' ? 1 : -1;     // away drives to the right
+  const pos = {}; for (const sd of ['a', 'h']) for (let k = 0; k < 11; k++) pos[sd + k] = [sd === 'a' ? 300 : 640, 60 + k * 38];
+  let shown = -1, sA = 0, sH = 0, curP = -1, last = performance.now(), el = 0, bx = 470, by = 250, fsDone = false, ftdDone = false;
+  const setTxt = (id, v) => { const e = $(id); if (e && e.textContent !== String(v)) e.textContent = v; };
+  const skill = sd => [T[sd].qb, T[sd].rush[0], T[sd].tgt[0], T[sd].tgt[1], T[sd].tgt[2] || T[sd].tgt[0], T[sd].tgt.find(p => /TE/.test(p.slot)) || T[sd].tgt[3] || T[sd].tgt[0]];
+  for (const sd of ['a', 'h']) skill(sd).forEach((p, i) => { const e = g[sd + (5 + i)]; if (e && p) { e.querySelector('.sb-jn').textContent = p.jersey || ''; const nmEl = e.querySelector('.sb-nm'); if (nmEl) nmEl.textContent = p.short; e._p = p; } });
+  const paintBox = () => { const e = $('sbBoxes'); if (e) e.innerHTML = sbNflBoxHtml(ev, T, box, 'a') + sbNflBoxHtml(ev, T, box, 'h'); };
+  const paintLine = (upto, fin) => { for (let i = 0; i < per.n; i++) for (const sd of ['a', 'h']) { const td = document.querySelector(`[data-lq="${sd}${i}"]`); if (td) td.textContent = i < upto || fin ? sc.line[sd][i] : i === upto ? '…' : '·'; }
+    for (const [sd, v] of [['a', A], ['h', H]]) { const td = document.querySelector(`[data-lq="${sd}F"]`); if (td) { td.textContent = fin ? v : '·'; td.classList.toggle('b', fin); } } };
+  paintBox();
+  const pop = (x, y, txt, col) => { [x, y] = proj(x, y); pops.insertAdjacentHTML('beforeend', `<text x="${x}" y="${y}" text-anchor="middle" font-size="26" font-weight="900" fill="${col}" stroke="#0b1220" stroke-width="2" paint-order="stroke" class="sb-pop">${txt}</text>`); const q = pops.lastElementChild; setTimeout(() => q?.remove(), 1100); };
+  const feed = (html, cls = '') => { const f = $('sbFeed'); if (f) { f.insertAdjacentHTML('afterbegin', `<div class="${cls}">${html}</div>`); while (f.children.length > 4) f.lastElementChild.remove(); } const pb = $('sbPbp'); if (pb) pb.insertAdjacentHTML('afterbegin', `<div>${html}</div>`); };
+  const resolve = i => {
+    const p = plays[i];
+    if (i >= 2) $('sbJb')?.classList.add('gone');
+    if (p.kind === 'toss') { const r = $('sbTipRes'); if (r) r.innerHTML = `<b style="color:${p.side === 'a' ? SB_CORAL : SB_TEAL}">${esc(ab(p.side))}</b> wins, defers · ${esc(ab(p.recv))} receives`; }
+    else sbNflCredit(box, p);
+    if (p.pts) { const sd = p.kind === 'safetypts' ? p.side : p.side; if (sd === 'a') sA += p.pts; else sH += p.pts; }
+    if (!fsDone && p.pts) { fsDone = true; const r = $('sbFsRes'); if (r) r.innerHTML = `<b>${esc(ab(p.side))}</b> <span class="muted">${p.td ? 'touchdown' : p.kind === 'fg' ? 'field goal' : p.kind === 'safetypts' ? 'safety' : ''} · ${sbClock(p.t, per)}</span>`; }
+    if (!ftdDone && p.td) { ftdDone = true; const who = p.kind === 'pass' ? p.to : p.who, r = $('sbFbRes'); if (r) r.innerHTML = `<b>${esc(who.name)}</b> <span class="muted">(${esc(ab(p.side))}) · ${p.kind === 'pass' ? `${p.gain}-yd catch` : `${p.gain}-yd run`} · ${sbClock(p.t, per)}</span>`; }
+    feed(`<span class="muted">${p.kind === 'toss' ? `${per.lab}1 ${per.len}:00` : sbClock(p.t, per)}</span> ${sbNflText(p, ev)}`, p.pts ? (p.side === 'a' ? 'ca' : 'ch') : '');
+    setTxt('sbBa', sA); setTxt('sbBh', sH); setTxt('sbMa', sA); setTxt('sbMh', sH);
+    setTxt('sbTick', sbNflText(p, ev).replace(/<[^>]+>/g, '').toUpperCase());
+    if (p.td) pop(X(p.side, 100), 250, 'TOUCHDOWN', p.side === 'a' ? SB_CORAL : SB_TEAL); else if (p.kind === 'fg') pop(X(p.side, 100), 230, '+3', p.side === 'a' ? SB_CORAL : SB_TEAL); else if (p.kind === 'safetypts') pop(470, 230, 'SAFETY', '#fbbf24'); else if (p.kind === 'int' || p.kind === 'fum') pop(X(p.side, p.y0 + 5), 230, p.kind === 'int' ? 'INTERCEPTED' : 'FUMBLE', '#fbbf24');
+    if (i % 3 === 0 || p.pts) paintBox();
+  };
+  const finish = () => {
+    for (let i = shown + 1; i < plays.length; i++) if (plays[i].kind !== 'toss') sbNflCredit(box, plays[i]);
+    const r1 = $('sbTipRes'); if (r1 && shown < 0) r1.innerHTML = `<b>${esc(ab(sc.tossW))}</b> wins, defers`;
+    if (!fsDone && sc.firstScore) { const r = $('sbFsRes'); if (r) r.innerHTML = `<b>${esc(ab(sc.firstScore.side))}</b> <span class="muted">${sbClock(sc.firstScore.t, per)}</span>`; }
+    if (!ftdDone && sc.firstTd) { const who = sc.firstTd.kind === 'pass' ? sc.firstTd.to : sc.firstTd.who, r = $('sbFbRes'); if (r) r.innerHTML = `<b>${esc(who.name)}</b> <span class="muted">(${esc(ab(sc.firstTd.side))}) · ${sbClock(sc.firstTd.t, per)}</span>`; }
+    if (!sc.firstTd) { const r = $('sbFbRes'); if (r) r.innerHTML = '<span class="muted">no touchdowns</span>'; }
+    const pb = $('sbPbp'); if (pb && shown < plays.length - 1) pb.innerHTML = plays.map(p => `<div><span class="muted">${p.kind === 'toss' ? `${per.lab}1 ${per.len}:00` : sbClock(p.t, per)}</span> ${sbNflText(p, ev)}</div>`).reverse().join('');
+    shown = plays.length - 1; $('sbJb')?.classList.add('gone');
+    setTxt('sbBa', A); setTxt('sbBh', H); setTxt('sbMa', A); setTxt('sbMh', H); setTxt('sbBp', 'FINAL'); setTxt('sbMp', 'FINAL'); setTxt('sbBc', ''); paintLine(per.n, true); paintBox();
+    setTxt('sbTick', `FINAL · ${H > A ? ev.homeAbbr : A > H ? ev.awayAbbr : 'TIE'}${A !== H ? ` WINS ${Math.max(A, H)}–${Math.min(A, H)}` : ` ${A}–${H}`} · ONE OF ${SB.sim.n.toLocaleString()} SIMS`);
+    SBN.done = true; $('sbPause')?.classList.remove('on'); const pl = $('sbPlay'); if (pl) { pl.textContent = '↻ Replay'; pl.classList.remove('on'); }
+    // leave both teams lined up
+    SW = stage.clientWidth || 1; SH = stage.clientHeight || 1; spr.setAttribute('viewBox', `0 0 ${SW} ${SH}`); const base = SW / 940 * (SW < 560 ? 1.3 : 0.85);
+    for (const id in g) { const e = g[id]; if (!e) continue; const k = +id.slice(1), [px, py, dk] = proj(id[0] === 'a' ? 430 : 510, 50 + k * 40); e.setAttribute('transform', `translate(${px.toFixed(1)} ${py.toFixed(1)}) scale(${(base * dk).toFixed(3)})`); }
+    los.setAttribute('opacity', 0); fd.setAttribute('opacity', 0);
+  };
+  SBN.finish = finish;
+  // formation targets (field coords) for the offence and defence at a line of scrimmage
+  const OFF = [[-8, 250], [-8, 222], [-8, 278], [-8, 194], [-8, 306], [-32, 250], [-58, 262], [-12, 40], [-12, 460], [-14, 400], [-10, 334]];   // OL×5, QB, RB, WR, WR, WR3, TE
+  const DEF = [[10, 236], [10, 264], [10, 205], [10, 295], [45, 210], [45, 290], [45, 250], [24, 46], [24, 454], [120, 160], [120, 340]];   // DL×4, LB×3, CB×2, S×2
+  const frame = now => {
+    if (token !== SBN.tok || !document.body.contains(ball)) return;
+    const dt = Math.min(64, now - last); last = now;
+    if (!SBN.paused) el += dt * SBN.speed;
+    if (el >= total) return finish();
+    let i = shown < 0 ? 0 : shown; while (i + 1 < plays.length && starts[i + 1] <= el) i++;
+    const p = plays[i], ph = (el - starts[i]) / dur(p);
+    for (let j = shown + 1; j < i; j++) { resolve(j); shown = j; }
+    if (shown < i && ph >= (p.kind === 'toss' ? 0.7 : 0.82)) { resolve(i); shown = i; }
+    const pIdx = Math.min(per.n - 1, Math.floor(p.t || 0));
+    if (pIdx !== curP) { curP = pIdx; setTxt('sbBp', `${per.lab}${pIdx + 1}`); setTxt('sbMp', `${per.lab}${pIdx + 1}`); paintLine(pIdx, false); }
+    const nextT = plays[i + 1]?.t ?? per.n, tt = (p.t || 0) + (nextT - (p.t || 0)) * Math.min(1, ph);
+    setTxt('sbBc', sbClock(Math.min(per.n - 1e-6, tt), per).split(' ')[1]);
+    if (stage.clientWidth !== SW || stage.clientHeight !== SH) { SW = stage.clientWidth || 1; SH = stage.clientHeight || 1; spr.setAttribute('viewBox', `0 0 ${SW} ${SH}`); }
+    // ---- targets ----
+    const O = p.kind === 'toss' ? sc.recv : p.side, D = O === 'a' ? 'h' : 'a', dO = dir(O), tgt = {};
+    const y0 = p.kind === 'toss' ? 25 : clamp(p.y0 ?? 25, 1, 99), lx = X(O, y0);
+    let bxT = lx, byT = 250, lift = 0;
+    OFF.forEach(([dx, yy], k) => { tgt[O + k] = [lx + dx * dO, yy]; });
+    DEF.forEach(([dx, yy], k) => { tgt[D + k] = [lx + dx * dO, yy]; });
+    const snap = clamp((ph - 0.25) / 0.55, 0, 1);                  // 0 = pre-snap, 1 = whistle
+    const carrierKey = who => { const k = skill(O).indexOf(who); return k >= 0 ? O + (5 + k) : O + '6'; };
+    if (p.kind === 'toss') { for (const sd of ['a', 'h']) for (let k = 0; k < 11; k++) tgt[sd + k] = [sd === 'a' ? 380 - (k % 3) * 22 : 560 + (k % 3) * 22, 110 + k * 28]; tgt['a5'] = [450, 250]; tgt['h5'] = [490, 250]; bxT = 470; byT = 250; lift = ph < 0.6 ? Math.sin(ph / 0.6 * Math.PI) * 50 : 0; }
+    else if (p.kind === 'run' || p.kind === 'fum' || p.kind === 'safetyplay') {
+      const ck = carrierKey(p.who), gx = X(O, clamp(y0 + (p.gain || 0) * snap, -2, 101));
+      if (snap > 0) { tgt[ck] = [gx, 250 + Math.sin(ph * 6) * 30]; for (let k = 0; k < 7; k++) tgt[D + k] = [gx + dO * (14 + k * 4), 230 + k * 7]; }
+      bxT = snap > 0.1 ? (pos[ck] || [gx])[0] + 6 : lx; byT = snap > 0.1 ? (pos[ck] || [0, 250])[1] : 250;
+      if (p.kind === 'fum' && ph > 0.75) { bxT += 20 * dO; lift = 6; }
+    } else if (p.kind === 'pass' || p.kind === 'int' || p.kind === 'two') {
+      const qbK = O + '5', to = p.to, rk = carrierKey(to), gain = p.kind === 'two' ? 100 - y0 : p.kind === 'int' ? 18 : (p.gain || 12);
+      const rx = X(O, clamp(y0 + gain * Math.min(1, snap * 1.3), -2, 101)), ry = 120 + ((hashStr(to.id) % 260));
+      if (snap > 0) { tgt[qbK] = [lx - dO * (32 + 22 * Math.min(1, snap * 2)), 250]; tgt[rk] = [rx, ry]; tgt[D + 7] = [rx + dO * 12, ry + 18]; tgt[D + 9] = [rx + dO * 30, ry - 20]; }
+      const throwAt = 0.45, catchAt = 0.75;
+      if (ph < 0.25 + 0.55 * throwAt) { bxT = (pos[qbK] || [lx])[0]; byT = 250; }
+      else if (ph < 0.25 + 0.55 * catchAt) { const u = (ph - 0.25 - 0.55 * throwAt) / (0.55 * (catchAt - throwAt)), q = pos[qbK] || [lx, 250], r = pos[rk] || [rx, ry]; bxT = q[0] + (r[0] - q[0]) * u; byT = q[1] + (r[1] - q[1]) * u; lift = Math.sin(u * Math.PI) * 60; }
+      else if (p.comp || p.kind === 'two') { bxT = (pos[rk] || [rx])[0]; byT = (pos[rk] || [0, ry])[1]; }
+      else if (p.kind === 'int') { bxT = (pos[D + 7] || [rx])[0]; byT = (pos[D + 7] || [0, ry])[1]; }
+      else { bxT = rx + dO * 25; byT = ry + 30; lift = 0; }
+    } else if (p.kind === 'punt' || p.kind === 'fg' || p.kind === 'xp') {
+      tgt[O + 6] = [lx - dO * 70, 250];
+      const land = p.kind === 'punt' ? X(O, clamp(y0 + p.dist, 0, 100)) : X(O, 110), u = clamp((ph - 0.3) / 0.5, 0, 1);
+      const from = lx - dO * 70; bxT = from + (land - from) * u; byT = 250; lift = Math.sin(u * Math.PI) * (p.kind === 'punt' ? 120 : 80);
+      if (p.kind === 'punt') for (let k = 7; k < 11; k++) tgt[O + k] = [lx + dO * (u * p.dist * 7.8), 150 + (k - 7) * 60];
+    } else if (p.kind === 'downs' || p.kind === 'safetypts') { bxT = lx; byT = 250; }
+    // lines: line of scrimmage (blue) and first-down marker (yellow)
+    { const show = !['toss', 'xp', 'safetypts'].includes(p.kind); const a1 = proj(lx, 4), a2 = proj(lx, 496), fx = X(O, Math.min(100, y0 + 10)), b1 = proj(fx, 4), b2 = proj(fx, 496);
+      los.setAttribute('x1', a1[0]); los.setAttribute('y1', a1[1]); los.setAttribute('x2', a2[0]); los.setAttribute('y2', a2[1]); los.setAttribute('opacity', show ? 0.9 : 0);
+      fd.setAttribute('x1', b1[0]); fd.setAttribute('y1', b1[1]); fd.setAttribute('x2', b2[0]); fd.setAttribute('y2', b2[1]); fd.setAttribute('opacity', show && p.kind !== 'fg' && p.kind !== 'punt' ? 0.9 : 0); }
+    // ---- move ----
+    const t = now / 1000, k = 1 - Math.exp(-dt * SBN.speed / 230), base = SW / 940 * (SW < 560 ? 1.3 : 0.85), order = [];
+    for (const id in g) { const e = g[id]; if (!e) continue; const tg = tgt[id] || pos[id], w = id.length * 1.3 + (+id.slice(1)) * 0.7;
+      const gx = tg[0] + Math.sin(t * 1.4 + w) * 3, gy = tg[1] + Math.cos(t * 1.2 + w) * 3, ox = pos[id][0], oy = pos[id][1];
+      pos[id][0] += (gx - ox) * k; pos[id][1] += (gy - oy) * k;
+      const sp = Math.hypot(pos[id][0] - ox, pos[id][1] - oy), [px, py, dk] = proj(pos[id][0], pos[id][1]);
+      e.setAttribute('transform', `translate(${px.toFixed(1)} ${py.toFixed(1)}) scale(${(base * dk).toFixed(3)})`);
+      e.firstElementChild.nextElementSibling.setAttribute('transform', sp > 0.3 ? `translate(0 ${(Math.sin(t * 15 + w) * 1.4).toFixed(2)})` : '');
+      order.push([py, e]); }
+    order.sort((x, y) => x[0] - y[0]); const gp = $('sbPlayers'); order.forEach(([, e], j) => { if (gp.children[j] !== e) gp.insertBefore(e, gp.children[j]); });
+    const kb = lift ? 1 : 1 - Math.exp(-dt * SBN.speed / 80); bx += (bxT - bx) * kb; by += (byT - by) * kb;
+    { const [px, py, dk] = proj(bx, by), s2 = base * dk; ball.setAttribute('cx', px.toFixed(1)); ball.setAttribute('cy', (py - 10 * s2 - lift * s2).toFixed(1)); ball.setAttribute('rx', (7 * s2).toFixed(1)); ball.setAttribute('ry', (4.5 * s2).toFixed(1));
+      bsh.setAttribute('cx', px.toFixed(1)); bsh.setAttribute('cy', py.toFixed(1)); bsh.setAttribute('rx', (5 * s2).toFixed(1)); bsh.setAttribute('ry', (2 * s2).toFixed(1)); }
+    if (p.kind !== 'toss') { const dn = ['', '1st', '2nd', '3rd', '4th'][1 + (i % 4)]; if (!['xp', 'fg', 'punt', 'safetypts'].includes(p.kind) && shown < i) setTxt('sbTick', `${ab(O)} BALL · ${dn} & ${Math.max(1, 10 - ((i * 3) % 10))} · ${y0 >= 50 ? `${ab(D)} ${100 - y0}` : `${ab(O)} ${y0}`}`); }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
 /* ---------- 3. margin histogram with a sim counter ---------- */
 function sbBins(s, upto) {
   const sp = s.ev.sport, poisson = SPORTS[sp].kind === 'poisson';
