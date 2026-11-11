@@ -3,12 +3,12 @@ const j = async u => { for (let k = 0; k < 3; k++) { try { const r = await fetch
 const B = 'https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball';
 const ymd = d => d.toISOString().slice(0, 10).replace(/-/g, '');
 const games = async (from, to) => {
-  const out = new Map(), jobs = []; for (let d = new Date(from); d < to; d = new Date(d.getTime() + 7 * 864e5)) { const e = new Date(Math.min(d.getTime() + 6 * 864e5, to.getTime() - 864e5)); jobs.push(`${B}/scoreboard?groups=50&limit=1000&dates=${ymd(d)}-${ymd(e)}`); }
-  const t0 = Date.now(); let bytes = 0;
-  await Promise.all(Array.from({ length: 6 }, async () => { while (jobs.length) { const u = jobs.shift(); const r = await fetch(u); const txt = await r.text(); bytes += txt.length; const d = JSON.parse(txt);
+  const out = new Map(), jobs = []; for (let d = new Date(from); d < to; d = new Date(d.getTime() + 864e5)) jobs.push(`${B}/scoreboard?groups=50&limit=400&dates=${ymd(d)}`);
+  const t0 = Date.now(); let bytes = 0; const req = jobs.length;
+  await Promise.all(Array.from({ length: 6 }, async () => { while (jobs.length) { const u = jobs.shift(); let d; try { const r = await fetch(u); const txt = await r.text(); bytes += txt.length; d = JSON.parse(txt); } catch { continue; }
     for (const ev of d.events || []) { const c = ev.competitions[0]; if (!ev.status?.type?.completed || ev.season?.type === 1) continue; const h = c.competitors.find(x => x.homeAway === 'home'), a = c.competitors.find(x => x.homeAway === 'away');
       out.set(ev.id, { h: h.team.id, a: a.team.id, hs: +h.score, as: +a.score, neutral: c.neutralSite }); } } }));
-  return { g: [...out.values()], ms: Date.now() - t0, mb: (bytes / 1e6).toFixed(1), req: Math.ceil((to - from) / (7 * 864e5)) };
+  return { g: [...out.values()], ms: Date.now() - t0, mb: (bytes / 1e6).toFixed(1), req };
 };
 const d1 = async season => { const d = await j(`https://site.api.espn.com/apis/v2/sports/basketball/mens-college-basketball/standings?season=${season}`); const s = new Set(); const w = n => { for (const e of n.standings?.entries || []) s.add(e.team.id); (n.children || []).forEach(w); }; w(d); return s; };
 function solve(G, D1, prior, lam, hfa, cap, keepTotals) {
