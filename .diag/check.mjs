@@ -40,8 +40,8 @@ const evalWith = (label, R) => {
   for (const e of today) { const c = e.competitions[0], o = c.odds[0], h = c.competitors.find(x => x.homeAway === 'home').team.id, a = c.competitors.find(x => x.homeAway === 'away').team.id;
     const sp = typeof o.spread === 'number' ? (o.homeTeamOdds?.favorite ? -Math.abs(o.spread) : o.awayTeamOdds?.favorite ? Math.abs(o.spread) : o.spread) : null; if (sp === null) continue;
     const g = id => ({ o: R.O[id] ?? R.O['NON-D1'] ?? 0, d: R.D[id] ?? R.D['NON-D1'] ?? 0 }), H = g(h), A = g(a);
-    const ptsH = R.mu + H.o + A.d + (c.neutralSite ? 0 : 1.5), ptsA = R.mu + A.o + H.d - (c.neutralSite ? 0 : 1.5);
-    const mSp = -(ptsH - ptsA), mT = ptsH + ptsA; if (n < 6 && label.startsWith('NOW')) console.log('DBG', e.shortName, 'vegas', sp, o.details, 'model', mSp.toFixed(1), 'H', h, H.o.toFixed(1), H.d.toFixed(1), 'A', a, A.o.toFixed(1), A.d.toFixed(1), 'mu', R.mu.toFixed(1)); sAbs += Math.abs(mSp - sp); tSum += mT - o.overUnder; tAbs += Math.abs(mT - o.overUnder); n++; if (Math.abs(sp) >= 4 && Math.sign(mSp) !== Math.sign(sp)) flips++; }
+    const ptsH = R.mu + H.o - A.d + (c.neutralSite ? 0 : 1.5), ptsA = R.mu + A.o - H.d - (c.neutralSite ? 0 : 1.5);
+    const mSp = -(ptsH - ptsA), mT = ptsH + ptsA; if (n < 0) console.log('DBG', e.shortName, 'vegas', sp, o.details, 'model', mSp.toFixed(1), 'H', h, H.o.toFixed(1), H.d.toFixed(1), 'A', a, A.o.toFixed(1), A.d.toFixed(1), 'mu', R.mu.toFixed(1)); sAbs += Math.abs(mSp - sp); tSum += mT - o.overUnder; tAbs += Math.abs(mT - o.overUnder); n++; if (Math.abs(sp) >= 4 && Math.sign(mSp) !== Math.sign(sp)) flips++; }
   console.log(label.padEnd(44), 'games', n, '| spread MAE', (sAbs / n).toFixed(2), '| total bias', (tSum / n).toFixed(2), 'MAE', (tAbs / n).toFixed(2), '| flips', flips);
 };
 // current app method: half of last season's raw standings per-game edge, margins capped by lowering the winner
@@ -49,7 +49,7 @@ const st = await j('https://site.api.espn.com/apis/v2/sports/basketball/mens-col
 const raw = {}; let lg = 0, cnt = 0; const w = n => { for (const e of n.standings?.entries || []) { const s = {}; for (const x of e.stats) if (!(x.name in s) && !String(x.type || '').includes('_')) s[x.name] = +x.value; raw[e.team.id] = s; lg += s.avgPointsFor; cnt++; } (n.children || []).forEach(w); }; w(st); lg /= cnt;
 const oldPrior = Object.fromEntries(Object.entries(raw).map(([i, s]) => [i, { o: 0.5 * (s.avgPointsFor - lg), d: 0.5 * (lg - s.avgPointsAgainst) }]));
 evalWith('NOW (half raw prior, capped totals)', solve(cur.g, D1cur, oldPrior, 5, 3, 30, false));
-for (const r of [0.6, 0.7, 0.8]) for (const lam of [5, 8]) {
+for (const r of [0.6, 0.75, 0.9]) for (const lam of [5, 8, 12]) {
   const pr = Object.fromEntries(Object.keys(P.O).map(i => [i, { o: r * P.O[i], d: r * P.D[i] }]));
   evalWith(`NEW adj prior x${r}, lam ${lam}, totals kept`, solve(cur.g, D1cur, pr, lam, 3, 30, true));
 }
