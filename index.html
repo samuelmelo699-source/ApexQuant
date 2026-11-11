@@ -1540,10 +1540,12 @@ function perGameTable(data) {
 // Rating = 50 + (per-game points vs league average) / ptsPerRating, after blending with last season and
 // shrinking small samples toward average: weight = games / (games + shrinkG).
 const RATINGS_KEY = 'apexquant.ratings';
+// bump when the ratings method changes, so saved ratings are rebuilt instead of waiting for tomorrow's refresh
+const RATINGS_VER = 2;   // 2: blowouts keep their total; college basketball prior = last season opponent-adjusted
 function saveRatings() {
   try {
     const out = {};
-    for (const sp of Object.keys(REG.autoAt)) out[sp] = { at: REG.autoAt[sp], lgTotal: REG.leagueTotal[sp], meta: REG.autoMeta?.[sp],
+    for (const sp of Object.keys(REG.autoAt)) out[sp] = { v: RATINGS_VER, at: REG.autoAt[sp], lgTotal: REG.leagueTotal[sp], meta: REG.autoMeta?.[sp],
       teams: Object.fromEntries(Object.entries(REG.auto).filter(([k]) => k.startsWith(sp + ':'))) };
     localStorage.setItem(RATINGS_KEY, JSON.stringify(out));
   } catch {}
@@ -1552,7 +1554,8 @@ function loadRatings() {
   try {
     const d = JSON.parse(localStorage.getItem(RATINGS_KEY) || '{}');
     REG.autoMeta ||= {};
-    for (const [sp, v] of Object.entries(d)) { REG.autoAt[sp] = v.at; REG.leagueTotal[sp] = v.lgTotal; REG.autoMeta[sp] = v.meta; Object.assign(REG.auto, v.teams || {}); }
+    for (const [sp, v] of Object.entries(d)) { if ((v.v || 1) < RATINGS_VER) continue;   // built by an older ratings method → rebuild
+      REG.autoAt[sp] = v.at; REG.leagueTotal[sp] = v.lgTotal; REG.autoMeta[sp] = v.meta; Object.assign(REG.auto, v.teams || {}); }
   } catch {}
 }
 // Sanity limits for a standings table: enough teams and a believable league scoring average.
@@ -1633,11 +1636,12 @@ async function fetchResultsRatings(sport, prior = null) {
   const cap = { CFB: 28, NHL: 4, NFL: 28, NBA: 30, CBB: 30 }[sport];
   const G = games.map(g => {
     let { hs, as } = g;
-    if (hs - as > cap) hs = as + cap; else if (as - hs > cap) as = hs + cap;
+    // blowouts: cap the margin but keep the total (lowering only the winner's score dragged scoring averages down)
+    if (Math.abs(hs - as) > cap) { const T = hs + as, m = Math.sign(hs - as) * cap; hs = (T + m) / 2; as = (T - m) / 2; }
     const hh = g.neutral ? 0 : cfg.hfa / 2;
     return { h: poolOf(g.h), a: poolOf(g.a), hs, as, hh };
   });
-  const mu = G.length >= 20 ? G.reduce((x, g) => x + g.hs + g.as, 0) / (2 * G.length) : prior.lg;
+  const mu = G.length >= 20 ? games.reduce((x, g) => x + g.hs + g.as, 0) / (2 * games.length) : prior.lg;
   const ids = [...new Set([...G.flatMap(g => [g.h, g.a]), ...(prior ? [...prior.keys()] : [])])];
   const O = Object.fromEntries(ids.map(i => [i, 0])), D = Object.fromEntries(ids.map(i => [i, 0])), N = Object.fromEntries(ids.map(i => [i, 0]));
   for (const g of G) { N[g.h]++; N[g.a]++; }
@@ -1660,7 +1664,7 @@ async function fetchResultsRatings(sport, prior = null) {
   }
   // teams with no final yet this season: last season's (half-weight) numbers
   if (prior) for (const [id, p] of prior) if (!rows.has(id) && O[id] !== undefined) rows.set(id, { gp: 0, pf: mu + O[id], pa: mu - D[id], abbr: p.abbr || '', name: p.name || id, rec: '0-0', off: O[id], def: -D[id] });
-  return { rows, lg: mu, games: games.length, prior: Boolean(prior?.size) };
+  return { rows, lg: mu, games: games.length, prior: Boolean(prior?.size), priorAdj: Boolean(prior?.adjusted) };
 }
 function storeResultsRatings(sport, res) {
   const k = SPORTS[sport].ptsPerRating;
@@ -1672,7 +1676,7 @@ function storeResultsRatings(sport, res) {
   }
   REG.leagueTotal[sport] = res.lg * 2;
   REG.autoAt[sport] = new Date().toISOString();
-  REG.autoMeta[sport] = `opponent-adjusted from ${res.games} final scores${res.prior ? ', blended with last season' : ''}`;
+  REG.autoMeta[sport] = `opponent-adjusted from ${res.games} final scores${res.prior ? `, blended with last season${res.priorAdj ? ' (opponent-adjusted)' : ''}` : ''}`;
   saveRatings();
   logReq(`${sport} season ratings`, 'ok', `${res.rows.size} teams · ${REG.autoMeta[sport]} · league avg ${res.lg.toFixed(2)}`);
   return true;
@@ -1687,8 +1691,20 @@ async function fetchSeasonRatings(sport) {
   try {
     const cur = perGameTable(await fetchJson(base, 10000));
     const season = cur?.season ?? [...REG.events.values()].find(e => e.sport === sport)?.season;
+    // College basketball: raw standings margins ignore strength of schedule (a +5 team in a weak league isn't a +5
+    // team), and halving them squeezed everyone toward average early in the season (Houston −12 vs Vegas −34).
+    // Use last season's opponent-adjusted ratings instead, kept at 80% (teams change year to year).
+    if (sport === 'CBB' && season) try {
+      const pr = await fetchJson(`data/cbb-prior-${season - 1}.json`, 8000, 0);
+      if (pr?.teams && Object.keys(pr.teams).length > 300) {
+        prior = new Map(Object.entries(pr.teams).map(([id, t]) => [id, { o: 0.8 * t.o, d: 0.8 * t.d, name: t.name, abbr: t.abbr }]));
+        prior.lg = pr.lg; prior.adjusted = true;
+      }
+    } catch {}
+    if (!prior) {
     const prev = season ? perGameTable(await fetchJson(`${base}?season=${season - 1}`, 10000)) : null;
     if (prev && ratingsSane(sport, prev)) { prior = new Map([...prev.rows].map(([id, t]) => [id, { o: 0.5 * (t.pf - prev.lg), d: 0.5 * (prev.lg - t.pa), name: t.name, abbr: t.abbr }])); prior.lg = prev.lg; }
+    }
   } catch {}
   const res = await fetchResultsRatings(sport, prior).catch(() => null);
   const [minTeams, lo, hi] = RATING_SANITY[sport];

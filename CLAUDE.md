@@ -38,6 +38,11 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 - Views are listed in arrays like `for (const v of ['sim','slate',…,'breakdown',…])`. A new tab needs its section, a nav button, an entry in those arrays, the ticker-hidden list if relevant, and a viewNav handler.
 - Tab order: Simulator, Slate & Edges, Player Lab, Prop Finder, Prop Outliers, Prop Analyzer, Sim Breakdown, First Basket, Team Ratings, Schedules, Daily Recap, Model Report, Roster Audit.
 
+## Ratings (all sports)
+- Opponent-adjusted from this season's final scores (`fetchResultsRatings`), starting from last season as a prior. Blowouts are capped at a margin (NBA/CBB 30, NFL/CFB 28) **without changing the game total**, and the league scoring average uses the real scores.
+- **College basketball prior** = last season's opponent-adjusted ratings at 80%, loaded from `data/cbb-prior-<lastSeason>.json` (raw standings ignore strength of schedule and badly squeezed spreads: Houston −12 vs Vegas −34). **Each November, build the new file:** `node tools/build-cbb-prior.mjs <season that just ended>` (e.g. 2027 in Nov 2027). It downloads ~160 days from ESPN, so run it where ESPN is reachable (a computer or a GitHub Action), commit the JSON, and deploy. Without the file the app falls back to the old standings method.
+- Bump `RATINGS_VER` whenever the ratings method changes, so saved ratings are rebuilt right away instead of at the next daily refresh.
+
 ## Gotchas already hit (don't reintroduce)
 - Windows "animation effects off" (prefers-reduced-motion) used to skip the Sim Breakdown game and leave an empty court. The sample game and counters always animate.
 - Safari: the ESPN teams endpoint can fail, so Schedules falls back to the hardcoded `SC_TEAMS`.
