@@ -301,6 +301,9 @@
 .sb-tiph{display:flex;justify-content:space-between;gap:.4rem}.sb-tiph span{color:var(--muted);font-size:.72rem}
 .sb-tipj{display:grid;grid-template-columns:2.6rem 1fr auto;gap:.4rem;align-items:center}.sb-tipj>div:first-child{font-weight:800}
 .sb-tipbar{display:flex;height:7px;border-radius:4px;overflow:hidden}.sb-tipbar i{display:block;height:100%}
+.sb-tip.flat{cursor:default}.sb-tipwrap{display:flex;flex-direction:column;gap:.25rem;max-width:620px}.sb-tiplab{font-weight:700}
+.sb-jb{position:absolute;left:50%;top:13%;transform:translateX(-50%);text-align:center;background:rgba(10,14,24,.88);border:1px solid rgba(249,115,22,.6);border-radius:12px;padding:.35rem .8rem;font-size:.85rem;box-shadow:0 6px 24px rgba(0,0,0,.5);transition:opacity .6s,transform .6s;white-space:nowrap}
+.sb-jb.gone{opacity:0;transform:translateX(-50%) translateY(-10px);pointer-events:none}.sb-jbt{font-size:.62rem;font-weight:900;letter-spacing:.18em;color:#fb923c}
 .sb-tipf{font-size:.74rem;color:var(--muted)}.sb-tipf b{color:var(--text)}
 .sb-sts{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.15rem}.sb-sth{font-size:.68rem;font-weight:800;text-transform:uppercase;letter-spacing:.04em;margin-bottom:.1rem}
 .sb-str{display:grid;grid-template-columns:1fr auto 2.6rem;gap:.3rem;font-size:.72rem;padding:.08rem 0}.sb-str span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sb-str b{text-align:right}
@@ -6461,19 +6464,23 @@ function sbNbaScript(ev, s, a, h, seed, T) {
   // 4. walk the alternating possessions and credit players
   const seq = []; for (let i = 0; i < P; i++) { seq.push(tipW === 'a' ? ['a', lA[i]] : ['h', lH[i]]); seq.push(tipW === 'a' ? ['h', lH[i]] : ['a', lA[i]]); }
   const N = seq.length;
+  // each team's first shot of the sample game goes to a starter in proportion to who really took it in recent games
+  const fsCnt = { a: firstShotStats(ev.awayTeamId).cnt, h: firstShotStats(ev.homeTeamId).cnt }, fsDone = { a: false, h: false };
+  const firstShooter = (side, off) => pickW(off.filter(q => T[side].starters.includes(q)).length ? off.filter(q => T[side].starters.includes(q)) : off, q => (fsCnt[side][q.id] || 0) + 1);
   seq.forEach(([side, o], i) => {
     const t = Math.min(per.n - 1e-6, (i + 0.5) / N * per.n), off = sbNbaFive(T[side], t), def = sbNbaFive(T[side === 'a' ? 'h' : 'a'], t), opp = side === 'a' ? 'h' : 'a';
     const p = { ...o, side, t, off, def };
     const two = q => Math.max(0.3, q.pts * 0.83 - 3 * q.tpm) / 2;
+    const firstFga = !fsDone[side] && (o.kind === 'make' || o.kind === 'miss'); if (firstFga) fsDone[side] = true;
     if (o.kind === 'make') {
-      p.shooter = pickW(off, q => o.pts === 3 ? q.tpm + 0.04 : two(q));
+      p.shooter = firstFga ? firstShooter(side, off) : pickW(off, q => o.pts === 3 ? q.tpm + 0.04 : two(q));
       if (rng() < (o.pts === 3 ? 0.84 : 0.56)) p.ast = pickW(off.filter(q => q !== p.shooter), q => q.ast + 0.15);
-      if (o.pts === 2 && rng() < 0.08) { p.putback = true; p.ast = null; p.firstMiss = pickW(off.filter(q => q !== p.shooter), q => q.pts); }
+      if (o.pts === 2 && !firstFga && rng() < 0.08) { p.putback = true; p.ast = null; p.firstMiss = pickW(off.filter(q => q !== p.shooter), q => q.pts); }
     } else if (o.kind === 'ft') {
       p.shooter = pickW(off, q => q.pts + 0.5);
       if (o.pts === 1) p.reb = rng() < 0.8 ? { side: opp, by: pickW(def, q => q.reb + 0.2) } : { side, by: pickW(off, q => q.reb + 0.2) };
     } else if (o.kind === 'miss') {
-      p.shooter = pickW(off, q => q.pts + 0.5); p.three = rng() < 0.4;
+      p.shooter = firstFga ? firstShooter(side, off) : pickW(off, q => q.pts + 0.5); p.three = rng() < 0.4;
       if (!p.three && rng() < 0.12) p.blk = pickW(def, q => q.blk + 0.05);
       if (rng() < 0.22) { p.oreb = pickW(off, q => q.reb + 0.2); p.second = pickW(off, q => q.pts + 0.5); }
       p.reb = { side: opp, by: pickW(def, q => q.reb + 0.2) };
@@ -6537,12 +6544,15 @@ function sbNbaBroadcast(ev, s, T) {
     <div class="sb-slip"><div class="xs muted">MODEL · ${n.toLocaleString()} SIMS</div><div><b>${esc(fav.ab)} to win</b> <span class="mono" style="color:#4ade80">${pct(fav.p)}</span></div><div class="xs muted">Sim #${(idx + 1).toLocaleString()} of ${n.toLocaleString()}</div></div>
     <div class="sb-mini mono"><div><span>${esc(ev.awayAbbr)}</span><b id="sbMa">0</b></div><div><span>${esc(ev.homeAbbr)}</span><b id="sbMh">0</b></div><div class="xs" id="sbMp">${per.lab}1</div></div>
     <div class="sb-feed" id="sbFeed"></div>
+    ${(() => { const t = tipFor(ev); if (!t || !t.known) return ''; const r = j => j ? `${esc(j.name.split(' ').slice(-1)[0])} <span class="mono">${j.w}-${j.n - j.w}</span>` : '?'; const fav = t.pHome >= t.pAway ? ev.homeAbbr : ev.awayAbbr;
+      return `<div class="sb-jb" id="sbJb"><div class="sb-jbt">JUMP BALL</div><div><span style="color:${SB_CORAL}">${r(t.away)}</span> <span class="muted">vs</span> <span style="color:${SB_TEAL}">${r(t.home)}</span></div><div class="xs">${esc(fav)} wins the tip <b>${pct(Math.max(t.pHome, t.pAway), 0)}</b></div></div>`; })()}
     <div class="sb-bug"><div class="sb-tm" style="--c:${SB_CORAL}"><span>${esc(ev.awayAbbr)}</span><b id="sbBa">0</b></div><div class="sb-tm" style="--c:${SB_TEAL}"><span>${esc(ev.homeAbbr)}</span><b id="sbBh">0</b></div>
       <div class="sb-clk"><span id="sbBp">${per.lab}1</span><b id="sbBc">${per.len}:00</b></div><div class="sb-tick" id="sbTick">TIP-OFF</div></div>
   </div>
   <div class="sb-ctl"><button type="button" class="btn-soft xs on" data-sbc="play" id="sbPlay">▶ Play</button><button type="button" class="btn-soft xs" data-sbc="pause" id="sbPause">⏸ Pause</button>${[1, 2, 4, 8].map(v => `<button type="button" class="btn-soft xs ${SBN.speed === v ? 'on' : ''}" data-sbc="${v}">${v}×</button>`).join('')}<button type="button" class="btn-soft xs" data-sbc="end">⏭ Final</button></div>
+  ${tipStats().games ? `<div class="sb-tipwrap"><div class="xs muted sb-tiplab">🏀 Tip-off · real data (same as Jump tips)</div>${sbTipCard(ev, tipStats(), false)}</div>` : ''}
   <div class="sb-facts">
-    <div class="sb-fact"><div class="xs muted">Jump ball</div><div><b>${esc(sc.jA.name)}</b> vs <b>${esc(sc.jH.name)}</b></div><div class="xs" id="sbTipRes">…</div></div>
+    <div class="sb-fact"><div class="xs muted">Jump ball (this sim)</div><div><b>${esc(sc.jA.name)}</b> vs <b>${esc(sc.jH.name)}</b></div><div class="xs" id="sbTipRes">…</div></div>
     <div class="sb-fact"><div class="xs muted">First shot</div><div id="sbFsRes">…</div></div>
     <div class="sb-fact"><div class="xs muted">First basket</div><div id="sbFbRes">…</div></div>
   </div>
@@ -6556,7 +6566,7 @@ function sbNbaBroadcast(ev, s, T) {
 function sbNbaAnimate(ev, sc, A, H, T) {
   const token = ++SBN.tok; SB.anim++;
   const per = sc.per, plays = sc.plays, box = {}, ab = sd => sd === 'a' ? ev.awayAbbr : ev.homeAbbr;
-  const dur = x => x.kind === 'tip' ? 2200 : x.kind === 'ft' ? 1500 : x.kind === 'to' ? 900 : x.oreb || x.putback ? 1700 : 1250;
+  const dur = x => x.kind === 'tip' ? 4200 : x.kind === 'ft' ? 1500 : x.kind === 'to' ? 900 : x.oreb || x.putback ? 1700 : 1250;
   const starts = []; let acc = 0; for (const x of plays) { starts.push(acc); acc += dur(x); } const total = acc;
   const g = {}; for (const sd of ['a', 'h']) for (let k = 0; k < 5; k++) g[sd + k] = document.querySelector(`[data-pl="${sd}${k}"]`);
   const ball = $('sbBall'), sh = $('sbBallSh'), pops = $('sbPops');
@@ -6583,6 +6593,7 @@ function sbNbaAnimate(ev, sc, A, H, T) {
     const pb = $('sbPbp'); if (pb) pb.insertAdjacentHTML('afterbegin', `<div>${html}</div>`); };
   const resolve = i => {           // the result of play i happens: score, credits, captions
     const x = plays[i];
+    if (i >= 2) $('sbJb')?.classList.add('gone');
     if (x.kind === 'tip') { const r = $('sbTipRes'); if (r) r.innerHTML = `<b style="color:${x.side === 'a' ? SB_CORAL : SB_TEAL}">${esc(ab(x.side))}</b> wins the tip (${esc((x.side === 'a' ? sc.jA : sc.jH).short)})`; }
     else sbNbaCredit(box, x);
     if (x.kind === 'make' || x.kind === 'ft') { const v = x.pts + (x.and1 ? 1 : 0); if (x.side === 'a') sA += v; else sH += v; }
@@ -6599,7 +6610,7 @@ function sbNbaAnimate(ev, sc, A, H, T) {
     if (!fsDone && sc.fs) { const r = $('sbFsRes'); if (r) r.innerHTML = `<b>${esc(sc.fs.name)}</b> <span class="muted">(${esc(ab(sc.fsSide))})</span>`; }
     if (!fbDone && sc.fb) { const r = $('sbFbRes'); if (r) r.innerHTML = `<b>${esc(sc.fb.shooter.name)}</b> <span class="muted">(${esc(ab(sc.fb.side))}) · ${sc.fb.pts === 3 ? '3PT' : '2PT'} · ${sbClock(sc.fb.t, per)}</span>`; }
     const pb = $('sbPbp'); if (pb && shown < plays.length - 1) pb.innerHTML = plays.map(x => `<div><span class="muted">${x.kind === 'tip' ? `${per.lab}1 ${per.len}:00` : sbClock(x.t, per)}</span> ${sbNbaText(x, ev, per)}</div>`).reverse().join('');
-    shown = plays.length - 1; five = { a: T.a.starters, h: T.h.starters };
+    shown = plays.length - 1; five = { a: T.a.starters, h: T.h.starters }; $('sbJb')?.classList.add('gone');
     setTxt('sbBa', A); setTxt('sbBh', H); setTxt('sbMa', A); setTxt('sbMh', H); setTxt('sbBp', 'FINAL'); setTxt('sbMp', 'FINAL'); setTxt('sbBc', ''); paintLine(per.n, true); paintBox();
     setTxt('sbTick', `FINAL · ${H > A ? ev.homeAbbr : ev.awayAbbr} WINS ${Math.max(A, H)}–${Math.min(A, H)} · ONE OF ${SB.sim.n.toLocaleString()} SIMS`);
     SBN.done = true; const pz = $('sbPause'); if (pz) pz.classList.remove('on'); const pl = $('sbPlay'); if (pl) { pl.textContent = '↻ Replay'; pl.classList.remove('on'); }
@@ -6715,20 +6726,14 @@ function sbTipStarters(ev, t) {
   return out;
 }
 const sbEtDay = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'America/New_York' });
-function sbTipsHtml() {
-  // tonight only: the first ET day that still has games (the slate can hold several days)
-  let evs = sbEvents().filter(e => e.state !== 'post').sort((a, b) => new Date(a.start) - new Date(b.start));
-  if (evs.length) { const d0 = sbEtDay(evs[0].start); evs = evs.filter(e => sbEtDay(e.start) === d0); }
-  if (!evs.length) return '<div class="xs muted">No NBA games left on the slate.</div>';
-  const TS = tipStats();
-  if (!TS.games) return `<div class="xs muted">${SB.tipLoading ? '⏳ Loading recent jump balls from ESPN box scores…' : 'No jump-ball history loaded yet.'}</div>`;
+function sbTipCard(ev, TS = tipStats(), asBtn = true) {
+  const tag = asBtn ? 'button' : 'div';
   const rec = j => j ? `<b>${esc(j.name)}</b><span class="mono muted"> ${j.w}-${j.n - j.w}</span>` : '<span class="muted">unknown</span>';
-  const cards = evs.map(ev => {
     const t = tipFor(ev, TS), pf = Math.max(t.pHome, t.pAway), homeFav = t.pHome >= t.pAway, fav = homeFav ? ev.homeAbbr : ev.awayAbbr;
     const sf = pf * t.rFirst + (1 - pf) * (1 - t.rFirst);
     const posted = Object.keys(REG.pregame[`NBA:${ev.eventId}`]?.starters || {}).length > 0;
     const when = ev.state === 'pre' ? new Date(ev.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : esc(ev.statusText || 'Live');
-    return `<button type="button" class="sb-tip ${ev.eventId === SB.eid ? 'on' : ''}" data-sbev="${esc(ev.eventId)}">
+    return `<${tag} class="sb-tip ${asBtn && ev.eventId === SB.eid ? 'on' : ''} ${asBtn ? '' : 'flat'}" ${asBtn ? `type="button" data-sbev="${esc(ev.eventId)}"` : ''}>
       <div class="sb-tiph"><b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b><span>${when}${posted ? ' · ✅ starters' : ''}</span></div>
       <div class="sb-tipj"><div style="color:${SB_CORAL}">${esc(ev.awayAbbr)}</div><div>${rec(t.away)}</div><div class="mono" style="color:${SB_CORAL}">${pct(t.pAway, 0)}</div></div>
       <div class="sb-tipbar"><i style="width:${(t.pAway * 100).toFixed(1)}%;background:${SB_CORAL}"></i><i style="width:${(t.pHome * 100).toFixed(1)}%;background:${SB_TEAL}"></i></div>
@@ -6739,8 +6744,17 @@ function sbTipsHtml() {
         const col = (sd, abbr, c) => `<div class="sb-st"><div class="sb-sth" style="color:${c}">${esc(abbr)} starters${S[sd].conf ? ' ✅' : ''}</div>${S[sd].five.map(x => `<div class="sb-str ${x === top || (top && x.id === top.id) ? 'top' : ''}"><span>${esc(x.name)}</span><span class="mono muted" title="took his team's first shot / made his team's first basket, last ${S[sd].n} games">${x.shots}/${S[sd].n}</span><b class="mono">${pct(x.p, 0)}</b></div>`).join('')}</div>`;
         return `<div class="sb-sts">${col('a', ev.awayAbbr, SB_CORAL)}${col('h', ev.homeAbbr, SB_TEAL)}</div>
           ${top ? `<div class="sb-tipf">Most likely first scorer: <b style="color:${top.sd === 'h' ? SB_TEAL : SB_CORAL}">${esc(top.name)} ${pct(top.p, 1)}</b></div>` : ''}`; })()}
-    </button>`;
-  }).join('');
+    </${tag}>`;
+}
+function sbTipsHtml() {
+  // tonight only: the first ET day that still has games (the slate can hold several days)
+  let evs = sbEvents().filter(e => e.state !== 'post').sort((a, b) => new Date(a.start) - new Date(b.start));
+  if (evs.length) { const d0 = sbEtDay(evs[0].start); evs = evs.filter(e => sbEtDay(e.start) === d0); }
+  if (!evs.length) return '<div class="xs muted">No NBA games left on the slate.</div>';
+  const TS = tipStats();
+  if (!TS.games) return `<div class="xs muted">${SB.tipLoading ? '⏳ Loading recent jump balls from ESPN box scores…' : 'No jump-ball history loaded yet.'}</div>`;
+  const rec = j => j ? `<b>${esc(j.name)}</b><span class="mono muted"> ${j.w}-${j.n - j.w}</span>` : '<span class="muted">unknown</span>';
+  const cards = evs.map(ev => sbTipCard(ev, TS, true)).join('');
   return `<div class="sb-tips">${cards}</div><div class="xs muted">Real data only, from ${TS.games} recent NBA box scores: each team's jumper is whoever usually takes their opening tip (tonight's starters once posted), with his tip record (W-L). The tip winner scores first about ${pct(TS.rFirst, 0)} of the time. Each starter's % = his team's chance to score first × how often he took his team's first shot recently (the x/y column). ✅ = official starters posted; otherwise the projected five. Tap a game to open its breakdown.</div>`;
 }
 async function sbToggleTips() {
