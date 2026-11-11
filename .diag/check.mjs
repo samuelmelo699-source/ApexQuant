@@ -3,8 +3,7 @@
 import { chromium } from 'playwright';
 const b = await chromium.launch(), p = await b.newPage();
 await p.route('**/api/odds/**', r => r.request().url().includes('/ping') ? r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"key":false}' }) : r.abort());
-p.on('requestfailed', r => { if (/espn/.test(r.url())) console.log('FAIL', r.url().slice(0, 140), r.failure()?.errorText); });
-p.on('response', r => { if (/espn.*scoreboard/.test(r.url())) console.log('RESP', r.status(), r.url().slice(0, 140)); });
+await p.route(/espn\.com/, async r => { try { const res = await fetch(r.request().url()); r.fulfill({ status: res.status, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*' }, body: Buffer.from(await res.arrayBuffer()) }); } catch { r.abort(); } });
 await p.goto('https://modelcitizenapp.netlify.app/', { waitUntil: 'domcontentloaded' });
 await p.waitForTimeout(6000);
 const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 160)); });
