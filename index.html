@@ -7627,6 +7627,10 @@ function sbNflScript(ev, A, H, seed, T) {
       else { const who = runner(sd); push({ kind: 'run', who, gain }); y += gain; }
       if (o.kind === 'fg' && y >= goal) break;
     }
+    // a field-goal drive must actually reach field-goal range (it used to stall and "kick" 70+ yards)
+    if (o.kind === 'fg' && y < goal - 3) { const g2 = goal - y;
+      if (rng() < T[sd].passRate) { const to = target(sd); push({ kind: 'pass', qb: T[sd].qb, to, comp: true, gain: g2 }); } else push({ kind: 'run', who: runner(sd), gain: g2 });
+      y += g2; }
     if (o.kind === 'td') {
       const g = 100 - y, isQb = scorer === T[sd].qb, viaPass = !isQb && (scorer.rec > scorer.car || !T[sd].rush.includes(scorer));
       if (viaPass) push({ kind: 'pass', qb: T[sd].qb, to: scorer, comp: true, gain: g, td: true }); else push({ kind: 'run', who: scorer, gain: g, td: true });
