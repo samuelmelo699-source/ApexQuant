@@ -288,6 +288,7 @@
 .pf-nums{display:flex;align-items:baseline;gap:.35rem;flex-wrap:wrap}.pf-big{font-size:1.25rem;font-weight:900;font-family:var(--mono)}.pf-vs{font-size:.68rem;color:var(--muted)}.pf-line{font-family:var(--mono);font-weight:700}.pf-mtag{font-size:.6rem;color:var(--muted)}
 .pf-gauge{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,rgba(244,63,94,.35),rgba(148,163,184,.15) 50%,rgba(34,197,94,.35));margin-top:.35rem}.pf-gl{position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--text);opacity:.6}
 .pf-gp{position:absolute;top:50%;width:11px;height:11px;border-radius:50%;transform:translate(-50%,-50%);border:2px solid #0b1220}.pf-gp.up{background:#4ade80}.pf-gp.dn{background:#fb7185}
+.pf-tdbar{background:rgba(148,163,184,.15)}.pf-tdfill{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#22c55e,#4ade80)}
 .pf-pick{display:flex;flex-direction:column;align-items:flex-start;gap:.2rem}.pf-pill{font-weight:900;font-size:.78rem;border-radius:999px;padding:.28rem .65rem;white-space:nowrap}.pf-pill.strong{background:#22c55e;color:#04140a}.pf-pill.lean{background:#eab308;color:#1a1305}.pf-pill.pass{background:rgba(244,63,94,.18);color:#fda4af}.pf-tier2{font-size:.66rem;color:var(--muted)}
 .pf-price,.pf-ev,.pf-hit{display:flex;flex-direction:column;gap:.1rem;font-size:.72rem;color:var(--muted)}.pf-price b{color:var(--text);font-size:.9rem}
 .pf-ev{font-family:var(--mono);font-weight:900;font-size:.95rem;color:var(--text)}.pf-ev span{font-family:inherit;font-weight:400;font-size:.62rem;color:var(--muted)}.pf-ev.up{color:#4ade80}.pf-ev.dn{color:#fb7185}
@@ -3018,6 +3019,11 @@ function tuneW(key) { return 1; }   // the model % is never mixed with the books
 const blendP = (pModel, pMkt, w) => pMkt === null || pMkt === undefined || w >= 0.999 ? pModel : w * pModel + (1 - w) * pMkt;
 
 function propEval(row) {
+  if (row.binary) {   // yes/no props (anytime TD): one price, from STORE.tdBook
+    const o = STORE.tdBook[row.id] ?? null, ev = o ? evPerDollar(row.prob, 1 - row.prob, o) : null, au = STORE.tdAuto?.[row.id];
+    return { line: null, p: { over: row.prob, under: 1 - row.prob }, p0: null, tw: 1, evO: ev, evU: null, best: ev != null ? { side: 'Yes', ev } : null, priced: Boolean(o),
+      bk: o ? { yes: o, book: au?.book || null, nBooks: au?.n || null, auto: Boolean(au), pBooks: implied(o) / ONE_SIDED_HOLD } : null, td: true };
+  }
   const bk = STORE.propBook[row.id];
   const line = bk?.line ?? row.fair;
   const p0 = probAtLine(row, line);
@@ -3381,7 +3387,7 @@ function whyHtml(id) {
       const st = [['Last 5', f1(avg(l5)), `${Y === 'YES' ? 'yes' : 'over'} ${hr(l5)}`], ['Last 10', f1(avg(l10)), `${Y === 'YES' ? 'yes' : 'over'} ${hr(l10)}`], ['Season', f1(avg(logs)), `${hr(logs)} · ${logs.length} gp`], ['Home', f1(avg(hm)), hm.length ? hr(hm) : '—'], ['Away', f1(avg(aw)), aw.length ? hr(aw) : '—']];
       if (vs.length) st.push([`vs ${esc(oppAbbr)}`, f1(avg(vs)), `${hr(vs)} · ${vs.length} gp`]);
       const mins = l5.filter(g => g.min != null); if (mins.length) st.push(['Minutes L5', (mins.reduce((s, g) => s + g.min, 0) / mins.length).toFixed(1), `season ${(logs.filter(g => g.min != null).reduce((s, g, _, a) => s + g.min / a.length, 0)).toFixed(1)}`]);
-      form = `<div class="why-sec"><div class="why-h">📈 Recent form <span class="muted">vs ${cut} · last ${l10.length} games, oldest → newest</span></div>
+      form = `<div class="why-sec"><div class="why-h">📈 Recent form <span class="muted">${r.market === 'anytime_td' ? 'TD scored = green' : `vs ${cut}`} · last ${l10.length} games, oldest → newest</span></div>
         <div class="why-chart"><div class="why-cut" style="bottom:${(cut / mx * 100).toFixed(0)}%"><span>${cut}</span></div>${bars}</div>
         <div class="why-stats">${st.map(([l, v, s]) => `<div><span>${l}</span><b class="mono">${v}</b><em>${s}</em></div>`).join('')}</div></div>`;
     }
@@ -3389,7 +3395,7 @@ function whyHtml(id) {
   const tot = Math.max(1, x.so + x.su);
   return `<div class="why-box why2">
     <div class="why-top"><div><div class="why-name">${esc(r.name)} <span class="muted">· ${esc(r.team)}${oppAbbr ? ` vs ${esc(oppAbbr)}` : ''}</span></div><div class="xs muted">${esc(r.label)} · ${esc(x.lineTxt)}</div></div>
-      <div class="why-verdict ${x.lean ? (leanY ? 'y' : 'n') : ''}">${x.lean ? `Model leans <b>${x.lean}</b> ${pct(pLean, 0)}` : 'No strong lean'}</div></div>
+      <div class="why-verdict ${r.market === 'anytime_td' ? (x.pOver >= 0.35 ? 'y' : '') : x.lean ? (leanY ? 'y' : 'n') : ''}">${r.market === 'anytime_td' ? `Model: <b>${pct(x.pOver, 0)}</b> to score (fair ${fmtOdds(toAmerican(x.pOver))})` : x.lean ? `Model leans <b>${x.lean}</b> ${pct(pLean, 0)}` : 'No strong lean'}</div></div>
     ${keyHtml}
     ${form}${ladder}
     ${(() => { try { return defStyleHtml(r, ev); } catch { return ''; } })()}
@@ -3723,6 +3729,11 @@ function onWhyClick(e) {
 // Prop Finder highlights: tier from the model's chance (and EV when the book is priced), the lower of the two wins
 //   🟢 strong: model ≥ 58% or EV ≥ +8%   🟡 lean: in between   🔴 pass: model < 52% or EV < +3%
 let PF_HL = null;
+function pfTierRow(r, p, ev) {
+  if (!r.binary) return pfTier(p, ev);
+  const k = ev == null ? (p >= 0.5 ? 2 : p >= 0.35 ? 1 : 0) : ev >= 0.08 && p >= 0.25 ? 2 : ev >= 0.03 ? 1 : 0;
+  return [{ k: 'pass', t: '🔴 Pass' }, { k: 'lean', t: '🟡 Lean' }, { k: 'strong', t: '🟢 Strong' }][k];
+}
 function pfTier(p, ev) {
   const tp = p >= 0.58 ? 2 : p >= 0.52 ? 1 : 0, te = ev == null ? tp : ev >= 0.08 ? 2 : ev >= 0.03 ? 1 : 0;
   return [{ k: 'pass', t: '🔴 Pass' }, { k: 'lean', t: '🟡 Lean' }, { k: 'strong', t: '🟢 Strong' }][Math.min(tp, te)];
@@ -3896,7 +3907,7 @@ function renderSlate() {
 
 function propFinderRows() {
   const rows = [];
-  for (const sim of APP.simCache.values()) if (sim.ev.sport === APP.sport && sim.gate.players) rows.push(...sim.players.filter(r => !r.binary));
+  for (const sim of APP.simCache.values()) if (sim.ev.sport === APP.sport && sim.gate.players) rows.push(...sim.players.filter(r => !r.binary || r.market === 'anytime_td'));
   return rows;
 }
 function renderPropFinder() {
@@ -3919,6 +3930,8 @@ function renderPropFinder() {
   const sortVal = r => {
     const k = STORE.pf.sort, L = lean(r);
     if (k === 'model') return L.p;
+    if (k === 'fair' && r.binary) { const o = STORE.tdBook[r.id]; return o ? implied(o) / ONE_SIDED_HOLD : null; }
+    if (k === 'hit' && r.binary) { const lg = logAll(APP.sport, r.playerId, r.market); if (!lg?.length) return null; const w = lg.slice(0, 10); return w.filter(g => g.v > 0.5).length / w.length; }
     if (k === 'fair') { const bk = STORE.propBook[r.id]; if (r.binary || !bk?.over || !bk?.under) return null; const f = devig(bk.over, bk.under); return L.side === 'O' ? f : 1 - f; }
     if (k === 'hit') { if (r.binary) return null; const logs = logAll(APP.sport, r.playerId, r.market); const line = propEval(r).line; if (!logs?.length || line == null) return null;
       const win = (logs.length >= 10 ? logs.slice(0, 10) : logs).filter(g => g.v !== line); if (!win.length) return null; const o = win.filter(g => g.v > line).length / win.length; return L.side === 'O' ? o : 1 - o; }
@@ -3941,9 +3954,9 @@ function renderPropFinder() {
   $('pfChips').innerHTML = `<button type="button" class="pf-chip ${!mk.value ? 'on' : ''}" data-pfmk="">All</button>${markets.map(([k, l]) => `<button type="button" class="pf-chip ${mk.value === k ? 'on' : ''}" data-pfmk="${k}">${esc(l)}</button>`).join('')}`;
   const view = STORE.pf.view || 'cards';
   document.querySelectorAll('[data-pfview]').forEach(b => b.classList.toggle('on', b.dataset.pfview === view));
-  const priced = rows.filter(r => propEval(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = propEval(r); return pfTier(L.p, L.side === 'O' ? x.evO : x.evU).k === 'strong'; }).length;
+  const priced = rows.filter(r => propEval(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = propEval(r); return pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k === 'strong'; }).length;
   $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> 🔥 best in game</span>` : '';
-  $('pfBody').innerHTML = !all.length ? '<div class="pf-empty">Open a game with loaded rosters to fill the Prop Finder.</div>' : view === 'table' ? propTable(rows, true) : propCards(rows);
+  $('pfBody').innerHTML = !all.length ? '<div class="pf-empty">Open a game with loaded rosters to fill the Prop Finder.</div>' : view === 'table' ? propTable(rows.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(rows.filter(r => r.binary), true)}` : '') : propCards(rows);
 }
 // Card layout: one clean row per prop, grouped by game (games in start order, props in the chosen sort order)
 function propCards(rows) {
@@ -3954,6 +3967,7 @@ function propCards(rows) {
   return games.map(([g, t]) => `<div class="pf-game"><div class="pf-gh"><b>${esc(g)}</b><span>${t ? t.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : ''} · ${byGame.get(g).length} props</span></div>${byGame.get(g).map(pfCard).join('')}</div>`).join('');
 }
 function pfCard(r) {
+  if (r.binary) return pfCardTd(r);
   const x = propEval(r), L = PF_HL?.lean.get(r.id) || { side: 'O', p: 0.5 }, top = PF_HL?.best.has(r.id);
   const ev = L.side === 'O' ? x.evO : x.evU, tier = pfTier(L.p, ev), bk = x.bk, line = x.line;
   const bF = bk?.over && bk?.under ? devig(bk.over, bk.under) : null, bookSide = bF == null ? null : L.side === 'O' ? bF : 1 - bF;
@@ -3981,6 +3995,26 @@ function pfCard(r) {
   </div>`;
 }
 const PF_EDIT = new Set();
+// anytime-TD card: model chance vs the books' price (one-sided), value, recent TDs
+function pfCardTd(r) {
+  const x = propEval(r), top = PF_HL?.best.has(r.id), o = x.bk?.yes ?? null, ev = x.evO, tier = pfTierRow(r, r.prob, ev), pB = x.bk?.pBooks ?? null;
+  let dots = '', hit = '';
+  try { const lg = logAll(APP.sport, r.playerId, r.market); if (lg?.length) { const l10 = lg.slice(0, 10).reverse(); dots = l10.map(g => `<i class="${g.v > 0.5 ? 'w' : 'l'}" title="${g.v > 0.5 ? 'TD' : 'no TD'}"></i>`).join(''); hit = `${l10.filter(g => g.v > 0.5).length}/${l10.length}`; } } catch {}
+  const open = APP.whyOpen.has(r.id), edit = PF_EDIT.has(r.id), w = Math.max(3, Math.min(100, r.prob * 100));
+  return `<div class="pf-row t-${tier.k} ${top ? 'top' : ''}" data-pfrow="${esc(r.id)}">
+    <div class="pf-who">${top ? `<span class="pf-flame">🔥 Likeliest TD in game</span>` : ''}<div class="pf-name">${esc(r.name)}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}</div>
+      <div class="pf-sub">${esc(r.team)} · ${esc(r.slot)} · <b>Anytime TD</b></div></div>
+    <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${pct(r.prob, 0)}</span><span class="pf-vs">to score</span><span class="pf-mtag">fair ${fmtOdds(toAmerican(r.prob))}</span></div>
+      <div class="pf-gauge pf-tdbar"><span class="pf-tdfill" style="width:${w.toFixed(0)}%"></span>${pB != null ? `<span class="pf-gl" style="left:${Math.min(99, pB * 100).toFixed(0)}%" title="books ${pct(pB, 0)}"></span>` : ''}</div></div>
+    <div class="pf-pick"><span class="pf-pill ${tier.k}">YES ${pct(r.prob, 0)}</span><span class="pf-tier2">${tier.t}</span></div>
+    <div class="pf-price">${o ? `<b class="mono">${fmtOdds(o)}</b><span>${esc(x.bk.book || 'your price')}${x.bk.nBooks ? ` · best of ${x.bk.nBooks}` : ''}</span>` : '<span class="muted">no price yet</span>'}${pB != null ? `<span>Books ${pct(pB, 0)}</span>` : ''}</div>
+    <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span></div>
+    <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>TD in ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
+    <div class="pf-btns"><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own price">✎</button></div>
+    ${edit ? `<div class="pf-edit"><label>Yes price<input type="number" step="5" class="mono" data-td="${esc(r.id)}" value="${o ?? ''}" placeholder="+150"></label><span class="xs muted">Model fair price ${fmtOdds(toAmerican(r.prob))}${o ? ` · edge ${((r.prob - implied(o)) * 100).toFixed(1)} pts` : ''}</span></div>` : ''}
+    ${open ? `<div class="pf-whybox">${whyHtml(r.id)}</div>` : ''}
+  </div>`;
+}
 
 function renderNetLog() {
   $('netLog').innerHTML = !NET.log.length ? '<div class="xs muted">No requests yet.</div>' : `<div class="table-wrap"><table><thead><tr><th>Time</th><th>Request</th><th>Result</th><th>Note</th></tr></thead><tbody>
@@ -9248,7 +9282,7 @@ function bind() {
       const v = parseAmerican(num(t.value));
       if (v) STORE.tdBook[t.dataset.td] = v; else delete STORE.tdBook[t.dataset.td];
       if (STORE.tdAuto) delete STORE.tdAuto[t.dataset.td];
-      save(); setTimeout(runSelected, 0);
+      save(); setTimeout(() => APP.view === 'props' ? renderPropFinder() : runSelected(), 0);
     }
   };
   for (const id of ['tab-props', 'tab-td', 'tab-td30', 'pfBody']) { $(id).addEventListener('change', onPriceInput); $(id).addEventListener('click', onWhyClick); }
@@ -9298,7 +9332,7 @@ function bind() {
     const lines = [head.join(',')];
     for (const r of propFinderRows()) {
       const x = propEval(r);
-      lines.push([r.game, r.team, r.name, r.slot, r.label, r.mean.toFixed(2), r.fair, x.bk?.line ?? '', x.bk?.over ?? '', x.bk?.under ?? '', (x.p.over * 100).toFixed(1), (x.p.under * 100).toFixed(1), x.best?.side ?? '', x.best?.ev?.toFixed(4) ?? '']
+      lines.push([r.game, r.team, r.name, r.slot, r.label, r.binary ? '' : r.mean.toFixed(2), r.binary ? '' : r.fair, x.bk?.line ?? '', x.bk?.over ?? x.bk?.yes ?? '', x.bk?.under ?? '', (x.p.over * 100).toFixed(1), (x.p.under * 100).toFixed(1), x.best?.side ?? '', x.best?.ev?.toFixed(4) ?? '']
         .map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
     }
     const a = document.createElement('a');
