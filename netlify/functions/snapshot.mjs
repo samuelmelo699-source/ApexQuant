@@ -1,6 +1,7 @@
 // Runs every 30 minutes on Netlify, even when nobody has the site open.
-//  1. Game lines (moneyline/spread/total, 10 books) for NFL/NBA/NHL/CFB: every LINES_EVERY_HOURS hours (default 3)
-//     plus once in the hour before each sport's next game → line movement all day.        ≈3 credits per sport per snapshot
+//  1. Game lines (moneyline/spread/total, 10 books), credit-saver schedule: NFL / NBA / NCAAB every 4 h, NHL / college
+//     football every 6 h (LINES_EVERY_HOURS / LINES_EVERY_HOURS_MINOR), plus one more when a game starts within ~75 min
+//     and the last pull is 2+ h old.                                                              ≈3 credits per sport per snapshot
 //  2. Closing prices ~30 min before start for every game with a tracked prop bet → CLV.     ≈1 credit per market per game
 //  3. Optional alerts at ALERT_HOURS (Eastern, e.g. "12,17"): scans today's NBA/NFL props for
 //     prices ≥ ALERT_MIN_EV (default 8%) better than the other books, and pushes them to your
@@ -9,7 +10,8 @@ import { SPORTS, BOOKS, PROP_MARKETS, store, getJSON, odds, propOutliers } from 
 export default async () => {
   const st = await store(), now = Date.now(), log = [];
   const state = await getJSON(st, 'state', {}); state.linesAt ||= {}; state.alertsDone ||= {};
-  const everyH = +(process.env.LINES_EVERY_HOURS || 3);
+  const everyMain = +(process.env.LINES_EVERY_HOURS || 4), everyMinor = +(process.env.LINES_EVERY_HOURS_MINOR || 6);
+  const everyH = sp => ['NHL', 'CFB'].includes(sp) ? everyMinor : everyMain;
   const etHour = +new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(now) % 24;
   const etDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(now);
   let remaining = null;
@@ -22,7 +24,7 @@ export default async () => {
         const soon = events.filter(e => { const t = Date.parse(e.commence_time); return t > now && t - now < 36 * 3600e3; });
         if (!soon.length) continue;
         const lastAt = state.linesAt[sp] || 0, gameWithinHour = soon.some(e => Date.parse(e.commence_time) - now < 75 * 60e3);
-        if (now - lastAt < everyH * 3600e3 && !(gameWithinHour && now - lastAt > 50 * 60e3)) continue;
+        if (now - lastAt < everyH(sp) * 3600e3 && !(gameWithinHour && now - lastAt > 115 * 60e3)) continue;
         const list = await call(`${key}/odds`, { bookmakers: BOOKS, markets: 'h2h,spreads,totals', oddsFormat: 'american' });
         const k = `lines/${sp}/${etDay}`, cur = await getJSON(st, k, []);
         cur.push({ t: now, list: list.filter(e => Date.parse(e.commence_time) > now) });

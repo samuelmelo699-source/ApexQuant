@@ -3903,8 +3903,9 @@ const OL_MARKETS = {
   NBA: { main: ['player_points', 'player_rebounds', 'player_assists', 'player_threes', 'player_points_rebounds_assists', 'player_blocks', 'player_steals', 'player_double_double'],
          alt: ['player_points_alternate', 'player_rebounds_alternate', 'player_assists_alternate', 'player_threes_alternate', 'player_points_rebounds_assists_alternate'] }
 };
-const OL_DEFAULTS = { key: '', sports: ['NFL', 'NBA'], alt: true, minHit: 0, sort: 'ev', side: 'all', books: 'sharp', min: -150, max: 1000, minEV: 5, minBooks: 3, ttl: 15, maxAge: 30, hideStale: true, q: '' };
+const OL_DEFAULTS = { key: '', sports: ['NFL', 'NBA'], alt: true, minHit: 0, sort: 'ev', side: 'all', books: 'sharp', min: -150, max: 1000, minEV: 5, minBooks: 3, ttl: 30, maxAge: 30, hideStale: true, q: '' };
 STORE.ol = { ...OL_DEFAULTS, ...(STORE.ol || {}) };
+if ((STORE.ol.ttlV || 1) < 2) { if ((STORE.ol.ttl || 15) < 30) STORE.ol.ttl = 30; STORE.ol.ttlV = 2; }   // credit saver: odds reload every 30 min, not 15
 for (const k of SOC_KEYS) { OL_SPORTS[k] = { key: SPORTS[k].oddsKey, days: 4 }; OL_MARKETS[k] = { main: Object.keys(MKT_META_SOC), alt: [] }; }
 // Prop Outliers + its moneyline tool cover NBA and NFL only (saves Odds API credits). OL_SPORTS itself stays
 // complete because the Simulator / Prop Finder line loader uses it for the other sports.
@@ -4017,6 +4018,7 @@ function renderServerPanel() {
 // device fetched the same thing within `ttl` (x-cache: HIT → no credit spent).
 const OLQ = { inflight: new Map(), mem: new Map(), live: 0, hits: 0 };
 async function olOddsGet(path, params, ttl) {
+  if (document.hidden && /\/odds$/.test(path)) throw Object.assign(new Error('paused while the site is in the background (saves credits)'), { hidden: true });
   const key = `${path}?${new URLSearchParams(params)}`, m = OLQ.mem.get(key);
   if (m && Date.now() - m.t < ttl * 1000) { if (/\/odds$/.test(path)) OLQ.hits++; return m.data; }
   if (OLQ.inflight.has(key)) return OLQ.inflight.get(key);
@@ -4041,6 +4043,7 @@ async function olOddsGet(path, params, ttl) {
   try { return await job; } finally { OLQ.inflight.delete(key); }
 }
 async function oddsGet(path, params) {
+  if (document.hidden && /\/odds$/.test(path)) throw Object.assign(new Error('paused while the site is in the background (saves credits)'), { hidden: true });
   // server key (Netlify) first: no key needed on this device; otherwise the key saved in this browser
   const url = SERVER.proxy ? `/api/odds/${path}?${new URLSearchParams(params)}` : `${ODDS_API}${path}?${new URLSearchParams({ ...params, apiKey: STORE.ol.key })}`;
   const res = await fetch(url, { cache: 'no-store' });
@@ -4680,7 +4683,7 @@ async function booksOnlyKey(sp) {
 }
 const GL_CACHE_KEY = 'apexquant.glcache';
 const GL = { data: {}, msg: {} };
-const glTtl = () => Math.max(30, STORE.ol.ttl || 15) * 60e3;
+const glTtl = () => Math.max(60, STORE.ol.ttl || 30) * 60e3;   // game lines: the background job keeps a copy, so the app only pulls its own after an hour
 // Match an ESPN game to a sportsbook event. Exact full names first; otherwise both nicknames must
 // match AND the school/city words must agree best for exactly one game. College mascots repeat
 // (several "Bulldogs vs Tigers" on one Saturday), so a nickname alone is never enough when it's ambiguous.
@@ -4778,7 +4781,7 @@ async function applyBookGameLines(sport, force = false) {
   }
   if (hasOdds() && (force || !c || Date.now() - c.t > glTtl())) {
     try {
-      const list = await oddsGet(`${GL_KEYS[sport]}/odds`, { bookmakers: SHARP_SET, markets: isSoc(sport) ? 'h2h,totals' : 'h2h,spreads,totals', oddsFormat: 'american' });
+      const list = await olOddsGet(`${GL_KEYS[sport]}/odds`, { bookmakers: SHARP_SET, markets: isSoc(sport) ? 'h2h,totals' : 'h2h,spreads,totals', oddsFormat: 'american' }, 1800);   // shared: one device's pull serves the others for 30 min
       c = GL.data[sport] = { t: Date.now(), list };   // (newer than any server snapshot)
       try { const all = JSON.parse(localStorage.getItem(GL_CACHE_KEY) || '{}'); all[sport] = c; localStorage.setItem(GL_CACHE_KEY, JSON.stringify(all)); } catch {}
     } catch (e) { GL.msg[sport] = e.message; if (!c) return 0; }
@@ -8566,7 +8569,10 @@ async function autoFillLines(sport, force = false, only = null) {
   AF.evAt ||= {}; AF.miss ||= {};
   // only games not filled recently (each game has its own timer, so games loaded later still get filled)
   // `only` = one game is open (Simulator): fetch just that game's props, not the whole slate
+  // automatic loads only cover games starting soon (NBA/NHL within 12 h, NFL within 48 h); Refresh book lines / an open game loads any game
+  const soonMs = (sport === 'NFL' ? 48 : 12) * 3600e3;
   const sims = [...APP.simCache.values()].filter(x => x.ev.sport === sport && (!only || x.ev.eventId === only) && x.gate.players && x.players.length && x.ev.state === 'pre' &&
+    (force || only || new Date(x.ev.start).getTime() - now < soonMs) &&
     (force || !AF.evAt[`${sport}:${x.ev.eventId}`] || now - AF.evAt[`${sport}:${x.ev.eventId}`] > ttl));
   if (!sims.length) return 0;
   AF.busy = true; AF.msg = 'Loading sportsbook lines…'; renderAfStatus();
