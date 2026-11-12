@@ -84,6 +84,12 @@
   .why-col{background:rgba(15,23,42,.45);border-radius:.6rem;padding:.45rem .55rem}.why-w{font-size:.6rem;letter-spacing:1px;margin-right:.4rem;opacity:.85}
   .why-notes{font-size:.72rem;color:var(--muted)}.why-notes summary{cursor:pointer;color:var(--text);font-weight:600}.why-notes div{margin-top:.3rem}
   @media (max-width:520px){.why-rung{grid-template-columns:70px 1fr 96px}.why-keys{grid-template-columns:1fr 1fr}}
+  .ds-head{font-size:.85rem;margin-bottom:.35rem}.ds-head b{color:#fde68a}.ds-head span{color:var(--muted)}
+  .ds-tags{display:flex;flex-wrap:wrap;gap:.3rem;margin-bottom:.45rem}.ds-tags span{font-size:.72rem;padding:.2rem .55rem;border-radius:999px;border:1px solid var(--line-2);background:rgba(15,23,42,.6)}
+  .ds-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:.35rem;margin-bottom:.5rem}.ds-t{display:flex;flex-direction:column;border:1px solid var(--line-2);border-radius:.5rem;padding:.3rem .45rem;background:rgba(15,23,42,.5)}
+  .ds-t span{font-size:.62rem;color:var(--muted);text-transform:uppercase}.ds-t em{font-style:normal;font-size:.64rem;color:var(--muted)}.ds-t.g{border-color:rgba(34,197,94,.55);background:rgba(34,197,94,.08)}.ds-t.b{border-color:rgba(244,63,94,.55);background:rgba(244,63,94,.08)}
+  .ds-me{font-size:.75rem;margin-bottom:.5rem;line-height:1.7}.ds-role{display:inline-block;font-size:.7rem;padding:.1rem .5rem;border-radius:999px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.4);margin-right:.25rem}
+  .ds-l li{list-style:none}
   .why-bottom { margin-top: .55rem; padding: .45rem .6rem; border-radius: .5rem; background: rgba(56,189,248,.08); border: 1px solid rgba(56,189,248,.35); }
   .why-box { white-space: normal; max-width: min(980px, calc(100vw - 6.5rem)); position: sticky; left: .25rem; }
   .rc-line { display: flex; flex-wrap: wrap; gap: .35rem .45rem; align-items: center; }
@@ -3385,6 +3391,7 @@ function whyHtml(id) {
       <div class="why-verdict ${x.lean ? (leanY ? 'y' : 'n') : ''}">${x.lean ? `Model leans <b>${x.lean}</b> ${pct(pLean, 0)}` : 'No strong lean'}</div></div>
     ${keyHtml}
     ${form}${ladder}
+    ${(() => { try { return defStyleHtml(r, ev); } catch { return ''; } })()}
     ${tiles ? `<div class="why-sec"><div class="why-h">🛡️ Matchup breakdown</div>${tiles}</div>` : ''}
     <div class="why-sec"><div class="why-h">⚖️ Reasons <span class="muted">${Y.toLowerCase()} ${x.so} pts vs ${N.toLowerCase()} ${x.su} pts</span></div>
       <div class="why-tug"><i style="width:${(x.so / tot * 100).toFixed(0)}%"></i><i style="width:${(x.su / tot * 100).toFixed(0)}%"></i></div>
@@ -3392,6 +3399,164 @@ function whyHtml(id) {
     <div class="why-bottom xs"><b>Bottom line:</b> ${x.bottom}</div>
     <details class="why-notes"><summary>Notes &amp; how to read this</summary>${x.notes.length ? `<div>${x.notes.map(n => `• ${n}`).join('<br>')}</div>` : ''}<div>● = how much a reason matters (●●● strong, ● minor). Green tiles push toward the ${Y.toLowerCase()}, red toward the ${N.toLowerCase()}. Defense by position comes from the opponent's recent box scores (NBA: guards / forwards / centers per minute; NFL: passing vs rushing). It can't see minutes limits, coaching decisions or weather.</div><div>Books' numbers are shown for comparison only; they never feed the model's %.</div></details>
   </div>`;
+}
+
+// ---- Defense style (Why panel): how a team defends, read from its recent box scores (shot locations from play-by-play,
+// opponents' attempts / free throws / turnovers, its own steals & blocks), compared with the league. Not a scouting report.
+const DSTYLE_MEMO = new Map();
+function nbaDefStyle(teamId) {
+  const key = `${teamId}:${BOX.ver}`; if (DSTYLE_MEMO.has(key)) return DSTYLE_MEMO.get(key);
+  const c = boxCache(), lg = [], mine = [];
+  for (const [k, b] of Object.entries(c)) {
+    if (!k.startsWith('NBA:') || !b.pl?.length || b.teams?.length !== 2) continue;
+    for (const D of b.teams) {
+      const O = b.teams.find(t => t.id !== D.id), off = b.pl.filter(l => l[2] === O.id), dff = b.pl.filter(l => l[2] === D.id);
+      if (off.length < 5 || dff.length < 5) continue;
+      const S = (a, i) => a.reduce((x, l) => x + (+l[i] || 0), 0), fga = S(off, 12); if (!(fga > 40)) continue;
+      const fta = S(off, 13), to = S(off, 15), z = b.zn?.[O.id], zt = z ? z.reduce((a, v) => a + v, 0) : 0;
+      const g = { date: b.date, poss: fga + 0.44 * fta + to, pts: O.score || S(off, 5), fga, fta, tpa: S(off, 14), tpm: S(off, 8), to, reb: S(off, 6), ast: S(off, 7), blk: S(dff, 9), stl: S(dff, 10), z: zt >= 40 ? z.map(v => v / zt) : null };
+      lg.push(g); if (D.id === String(teamId)) mine.push(g);
+    }
+  }
+  mine.sort((a, b) => new Date(b.date) - new Date(a.date)); const my = mine.slice(0, 10);
+  const M = G => { const t = k => G.reduce((a, g) => a + g[k], 0), zs = G.filter(g => g.z), za = i => zs.length >= 2 ? zs.reduce((a, g) => a + g.z[i], 0) / zs.length : null;
+    return { n: G.length, pace: t('poss') / G.length, drtg: t('pts') / t('poss') * 100, tpaR: t('tpa') / t('fga'), tpP: t('tpm') / Math.max(1, t('tpa')), ftR: t('fta') / t('fga'), tov: t('to') / t('poss'), blk: t('blk') / G.length, stl: t('stl') / G.length, reb: t('reb') / G.length, ast: t('ast') / G.length, rim: za(0), mid: za(2), c3: za(3) }; };
+  let out = null;
+  if (my.length >= 2 && lg.length >= 8) {
+    const a = M(my), L = M(lg), w = my.length / (my.length + 3), v = {};
+    for (const k of Object.keys(L)) if (k !== 'n') v[k] = a[k] == null || L[k] == null ? null : L[k] + (a[k] - L[k]) * w;   // shrunk toward the league by sample size
+    out = { n: my.length, v, L, d: Object.fromEntries(Object.keys(v).map(k => [k, v[k] == null || !L[k] ? null : v[k] / L[k] - 1])) };
+  }
+  DSTYLE_MEMO.set(key, out); return out;
+}
+function nbaPlayerStyle(pid) {
+  const c = boxCache(), G = [];
+  for (const [k, b] of Object.entries(c)) { if (!k.startsWith('NBA:') || !b.pl) continue; const l = b.pl.find(x => x[0] === String(pid)); if (l && l[4] > 0) G.push([b.date, l]); }
+  G.sort((a, b) => new Date(b[0]) - new Date(a[0])); const L = G.slice(0, 10).map(x => x[1]); if (L.length < 2) return null;
+  const S = i => L.reduce((a, l) => a + (+l[i] || 0), 0), min = S(4); if (min < 40) return null;
+  const p36 = i => S(i) / min * 36, fga = S(12);
+  return { n: L.length, mpg: min / L.length, pts36: p36(5), reb36: p36(6), ast36: p36(7), to36: p36(15), tpaG: S(14) / L.length, tpaR: fga ? S(14) / fga : 0, ftR: fga ? S(13) / fga : 0, fgaG: fga / L.length };
+}
+function defStyleHtml(r, ev) {
+  if (!ev) return '';
+  const sport = ev.sport, isAway = r.team === ev.awayAbbr, oppId = isAway ? ev.homeTeamId : ev.awayTeamId, opp = esc(isAway ? ev.homeAbbr : ev.awayAbbr);
+  const pc = x => `${(x * 100).toFixed(0)}%`, sg = d => `${d >= 0 ? '+' : ''}${(d * 100).toFixed(0)}%`, f1 = x => x.toFixed(1);
+  const good = [], bad = [], tags = [], tiles = [], me = [];
+  const tile = (lab, val, lgv, d, upGood) => { if (d == null) return; const cls = upGood == null || Math.abs(d) < 0.03 ? '' : (d > 0) === upGood ? 'g' : 'b'; tiles.push(`<div class="ds-t ${cls}"><span>${lab}</span><b class="mono">${val}</b><em>league ${lgv} · ${sg(d)}</em></div>`); };
+  let head = '', expl = '';
+  if (sport === 'NBA') {
+    const D = nbaDefStyle(oppId); if (!D) return '';
+    const v = D.v, L = D.L, d = D.d, P = nbaPlayerStyle(r.playerId), mk = r.market, pos = r.mx?.pos;
+    // their style
+    const rimLow = d.rim != null && d.rim <= -0.06, rimHigh = d.rim != null && d.rim >= 0.06, thrHigh = d.tpaR >= 0.06, thrLow = d.tpaR <= -0.06, hawk = d.tov >= 0.06 || d.stl >= 0.12, rimProt = rimLow || (d.blk >= 0.15 && !rimHigh);
+    if (rimProt && thrHigh) { head = 'Paint-protecting defense'; expl = 'they pack the paint and live with jump shots (drop-coverage style)'; }
+    else if (thrLow && (rimHigh || d.rim == null)) { head = 'Perimeter-pressure defense'; expl = 'they chase shooters off the three-point line and let teams drive (switch-heavy style)'; }
+    else if (hawk) { head = 'Aggressive, ball-hawking defense'; expl = 'they jump passing lanes and gamble for steals'; }
+    else if (d.drtg >= 0.04) { head = 'Leaky defense'; expl = 'teams score efficiently against them no matter where they shoot'; }
+    else if (d.drtg <= -0.04) { head = 'Stingy, disciplined defense'; expl = 'they take away easy shots without gambling'; }
+    else { head = 'Balanced defense'; expl = 'nothing extreme: close to league average in most areas'; }
+    if (d.pace >= 0.025) tags.push('⚡ Fast pace'); if (d.pace <= -0.025) tags.push('🐢 Slow pace');
+    if (rimProt) tags.push('🧱 Walls off the rim'); else if (d.blk >= 0.15) tags.push('✋ Lots of blocks'); if (rimHigh) tags.push('🚪 Soft at the rim');
+    if (thrHigh) tags.push('🎯 Gives up threes'); if (thrLow) tags.push('🏃 Runs shooters off the line');
+    if (d.mid != null && d.mid >= 0.1) tags.push('📐 Forces midrange');
+    if (hawk) tags.push('🖐️ Forces turnovers'); else if (d.tov <= -0.06) tags.push('😴 Rarely forces turnovers');
+    if (d.ftR >= 0.08) tags.push('🚨 Fouls a lot'); if (d.ftR <= -0.08) tags.push('✋ Rarely fouls');
+    tile('Pace (poss/g)', f1(v.pace), f1(L.pace), d.pace, true); tile('Pts allowed / 100', f1(v.drtg), f1(L.drtg), d.drtg, true);
+    if (v.rim != null) tile('Shots at the rim', pc(v.rim), pc(L.rim), d.rim, true);
+    tile('Shots from three', pc(v.tpaR), pc(L.tpaR), d.tpaR, null); tile('3P% allowed', pc(v.tpP), pc(L.tpP), d.tpP, true);
+    if (v.mid != null) tile('Midrange shots', pc(v.mid), pc(L.mid), d.mid, null);
+    tile('Free throws per shot', v.ftR.toFixed(2), L.ftR.toFixed(2), d.ftR, true); tile('Turnovers forced', pc(v.tov), pc(L.tov), d.tov, false);
+    tile('Blocks / g', f1(v.blk), f1(L.blk), d.blk, false); tile('Steals / g', f1(v.stl), f1(L.stl), d.stl, false); tile('Opp rebounds / g', f1(v.reb), f1(L.reb), d.reb, true);
+    // his game
+    const shooter = mk === 'nba_3pm' || (P && P.tpaR >= 0.42 && P.tpaG >= 4), slasher = P ? (P.tpaR <= 0.3 || P.ftR >= 0.33) : pos === 'C', big = pos === 'C' || (P && P.reb36 >= 9.5);
+    const handler = P ? (P.ast36 >= 6 || P.to36 >= 3) : pos === 'G' && mk === 'nba_ast';
+    if (P) { me.push(`${f1(P.mpg)} min`, `${f1(P.fgaG)} shots/g`, `${pc(P.tpaR)} from three`, `${P.ftR.toFixed(2)} FT per shot`, `${f1(P.ast36)} ast/36`, `${f1(P.reb36)} reb/36`, `${f1(P.to36)} TO/36`); }
+    const roles = [shooter && '🎯 Shooter', slasher && '🏀 Attacks the rim', big && '💪 Big / rebounder', handler && '🧠 Ball handler'].filter(Boolean);
+    // why he could thrive / struggle against it
+    const fast = `${f1(v.pace)} possessions a game vs a league ${f1(L.pace)}`;
+    if (d.pace >= 0.025) good.push(`<b>Fast game:</b> ${opp} games run about ${fast}. More possessions means more shots, rebounds and assists for everyone.`);
+    if (d.pace <= -0.025) bad.push(`<b>Slow game:</b> ${opp} grind it out at about ${fast}. Fewer possessions means fewer chances to pile up stats.`);
+    if (d.drtg >= 0.04) good.push(`<b>Leaky defense:</b> ${opp} allow ${f1(v.drtg)} points per 100 possessions (league ${f1(L.drtg)}).`);
+    if (d.drtg <= -0.04) bad.push(`<b>Elite defense:</b> ${opp} allow only ${f1(v.drtg)} points per 100 possessions (league ${f1(L.drtg)}).`);
+    if (shooter && ['nba_pts', 'nba_3pm', 'nba_pra'].includes(mk)) {
+      if (thrHigh) good.push(`<b>Open threes:</b> ${pc(v.tpaR)} of shots against ${opp} are threes (league ${pc(L.tpaR)}): they sag off shooters. ${P ? `He takes ${pc(P.tpaR)} of his shots from deep (${f1(P.tpaG)} a game).` : ''}`);
+      if (thrLow) bad.push(`<b>Run off the line:</b> only ${pc(v.tpaR)} of shots against ${opp} are threes (league ${pc(L.tpaR)}). They close out hard on shooters like him${P ? ` (${pc(P.tpaR)} of his shots are threes)` : ''}.`);
+      if (d.tpP >= 0.05) good.push(`Opponents hit ${pc(v.tpP)} of their threes against ${opp} (league ${pc(L.tpP)}).`);
+      if (d.tpP <= -0.05) bad.push(`Opponents hit only ${pc(v.tpP)} of their threes against ${opp} (league ${pc(L.tpP)}).`);
+    }
+    if ((slasher || big) && ['nba_pts', 'nba_pra', 'nba_reb'].includes(mk)) {
+      if (rimHigh) good.push(`<b>Soft inside:</b> ${pc(v.rim)} of shots against ${opp} come at the rim (league ${pc(L.rim)}). Good for a player who ${big ? 'works around the basket' : 'attacks the paint'}.`);
+      if (rimProt) bad.push(`<b>Rim protection:</b> ${v.rim != null ? `only ${pc(v.rim)} of shots against ${opp} come at the rim (league ${pc(L.rim)}) and ` : ''}they block ${f1(v.blk)} shots a game (league ${f1(L.blk)}). Tough for a player who ${big ? 'scores inside' : 'lives in the paint'}.`);
+    }
+    if (P && P.ftR >= 0.3 && mk !== 'nba_reb' && mk !== 'nba_ast') {
+      if (d.ftR >= 0.08) good.push(`<b>Free throws:</b> ${opp} foul a lot (${v.ftR.toFixed(2)} free throws per shot vs ${L.ftR.toFixed(2)}), and he gets to the line often (${P.ftR.toFixed(2)} per shot).`);
+      if (d.ftR <= -0.08) bad.push(`<b>Few free throws:</b> ${opp} rarely foul (${v.ftR.toFixed(2)} free throws per shot vs ${L.ftR.toFixed(2)}), which takes away part of his scoring (${P.ftR.toFixed(2)} FT per shot).`);
+    }
+    if (handler || mk === 'nba_ast') {
+      if (hawk) bad.push(`<b>Pressure on the ball:</b> ${opp} force turnovers on ${pc(v.tov)} of possessions (league ${pc(L.tov)}) with ${f1(v.stl)} steals a game. Risky for a playmaker${P ? ` (${f1(P.to36)} TO per 36)` : ''}.`);
+      if (d.tov <= -0.06) good.push(`<b>Clean possessions:</b> ${opp} rarely force turnovers (${pc(v.tov)} of possessions vs ${pc(L.tov)}). More time to run the offense${P ? ` for a ${f1(P.ast36)}-assists-per-36 passer` : ''}.`);
+      if (mk === 'nba_ast' && d.tpP >= 0.05) good.push(`Shooters hit ${pc(v.tpP)} from three against ${opp}: more of his passes turn into assists.`);
+    }
+    if (mk === 'nba_reb' || mk === 'nba_pra' || big) {
+      if (d.reb >= 0.05) good.push(`<b>Glass:</b> opponents grab ${f1(v.reb)} rebounds a game against ${opp} (league ${f1(L.reb)}). They don't finish possessions on the boards.`);
+      if (d.reb <= -0.05) bad.push(`<b>Glass:</b> opponents grab only ${f1(v.reb)} rebounds a game against ${opp} (league ${f1(L.reb)}). They control the boards.`);
+    }
+    // vs his position (team level)
+    const f = r.mx?.posF?.[NBA_STATS[mk] || 'pts'], posName = { G: 'guards', F: 'forwards', C: 'centers' }[pos];
+    if (f && posName && Math.abs(f - 1) >= 0.05) (f > 1 ? good : bad).push(`<b>Vs his position:</b> ${opp} give ${posName} ${f > 1 ? '+' : ''}${Math.round((f - 1) * 100)}% ${({ pts: 'points', reb: 'rebounds', ast: 'assists', tpm: 'threes' })[NBA_STATS[mk] || 'pts']} compared with an average defense.`);
+    return wrap(D.n, roles);
+  }
+  if (sport === 'NFL' || sport === 'CFB') {
+    const D = defenseProfile(sport, oppId); if (!D?.raw?.passYds || !D.raw.rushYds) return '';
+    const R = D.raw, q = k => R[k] ? R[k].pg / R[k].lpg - 1 : null, rat = (a, b) => R[a] && R[b] ? [R[a].pg / R[b].pg, R[a].lpg / R[b].lpg] : null;
+    const pY = q('passYds'), rY = q('rushYds'), ypa = rat('passYds', 'passAtt'), ypc = rat('rushYds', 'rushAtt'), cmp = rat('cmp', 'passAtt');
+    const tdQ = R.passTD && R.rushTD ? (R.passTD.pg + R.rushTD.pg) / (R.passTD.lpg + R.rushTD.lpg) - 1 : null, ydQ = (R.passYds.pg + R.rushYds.pg) / (R.passYds.lpg + R.rushYds.lpg) - 1;
+    if (pY >= 0.08 && rY <= -0.05) { head = 'Pass funnel'; expl = 'stout against the run, so teams beat them through the air'; }
+    else if (rY >= 0.08 && pY <= -0.05) { head = 'Run funnel'; expl = 'they take away the pass, so teams run on them'; }
+    else if (ydQ >= 0.04 && tdQ != null && tdQ <= -0.12) { head = "Bend-don't-break"; expl = 'they give up yards between the 20s but tighten in the red zone'; }
+    else if (ydQ >= 0.06) { head = 'Leaky defense'; expl = 'they give up yards both on the ground and through the air'; }
+    else if (ydQ <= -0.06) { head = 'Stingy defense'; expl = 'tough against both the run and the pass'; }
+    else { head = 'Balanced defense'; expl = 'close to league average against both the run and the pass'; }
+    if (pY >= 0.08) tags.push('🛫 Beatable through the air'); if (pY <= -0.08) tags.push('🔒 Locks down the pass');
+    if (rY >= 0.08) tags.push('🏃 Soft against the run'); if (rY <= -0.08) tags.push('🧱 Stuffs the run');
+    if (ypa && ypa[0] / ypa[1] >= 1.08) tags.push('💣 Allows big plays'); if (tdQ != null && tdQ <= -0.15) tags.push('🚫 Tough in the red zone');
+    const tl = (lab, k, upGood, dig = 0) => R[k] && tile(lab, R[k].pg.toFixed(dig), R[k].lpg.toFixed(dig), q(k), upGood);
+    tl('Pass yds / g', 'passYds', true); tl('Rush yds / g', 'rushYds', true);
+    if (ypa) tile('Yards per pass', f1(ypa[0]), f1(ypa[1]), ypa[0] / ypa[1] - 1, true); if (ypc) tile('Yards per carry', f1(ypc[0]), f1(ypc[1]), ypc[0] / ypc[1] - 1, true);
+    if (cmp) tile('Completion % allowed', pc(cmp[0]), pc(cmp[1]), cmp[0] / cmp[1] - 1, true);
+    tl('Pass attempts faced', 'passAtt', null); tl('Pass TD / g', 'passTD', true, 1); tl('Rush TD / g', 'rushTD', true, 1);
+    const g = (r.slot.match(/QB|RB|WR|TE/) || [''])[0], mk = r.market, roles = [{ QB: '🎯 Quarterback', RB: '🏃 Running back', WR: '🙌 Receiver', TE: '🙌 Tight end' }[g]].filter(Boolean);
+    const air = /^(pass|rec)/.test(mk) || (/td/.test(mk) && g !== 'RB'), ground = /^rush/.test(mk) || (/td/.test(mk) && g === 'RB');
+    if (air) {
+      if (pY >= 0.06) good.push(`<b>Weak pass defense:</b> ${opp} allow ${f1(R.passYds.pg)} passing yards a game (league ${f1(R.passYds.lpg)}).`);
+      if (pY <= -0.06) bad.push(`<b>Strong pass defense:</b> ${opp} allow only ${f1(R.passYds.pg)} passing yards a game (league ${f1(R.passYds.lpg)}).`);
+      if (ypa && ypa[0] / ypa[1] >= 1.06) good.push(`<b>Big plays:</b> ${f1(ypa[0])} yards per pass attempt against them (league ${f1(ypa[1])}). Good for downfield targets.`);
+      if (cmp && cmp[0] - cmp[1] >= 0.03) good.push(`Teams complete ${pc(cmp[0])} of passes against ${opp} (league ${pc(cmp[1])}): soft coverage, easy catches.`);
+      if (cmp && cmp[0] - cmp[1] <= -0.03) bad.push(`Only ${pc(cmp[0])} of passes are completed against ${opp} (league ${pc(cmp[1])}): tight coverage.`);
+      if (rY <= -0.08) good.push(`<b>Pass funnel:</b> they stuff the run (${f1(R.rushYds.pg)} rush yds/g vs ${f1(R.rushYds.lpg)}), so offenses tend to throw more against them.`);
+    }
+    if (ground) {
+      if (rY >= 0.06) good.push(`<b>Soft run defense:</b> ${opp} allow ${f1(R.rushYds.pg)} rushing yards a game (league ${f1(R.rushYds.lpg)}).`);
+      if (rY <= -0.06) bad.push(`<b>Stout run defense:</b> ${opp} allow only ${f1(R.rushYds.pg)} rushing yards a game (league ${f1(R.rushYds.lpg)}).`);
+      if (ypc && ypc[0] / ypc[1] >= 1.06) good.push(`${f1(ypc[0])} yards per carry against them (league ${f1(ypc[1])}).`);
+      if (ypc && ypc[0] / ypc[1] <= 0.94) bad.push(`Only ${f1(ypc[0])} yards per carry against them (league ${f1(ypc[1])}).`);
+      if (pY <= -0.08) good.push(`<b>Run funnel:</b> they shut down the pass, so teams lean on the run against them.`);
+    }
+    if (/td/.test(mk) && tdQ != null) { if (tdQ >= 0.12) good.push(`They allow ${f1(R.passTD.pg + R.rushTD.pg)} touchdowns a game (league ${f1(R.passTD.lpg + R.rushTD.lpg)}).`); if (tdQ <= -0.12) bad.push(`They allow only ${f1(R.passTD.pg + R.rushTD.pg)} touchdowns a game (league ${f1(R.passTD.lpg + R.rushTD.lpg)}).`); }
+    return wrap(D.n, roles);
+  }
+  return '';
+  function wrap(n, roles) {
+    const li = l => l.map(t => `<li>${t}</li>`).join('');
+    return `<div class="why-sec"><div class="why-h">🧠 Defense he's facing <span class="muted">${opp}, last ${n} games</span></div>
+      <div class="ds-head"><b>${opp} play a ${esc(head)}</b><span>: ${esc(expl)}.</span></div>
+      ${tags.length ? `<div class="ds-tags">${tags.map(t => `<span>${t}</span>`).join('')}</div>` : ''}
+      <div class="ds-grid">${tiles.join('')}</div>
+      ${roles.length || me.length ? `<div class="ds-me"><b>His game:</b> ${roles.map(x => `<span class="ds-role">${x}</span>`).join('')}${me.length ? `<span class="muted"> ${me.join(' · ')}</span>` : ''}</div>` : ''}
+      <div class="why-grid"><div class="why-col pro"><div class="xs b green">✅ Why he could thrive</div>${good.length ? `<ul class="why-list ds-l">${li(good)}</ul>` : '<div class="xs muted">Nothing in their style plays into his strengths.</div>'}</div>
+        <div class="why-col con"><div class="xs b rose">⚠️ Where it could hurt him</div>${bad.length ? `<ul class="why-list ds-l">${li(bad)}</ul>` : '<div class="xs muted">Nothing in their style takes away what he does.</div>'}</div></div>
+      <div class="xs muted" style="margin-top:.35rem">Style read from ${opp}'s last ${n} box scores${sport === 'NBA' ? ' (shot locations from the play-by-play)' : ''} against league averages, not a scouting report. Green tiles help offenses, red ones hurt them.</div></div>`;
+  }
 }
 APP.whyOpen = new Set();
 const whyBtn = id => `<button type="button" class="xs why-btn${APP.whyOpen.has(id) ? ' on' : ''}" data-why="${esc(id)}" aria-expanded="${APP.whyOpen.has(id)}">Why ${APP.whyOpen.has(id) ? '▴' : '▾'}</button>`;
