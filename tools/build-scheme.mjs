@@ -91,7 +91,7 @@ async function nfl() {
   const covOut = C => { const sh = Object.values(C.shell).reduce((a, b) => a + b, 0) || 1;
     return { n: C.n, man: r3(C.man / Math.max(1, C.n)), zone: r3(C.zone / Math.max(1, C.n)), yMan: r1(C.mY / Math.max(1, C.man)), yZone: r1(C.zY / Math.max(1, C.zone)), pressure: r3(C.pr / Math.max(1, C.prN)),
       shell: Object.fromEntries(Object.entries(C.shell).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, r3(v / sh)])) }; };
-  const players = {};
+  const pout = {};
   for (const [id, q] of Object.entries(pl)) {
     const o = { n: q.n };
     if (q.tg >= 8) Object.assign(o, { tg: q.tg, ypt: r1(q.ty / q.tg), tgB: q.tgB, yptB: q.tgB >= 4 ? r1(q.tyB / q.tgB) : null, yptNB: q.tg - q.tgB >= 4 ? r1((q.ty - q.tyB) / (q.tg - q.tgB)) : null });
@@ -99,12 +99,12 @@ async function nfl() {
     if (q.db >= 40) Object.assign(o, { db: q.db, ydb: r1(q.dy / q.db), dbB: q.dbB, ydbB: q.dbB >= 10 ? r1(q.dyB / q.dbB) : null, ydbNB: q.db - q.dbB >= 10 ? r1((q.dy - q.dyB) / (q.db - q.dbB)) : null });
     if (q.tgM >= 8 && q.tgZ >= 8) Object.assign(o, { tgM: q.tgM, yptM: r1(q.tyM / q.tgM), tgZ: q.tgZ, yptZ: r1(q.tyZ / q.tgZ) });
     if (q.dbM >= 40 && q.dbZ >= 40) Object.assign(o, { ydbM: r1(q.dyM / q.dbM), ydbZ: r1(q.dyZ / q.dbZ) });
-    if (Object.keys(o).length > 1) players[id] = o;
+    if (Object.keys(o).length > 1) pout[id] = o;
   }
   const out = { built: new Date().toISOString(), season: NFL_S, coverSeason: S0, source: 'nflverse (FTN charting, NGS participation, play-by-play)',
-    league: team(L), teams: Object.fromEntries(Object.entries(teams).map(([k, v]) => [k, team(v)])), coverLeague: covOut(CL), cover: Object.fromEntries(Object.entries(cov).map(([k, v]) => [k, covOut(v)])), players };
+    league: team(L), teams: Object.fromEntries(Object.entries(teams).map(([k, v]) => [k, team(v)])), coverLeague: covOut(CL), cover: Object.fromEntries(Object.entries(cov).map(([k, v]) => [k, covOut(v)])), players: pout };
   fs.writeFileSync(`${OUT}/nfl-scheme.json`, JSON.stringify(out));
-  console.log(`nfl-scheme.json: ${Object.keys(out.teams).length} teams, ${Object.keys(out.cover).length} cover teams, ${Object.keys(players).length} players, ${(JSON.stringify(out).length / 1024).toFixed(0)} KB`);
+  console.log(`nfl-scheme.json: ${Object.keys(out.teams).length} teams, ${Object.keys(out.cover).length} cover teams, ${Object.keys(pout).length} players, ${(JSON.stringify(out).length / 1024).toFixed(0)} KB`);
   console.log('sample', JSON.stringify(out.teams.PHI || Object.values(out.teams)[0]), JSON.stringify(out.cover.PHI || Object.values(out.cover)[0]));
 }
 
