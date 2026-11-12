@@ -598,7 +598,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
     <div class="card stack">
       <div class="row between">
         <div>
-          <h2 class="sm xb">Slate &amp; edges</h2>
+          <h2 class="sm xb" id="slateTitle">Slate &amp; edges</h2>
           <p class="note" style="margin:0">Today's game lines (moneyline, spread, total) where the model beats the book, ranked best first. Tap a row to open that game. Player props are in Prop Finder. The model never uses the betting lines; they're only used to price the bets.</p>
         </div>
       </div>
@@ -2732,7 +2732,7 @@ function renderChrome() {
   const props = SPORTS[APP.sport].props;
   document.querySelectorAll('[data-needs-props]').forEach(b => b.classList.toggle('hidden', !props));
   $('tdTabBtn').textContent = { NBA: '20+ points', NHL: 'Anytime goal',}[APP.sport] || 'Anytime TD';
-  $('tickerCard').classList.toggle('hidden', ['outliers', 'first', 'recap', 'tracker', 'ratings', 'testing', 'breakdown'].includes(APP.view));
+  $('tickerCard').classList.toggle('hidden', ['outliers', 'first', 'recap', 'tracker', 'ratings', 'testing', 'breakdown', 'slate'].includes(APP.view));
   for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'tracker', 'audit']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
   $('td30TabBtn').classList.toggle('hidden', APP.sport !== 'NBA');
   if (APP.tab === 'td30' && APP.sport !== 'NBA') APP.tab = 'summary';
@@ -3907,9 +3907,9 @@ function runSelected() {
    ===================================================================== */
 function renderSlate() {
   const etDay = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'America/New_York' });
-  let evs = eventsForSport().filter(e => gameMatches(e));
+  let evs = eventsForSport();   // the game search lives in the strip that's hidden on this page, so it doesn't filter here
   { const up = evs.filter(e => e.state !== 'post').sort((a, b) => new Date(a.start) - new Date(b.start)); const d0 = up.length ? etDay(up[0].start) : null; if (d0) evs = evs.filter(e => etDay(e.start) === d0); }
-  if (!evs.length) { $('slateBody').innerHTML = `<div class="inset xs muted">${gameQ() ? `No games match "${esc(APP.q)}".` : 'No games.'}</div>`; return; }
+  if (!evs.length) { $('slateTitle').textContent = `${APP.sport === 'CBB' ? 'NCAAB' : APP.sport} Slate`; $('slateBody').innerHTML = '<div class="se-empty">No games on the slate right now.</div>'; return; }
   const picks = [];
   const games = evs.map(ev => {
     const key = `${ev.sport}:${ev.eventId}`;
@@ -3926,9 +3926,11 @@ function renderSlate() {
   const withEdge = new Set(edges.map(p => p.ev.eventId)), none = games.filter(g => !withEdge.has(g.ev.eventId));
   const when = ev => ev.state === 'pre' ? new Date(ev.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : esc(ev.statusText || 'Live');
   // one ranked list across the whole slate (best edge first); tap a row to open that game
+  { const nm = APP.sport === 'CBB' ? 'NCAAB' : isSoc(APP.sport) ? (SOCCER_LEAGUES.find(x => x[0] === APP.sport)?.[3] || 'Soccer') : APP.sport;
+    $('slateTitle').textContent = `${nm} Slate${evs[0] ? ` · ${new Date(evs[0].start).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'America/New_York' })}` : ''}`; }
   $('slateBody').innerHTML = !edges.length
     ? `<div class="se-empty">No edges on this slate yet.<div class="xs muted">Edges on the moneyline, spread and total show up once the books post the day's lines. Player props are in Prop Finder.</div></div>`
-    : `<div class="se-sum xs muted"><b>${edges.length}</b> game-line edges in <b>${withEdge.size}</b> of ${games.length} games${evs[0] ? ` · ${new Date(evs[0].start).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}` : ''}${none.length ? ` · no edge: ${none.map(g => esc(`${g.ev.awayAbbr} @ ${g.ev.homeAbbr}`)).join(', ')}` : ''}</div>
+    : `<div class="se-sum xs muted"><b>${edges.length}</b> game-line edges in <b>${withEdge.size}</b> of ${games.length} games${none.length ? ` · no edge: ${none.map(g => esc(`${g.ev.awayAbbr} @ ${g.ev.homeAbbr}`)).join(', ')}` : ''}</div>
       <div class="se-list">
         <div class="se-row se-hd"><span>#</span><span>Game</span><span>Bet</span><span>Model</span><span>Price</span><span>Edge</span><span>EV / $1</span></div>
         ${edges.map((p, i) => { const noise = p.se && Math.abs(p.edge) < 2 * p.se;
