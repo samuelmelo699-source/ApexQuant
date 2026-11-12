@@ -2649,8 +2649,14 @@ function rosterDot(e) {
   const ready = isFresh(e.sport, e.awayTeamId) && isFresh(e.sport, e.homeTeamId);
   return `<span title="${ready ? 'Rosters loaded' : 'Rosters loading…'}" style="display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:middle;background:${ready ? 'var(--green)' : 'var(--line-2)'}"></span>`;
 }
+// college basketball: a team without a Division I rating (once ratings are loaded) is a non-D1 school; books don't price those games
+function nonD1Team(e) {
+  if (e.sport !== 'CBB' || !REG.autoAt?.CBB) return null;
+  for (const [id, nm] of [[e.awayTeamId, e.awayName], [e.homeTeamId, e.homeName]]) if (!REG.auto[teamKey('CBB', id)]) return nm;
+  return null;
+}
 function tickerLine(e, L) {
-  if (L.spread === null || SPORTS[e.sport].derivedSpread) return L.awayMl ? `${fmtOdds(L.awayMl)}/${fmtOdds(L.homeMl)} · O/U ${L.total ?? '—'}` : 'no line';
+  if (L.spread === null || SPORTS[e.sport].derivedSpread) return L.awayMl ? `${fmtOdds(L.awayMl)}/${fmtOdds(L.homeMl)} · O/U ${L.total ?? '—'}` : nonD1Team(e) ? 'no line · non-D1 opp.' : 'no line';
   return `${esc(e.homeAbbr)} ${signed(L.spread)} · O/U ${L.total ?? '—'}`;
 }
 // ---- game search: every word must match a team (abbr, city, nickname) or a player on either roster
@@ -2775,7 +2781,7 @@ function renderSetup() {
   for (const [id, k] of [['lnSpread', 'spread'], ['lnTotal', 'total'], ['lnAwayMl', 'awayMl'], ['lnHomeMl', 'homeMl']]) $(id).value = L[k] ?? '';
   $('lineSource').textContent = L.edited ? 'Using your edited lines.'
     : ev.odds.src === 'oddsapi' ? `Lines: consensus of ${ev.odds.nBooks} books via The Odds API (updated ${timeStr(new Date(ev.odds.t).toISOString())}). Prices shown are the best available, with the book named.${(() => { const e = lhCache()[`G:${ev.sport}:${ev.eventId}`]; if (!e || e.s.length < 2) return ''; const a = e.s[0], b = e.s[e.s.length - 1], parts = []; if (a.spread != null && b.spread != null && a.spread !== b.spread) parts.push(`spread ${ev.homeAbbr} ${signed(a.spread)} → ${signed(b.spread)}`); if (a.total != null && b.total != null && a.total !== b.total) parts.push(`total ${a.total} → ${b.total}`); if (a.fairHome != null && b.fairHome != null && Math.abs(b.fairHome - a.fairHome) >= 0.03) parts.push(`${ev.homeAbbr} win ${pct(a.fairHome, 0)} → ${pct(b.fairHome, 0)}`); return parts.length ? ` Line moves since ${hhmm(a.t)}: ${parts.join(' · ')}.` : ''; })()}`
-    : ev.odds.provider ? `Lines from ESPN (${ev.odds.provider})${ev.odds.assumed ? '. ESPN posted no spread/total prices, so −110 is assumed. Add your Odds API key for real prices.' : '.'}` : 'ESPN has no lines for this game — type them in.';
+    : ev.odds.provider ? `Lines from ESPN (${ev.odds.provider})${ev.odds.assumed ? '. ESPN posted no spread/total prices, so −110 is assumed. Add your Odds API key for real prices.' : '.'}` : (nonD1Team(ev) ? `No line: ${esc(nonD1Team(ev))} isn't a Division I school, and sportsbooks don't post odds on those games. You can type a line in.` : 'ESPN has no lines for this game — type them in.');
   renderTeamPanel(ev, 'away');
   renderTeamPanel(ev, 'home');
   msRender();
@@ -4653,7 +4659,11 @@ const glTtl = () => Math.max(30, STORE.ol.ttl || 15) * 60e3;
 // Match an ESPN game to a sportsbook event. Exact full names first; otherwise both nicknames must
 // match AND the school/city words must agree best for exactly one game. College mascots repeat
 // (several "Bulldogs vs Tigers" on one Saturday), so a nickname alone is never enough when it's ambiguous.
-const TEAM_ALIAS = [[/\bst\b/g, 'state'], [/\bla\b/g, 'los angeles'], [/\bny\b/g, 'new york'], [/\bmiami oh\b/g, 'miami ohio'], [/\bul\b/g, 'louisiana'], [/\buconn\b/g, 'connecticut'], [/\bole miss\b/g, 'mississippi'], [/\butsa\b/g, 'texas san antonio'], [/\butep\b/g, 'texas el paso'], [/\bfiu\b/g, 'florida international'], [/\bunlv\b/g, 'nevada las vegas'], [/\bsmu\b/g, 'southern methodist'], [/\btcu\b/g, 'texas christian'], [/\bbyu\b/g, 'brigham young'], [/\blsu\b/g, 'louisiana state'], [/\bucf\b/g, 'central florida']];
+const TEAM_ALIAS = [[/\bst\b/g, 'state'], [/\bla\b/g, 'los angeles'], [/\bny\b/g, 'new york'], [/\bmiami oh\b/g, 'miami ohio'], [/\bul\b/g, 'louisiana'], [/\buconn\b/g, 'connecticut'], [/\bole miss\b/g, 'mississippi'], [/\butsa\b/g, 'texas san antonio'], [/\butep\b/g, 'texas el paso'], [/\bfiu\b/g, 'florida international'], [/\bunlv\b/g, 'nevada las vegas'], [/\bsmu\b/g, 'southern methodist'], [/\btcu\b/g, 'texas christian'], [/\bbyu\b/g, 'brigham young'], [/\blsu\b/g, 'louisiana state'], [/\bucf\b/g, 'central florida'],
+  // college names ESPN and the sportsbooks spell differently (NCAAB/NCAAF)
+  [/\blopes\b/g, 'antelopes'], [/\bumkc\b/g, 'kansas city'], [/\bkangaroos\b/g, 'roos'], [/\blong beach state (beach|ers)\b/g, 'long beach state beach'],
+  [/\bapp state\b/g, 'appalachian state'], [/\bsouthern miss\b/g, 'southern mississippi'], [/\bsam houston\b(?! state)/g, 'sam houston state'], [/\biupui\b/g, 'iu indianapolis'],
+  [/\bpenn\b(?! state)/g, 'pennsylvania'], [/\bul monroe\b/g, 'louisiana monroe'], [/\bsiue\b/g, 'siu edwardsville'], [/\buic\b/g, 'illinois chicago'], [/\bfgcu\b/g, 'florida gulf coast']];
 function teamWords(n) { let x = normName(n); for (const [re, to] of TEAM_ALIAS) x = x.replace(re, to); return x.split(' ').filter(Boolean); }
 function teamSim(a, b) {
   if (normName(a) === normName(b)) return 100;
@@ -4669,8 +4679,10 @@ function glMatch(ev, list) {
   const near = list.filter(o => Math.abs(new Date(o.commence_time).getTime() - t) < 12 * 3600e3);
   const scored = [];
   for (const o of near) {
-    const d = Math.min(teamSim(o.home_team, ev.homeName), teamSim(o.away_team, ev.awayName));
-    const s = Math.min(teamSim(o.home_team, ev.awayName), teamSim(o.away_team, ev.homeName));   // neutral sites list teams flipped
+    // college: dozens of schools share a nickname (Tigers, Bulldogs…), so a nickname-only match (score 10) isn't enough
+    const college = ev.sport === 'CBB' || ev.sport === 'CFB', ok = x => college && x <= 10 ? 0 : x;
+    const d = ok(Math.min(teamSim(o.home_team, ev.homeName), teamSim(o.away_team, ev.awayName)));
+    const s = ok(Math.min(teamSim(o.home_team, ev.awayName), teamSim(o.away_team, ev.homeName)));   // neutral sites list teams flipped
     if (d > 0) scored.push({ oe: o, swap: false, sc: d, dt: Math.abs(new Date(o.commence_time).getTime() - t) });
     if (s > 0) scored.push({ oe: o, swap: true, sc: s - 0.5, dt: Math.abs(new Date(o.commence_time).getTime() - t) });
   }
