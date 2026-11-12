@@ -44,6 +44,7 @@
   button { cursor: pointer; font-weight: 600; }
   /* phones + tablets: the button rows become one drop-down each */
   .nav-select { display: none; }
+  .ol-bookbar { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; } .ol-books { display: flex; gap: .35rem; flex-wrap: wrap; }
   .rw-card { border: 1px solid rgba(251,191,36,.35); background: rgba(251,191,36,.05); border-radius: 12px; padding: .65rem .75rem; display: flex; flex-direction: column; gap: .5rem; }
   .rw-h { font-weight: 800; font-size: .88rem; } .rw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: .5rem; }
   .rw-team { background: rgba(9,13,22,.7); border: 1px solid var(--line); border-radius: 10px; padding: .5rem .6rem; display: flex; flex-direction: column; gap: .35rem; }
@@ -720,6 +721,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         </div>
       </div>
       <div class="note" id="olCost"></div>
+      <div class="ol-bookbar"><span class="xs muted">Bet at:</span><div class="ol-books" id="olBookChips"></div></div>
       <div class="xs" id="olStatus"></div>
       <div id="olServer"></div>
       <div id="olBody"></div>
@@ -4423,7 +4425,7 @@ const OL_MARKETS = {
   NBA: { main: ['player_points', 'player_rebounds', 'player_assists', 'player_threes', 'player_points_rebounds_assists', 'player_blocks', 'player_steals', 'player_double_double'],
          alt: ['player_points_alternate', 'player_rebounds_alternate', 'player_assists_alternate', 'player_threes_alternate', 'player_points_rebounds_assists_alternate'] }
 };
-const OL_DEFAULTS = { key: '', sports: ['NFL', 'NBA'], alt: true, minHit: 0, sort: 'ev', side: 'all', books: 'sharp', min: -150, max: 1000, minEV: 5, minBooks: 3, ttl: 30, maxAge: 30, hideStale: true, q: '' };
+const OL_DEFAULTS = { key: '', sports: ['NFL', 'NBA'], alt: true, minHit: 0, sort: 'ev', side: 'all', books: 'sharp', min: -150, max: 1000, minEV: 5, minBooks: 3, ttl: 30, maxAge: 30, hideStale: true, q: '', myBooks: [] };
 STORE.ol = { ...OL_DEFAULTS, ...(STORE.ol || {}) };
 // minutes between automatic prop reloads: NBA 15 (as before), all other sports 240 (4 h). The Refresh buttons always pull fresh.
 const ttlMin = sport => sport === 'NBA' ? 15 : 240;   // props: NBA every 15 min (as before), every other sport every 4 hours (owner's call)
@@ -4688,7 +4690,9 @@ function computeOutliers() {
       }
       for (const qs of candidates.values()) {
         qs.sort((a, b) => payout(b.price) - payout(a.price));
-        const top = qs[0];
+        const mine = STORE.ol.myBooks?.length ? qs.filter(q => STORE.ol.myBooks.includes(q.book)) : qs;
+        if (!mine.length) continue;                       // none of your books offers this line
+        const top = mine[0];
         const fair = fairAt(g, top.line, top.side, top.book);
         if (!fair || fair.n < STORE.ol.minBooks - 1) continue;
         // staleness: how old is this book's price, and how far behind the other books is it?
@@ -4774,8 +4778,16 @@ async function scanOutliers(force = false) {
 }
 
 /* ---------- render: outliers ---------- */
+const OL_BOOK_NAMES = { draftkings: 'DraftKings', fanduel: 'FanDuel', betmgm: 'BetMGM', williamhill_us: 'Caesars', espnbet: 'ESPN BET', fanatics: 'Fanatics', betrivers: 'BetRivers', bovada: 'Bovada', betonlineag: 'BetOnline', pinnacle: 'Pinnacle' };
+function olBookChips() {
+  const seen = new Map(Object.entries(OL_BOOK_NAMES));
+  for (const { data } of OL.data.values()) for (const b of data?.bookmakers || []) if (b.key && !seen.has(b.key)) seen.set(b.key, b.title || b.key);
+  const mine = STORE.ol.myBooks || [];
+  return `<button type="button" class="pf-chip ${!mine.length ? 'on' : ''}" data-olbook="">All books</button>${[...seen].map(([k, t]) => `<button type="button" class="pf-chip ${mine.includes(k) ? 'on' : ''}" data-olbook="${esc(k)}">${esc(t)}</button>`).join('')}`;
+}
 function renderOutliersControls() {
   const o = STORE.ol;
+  $('olBookChips').innerHTML = olBookChips();
   $('olKey').value = o.key;
   renderServerPanel();
   document.querySelectorAll('#olTabs [data-oltab]').forEach(b => b.classList.toggle('on', b.dataset.oltab === o.tab || (b.dataset.oltab === 'SOC' && isSoc(o.tab))));
@@ -4831,9 +4843,9 @@ function renderOutliers() {
   const nG = [...OL.data.values()].filter(v => v.sport === o.tab).length;
   const cs = OL.callStat && OL.scanAt[o.tab] ? ` · last scan: ${OL.callStat.live} paid request${OL.callStat.live === 1 ? '' : 's'}${OL.callStat.shared ? `, ${OL.callStat.shared} from cache (free)` : ''}` : '';
   $('olStatus').innerHTML = nG
-    ? `${spLabel(o.tab)}: ${nG} games · ${OL.rows.filter(r => r.sport === o.tab).length} prices checked · <b class="green">${rows.length} outliers</b>${hiddenStale ? ` · ${hiddenStale} stale hidden` : ''}<span class="muted">${cs}</span>${o.minHit && o.tab !== APP.sport && !OL.rows.some(r => r.sport === o.tab && olHit(r)) ? `<div class="amber">Hit rates need ${o.tab} game logs: pick ${o.tab} at the top of the page once, then come back.</div>` : ''}`
+    ? `${spLabel(o.tab)}: ${nG} games · ${OL.rows.filter(r => r.sport === o.tab).length} prices checked · <b class="green">${rows.length} outliers</b>${o.myBooks?.length ? ` at ${o.myBooks.map(k => esc(OL_BOOK_NAMES[k] || k)).join(', ')}` : ''}${hiddenStale ? ` · ${hiddenStale} stale hidden` : ''}<span class="muted">${cs}</span>${o.minHit && o.tab !== APP.sport && !OL.rows.some(r => r.sport === o.tab && olHit(r)) ? `<div class="amber">Hit rates need ${o.tab} game logs: pick ${o.tab} at the top of the page once, then come back.</div>` : ''}`
     : (hasOdds() ? `Press Scan ${spLabel(o.tab)} to load ${spLabel(o.tab)} props.${o.tab === 'CBB' ? ' NCAAB props are priced against the other books only (no college player model).' : ''} Other tabs aren't touched.` : '<span class="amber">Add your Odds API key to start.</span>');
-  if (!rows.length) { $('olBody').innerHTML = errs + (nG ? '<div class="inset xs muted">No outliers match. Try a lower minimum EV or a wider odds range.</div>' : ''); return; }
+  if (!rows.length) { $('olBody').innerHTML = errs + (nG ? `<div class="inset xs muted">No outliers match${o.myBooks?.length ? ` at ${o.myBooks.map(k => esc(OL_BOOK_NAMES[k] || k)).join(', ')}` : ''}. Try a lower minimum EV, a wider odds range${o.myBooks?.length ? ' or more books' : ''}.</div>` : ''); return; }
   const chartRow = OL.chart ? OL.rows.find(r => r.id === OL.chart) : null, chartX = chartRow ? paFromOutlier(chartRow) : null;
   PA.cw = $('olBody').clientWidth || 600;
   const chartBox = chartRow ? `<div class="inset pa-detail-box ol-inline">${chartX && chartX.r ? paDetail(chartX) : chartX?.loading ? `<div class="xs muted">Loading ${esc(chartRow.player)}'s game log from ESPN…</div>` : `<div class="xs muted">Couldn't find ${esc(chartRow.player)} on a loaded ${esc(chartRow.sport)} roster yet (scan with ${esc(chartRow.sport)} picked at the top).</div>`}<div style="text-align:right;margin-top:.3rem"><button type="button" class="xs" data-olchartclose>Close ✕</button></div></div>` : '';
@@ -5042,6 +5054,9 @@ function bindOutliers() {
   for (const [id, k] of [['olMin', 'min'], ['olMax', 'max'], ['olMinEV', 'minEV'], ['olMinBooks', 'minBooks'], ['olTtl', 'ttl'], ['olMaxAge', 'maxAge']])
     $(id).addEventListener('change', e => { const v = num(e.target.value); if (v !== null) o()[k] = v; if (k === 'minBooks' || k === 'maxAge') computeOutliers(); saveRender(); });
   $('olSearch').addEventListener('input', e => { o().q = e.target.value; save(); renderOutliers(); });
+  $('olBookChips').addEventListener('click', e => { const b = e.target.closest('[data-olbook]'); if (!b) return; const k = b.dataset.olbook, cur = new Set(o().myBooks || []);
+    if (!k) cur.clear(); else cur.has(k) ? cur.delete(k) : cur.add(k);
+    o().myBooks = [...cur]; save(); computeOutliers(); renderOutliers(); });
   $('olSort').addEventListener('change', e => { o().sort = e.target.value; save(); renderOutliers(); });
   $('olSide').addEventListener('change', e => { o().side = e.target.value; save(); renderOutliers(); });
   $('olMinHit').addEventListener('input', e => { o().minHit = +e.target.value; save(); renderOutliers(); });
