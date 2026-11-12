@@ -45,18 +45,15 @@
   /* phones + tablets: the button rows become one drop-down each */
   .nav-select { display: none; }
   .se-sum { margin-bottom: .2rem; } .se-sum b { color: var(--text); }
-  .se-game { border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); overflow: hidden; }
-  .se-game + .se-game { margin-top: .55rem; }
-  .se-gh { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .55rem .75rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  .se-row { display: grid; grid-template-columns: 110px minmax(160px, 1fr) repeat(4, 84px); gap: .35rem .9rem; align-items: center; padding: .5rem .75rem; font-size: .82rem; }
-  .se-row + .se-row { border-top: 1px solid rgba(30,41,59,.6); }
-  .se-mkt { color: var(--muted); font-size: .75rem; } .se-n { font-family: var(--mono); display: flex; flex-direction: column; }
-  .se-n em { font-style: normal; font-family: inherit; font-size: .6rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; } .se-n i { font-style: normal; font-size: .62rem; color: var(--muted); }
-  .se-up { color: #4ade80; }
-  .se-more { width: 100%; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--sky); padding: .5rem; font-size: .76rem; }
-  .se-more:hover { background: rgba(56,189,248,.06); }
+  .se-list { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel-2); }
+  .se-row { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 2rem minmax(120px, 1.2fr) minmax(130px, 1.5fr) repeat(4, minmax(64px, .7fr)); gap: .3rem .8rem; align-items: center; padding: .55rem .8rem; font-size: .84rem; color: var(--text); cursor: pointer; }
+  .se-row + .se-row { border-top: 1px solid rgba(30,41,59,.7); }
+  button.se-row:hover { background: rgba(52,211,153,.06); } button.se-row:focus-visible { outline: 2px solid var(--green); outline-offset: -2px; }
+  .se-hd { cursor: default; font-size: .62rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); background: rgba(15,23,42,.6); padding: .4rem .8rem; }
+  .se-g, .se-b { display: flex; flex-direction: column; } .se-g em, .se-b em, .se-n em { font-style: normal; font-size: .68rem; color: var(--muted); }
+  .se-i { color: var(--muted); } .se-n { font-family: var(--mono); display: flex; flex-direction: column; } .se-up { color: #4ade80; }
   .se-empty { padding: 1.1rem; text-align: center; border: 1px dashed var(--line-2); border-radius: 12px; display: flex; flex-direction: column; gap: .3rem; }
-  @media (max-width: 640px) { .se-row { grid-template-columns: 1fr 1fr; } .se-pick { grid-column: 1 / -1; order: -1; } .se-mkt { order: -2; grid-column: 1 / -1; } }
+  @media (max-width: 640px) { .se-hd { display: none; } .se-row { grid-template-columns: 1.4rem repeat(4, minmax(0, 1fr)); gap: .25rem .5rem; } .se-g, .se-b { grid-column: 2 / -1; } .se-g { flex-direction: row; gap: .4rem; align-items: baseline; } .se-i { grid-row: 1 / 3; align-self: start; padding-top: .1rem; } .se-n[data-l="Model"] { grid-column: 2; } .se-n::before { content: attr(data-l); font-size: .56rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; font-family: inherit; white-space: nowrap; } }
   /* ---- main tab bar: one row, stays on screen, rarely used pages under More ---- */
   .navwrap { position: sticky; top: 0; z-index: 40; background: rgba(7,11,20,.88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
   #viewNav { display: flex; align-items: center; gap: .4rem; max-width: 1400px; margin: 0 auto; padding: .45rem 1rem; }
@@ -602,7 +599,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <div class="row between">
         <div>
           <h2 class="sm xb">Slate &amp; edges</h2>
-          <p class="note" style="margin:0">Today's game lines (moneyline, spread, total) where the model beats the book, grouped by game and best first. Player props are in Prop Finder. The model never uses the betting lines; they're only used to price the bets.</p>
+          <p class="note" style="margin:0">Today's game lines (moneyline, spread, total) where the model beats the book, ranked best first. Tap a row to open that game. Player props are in Prop Finder. The model never uses the betting lines; they're only used to price the bets.</p>
         </div>
       </div>
       <div id="slateBody"></div>
@@ -3926,26 +3923,27 @@ function renderSlate() {
   // only the bets with an edge (EV > 0), grouped by game; games ordered by their best edge. Every game is already
   // listed in the slate picker above, so games without an edge are just counted here.
   const edges = picks.filter(p => p.evd > 0).sort((a, b) => b.evd - a.evd);
-  const byGame = new Map(); for (const p of edges) { const k = p.ev.eventId; if (!byGame.has(k)) byGame.set(k, []); byGame.get(k).push(p); }
-  const order = [...byGame.keys()], gameOf = id => games.find(g => g.ev.eventId === id);
-  const none = games.filter(g => !byGame.has(g.ev.eventId));
-  const when = ev => ev.state === 'pre' ? new Date(ev.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : esc(ev.statusText || 'Live');
-  $('slateBody').innerHTML = !order.length
+  const withEdge = new Set(edges.map(p => p.ev.eventId)), none = games.filter(g => !withEdge.has(g.ev.eventId));
+  const when = ev => ev.state === 'pre' ? new Date(ev.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : esc(ev.statusText || 'Live');
+  // one ranked list across the whole slate (best edge first); tap a row to open that game
+  $('slateBody').innerHTML = !edges.length
     ? `<div class="se-empty">No edges on this slate yet.<div class="xs muted">Edges on the moneyline, spread and total show up once the books post the day's lines. Player props are in Prop Finder.</div></div>`
-    : `<div class="se-sum xs muted"><b>${edges.length}</b> game-line edges in <b>${order.length}</b> of ${games.length} games${evs[0] ? ` · ${new Date(evs[0].start).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}` : ''}${none.length ? ` · no edge: ${none.map(g => esc(`${g.ev.awayAbbr} @ ${g.ev.homeAbbr}`)).join(', ')}` : ''}</div>
-      ${order.map(id => { const { ev, sim } = gameOf(id), list = byGame.get(id);
-        return `<div class="se-game">
-          <div class="se-gh"><div><b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b><span class="xs muted"> · ${when(ev)} · model ${esc(ev.homeAbbr)} ${signed(-(sim.avgHome - sim.avgAway))} / ${(sim.avgAway + sim.avgHome).toFixed(1)}</span></div>
-            <button type="button" class="btn-soft xs" data-open="${esc(ev.eventId)}">Open game →</button></div>
-          ${(SE_OPEN.has(id) ? list : list.slice(0, 5)).map(p => { const noise = p.se && Math.abs(p.edge) < 2 * p.se;
-            return `<div class="se-row"><span class="se-mkt">${esc(p.mkt)}</span><b class="se-pick">${esc(p.pick)}</b>
-              <span class="se-n"><em>Model</em>${pct(p.p)}</span><span class="se-n"><em>${p.book ? esc(p.book) : 'Book'}</em>${fmtOdds(p.odds)}</span>
-              <span class="se-n se-up"><em>Edge</em>${p.edge === null ? '—' : signed(p.edge * 100) + '%'}${noise ? '<i title="Within 2× Monte Carlo error"> ~noise</i>' : ''}</span>
-              <span class="se-n green b"><em>EV / $1</em>$${p.evd.toFixed(3)}</span></div>`; }).join('')}
-          ${list.length > 5 ? `<button type="button" class="se-more" data-semore="${esc(id)}">${SE_OPEN.has(id) ? 'Show top 5' : `+ ${list.length - 5} more edges`}</button>` : ''}
-        </div>`; }).join('')}`;
+    : `<div class="se-sum xs muted"><b>${edges.length}</b> game-line edges in <b>${withEdge.size}</b> of ${games.length} games${evs[0] ? ` · ${new Date(evs[0].start).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}` : ''}${none.length ? ` · no edge: ${none.map(g => esc(`${g.ev.awayAbbr} @ ${g.ev.homeAbbr}`)).join(', ')}` : ''}</div>
+      <div class="se-list">
+        <div class="se-row se-hd"><span>#</span><span>Game</span><span>Bet</span><span>Model</span><span>Price</span><span>Edge</span><span>EV / $1</span></div>
+        ${edges.map((p, i) => { const noise = p.se && Math.abs(p.edge) < 2 * p.se;
+          return `<button type="button" class="se-row" data-open="${esc(p.ev.eventId)}" title="Open this game in the Simulator">
+            <span class="se-i mono">${i + 1}</span>
+            <span class="se-g"><b>${esc(p.game)}</b><em>${when(p.ev)}</em></span>
+            <span class="se-b"><b>${esc(p.pick)}</b><em>${esc(p.mkt)}</em></span>
+            <span class="se-n" data-l="Model">${pct(p.p)}</span>
+            <span class="se-n" data-l="Price">${fmtOdds(p.odds)}${p.book ? `<em>${esc(p.book)}</em>` : ''}</span>
+            <span class="se-n se-up" data-l="Edge">${p.edge === null ? '—' : signed(p.edge * 100) + '%'}${noise ? '<em title="Within 2× Monte Carlo error">~noise</em>' : ''}</span>
+            <span class="se-n green b" data-l="EV / $1">$${p.evd.toFixed(3)}</span>
+          </button>`; }).join('')}
+      </div>`;
 }
-const SE_OPEN = new Set();
+
 
 function propFinderRows() {
   const rows = [];
@@ -9262,7 +9260,7 @@ function bind() {
   $('gameSearchClear').addEventListener('click', () => { $('gameSearch').value = APP.q = ''; gsApply(); $('gameSearch').focus(); });
   document.addEventListener('keydown', e => { if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { e.preventDefault(); $('gameSearch').focus(); } });
   $('ticker').addEventListener('click', e => { const b = e.target.closest('[data-ev]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.ev); } });
-  $('slateBody').addEventListener('click', e => { const m = e.target.closest('[data-semore]'); if (m) { const k = m.dataset.semore; SE_OPEN.has(k) ? SE_OPEN.delete(k) : SE_OPEN.add(k); renderSlate(); return; } const b = e.target.closest('[data-open]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.open); } });
+  $('slateBody').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.open); } });
   $('syncBtn').addEventListener('click', () => syncSport(true));
   $('netBanner').addEventListener('click', e => { if (e.target.id === 'netRetryBtn') syncSport(true); });
   $('gateBanner').addEventListener('click', e => { if (e.target.id === 'retryRosterBtn') selectEvent(APP.eventId, true); });
