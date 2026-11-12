@@ -44,10 +44,31 @@
   button { cursor: pointer; font-weight: 600; }
   /* phones + tablets: the button rows become one drop-down each */
   .nav-select { display: none; }
+  /* ---- main tab bar: one row, stays on screen, rarely used pages under More ---- */
+  .navwrap { position: sticky; top: 0; z-index: 40; background: rgba(7,11,20,.88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  #viewNav { display: flex; align-items: center; gap: .4rem; max-width: 1400px; margin: 0 auto; padding: .45rem 1rem; }
+  .nav-scroll { display: flex; align-items: center; gap: .25rem; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; scroll-behavior: smooth; -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent); mask-image: linear-gradient(90deg, #000 92%, transparent); padding-right: 1.5rem; }
+  .nav-scroll::-webkit-scrollbar { display: none; }
+  #viewNav button { flex: 0 0 auto; background: transparent; border: 1px solid transparent; color: var(--muted); border-radius: 999px; padding: .42rem .8rem; font-size: .8rem; font-weight: 700; white-space: nowrap; transition: background .15s, color .15s, border-color .15s; }
+  #viewNav button:hover { color: var(--text); background: rgba(148,163,184,.08); }
+  #viewNav button.on { color: #d1fae5; background: rgba(16,185,129,.16); border-color: rgba(52,211,153,.55); box-shadow: 0 0 0 1px rgba(52,211,153,.12), 0 4px 14px -6px rgba(16,185,129,.6); }
+  .nav-sep { flex: 0 0 1px; height: 18px; background: var(--line-2); margin: 0 .3rem; }
+  .nav-more { position: relative; flex: 0 0 auto; }
+  #viewNav .nav-more-btn { border-color: var(--line-2); color: var(--text); }
+  #viewNav .nav-more-btn.on { color: #d1fae5; background: rgba(16,185,129,.16); border-color: rgba(52,211,153,.55); }
+  .nav-menu { position: absolute; right: 0; top: calc(100% + .4rem); min-width: 250px; background: #0b1220; border: 1px solid var(--line-2); border-radius: 14px; padding: .35rem; box-shadow: 0 18px 40px -12px rgba(0,0,0,.7); display: flex; flex-direction: column; gap: .1rem; animation: navMenuIn .14s ease-out; }
+  #viewNav .nav-menu button { border-radius: 10px; text-align: left; padding: .55rem .7rem; display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; }
+  .nav-menu small { font-size: .66rem; font-weight: 500; color: var(--muted); }
+  .nav-menu-sep { border-top: 1px solid var(--line); margin: .3rem .2rem .1rem; padding-top: .35rem; font-size: .6rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  @keyframes navMenuIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  section[id^="view-"]:not(.hidden) { animation: viewIn .2s ease-out; }
+  @keyframes viewIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { section[id^="view-"]:not(.hidden), .nav-menu { animation: none; } }
+  @media (max-width: 700px) { #viewNav { padding: .4rem .6rem; } #viewNav button { padding: .5rem .75rem; font-size: .82rem; } .nav-menu { position: fixed; left: .6rem; right: .6rem; top: auto; min-width: 0; } }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   @media (max-width: 1024px), (pointer: coarse) and (max-width: 1366px) {
-    #viewNav, #simTabs { display: none; }
-    .nav-select { display: block; }
+    #simTabs { display: none; }
+    .nav-select:not(.sr-only) { display: block; }
     .nav-select select { width: 100%; font-weight: 700; font-size: 16px; min-height: 44px; padding: .5rem .75rem; border-color: rgba(16,185,129,.5); background: rgba(16,185,129,.1); color: #d1fae5; }
   }
   .why-btn { padding: .2rem .5rem; font-size: .72rem; white-space: nowrap; }
@@ -437,24 +458,36 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       </div>
     </div>
 
-    <nav class="row" id="viewNav">
+  </div>
+</header>
+<div class="navwrap" id="navWrap">
+  <nav id="viewNav" aria-label="Pages">
+    <div class="nav-scroll" id="navScroll">
       <button type="button" data-view="sim">🎲 Simulator</button>
       <button type="button" data-view="slate">📅 Slate &amp; Edges</button>
-      <button type="button" data-view="testing">🧪 Player Lab</button>
+      <span class="nav-sep" aria-hidden="true"></span>
       <button type="button" data-view="props" data-needs-props>🎯 Prop Finder</button>
       <button type="button" data-view="outliers">🔥 Prop Outliers</button>
       <button type="button" data-view="analyzer">📈 Prop Analyzer</button>
+      <button type="button" data-view="testing">🧪 Player Lab</button>
+      <span class="nav-sep" aria-hidden="true"></span>
       <button type="button" data-view="breakdown">🔬 Sim Breakdown</button>
       <button type="button" data-view="first">🥇 First Basket</button>
-      <button type="button" data-view="ratings">📊 Team Ratings</button>
-      <button type="button" data-view="sched">📆 Schedules</button>
-      <button type="button" data-view="recap">📰 Daily Recap</button>
-      <button type="button" data-view="tracker">📐 Model Report</button>
-      <button type="button" data-view="audit">🛡️ Roster Audit</button>
-    </nav>
-    <label class="nav-select"><span class="sr-only">Page</span><select id="viewSelect" aria-label="Page"></select></label>
-  </div>
-</header>
+    </div>
+    <div class="nav-more" id="navMore">
+      <button type="button" class="nav-more-btn" id="navMoreBtn" aria-haspopup="true" aria-expanded="false"><span id="navMoreLabel">More</span> ▾</button>
+      <div class="nav-menu hidden" id="navMenu" role="menu">
+        <button type="button" data-view="sched" role="menuitem">📆 Schedules</button>
+        <button type="button" data-view="recap" role="menuitem">📰 Daily Recap</button>
+        <button type="button" data-view="tracker" role="menuitem">📐 Model Report</button>
+        <button type="button" data-view="audit" role="menuitem">🛡️ Roster Audit</button>
+        <div class="nav-menu-sep"><span>Runs in the background</span></div>
+        <button type="button" data-view="ratings" role="menuitem">📊 Team Ratings<small id="navRtNote">auto-updates hourly · used by every sim</small></button>
+      </div>
+    </div>
+  </nav>
+  <label class="nav-select sr-only"><span>Page</span><select id="viewSelect" aria-label="Page" tabindex="-1"></select></label>
+</div>
 
 <main class="wrap stack">
   <div id="netBanner" class="banner bad hidden"></div>
@@ -2678,6 +2711,12 @@ function renderChrome() {
   document.querySelectorAll('#sportPills button').forEach(b => b.classList.toggle('pill-on', b.dataset.sport === APP.sport || (b.dataset.sport === 'SOC' && isSoc(APP.sport))));
   $('socLeague').classList.toggle('hidden', !isSoc(APP.sport)); if (isSoc(APP.sport)) $('socLeague').value = APP.sport;
   document.querySelectorAll('#viewNav button').forEach(b => b.classList.toggle('on', b.dataset.view === APP.view));
+  { // a page under More: light up the More button and show that page's name on it; keep the active tab in view on narrow screens
+    const inMenu = document.querySelector(`#navMenu [data-view="${APP.view}"]`);
+    $('navMoreBtn').classList.toggle('on', Boolean(inMenu)); $('navMoreLabel').textContent = inMenu ? inMenu.childNodes[0].textContent.trim() : 'More';
+    const act = document.querySelector('#navScroll .on'), sc = $('navScroll');
+    if (act && sc && (act.offsetLeft < sc.scrollLeft || act.offsetLeft + act.offsetWidth > sc.scrollLeft + sc.clientWidth - 24)) sc.scrollLeft = act.offsetLeft - 16;
+  }
   document.querySelectorAll('#simTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === APP.tab));
   setTimeout(syncNavSelects, 0);   // after the buttons' visibility is updated below
   const props = SPORTS[APP.sport].props;
@@ -9178,9 +9217,18 @@ function bind() {
     const b = e.target.closest('[data-sport]'); if (!b) return;
     switchSport(b.dataset.sport === 'SOC' ? (isSoc(APP.sport) ? APP.sport : STORE.socLeague || 'EPL') : b.dataset.sport);
   });
+  // More menu: open/close (click, outside click, Escape)
+  const navMenu = (open) => { $('navMenu').classList.toggle('hidden', !open); $('navMoreBtn').setAttribute('aria-expanded', String(open)); };
+  $('navMoreBtn').addEventListener('click', e => { e.stopPropagation(); navMenu($('navMenu').classList.contains('hidden')); });
+  document.addEventListener('click', e => { if (!e.target.closest('#navMore')) navMenu(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') navMenu(false); });
   $('viewNav').addEventListener('click', e => {
     const b = e.target.closest('[data-view]'); if (!b) return;
+    navMenu(false);
+    const changed = APP.view !== b.dataset.view;
     APP.view = b.dataset.view; renderChrome();
+    // start the new page at its top (the tab bar stays pinned above it)
+    if (changed) { const h = document.querySelector('header'), top = h ? h.offsetTop + h.offsetHeight : 0; if (window.scrollY > top) window.scrollTo({ top, behavior: 'auto' }); }
     if (APP.view === 'sim') refreshPlayerViews();
     if (APP.view === 'slate') renderSlate();
     if (APP.view === 'props') { refreshAllSims(); renderPropFinder(); autoFillSoon(); }
