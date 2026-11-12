@@ -44,6 +44,19 @@
   button { cursor: pointer; font-weight: 600; }
   /* phones + tablets: the button rows become one drop-down each */
   .nav-select { display: none; }
+  .se-sum { margin-bottom: .2rem; } .se-sum b { color: var(--text); }
+  .se-game { border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); overflow: hidden; }
+  .se-game + .se-game { margin-top: .55rem; }
+  .se-gh { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .55rem .75rem; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .se-row { display: grid; grid-template-columns: 110px minmax(160px, 1fr) repeat(4, 84px); gap: .35rem .9rem; align-items: center; padding: .5rem .75rem; font-size: .82rem; }
+  .se-row + .se-row { border-top: 1px solid rgba(30,41,59,.6); }
+  .se-mkt { color: var(--muted); font-size: .75rem; } .se-n { font-family: var(--mono); display: flex; flex-direction: column; }
+  .se-n em { font-style: normal; font-family: inherit; font-size: .6rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; } .se-n i { font-style: normal; font-size: .62rem; color: var(--muted); }
+  .se-up { color: #4ade80; }
+  .se-more { width: 100%; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--sky); padding: .5rem; font-size: .76rem; }
+  .se-more:hover { background: rgba(56,189,248,.06); }
+  .se-empty { padding: 1.1rem; text-align: center; border: 1px dashed var(--line-2); border-radius: 12px; display: flex; flex-direction: column; gap: .3rem; }
+  @media (max-width: 640px) { .se-row { grid-template-columns: 1fr 1fr; } .se-pick { grid-column: 1 / -1; order: -1; } .se-mkt { order: -2; grid-column: 1 / -1; } }
   /* ---- main tab bar: one row, stays on screen, rarely used pages under More ---- */
   .navwrap { position: sticky; top: 0; z-index: 40; background: rgba(7,11,20,.88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
   #viewNav { display: flex; align-items: center; gap: .4rem; max-width: 1400px; margin: 0 auto; padding: .45rem 1rem; }
@@ -589,9 +602,8 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <div class="row between">
         <div>
           <h2 class="sm xb">Slate &amp; edges</h2>
-          <p class="note" style="margin:0">Each game is projected from team ratings, stats and injuries only. The betting lines are used just to compare and price the bets, never inside the model's %.</p>
+          <p class="note" style="margin:0">Only the bets where the model beats the book, grouped by game and best first. The model never uses the betting lines; they're only used to price the bets. Every game is in the slate picker above.</p>
         </div>
-        <label class="row xs"><input type="checkbox" id="slateOnlyEdges"> Only show EV &gt; 0</label>
       </div>
       <div id="slateBody"></div>
     </div>
@@ -3899,7 +3911,6 @@ function runSelected() {
 function renderSlate() {
   const evs = eventsForSport().filter(e => gameMatches(e));
   if (!evs.length) { $('slateBody').innerHTML = `<div class="inset xs muted">${gameQ() ? `No games match "${esc(APP.q)}".` : 'No games.'}</div>`; return; }
-  const onlyEdges = $('slateOnlyEdges').checked;
   const picks = [];
   const games = evs.map(ev => {
     const key = `${ev.sport}:${ev.eventId}`;
@@ -3914,36 +3925,29 @@ function renderSlate() {
     const rated = !isNeutral(sim.P.ratings.away) || !isNeutral(sim.P.ratings.home);
     return { ev, sim, rated };
   });
-  picks.sort((a, b) => b.evd - a.evd);
-  const shown = picks.filter(p => !onlyEdges || p.evd > 0).slice(0, 25);
-
-  $('slateBody').innerHTML = `
-    <div class="table-wrap"><table>
-      <thead><tr><th>Game</th><th>Start</th><th>Market</th><th>Fair</th><th>Proj score</th><th>Ratings</th><th>Roster gate</th><th></th></tr></thead>
-      <tbody>${games.map(({ ev, sim, rated }) => {
-        const L = sim.P.lines;
-        return `<tr>
-          <td><b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b></td>
-          <td class="xs mono">${ev.state === 'pre' ? new Date(ev.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : esc(ev.statusText)}</td>
-          <td class="mono">${L.spread === null ? '—' : `${esc(ev.homeAbbr)} ${signed(L.spread)}`} / ${L.total ?? '—'}</td>
-          <td class="mono">${esc(ev.homeAbbr)} ${signed(-(sim.avgHome - sim.avgAway))} / ${(sim.avgAway + sim.avgHome).toFixed(1)}</td>
-          <td class="mono">${sim.avgAway.toFixed(1)} – ${sim.avgHome.toFixed(1)}</td>
-          <td>${!STORE.anchor ? `<span class="badge s-verified">${REG.auto[teamKey(ev.sport, ev.homeTeamId)] ? 'season stats' : 'neutral'}</span>` : rated ? '<span class="badge s-verified">custom</span>' : '<span class="badge s-unverified">neutral</span>'}</td>
-          <td><span class="badge mono h-${sim.gate.state}">${sim.gate.state === 'GAME' ? 'GAME ONLY' : sim.gate.state}</span></td>
-          <td><button type="button" class="btn-go" data-open="${esc(ev.eventId)}">Open</button></td></tr>`;
-      }).join('')}</tbody></table></div>
-    <h3 class="sm b">Best prices on the slate</h3>
-    ${!shown.length ? '<div class="inset xs muted">Nothing to rank yet.</div>' : `<div class="table-wrap"><table>
-      <thead><tr><th>#</th><th>Game</th><th>Market</th><th>Pick</th><th>Model</th><th>Book</th><th>Edge</th><th>EV / $1</th></tr></thead>
-      <tbody>${shown.map((p, i) => {
-        const noise = p.se && Math.abs(p.edge) < 2 * p.se;
-        return `<tr><td class="mono">${i + 1}</td><td class="mono">${esc(p.game)}</td><td>${esc(p.mkt)}</td><td><b>${esc(p.pick)}</b></td>
-          <td class="mono">${pct(p.p)}</td><td class="mono">${fmtOdds(p.odds)}</td>
-          <td class="mono ${p.edge > 0 ? 'pos' : 'neg'}">${p.edge === null ? '—' : signed(p.edge * 100) + '%'}${noise ? ' <span class="muted" title="Within 2× Monte Carlo error">~noise</span>' : ''}</td>
-          <td class="mono ${p.evd > 0 ? 'green b' : 'rose'}">$${p.evd.toFixed(3)}</td></tr>`;
-      }).join('')}</tbody></table></div>`}
-    <p class="note" style="margin:0">Player prices appear here only for games whose rosters you've opened and where you've typed a book price.</p>`;
+  // only the bets with an edge (EV > 0), grouped by game; games ordered by their best edge. Every game is already
+  // listed in the slate picker above, so games without an edge are just counted here.
+  const edges = picks.filter(p => p.evd > 0).sort((a, b) => b.evd - a.evd);
+  const byGame = new Map(); for (const p of edges) { const k = p.ev.eventId; if (!byGame.has(k)) byGame.set(k, []); byGame.get(k).push(p); }
+  const order = [...byGame.keys()], gameOf = id => games.find(g => g.ev.eventId === id);
+  const none = games.filter(g => !byGame.has(g.ev.eventId));
+  const when = ev => ev.state === 'pre' ? new Date(ev.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : esc(ev.statusText || 'Live');
+  $('slateBody').innerHTML = !order.length
+    ? `<div class="se-empty">No edges on this slate yet.<div class="xs muted">Edges show up once the books' lines are in (game lines load on their own; player props come from Prop Finder or an opened game).</div></div>`
+    : `<div class="se-sum xs muted"><b>${edges.length}</b> edges in <b>${order.length}</b> of ${games.length} games${none.length ? ` · no edge: ${none.map(g => esc(`${g.ev.awayAbbr} @ ${g.ev.homeAbbr}`)).join(', ')}` : ''}</div>
+      ${order.map(id => { const { ev, sim } = gameOf(id), list = byGame.get(id);
+        return `<div class="se-game">
+          <div class="se-gh"><div><b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b><span class="xs muted"> · ${when(ev)} · model ${esc(ev.homeAbbr)} ${signed(-(sim.avgHome - sim.avgAway))} / ${(sim.avgAway + sim.avgHome).toFixed(1)}</span></div>
+            <button type="button" class="btn-soft xs" data-open="${esc(ev.eventId)}">Open game →</button></div>
+          ${(SE_OPEN.has(id) ? list : list.slice(0, 5)).map(p => { const noise = p.se && Math.abs(p.edge) < 2 * p.se;
+            return `<div class="se-row"><span class="se-mkt">${esc(p.mkt)}</span><b class="se-pick">${esc(p.pick)}</b>
+              <span class="se-n"><em>Model</em>${pct(p.p)}</span><span class="se-n"><em>Book</em>${fmtOdds(p.odds)}</span>
+              <span class="se-n se-up"><em>Edge</em>${p.edge === null ? '—' : signed(p.edge * 100) + '%'}${noise ? '<i title="Within 2× Monte Carlo error"> ~noise</i>' : ''}</span>
+              <span class="se-n green b"><em>EV / $1</em>$${p.evd.toFixed(3)}</span></div>`; }).join('')}
+          ${list.length > 5 ? `<button type="button" class="se-more" data-semore="${esc(id)}">${SE_OPEN.has(id) ? 'Show top 5' : `+ ${list.length - 5} more edges`}</button>` : ''}
+        </div>`; }).join('')}`;
 }
+const SE_OPEN = new Set();
 
 function propFinderRows() {
   const rows = [];
@@ -9260,8 +9264,7 @@ function bind() {
   $('gameSearchClear').addEventListener('click', () => { $('gameSearch').value = APP.q = ''; gsApply(); $('gameSearch').focus(); });
   document.addEventListener('keydown', e => { if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { e.preventDefault(); $('gameSearch').focus(); } });
   $('ticker').addEventListener('click', e => { const b = e.target.closest('[data-ev]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.ev); } });
-  $('slateBody').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.open); } });
-  $('slateOnlyEdges').addEventListener('change', renderSlate);
+  $('slateBody').addEventListener('click', e => { const m = e.target.closest('[data-semore]'); if (m) { const k = m.dataset.semore; SE_OPEN.has(k) ? SE_OPEN.delete(k) : SE_OPEN.add(k); renderSlate(); return; } const b = e.target.closest('[data-open]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.open); } });
   $('syncBtn').addEventListener('click', () => syncSport(true));
   $('netBanner').addEventListener('click', e => { if (e.target.id === 'netRetryBtn') syncSport(true); });
   $('gateBanner').addEventListener('click', e => { if (e.target.id === 'retryRosterBtn') selectEvent(APP.eventId, true); });
