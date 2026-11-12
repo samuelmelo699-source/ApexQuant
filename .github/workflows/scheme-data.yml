@@ -1,0 +1,23 @@
+name: scheme-data
+# Daily: rebuild the free defense / scheme data (nflverse + pbpstats.com) and publish it to the `feeds` branch.
+# The site reads it from raw.githubusercontent.com, so this never triggers a Netlify deploy (0 credits) and uses no Odds API credits.
+on:
+  workflow_dispatch:
+  schedule: [{ cron: '23 10 * * *' }]   # ~5-6 AM Eastern
+  push: { branches: [scheme-data], paths: ['tools/build-scheme.mjs', '.github/workflows/scheme-data.yml'] }
+permissions: { contents: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node tools/build-scheme.mjs out
+      - name: Publish to the feeds branch
+        run: |
+          cd out
+          git init -q -b feeds
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "scheme data $(date -u +%F) [skip netlify]"
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" feeds
