@@ -51,6 +51,11 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 - **NBA play types (NBA.com/Synergy)**: stats.nba.com blocks cloud servers (GitHub Actions and Netlify both time out), so the owner's Windows PC pulls them once a day: `tools/windows/nba-playtypes.ps1` (PowerShell + curl.exe, ~20 requests spaced 4 s apart; bursts get the IP throttled), set up with `tools/windows/install-nba-playtypes.ps1` (saves the upload password encrypted in `%USERPROFILE%\ModelCitizen`, schedules task "ModelCitizen NBA play types" daily 10:07 AM + at sign-in). It POSTs raw responses to `/api/scheme-upload` (`scheme-upload.mjs`, locked by Netlify env var `SCHEME_UPLOAD_TOKEN`), which parses them (`parseNbaPlaytypes`) into Blobs `scheme/nbapt`; `/api/scheme?sport=NBA` serves it as `nbapt`. Players are matched by name + team. If the PC is off, the site keeps the last upload.
 - NFL players are matched by ESPN id (nflverse `players.csv` has `espn_id`); team codes LA→LAR, WAS→WSH (NFL) and GS/NY/SA/NO/UTAH/WSH → GSW/NYK/SAS/NOP/UTA/WAS (NBA).
 
+## Page layout (Nov 2026 cleanup)
+- Tab bar (`#viewNav`, pinned): Simulator · Slate & Edges | Prop Finder · Prop Outliers · Prop Analyzer · Player Lab | Sim Breakdown · First Basket | **More** (Daily Recap, Model Report, Roster Audit, and Team Ratings under "Runs in the background"; ratings update hourly on their own via `ensureDailyRatings`). The phone dropdown `#viewSelect` is kept hidden for code that mirrors it.
+- **Slate & Edges** = "<Sport> Slate · date": one ranked list of today's game-line edges only (moneyline/spread/total, `gameMarketRows`); no player props (those live in Prop Finder), no per-game table; the game strip (`tickerCard`) is hidden there.
+- **NBA only**: the old Schedules page is the "📆 NBA schedules & rest" panel at the top of Slate & Edges (open by default), with **🛌 Rest watch**: regulars (20+ min) who sat or lost minutes on the team's past 2nd nights of back-to-backs this season, from ESPN box scores (`scRestStats`).
+
 ## Gotchas already hit (don't reintroduce)
 - Windows "animation effects off" (prefers-reduced-motion) used to skip the Sim Breakdown game and leave an empty court. The sample game and counters always animate.
 - Safari: the ESPN teams endpoint can fail, so Schedules falls back to the hardcoded `SC_TEAMS`.

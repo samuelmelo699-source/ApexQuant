@@ -44,6 +44,11 @@
   button { cursor: pointer; font-weight: 600; }
   /* phones + tablets: the button rows become one drop-down each */
   .nav-select { display: none; }
+  .rw-card { border: 1px solid rgba(251,191,36,.35); background: rgba(251,191,36,.05); border-radius: 12px; padding: .65rem .75rem; display: flex; flex-direction: column; gap: .5rem; }
+  .rw-h { font-weight: 800; font-size: .88rem; } .rw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: .5rem; }
+  .rw-team { background: rgba(9,13,22,.7); border: 1px solid var(--line); border-radius: 10px; padding: .5rem .6rem; display: flex; flex-direction: column; gap: .35rem; }
+  .rw-th { display: flex; justify-content: space-between; align-items: baseline; gap: .4rem; } .rw-p { display: flex; flex-direction: column; gap: .05rem; font-size: .82rem; }
+  .rw-p + .rw-p { border-top: 1px solid rgba(30,41,59,.7); padding-top: .3rem; }
   .se-sum { margin-bottom: .2rem; } .se-sum b { color: var(--text); }
   .se-list { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel-2); }
   .se-row { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 2rem minmax(120px, 1.2fr) minmax(130px, 1.5fr) repeat(4, minmax(64px, .7fr)); gap: .3rem .8rem; align-items: center; padding: .55rem .8rem; font-size: .84rem; color: var(--text); cursor: pointer; }
@@ -595,15 +600,6 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 
   <!-- ===================== SLATE ===================== -->
   <section id="view-slate" class="stack hidden">
-    <div class="card stack">
-      <div class="row between">
-        <div>
-          <h2 class="sm xb" id="slateTitle">Slate &amp; edges</h2>
-          <p class="note" style="margin:0">Today's game lines (moneyline, spread, total) where the model beats the book, ranked best first. Tap a row to open that game. Player props are in Prop Finder. The model never uses the betting lines; they're only used to price the bets.</p>
-        </div>
-      </div>
-      <div id="slateBody"></div>
-    </div>
     <details class="card sim-drop hidden" data-drop="sched" id="slateSched">
       <summary><span class="sim-drop-t">📆 NBA schedules &amp; rest</span><span class="xs muted">back-to-backs, 3 games in 4 nights, rest days</span><span class="sim-chev" aria-hidden="true">▾</span></summary>
       <div class="stack sim-drop-body">
@@ -615,6 +611,15 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         <div id="scBody"></div>
       </div>
     </details>
+    <div class="card stack">
+      <div class="row between">
+        <div>
+          <h2 class="sm xb" id="slateTitle">Slate &amp; edges</h2>
+          <p class="note" style="margin:0">Today's game lines (moneyline, spread, total) where the model beats the book, ranked best first. Tap a row to open that game. Player props are in Prop Finder. The model never uses the betting lines; they're only used to price the bets.</p>
+        </div>
+      </div>
+      <div id="slateBody"></div>
+    </div>
   </section>
 
   <!-- ===================== PROP FINDER ===================== -->
@@ -6680,6 +6685,59 @@ function scTag(g, short) {
 }
 const scStatus = () => { const el = $('scStatus'); if (el) el.innerHTML = SC.msg ? `<span class="${SC.busy ? 'muted' : 'amber'}">${esc(SC.msg)}</span>` : ''; };
 const scInjCls = s => /out/i.test(s) ? 'rose' : /day|quest|doubt|prob|gtd/i.test(s) ? 'amber' : 'muted';
+/* 🛌 REST WATCH (NBA): who tends to sit or play fewer minutes on the 2nd night of a back-to-back.
+   From each team's own past back-to-backs this season (ESPN box scores, free): a player who played night 1 and was
+   missing from the night-2 box score "sat"; minutes on night 2 vs night 1 when he played both. History, not news. */
+const RW = { busy: false, tried: new Set() };
+function scRestPairs(tid, dayKey) {
+  const tg = scTagged(tid), pairs = [];
+  for (let i = 1; i < tg.length; i++) { const g = tg[i]; if (g.b2b2 && g.done && g.day < dayKey && tg[i - 1].done) pairs.push([tg[i - 1], g]); }
+  return { pairs: pairs.slice(-8), normal: tg.filter(g => g.done && g.day < dayKey && !g.b2b2).slice(-10) };
+}
+function scRestStats(tid, dayKey) {
+  const c = boxCache(), T = String(tid), { pairs, normal } = scRestPairs(tid, dayKey);
+  const lines = id => { const b = c[`NBA:${id}`]; return b?.pl ? new Map(b.pl.filter(l => String(l[2]) === T).map(l => [String(l[0]), l])) : null; };
+  const P = {}, me = (id, nm) => P[id] ||= { id, name: nm, gN: 0, mN: 0, n: 0, sat: 0, m1: 0, m2: 0, both: 0 };
+  let nN = 0, nP = 0;
+  for (const g of normal) { const L = lines(g.id); if (!L) continue; nN++; for (const [id, l] of L) if (+l[4] > 0) { const q = me(id, l[1]); q.gN++; q.mN += +l[4]; } }
+  for (const [a, b] of pairs) { const A = lines(a.id), B = lines(b.id); if (!A || !B) continue; nP++;
+    for (const [id, l] of A) { if (!(+l[4] >= 10)) continue; const q = me(id, l[1]), l2 = B.get(id); q.n++;
+      if (!l2 || !(+l2[4] > 0)) q.sat++; else { q.both++; q.m1 += +l[4]; q.m2 += +l2[4]; } } }
+  const out = [];
+  for (const q of Object.values(P)) {
+    const avg = q.gN ? q.mN / q.gN : 0; if (avg < 20 || q.gN < 3 || !q.n) continue;
+    const drop = q.both ? q.m2 / q.m1 - 1 : null, rate = q.sat / q.n;
+    if ((q.sat >= 1 && rate >= 0.3) || (drop != null && drop <= -0.12)) out.push({ ...q, avg, drop, rate, score: rate + Math.max(0, -(drop || 0)) });
+  }
+  return { list: out.sort((a, b) => b.score - a.score).slice(0, 4), nP, need: pairs.flat().concat(normal).map(g => g.id).filter(id => !c[`NBA:${id}`]) };
+}
+async function scRestLoad(ids) {
+  if (RW.busy || !ids.length) return; RW.busy = true; renderSched();
+  const c = boxCache(), queue = [...new Set(ids)].filter(id => !RW.tried.has(id)); queue.forEach(id => RW.tried.add(id));
+  try {
+    await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) { const id = queue.shift();
+      try { const b = parseBox('NBA', await fetchJson(urlFor('NBA', `summary?event=${id}`), 15000, 0)); if (b) c[`NBA:${id}`] = b; } catch {} } }));
+    saveBox();
+  } finally { RW.busy = false; renderSched(); }
+}
+function scRestHtml(dayGames, day) {
+  const teams = []; for (const G of dayGames) for (const x of [G.away, G.home]) if (x.g?.b2b2 && x.t) teams.push(x);
+  if (!teams.length) return `<div class="rw-card"><div class="rw-h">🛌 Rest watch</div><div class="xs muted">No team is on the second night of a back-to-back ${day === scDay(new Date()) ? 'today' : 'this day'}, so there's no rest pattern to flag.</div></div>`;
+  const need = [], blocks = teams.map(x => {
+    const r = scRestStats(x.t.id, day); need.push(...r.need);
+    const inj = n => (SC.inj?.[x.t.id] || []).find(i => normName(i.name) === normName(n));
+    const body = r.list.length ? r.list.map(q => { const ij = inj(q.name);
+      return `<div class="rw-p"><b>${esc(q.name)}</b>${ij ? ` <span class="${scInjCls(ij.status)} xs b">${esc(ij.status)}</span>` : ''}
+        <span class="xs">${q.sat ? `<span class="rose b">sat ${q.sat} of ${q.n}</span> second nights` : ''}${q.sat && q.drop != null && q.drop <= -0.05 ? ' · ' : ''}${q.drop != null && q.drop <= -0.05 ? `<span class="${q.drop <= -0.12 ? 'amber b' : 'muted'}">${Math.round(q.m1 / q.both)} → ${Math.round(q.m2 / q.both)} min</span> when he played` : ''}</span>
+        <span class="xs muted">${q.avg.toFixed(0)} min a game normally</span></div>`; }).join('')
+      : `<div class="xs muted">${r.nP ? `No regular sat or lost minutes in ${x.t.abbr}'s last ${r.nP} back-to-back${r.nP === 1 ? '' : 's'}.` : r.need.length ? 'Checking past back-to-backs…' : `No past back-to-backs this season to learn from yet.`}</div>`;
+    return `<div class="rw-team"><div class="rw-th"><b>${esc(x.t.abbr)}</b><span class="xs muted">2nd night${x.g.three ? ' · 3 in 4' : ''}${r.nP ? ` · ${r.nP} past back-to-back${r.nP === 1 ? '' : 's'}` : ''}</span></div>${body}</div>`;
+  });
+  if (need.length && !RW.busy && need.some(id => !RW.tried.has(id))) setTimeout(() => scRestLoad(need), 0);
+  return `<div class="rw-card"><div class="rw-h">🛌 Rest watch <span class="xs muted">· regulars who sat or lost minutes on past second nights of back-to-backs${RW.busy ? ' · loading box scores…' : ''}</span></div>
+    <div class="rw-grid">${blocks.join('')}</div>
+    <div class="xs muted">From each team's own back-to-backs this season (ESPN box scores). History, not news: check the injury report and starting lineups before betting.</div></div>`;
+}
 function renderSched() {
   const box = $('scBody'); if (!box) return; scStatus();
   if (!SC.data) { box.innerHTML = SC.busy ? '' : '<div class="xs muted">Schedules not loaded yet.</div>'; return; }
@@ -6717,6 +6775,7 @@ function renderSched() {
     <div class="ts-scroll">${strip}</div>
     <div class="row between" style="flex-wrap:wrap;gap:.4rem"><div class="ts-h">${SC.day === today ? 'Today' : esc(scFmtDay(SC.day))} · ${dayGames.length} game${dayGames.length === 1 ? '' : 's'}</div>
       <div class="ts-legend"><span class="sc-tag b2">2nd night of B2B</span><span class="sc-tag b1">1st night</span><span class="sc-tag t3">3 in 4</span></div></div>
+    ${scRestHtml(dayGames, SC.day)}
     <div class="stack" style="gap:.6rem">${dayHtml}</div>
     <div class="ts-panel stack" style="gap:.6rem">
       <div class="row between" style="flex-wrap:wrap;gap:.4rem"><div class="ts-h">Team schedule · ${esc(team?.name || '')}</div>
@@ -9284,7 +9343,7 @@ function bind() {
 
   const teamIdFor = side => { const ev = currentEvent(); return ev && (side === 'away' ? ev.awayTeamId : ev.homeTeamId); };
   // the three Simulator dropdowns remember whether they're open
-  document.querySelectorAll('.sim-drop').forEach(d => { d.open = Boolean((STORE.simDrop ||= {})[d.dataset.drop]);
+  document.querySelectorAll('.sim-drop').forEach(d => { const v = (STORE.simDrop ||= {})[d.dataset.drop]; d.open = v === undefined ? d.dataset.drop === 'sched' : Boolean(v);
     d.addEventListener('toggle', () => { STORE.simDrop[d.dataset.drop] = d.open; save(); if (d.id === 'slateSched' && d.open) openSched(); }); });
   for (const panel of [$('teamAway'), $('teamHome'), $('lineAway'), $('lineHome')]) {
     panel.addEventListener('input', e => {
