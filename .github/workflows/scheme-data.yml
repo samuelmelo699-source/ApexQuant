@@ -3,6 +3,7 @@ name: scheme-data
 on:
   workflow_dispatch: { inputs: { season: { description: 'NFL season of the coverage file (e.g. 2026)', required: false } } }
   push: { branches: [scheme-data], paths: ['tools/build-scheme.mjs', 'netlify/functions/_scheme.mjs', '.github/workflows/scheme-data.yml'] }
+permissions: { contents: write }
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -11,5 +12,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - run: node --max-old-space-size=1024 tools/build-scheme.mjs ${{ inputs.season || '2025' }} --all out
-      - uses: actions/upload-artifact@v4
-        with: { name: scheme-data, path: "data/nfl-cover-*.json\nout/*.json" }
+      - name: Commit the files back to this branch
+        run: |
+          git add -f data/nfl-cover-*.json out/*.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "scheme data $(date -u +%F) [skip netlify]" || exit 0
+          git push -q origin HEAD:${{ github.ref_name }}
