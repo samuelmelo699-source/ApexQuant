@@ -467,7 +467,6 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
     <div class="nav-scroll" id="navScroll">
       <button type="button" data-view="sim">🎲 Simulator</button>
       <button type="button" data-view="slate">📅 Slate &amp; Edges</button>
-      <button type="button" data-view="sched">📆 Schedules</button>
       <span class="nav-sep" aria-hidden="true"></span>
       <button type="button" data-view="props" data-needs-props>🎯 Prop Finder</button>
       <button type="button" data-view="outliers">🔥 Prop Outliers</button>
@@ -596,6 +595,17 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       </div>
       <div id="slateBody"></div>
     </div>
+    <details class="card sim-drop hidden" data-drop="sched" id="slateSched">
+      <summary><span class="sim-drop-t">📆 NBA schedules &amp; rest</span><span class="xs muted">back-to-backs, 3 games in 4 nights, rest days</span><span class="sim-chev" aria-hidden="true">▾</span></summary>
+      <div class="stack sim-drop-body">
+        <div class="row between" style="flex-wrap:wrap;gap:.5rem">
+          <p class="note" style="margin:0">Every team's schedule with back-to-backs highlighted (red = 2nd night, amber = 1st night) and 3-games-in-4-nights stretches. Pick a day to see each team's rest going into it.</p>
+          <button type="button" id="scRefresh" class="btn-soft">↻ Refresh</button>
+        </div>
+        <div class="xs" id="scStatus"></div>
+        <div id="scBody"></div>
+      </div>
+    </details>
   </section>
 
   <!-- ===================== PROP FINDER ===================== -->
@@ -782,20 +792,6 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <div id="sbGames" class="sb-games"></div>
     </div>
     <div id="sbBody" class="stack"></div>
-  </section>
-
-  <section id="view-sched" class="stack hidden">
-    <div class="card stack">
-      <div class="row between" style="flex-wrap:wrap;gap:.5rem">
-        <div>
-          <h2 class="sm xb">📆 Schedules · NBA</h2>
-          <p class="note" style="margin:0">Every team's schedule with back-to-backs highlighted (red = 2nd night, amber = 1st night) and 3-games-in-4-nights stretches. Pick a day to see each team's rest situation and ESPN's injury report: who's out and who's questionable.</p>
-        </div>
-        <button type="button" id="scRefresh" class="btn-soft">↻ Refresh</button>
-      </div>
-      <div class="xs" id="scStatus"></div>
-      <div id="scBody"></div>
-    </div>
   </section>
 
   <section id="view-testing" class="stack hidden">
@@ -2714,6 +2710,7 @@ function renderChrome() {
   document.querySelectorAll('#sportPills button').forEach(b => b.classList.toggle('pill-on', b.dataset.sport === APP.sport || (b.dataset.sport === 'SOC' && isSoc(APP.sport))));
   $('socLeague').classList.toggle('hidden', !isSoc(APP.sport)); if (isSoc(APP.sport)) $('socLeague').value = APP.sport;
   document.querySelectorAll('#viewNav button').forEach(b => b.classList.toggle('on', b.dataset.view === APP.view));
+  { const sp = $('slateSched'); if (sp) { sp.classList.toggle('hidden', APP.sport !== 'NBA'); if (APP.sport === 'NBA' && APP.view === 'slate' && sp.open && !SC.data && !SC.busy) openSched(); } }
   { // a page under More: light up the More button and show that page's name on it; keep the active tab in view on narrow screens
     const inMenu = document.querySelector(`#navMenu [data-view="${APP.view}"]`);
     $('navMoreBtn').classList.toggle('on', Boolean(inMenu)); $('navMoreLabel').textContent = inMenu ? inMenu.childNodes[0].textContent.trim() : 'More';
@@ -2726,8 +2723,8 @@ function renderChrome() {
   const props = SPORTS[APP.sport].props;
   document.querySelectorAll('[data-needs-props]').forEach(b => b.classList.toggle('hidden', !props));
   $('tdTabBtn').textContent = { NBA: '20+ points', NHL: 'Anytime goal',}[APP.sport] || 'Anytime TD';
-  $('tickerCard').classList.toggle('hidden', ['outliers', 'first', 'recap', 'tracker', 'ratings', 'testing', 'sched', 'breakdown'].includes(APP.view));
-  for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'sched', 'tracker', 'audit']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
+  $('tickerCard').classList.toggle('hidden', ['outliers', 'first', 'recap', 'tracker', 'ratings', 'testing', 'breakdown'].includes(APP.view));
+  for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'tracker', 'audit']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
   $('td30TabBtn').classList.toggle('hidden', APP.sport !== 'NBA');
   if (APP.tab === 'td30' && APP.sport !== 'NBA') APP.tab = 'summary';
   for (const t of ['summary', 'props', 'td', 'td30', 'roster']) $(`tab-${t}`).classList.toggle('hidden', t !== APP.tab);
@@ -9242,7 +9239,6 @@ function bind() {
     if (APP.view === 'first') renderFirst();
     if (APP.view === 'analyzer') { renderAnalyzer(); openAnalyzer(false); }
     if (APP.view === 'testing') openTesting();
-    if (APP.view === 'sched') openSched();
     if (APP.view === 'breakdown') openBreakdown();
     if (APP.view === 'recap') { renderRecap(); gradeAll(false).then(renderRecap); }
     if (APP.view === 'tracker') { updateGameCloses(); renderTracker(); renderReport(); gradeAll(false); }
@@ -9288,7 +9284,7 @@ function bind() {
   const teamIdFor = side => { const ev = currentEvent(); return ev && (side === 'away' ? ev.awayTeamId : ev.homeTeamId); };
   // the three Simulator dropdowns remember whether they're open
   document.querySelectorAll('.sim-drop').forEach(d => { d.open = Boolean((STORE.simDrop ||= {})[d.dataset.drop]);
-    d.addEventListener('toggle', () => { STORE.simDrop[d.dataset.drop] = d.open; save(); }); });
+    d.addEventListener('toggle', () => { STORE.simDrop[d.dataset.drop] = d.open; save(); if (d.id === 'slateSched' && d.open) openSched(); }); });
   for (const panel of [$('teamAway'), $('teamHome'), $('lineAway'), $('lineHome')]) {
     panel.addEventListener('input', e => {
       const t = e.target;
