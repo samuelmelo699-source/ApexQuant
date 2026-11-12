@@ -130,3 +130,32 @@ export async function buildNba(season = nbaSeasonNow()) {
   const pick = o => Object.fromEntries(NBA_KEEP.filter(k => typeof o[k] === 'number').map(k => [k, Math.round(o[k] * 10000) / 10000]));
   return { built: new Date().toISOString(), season, source: 'pbpstats.com (opponent totals: what each team allows)', league: pick(opp.single_row_table_data || {}), teams: Object.fromEntries(rows.map(r => [r.TeamAbbreviation || r.ShortName || r.Name, pick(r)])) };
 }
+
+// ---------------- NBA play types (NBA.com / Synergy), uploaded once a day from the owner's PC ----------------
+// NBA.com blocks cloud servers, so tools/windows/nba-playtypes.ps1 fetches the raw responses on a home connection and
+// POSTs them to /api/scheme-upload. This turns them into compact team-defense and player-offense tables.
+export const NBA_PT = ['Isolation', 'Transition', 'PRBallHandler', 'PRRollman', 'Postup', 'Spotup', 'Handoff', 'Cut', 'OffScreen', 'OffRebound'];
+const ptRows = x => { const rs = x?.resultSets?.[0] || x?.resultSet || x; if (!rs?.headers || !Array.isArray(rs.rowSet)) return []; const h = rs.headers; return rs.rowSet.map(r => Object.fromEntries(h.map((k, i) => [k, r[i]]))); };
+export function parseNbaPlaytypes(raw) {
+  const out = { built: new Date().toISOString(), season: String(raw?.season || '').slice(0, 9), source: 'NBA.com play types (Synergy)', league: {}, teams: {}, players: {} };
+  for (const t of NBA_PT) {
+    const T = ptRows(raw?.team?.[t]), P = ptRows(raw?.player?.[t]);
+    let poss = 0, pts = 0, n = 0, fq = 0;
+    for (const r of T) {
+      const ab = String(r.TEAM_ABBREVIATION || '').slice(0, 4); if (!ab || !(r.POSS > 0)) continue;
+      (out.teams[ab] ||= {})[t] = [r3(r.POSS_PCT), r3(r.PPP), r3(r.PERCENTILE), Math.round(r.POSS), r3(r.TOV_POSS_PCT), r3(r.FG_PCT)];
+      poss += r.POSS; pts += r.PTS; fq += r.POSS_PCT; n++;
+    }
+    if (n) out.league[t] = { ppp: r3(pts / poss), freq: r3(fq / n), teams: n };
+    let pp = 0, ps = 0;
+    for (const r of P) {
+      const name = String(r.PLAYER_NAME || '').slice(0, 60), ab = String(r.TEAM_ABBREVIATION || '').slice(0, 4); if (!name || !(r.POSS > 0)) continue;
+      pp += r.POSS; ps += r.PTS;
+      if (r.POSS < 8) continue;
+      const k = `${name}|${ab}`; const o = (out.players[k] ||= { n: name, t: ab, pt: {} });
+      o.pt[t] = [r3(r.POSS_PCT), r3(r.PPP), Math.round(r.POSS), r3(r.PERCENTILE)];
+    }
+    if (pp && out.league[t]) out.league[t].offPpp = r3(ps / pp);
+  }
+  return out;
+}

@@ -12,7 +12,8 @@ export default async (req) => {
     try { if (!d.nfl && want === 'NFL') d.nfl = await race(buildNflSeason(), 8000) || undefined; } catch {}
     if (d.nba || d.nfl) { d.at ||= new Date().toISOString(); try { await st.setJSON('scheme/v1', d); } catch {} }
   }
-  const out = want === 'NBA' ? { at: d?.at, nba: d?.nba || null } : want === 'NFL' ? { at: d?.at, nfl: d?.nfl || null } : (d || {});
+  let pt = null; if (want === 'NBA' || !want) { try { pt = await getJSON(st, 'scheme/nbapt', null); } catch {} }
+  const out = want === 'NBA' ? { at: d?.at, nba: d?.nba || null, nbapt: pt } : want === 'NFL' ? { at: d?.at, nfl: d?.nfl || null } : { ...(d || {}), nbapt: pt };
   return json(out, 200, { 'cache-control': 'public, max-age=1800', 'netlify-cdn-cache-control': 'public, s-maxage=1800' });
 };
 export const config = { path: '/api/scheme' };

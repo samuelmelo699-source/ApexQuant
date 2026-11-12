@@ -3453,9 +3453,9 @@ function schemeGet(sport) {
 }
 async function schemeLoad(sport) {
   const v = {};
-  try { const r = await fetch(`/api/scheme?sport=${sport}`); if (r.ok) { const j = await r.json(); v.cur = (sport === 'NBA' ? j.nba : j.nfl) || null; } } catch {}
+  try { const r = await fetch(`/api/scheme?sport=${sport}`); if (r.ok) { const j = await r.json(); v.cur = (sport === 'NBA' ? j.nba : j.nfl) || null; if (sport === 'NBA' && j.nbapt) v.pt = j.nbapt; } } catch {}
   if (sport === 'NFL') { const s = nflSeasonGuess(); for (const yr of [s - 1, s - 2]) { try { const r = await fetch(`data/nfl-cover-${yr}.json`); if (r.ok) { v.cover = await r.json(); break; } } catch {} } }
-  if (!v.cur && !v.cover) { SCH.fail[sport] = Date.now(); return; }
+  if (!v.cur && !v.cover && !v.pt) { SCH.fail[sport] = Date.now(); return; }
   SCH.d[sport] = { t: Date.now(), v };
   try { localStorage.setItem(`${SCH_KEY}.${sport}`, JSON.stringify(SCH.d[sport])); } catch {}
   if (APP.view === 'props' && APP.whyOpen.size) renderPropFinder();   // open Why panels pick up the new data
@@ -3469,6 +3469,15 @@ function nbaDefFromPbp(t, Lg) {
   const a = M(t), L = M(Lg), n = t.GamesPlayed || 0, w = n / (n + 3), v = {}, d = {};
   for (const k of Object.keys(L)) { v[k] = a[k] == null || L[k] == null ? null : L[k] + (a[k] - L[k]) * w; d[k] = v[k] == null || !L[k] ? null : v[k] / L[k] - 1; }
   return { n, v, L, d, src: 'pbp' };
+}
+// NBA.com play types (uploaded daily from the owner's PC): labels, player lookup by name + team
+const PT_LABEL = { Isolation: 'Isolation', Transition: 'Transition', PRBallHandler: 'P&R ball handler', PRRollman: 'P&R roll man', Postup: 'Post-up', Spotup: 'Spot-up', Handoff: 'Handoff', Cut: 'Cuts', OffScreen: 'Off screens', OffRebound: 'Putbacks' };
+const PT_FOR = { nba_reb: ['OffRebound', 'PRRollman', 'Postup', 'Cut'], nba_ast: ['PRBallHandler', 'Isolation', 'Handoff', 'Postup'], nba_3pm: ['Spotup', 'OffScreen', 'Handoff', 'PRBallHandler', 'Transition'] };
+const PT_IDX = new WeakMap(), ptLc = s => s.startsWith('P&R') ? s : s.toLowerCase();
+function ptPlayer(PT, name, teamAb) {
+  if (!PT?.players) return null;
+  let idx = PT_IDX.get(PT); if (!idx) { idx = new Map(); for (const p of Object.values(PT.players)) { const k = normName(p.n); if (!idx.has(k)) idx.set(k, []); idx.get(k).push(p); } PT_IDX.set(PT, idx); }
+  const c = idx.get(normName(name)) || []; return c.find(p => p.t === teamAb) || (c.length === 1 ? c[0] : null);
 }
 function defStyleHtml(r, ev) {
   if (!ev) return '';
@@ -3549,6 +3558,31 @@ function defStyleHtml(r, ev) {
     }
     const f = r.mx?.posF?.[NBA_STATS[mk] || 'pts'], posName = { G: 'guards', F: 'forwards', C: 'centers' }[pos];
     if (f && posName && Math.abs(f - 1) >= 0.05) (f > 1 ? good : bad).push(`<b>Vs his position:</b> ${opp} give ${posName} ${f > 1 ? '+' : ''}${Math.round((f - 1) * 100)}% ${({ pts: 'points', reb: 'rebounds', ast: 'assists', tpm: 'threes' })[NBA_STATS[mk] || 'pts']} compared with an average defense (recent box scores).`);
+    // ---- NBA.com play types: how they defend each kind of play, and how he scores
+    const PT = schemeGet('NBA')?.pt, TT = PT?.teams?.[NBA_PBP_ABBR[oppAb] || oppAb];
+    if (TT && PT.league) {
+      const LG = PT.league, rankTxt = p => p >= 0.8 ? 'one of the best defenses at it' : p >= 0.6 ? 'better than most' : p <= 0.2 ? 'one of the worst defenses at it' : p <= 0.4 ? 'worse than most' : 'about average';
+      const types = Object.keys(TT).filter(t => LG[t]).sort((a, b) => TT[b][0] - TT[a][0]);
+      group(`Defense by play type (NBA.com, ${esc(PT.season || '')})`);
+      for (const t of types.slice(0, 8)) { const [fq, ppp, pctl] = TT[t]; tile(`${PT_LABEL[t] || t} · ${pc(fq)} of plays`, `${ppp.toFixed(2)} pts/play`, LG[t].ppp.toFixed(2), ppp / LG[t].ppp - 1, true); }
+      const strong = types.filter(t => TT[t][0] >= 0.05 && TT[t][1] <= LG[t].ppp - 0.07).slice(0, 2), weak = types.filter(t => TT[t][0] >= 0.05 && TT[t][1] >= LG[t].ppp + 0.07).slice(0, 2);
+      for (const t of strong) tags.push(`🛡️ Strong vs ${ptLc(PT_LABEL[t])}`); for (const t of weak) tags.push(`🩸 Weak vs ${ptLc(PT_LABEL[t])}`);
+      const me2 = ptPlayer(PT, r.name, NBA_PBP_ABBR[r.team] || r.team);
+      if (me2) {
+        const mine = Object.entries(me2.pt).filter(([t]) => LG[t]).sort((a, b) => b[1][0] - a[1][0]);
+        if (mine.length) me.push(`plays: ${mine.slice(0, 4).map(([t, v]) => `${PT_LABEL[t]} ${pc(v[0])} (${v[1].toFixed(2)} pts/play)`).join(' · ')}`);
+        const rel = PT_FOR[mk] || Object.keys(PT_LABEL);
+        let k = 0;
+        for (const [t, v] of mine) {
+          if (k >= 3 || !rel.includes(t) || v[0] < 0.08 || v[2] < 15 || !TT[t]) continue;
+          const [fq, oppPpp, pctl] = TT[t], dd = oppPpp - LG[t].ppp, lab = PT_LABEL[t];
+          const his = `${pc(v[0])} of his plays are ${ptLc(lab)} (${v[1].toFixed(2)} pts per play${v[3] != null ? `, ${Math.round(v[3] * 100)}th percentile` : ''})`;
+          if (dd >= 0.05) { good.push(`<b>${lab}:</b> ${his}, and ${opp} allow ${oppPpp.toFixed(2)} per play there (league ${LG[t].ppp.toFixed(2)}), ${rankTxt(pctl)}.`); k++; }
+          else if (dd <= -0.05) { bad.push(`<b>${lab}:</b> ${his}, but ${opp} allow only ${oppPpp.toFixed(2)} per play there (league ${LG[t].ppp.toFixed(2)}), ${rankTxt(pctl)}.`); k++; }
+        }
+      }
+      src.push(`NBA.com play-type data (Synergy), updated ${PT.built ? new Date(PT.built).toLocaleDateString([], { month: 'short', day: 'numeric' }) : ''}`);
+    }
     return wrap(D.src === 'pbp' ? `season, ${D.n} games` : `last ${D.n} games`, roles);
   }
   if (sport === 'NFL' || sport === 'CFB') {
