@@ -602,7 +602,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <div class="row between">
         <div>
           <h2 class="sm xb">Slate &amp; edges</h2>
-          <p class="note" style="margin:0">Only the bets where the model beats the book, grouped by game and best first. The model never uses the betting lines; they're only used to price the bets. Every game is in the slate picker above.</p>
+          <p class="note" style="margin:0">Today's game lines (moneyline, spread, total) where the model beats the book, grouped by game and best first. Player props are in Prop Finder. The model never uses the betting lines; they're only used to price the bets.</p>
         </div>
       </div>
       <div id="slateBody"></div>
@@ -3909,7 +3909,9 @@ function runSelected() {
    RENDER: slate, prop finder, audit
    ===================================================================== */
 function renderSlate() {
-  const evs = eventsForSport().filter(e => gameMatches(e));
+  const etDay = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'America/New_York' });
+  let evs = eventsForSport().filter(e => gameMatches(e));
+  { const up = evs.filter(e => e.state !== 'post').sort((a, b) => new Date(a.start) - new Date(b.start)); const d0 = up.length ? etDay(up[0].start) : null; if (d0) evs = evs.filter(e => etDay(e.start) === d0); }
   if (!evs.length) { $('slateBody').innerHTML = `<div class="inset xs muted">${gameQ() ? `No games match "${esc(APP.q)}".` : 'No games.'}</div>`; return; }
   const picks = [];
   const games = evs.map(ev => {
@@ -3917,11 +3919,7 @@ function renderSlate() {
     const sim = simulate(ev, paramsFor(ev, 10000));
     APP.simCache.set(key, sim);
     const rows = gameMarketRows(sim).filter(r => r.ev !== null);
-    for (const r of rows) picks.push({ game: `${ev.awayAbbr} @ ${ev.homeAbbr}`, ev, mkt: r.mkt, pick: r.pick, p: r.pNoPush, odds: r.odds, edge: r.edge, evd: r.ev, se: sim.se(r.pNoPush) });
-    for (const r of sim.players) {
-      if (r.binary) { const o = STORE.tdBook[r.id]; if (o) picks.push({ game: r.game, ev, mkt: r.label, pick: r.name, p: r.prob, odds: o, edge: r.prob - implied(o), evd: evPerDollar(r.prob, 1 - r.prob, o), se: 0 }); }
-      else { const x = propEval(r); if (x.best) { const p = x.best.side === 'Over' ? x.p.over : x.p.under; const o = x.best.side === 'Over' ? x.bk.over : x.bk.under; picks.push({ game: r.game, ev, mkt: r.label, pick: `${r.name} ${x.best.side} ${x.line}`, p, odds: o, edge: p - implied(o), evd: x.best.ev, se: 0 }); } }
-    }
+    for (const r of rows) picks.push({ game: `${ev.awayAbbr} @ ${ev.homeAbbr}`, ev, mkt: r.mkt, pick: r.pick, p: r.pNoPush, odds: r.odds, book: r.book || null, edge: r.edge, evd: r.ev, se: sim.se(r.pNoPush) });
     const rated = !isNeutral(sim.P.ratings.away) || !isNeutral(sim.P.ratings.home);
     return { ev, sim, rated };
   });
@@ -3933,15 +3931,15 @@ function renderSlate() {
   const none = games.filter(g => !byGame.has(g.ev.eventId));
   const when = ev => ev.state === 'pre' ? new Date(ev.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : esc(ev.statusText || 'Live');
   $('slateBody').innerHTML = !order.length
-    ? `<div class="se-empty">No edges on this slate yet.<div class="xs muted">Edges show up once the books' lines are in (game lines load on their own; player props come from Prop Finder or an opened game).</div></div>`
-    : `<div class="se-sum xs muted"><b>${edges.length}</b> edges in <b>${order.length}</b> of ${games.length} games${none.length ? ` · no edge: ${none.map(g => esc(`${g.ev.awayAbbr} @ ${g.ev.homeAbbr}`)).join(', ')}` : ''}</div>
+    ? `<div class="se-empty">No edges on this slate yet.<div class="xs muted">Edges on the moneyline, spread and total show up once the books post the day's lines. Player props are in Prop Finder.</div></div>`
+    : `<div class="se-sum xs muted"><b>${edges.length}</b> game-line edges in <b>${order.length}</b> of ${games.length} games${evs[0] ? ` · ${new Date(evs[0].start).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}` : ''}${none.length ? ` · no edge: ${none.map(g => esc(`${g.ev.awayAbbr} @ ${g.ev.homeAbbr}`)).join(', ')}` : ''}</div>
       ${order.map(id => { const { ev, sim } = gameOf(id), list = byGame.get(id);
         return `<div class="se-game">
           <div class="se-gh"><div><b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b><span class="xs muted"> · ${when(ev)} · model ${esc(ev.homeAbbr)} ${signed(-(sim.avgHome - sim.avgAway))} / ${(sim.avgAway + sim.avgHome).toFixed(1)}</span></div>
             <button type="button" class="btn-soft xs" data-open="${esc(ev.eventId)}">Open game →</button></div>
           ${(SE_OPEN.has(id) ? list : list.slice(0, 5)).map(p => { const noise = p.se && Math.abs(p.edge) < 2 * p.se;
             return `<div class="se-row"><span class="se-mkt">${esc(p.mkt)}</span><b class="se-pick">${esc(p.pick)}</b>
-              <span class="se-n"><em>Model</em>${pct(p.p)}</span><span class="se-n"><em>Book</em>${fmtOdds(p.odds)}</span>
+              <span class="se-n"><em>Model</em>${pct(p.p)}</span><span class="se-n"><em>${p.book ? esc(p.book) : 'Book'}</em>${fmtOdds(p.odds)}</span>
               <span class="se-n se-up"><em>Edge</em>${p.edge === null ? '—' : signed(p.edge * 100) + '%'}${noise ? '<i title="Within 2× Monte Carlo error"> ~noise</i>' : ''}</span>
               <span class="se-n green b"><em>EV / $1</em>$${p.evd.toFixed(3)}</span></div>`; }).join('')}
           ${list.length > 5 ? `<button type="button" class="se-more" data-semore="${esc(id)}">${SE_OPEN.has(id) ? 'Show top 5' : `+ ${list.length - 5} more edges`}</button>` : ''}
