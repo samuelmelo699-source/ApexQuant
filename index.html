@@ -3477,7 +3477,12 @@ const PT_IDX = new WeakMap(), ptLc = s => s.startsWith('P&R') ? s : s.toLowerCas
 function ptPlayer(PT, name, teamAb) {
   if (!PT?.players) return null;
   let idx = PT_IDX.get(PT); if (!idx) { idx = new Map(); for (const p of Object.values(PT.players)) { const k = normName(p.n); if (!idx.has(k)) idx.set(k, []); idx.get(k).push(p); } PT_IDX.set(PT, idx); }
-  const c = idx.get(normName(name)) || []; return c.find(p => p.t === teamAb) || (c.length === 1 ? c[0] : null);
+  const c = idx.get(normName(name)) || [], hit = c.find(p => p.t === teamAb) || (c.length === 1 ? c[0] : null);
+  if (hit) return hit;
+  // ESPN vs NBA.com spelling ("Nic" / "Nicolas", "Herb" / "Herbert"): same last name on the same team, first name starting the same way
+  const [f0, ...rest] = normName(name).split(' '), last = rest.join(' ');
+  const alt = last ? Object.values(PT.players).filter(p => p.t === teamAb && normName(p.n).endsWith(' ' + last)) : [];
+  return alt.length === 1 && normName(alt[0].n)[0] === f0?.[0] ? alt[0] : null;
 }
 function defStyleHtml(r, ev) {
   if (!ev) return '';
