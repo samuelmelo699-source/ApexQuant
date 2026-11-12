@@ -26,7 +26,8 @@ $Utf8 = New-Object System.Text.UTF8Encoding $false
 function Get-NBA($type, $who, $group, $file) {
   $url = "https://stats.nba.com/stats/synergyplaytypes?LeagueID=00&PerMode=Totals&PlayType=$type&PlayerOrTeam=$who&SeasonType=Regular%20Season&SeasonYear=$Season&TypeGrouping=$group"
   for ($try = 1; $try -le 3; $try++) {
-    & curl.exe -s --compressed --max-time 40 -o $file -A $UA -H 'Referer: https://www.nba.com/' -H 'Origin: https://www.nba.com' -H 'Accept: application/json, text/plain, */*' -H 'x-nba-stats-origin: stats' -H 'x-nba-stats-token: true' $url
+    # NBA.com hangs on command-line requests that send the old x-nba-stats-* headers; these browser-like headers work
+    & curl.exe -s --compressed --max-time 40 -o $file -A $UA -H 'Accept: application/json, text/plain, */*' -H 'Accept-Language: en-US,en;q=0.9' -H 'Origin: https://www.nba.com' -H 'Referer: https://www.nba.com/' -H 'Connection: keep-alive' -H 'Sec-Fetch-Site: same-site' -H 'Sec-Fetch-Mode: cors' -H 'Sec-Fetch-Dest: empty' $url
     if ($LASTEXITCODE -eq 0 -and (Test-Path $file) -and ((Get-Item $file).Length -gt 200)) {
       $txt = [IO.File]::ReadAllText($file, [Text.Encoding]::UTF8)
       if ($txt.TrimStart().StartsWith('{')) { return $txt }
