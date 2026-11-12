@@ -44,6 +44,12 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 - **College basketball prior** = last season's opponent-adjusted ratings at 80%, loaded from `data/cbb-prior-<lastSeason>.json` (raw standings ignore strength of schedule and badly squeezed spreads: Houston −12 vs Vegas −34). **Each November, build the new file:** `node tools/build-cbb-prior.mjs <season that just ended>` (e.g. 2027 in Nov 2027). It downloads ~160 days from ESPN, so run it where ESPN is reachable (a computer or a GitHub Action), commit the JSON, and deploy. Without the file the app falls back to the old standings method.
 - Bump `RATINGS_VER` whenever the ratings method changes, so saved ratings are rebuilt right away instead of at the next daily refresh.
 
+## Defense / scheme data (Why panel → "Defense he's facing")
+- Free, no keys, no Odds API. `netlify/functions/_scheme.mjs` builds it: **NBA** from pbpstats.com opponent totals (shot zones, rim FG%, pace, turnovers…); **NFL this season** from nflverse FTN charting (blitz rate, pass rushers, box counts) joined to play-by-play.
+- `scheme-cron.mjs` rebuilds it daily (10:17 UTC) into Blobs key `scheme/v1`; `scheme.mjs` serves it at `/api/scheme?sport=NBA|NFL`. The browser keeps it 12 h (`schemeGet`, `apexquant.scheme.*`).
+- **NFL coverage (man/zone, Cover 0–9, pressure) is last season's**, shipped as `data/nfl-cover-<season>.json`. nflverse publishes a season's participation data after it ends (usually February). **Each February/March:** run the `scheme-data` GitHub Action (or `node tools/build-scheme.mjs <season that just ended>`), commit the new `data/nfl-cover-<season>.json`, and deploy.
+- stats.nba.com blocks cloud servers (GitHub Actions timed out), so it isn't used. Players are matched by ESPN id (nflverse `players.csv` has `espn_id`); team codes LA→LAR, WAS→WSH (NFL) and GS/NY/SA/NO/UTAH/WSH → GSW/NYK/SAS/NOP/UTA/WAS (NBA).
+
 ## Gotchas already hit (don't reintroduce)
 - Windows "animation effects off" (prefers-reduced-motion) used to skip the Sim Breakdown game and leave an empty court. The sample game and counters always animate.
 - Safari: the ESPN teams endpoint can fail, so Schedules falls back to the hardcoded `SC_TEAMS`.
