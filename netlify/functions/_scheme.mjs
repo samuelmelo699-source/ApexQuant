@@ -120,7 +120,9 @@ export async function buildNflCover(season) {
 // ---------------- NBA (pbpstats.com) ----------------
 const NBA_KEEP = ['GamesPlayed', 'OffPoss', 'DefPoss', 'Pace', 'Points', 'FG2A', 'FG2M', 'FG3A', 'FG3M', 'FTA', 'Turnovers', 'LiveBallTurnovers', 'Steals', 'Blocks', 'Fouls', 'ShootingFouls', 'Assists', 'OffRebounds', 'DefRebounds', 'Rebounds',
   'AtRimFGA', 'AtRimFGM', 'ShortMidRangeFGA', 'ShortMidRangeFGM', 'LongMidRangeFGA', 'LongMidRangeFGM', 'Corner3FGA', 'Corner3FGM', 'Arc3FGA', 'Arc3FGM', 'PtsAssisted2s', 'PtsUnassisted2s', 'PtsAssisted3s', 'PtsUnassisted3s', 'PtsPutbacks',
-  'AtRimFrequency', 'AtRimAccuracy', 'ShortMidRangeFrequency', 'ShortMidRangeAccuracy', 'LongMidRangeFrequency', 'LongMidRangeAccuracy', 'Corner3Frequency', 'Corner3Accuracy', 'Arc3Frequency', 'Arc3Accuracy', 'EfgPct', 'TsPct', 'ShotQualityAvg', 'SecondsPerPossOff', 'SecondsPerPossDef', 'OffFGReboundPct', 'DefFGReboundPct', 'Assisted2sPct', 'Assisted3sPct'];
+  'AtRimFrequency', 'AtRimAccuracy', 'ShortMidRangeFrequency', 'ShortMidRangeAccuracy', 'LongMidRangeFrequency', 'LongMidRangeAccuracy', 'Corner3Frequency', 'Corner3Accuracy', 'Arc3Frequency', 'Arc3Accuracy', 'EfgPct', 'TsPct', 'ShotQualityAvg', 'SecondsPerPossOff', 'SecondsPerPossDef', 'OffFGReboundPct', 'DefFGReboundPct', 'Assisted2sPct', 'Assisted3sPct', 'Fg2aBlocked', 'Fg3aBlocked', 'BlockedAtRim', 'TwoPtShootingFoulsDrawn', 'ThreePtShootingFoulsDrawn'];
+// note: these are OPPONENT totals, i.e. what each team allows. The team's own steals = its opponents' LiveBallTurnovers,
+// its own blocks = its opponents' Fg2aBlocked + Fg3aBlocked.
 export async function buildNba(season = nbaSeasonNow()) {
   const get = async type => { const r = await fetch(`https://api.pbpstats.com/get-totals/nba?Season=${season}&SeasonType=Regular%2BSeason&Type=${type}`, { headers: UA, signal: T(25000) }); if (!r.ok) throw new Error(`pbpstats ${r.status}`); return r.json(); };
   const opp = await get('Opponent'), rows = opp.multi_row_table_data || [];
