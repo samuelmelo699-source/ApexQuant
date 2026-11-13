@@ -33,11 +33,16 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 7. **Commits:** authored by whoever is doing the work. Don't put anyone's email address in files.
 
 ## How the code is organized (`index.html`)
-- Module prefixes: `SB` (Sim Breakdown), `SBN` (its NBA game engine), `AN` (Analyze), `TS` (Player Lab), `SC` (Schedules), `MS`/`MSN` (Matchup Sheet), `OL` (Prop Outliers), `OLQ` (`olOddsGet` dedupe), `PA` (Prop Analyzer), `GL`/`GLO` (moneyline outliers, switched off with `GLO_OFF`), `PRED` (prediction log), `GR` (finals/grading), `FS` (First Basket).
+- Module prefixes: `SB` (Sim Breakdown), `SBN` (its NBA game engine), `AN` (Analyze), `TS` (Player Lab), `SC` (Schedules), `MS`/`MSN` (Matchup Sheet), `OL` (Prop Outliers), `OLQ` (`olOddsGet` dedupe), `PA` (Prop Analyzer), `GL`/`GLO` (moneyline outliers, switched off with `GLO_OFF`), `PRED` (prediction log), `GR` (finals/grading), `FS` (First Basket). `SGP` (Sim Breakdown same-game parlay), `SPL` (Why panel splits), `CLIP` (Sim Breakdown video export).
 - `simulate(ev, P)` is seeded (`mulberry32(hashStr(eventId))`) and returns win %, medians, projections, and every sim's score (`simA` / `simH`).
 - `playerMarkets(ev, sim)` gives per-player projections (`nba_pts`, `nba_reb`, `nba_ast`, `nba_3pm`, `nba_stl`, `nba_blk`, …).
 - Views are listed in arrays like `for (const v of ['sim','slate',…,'breakdown',…])`. A new tab needs its section, a nav button, an entry in those arrays, the ticker-hidden list if relevant, and a viewNav handler.
 - Tab order: Simulator, Slate & Edges, Player Lab, Prop Finder, Prop Outliers, Prop Analyzer, Sim Breakdown, First Basket, Team Ratings, Schedules, Daily Recap, Model Report, Roster Audit.
+
+## Same-game parlay, splits, export clip (Nov 2026)
+- **🧩 Same-game parlay** (Sim Breakdown): game legs are read off each sim's score; player legs keep the model's own % (`probAtLine`) and are tied to the sim through a Gaussian copula (`SGP_LOAD` = lean on team score / margin, `sgpRho` = links: same player, QB→receivers, shared touches). Book price is typed by the user; 0 Odds API calls. "Combos the sims like" = 2-leg pairs with the biggest lift (same-player pairs skipped).
+- **🔀 Splits** (Why panel, `splitsHtml`): without teammates out tonight (their ESPN logs fetched if missing), vs defense tiers (model ratings), NBA pace / NFL blitz (scheme data), NBA rest, wins/losses. Tonight's matching rows are tagged.
+- **🎬 Export clip** (Sim Breakdown, `clipOpen`): 35 s 1080×1920 canvas video recorded with MediaRecorder (MP4 where supported, else WebM), share sheet on phones. Shows the "most typical" sim (`clipTypical`). Team colors come from ESPN (`awayColors` / `homeColors` on events). No handle on the video.
 
 ## Ratings (all sports)
 - Opponent-adjusted from this season's final scores (`fetchResultsRatings`), starting from last season as a prior. Blowouts are capped at a margin (NBA/CBB 30, NFL/CFB 28) **without changing the game total**, and the league scoring average uses the real scores.
