@@ -7191,6 +7191,7 @@ function sbNbaFive(T, t) {
   const f = t % 1, b = T.bench, s = T.starters.slice();
   if (b.length >= 3 && f > 0.5 && f < 0.78) { s[1] = b[0]; s[3] = b[1]; s[4] = b[2]; }
   else if (b.length >= 2 && f > 0.34 && f < 0.5) { s[2] = b[0] === s[2] ? s[2] : b.length > 3 ? b[3] : s[2]; s[4] = b[1]; }
+  else if (b.length >= 2 && f > 0.18 && f < 0.34) s[0] = b.length > 3 ? b[3] : b[0];   // the point guard gets a breather too (≈40 min, not 48)
   return s;
 }
 function sbNbaScript(ev, s, a, h, seed, T) {
@@ -8490,6 +8491,23 @@ function clipTypical(s) {
 }
 const clipStrip = h => String(h || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 // timeline of the typical game: scoring plays (and NFL/NBA play text), scaled to [0,1]
+// NBA box score for the clip: every counting stat (incl. 3PA, FT, turnovers) credited play by play, and minutes from
+// who was on the floor (sbNbaFive) through the game, so team minutes add up to 5 × game length
+function clipCredit(box, x) {
+  const B = p => box[p.id] || (box[p.id] = { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, to: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0 });
+  if (x.kind === 'make') { const q = B(x.shooter); q.pts += x.pts + (x.and1 ? 1 : 0); q.fgm++; q.fga++; if (x.pts === 3) { q.tpm++; q.tpa++; } if (x.and1) { q.ftm++; q.fta++; }
+    if (x.ast) B(x.ast).ast++; if (x.putback) { B(x.firstMiss).fga++; q.reb++; } return [x.shooter, x.ast, x.firstMiss]; }
+  if (x.kind === 'ft') { const q = B(x.shooter); q.pts += x.pts; q.ftm += x.pts; q.fta += x.of || 2; if (x.reb) B(x.reb.by).reb++; return [x.shooter, x.reb?.by]; }
+  if (x.kind === 'miss') { const q = B(x.shooter); q.fga++; if (x.three) q.tpa++; if (x.blk) B(x.blk).blk++; if (x.oreb) { B(x.oreb).reb++; B(x.second).fga++; } if (x.reb) B(x.reb.by).reb++; return [x.shooter, x.blk, x.oreb, x.second, x.reb?.by]; }
+  if (x.kind === 'to') { B(x.lost).to++; if (x.stl) B(x.stl).stl++; return [x.lost, x.stl]; }
+  return [];
+}
+function clipNbaBox(ev, T, sc) {
+  const per = sc.per, min = {}, steps = per.n * 400, dt = per.n / steps;
+  for (let i = 0; i < steps; i++) { const t = (i + 0.5) * dt; for (const sd of ['a', 'h']) for (const p of sbNbaFive(T[sd], t)) min[p.id] = (min[p.id] || 0) + dt * per.len; }
+  const final = {}; for (const x of sc.plays) clipCredit(final, x);
+  return { T, plays: sc.plays, text: sc.plays.map(x => clipStrip(sbNbaText(x, ev, per))), min, final };
+}
 function clipScript(ev, s, idx) {
   const A = s.simA[idx], H = s.simH[idx], seed = (hashStr(ev.eventId) + idx * 7919) >>> 0, out = { A, H, items: [], per: SB_PERIODS(ev.sport), line: null };
   const ab = sd => sd === 'a' ? ev.awayAbbr : ev.homeAbbr;
@@ -8501,9 +8519,10 @@ function clipScript(ev, s, idx) {
         out.items.push({ t: p.t / sc.per.n, side: sideOf(p), pts: p.pts || 0, text: clipStrip(sbNflText(p, ev)), banner: p.td ? 'TOUCHDOWN' : p.kind === 'fg' ? 'FIELD GOAL' : p.kind === 'int' ? 'INTERCEPTED' : p.kind === 'fum' ? 'FUMBLE' : p.kind === 'downs' ? 'STOPPED' : p.kind === 'safetypts' ? 'SAFETY' : null,
           turn: p.kind === 'int' || p.kind === 'fum' || p.kind === 'downs' }); } } }
     else if (ev.sport === 'NBA' || ev.sport === 'CBB') { const T = sbNbaTeams(ev, s); if (T) { const sc = sbNbaScript(ev, s, A, H, seed, T); out.per = sc.per; out.line = sc.line;
-      for (const x of sc.plays) { if (x.kind !== 'make' && x.kind !== 'ft') continue; out.items.push({ t: x.t / sc.per.n, side: x.side, pts: x.pts + (x.and1 ? 1 : 0), text: clipStrip(sbNbaText(x, ev, sc.per)), banner: null }); } } }
+      for (const x of sc.plays) { if (x.kind !== 'make' && x.kind !== 'ft') continue; out.items.push({ t: x.t / sc.per.n, side: x.side, pts: x.pts + (x.and1 ? 1 : 0), text: clipStrip(sbNbaText(x, ev, sc.per)), banner: null }); }
+      out.nba = clipNbaBox(ev, T, sc); } }
   } catch {}
-  { let a = 0, h = 0; for (const it of out.items) { if (it.side === 'a') a += it.pts; else h += it.pts; } if (a !== A || h !== H) out.items = []; }   // the clip must land exactly on the sim's final score
+  { let a = 0, h = 0; for (const it of out.items) { if (it.side === 'a') a += it.pts; else h += it.pts; } if (a !== A || h !== H) { out.items = []; out.nba = null; } }   // the clip must land exactly on the sim's final score
   if (!out.items.length) {
     const sc = sbGameScript(ev, A, H, seed); out.per = sc.per; out.line = sc.line;
     const word = ev.sport === 'NHL' || isSoc(ev.sport) ? 'GOAL' : ev.sport === 'MLB' ? (v => v > 1 ? `${v} RUNS SCORE` : 'RUN SCORES') : 'SCORE';
@@ -8521,7 +8540,8 @@ function clipData(ev, s) {
     if (ev.sport === 'NFL' || ev.sport === 'CFB') { const T = sbNflTeams(ev, s), R = T ? sbNflFirstTdAll(ev, s, T) : null; if (R) stars = { title: 'FIRST TOUCHDOWN SCORER', rows: R.rows.slice(0, 3).map(x => [x.p.name, x.side === 'a' ? ev.awayAbbr : ev.homeAbbr, pct(x.n / R.n, 1)]) }; }
     else if (ev.sport === 'NBA' || ev.sport === 'CBB') { const r = (s.players || []).filter(x => x.market === 'nba_pts' && x.status !== 'out').sort((a, b) => b.mean - a.mean).slice(0, 3); if (r.length) stars = { title: 'TOP PROJECTED SCORERS', rows: r.map(x => [x.name, x.team, `${x.mean.toFixed(1)} pts`]) }; }
   } catch {}
-  return { ev, s, idx, sc, V, colA, colH, mar, stars };
+  const times = { ...CLIP_T, ...(sc.nba ? { game: 18, final: 5, box: 8 } : { box: 0 }) };   // NBA: longer game (live box) + a full box-score page
+  return { ev, s, idx, sc, V, colA, colH, mar, stars, times };
 }
 function clipDraw(X, D, t) {
   const { ev, s, sc } = D, W = CLIP_W, H = CLIP_H, F = CLIP_FONT, A = ev.awayAbbr, Hm = ev.homeAbbr, cA = D.colA, cH = D.colH;
@@ -8537,7 +8557,7 @@ function clipDraw(X, D, t) {
   if (CLIP.logo?.complete && CLIP.logo.naturalWidth) X.drawImage(CLIP.logo, 46, 46, 64, 64);
   txt('ModelCitizen', 124, 92, 34, 800); txt(`${ev.sport} · ${s.n.toLocaleString()} SIMS`, W - 46, 92, 26, 700, '#94a3b8', 'right');
   txt('Simulation by ModelCitizenApp · analytics, not betting advice', W / 2, H - 34, 22, 600, '#64748b', 'center');
-  const T0 = CLIP_T.hook, T1 = T0 + CLIP_T.model, T2 = T1 + CLIP_T.dist, T3 = T2 + CLIP_T.game, fav = s.pHome >= s.pAway ? { ab: Hm, p: s.pHome, c: cH } : { ab: A, p: s.pAway, c: cA };
+  const TT = D.times || CLIP_T, T0 = TT.hook, T1 = T0 + TT.model, T2 = T1 + TT.dist, T3 = T2 + TT.game, T4 = T3 + TT.final, fav = s.pHome >= s.pAway ? { ab: Hm, p: s.pHome, c: cH } : { ab: A, p: s.pAway, c: cA };
   const when = ev.start ? new Date(ev.start).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' }) : '';
   if (t < T0) {   // ---- hook
     const u = t / T0, k = eo(u * 1.6);
@@ -8587,11 +8607,70 @@ function clipDraw(X, D, t) {
     X.globalAlpha = 1; return;
   }
   // ---- the most typical sim, played out
-  const per = sc.per, items = sc.items, gu = clamp01((t - T2) / CLIP_T.game), tg = Math.min(1, gu * 1.03);
+  const per = sc.per, items = sc.items, gu = clamp01((t - T2) / TT.game), tg = Math.min(1, gu * 1.03);
   let a = 0, h = 0, last = [], bannerIt = null; const worm = [[0, 0]];
-  for (const it of items) { if (it.t > tg) break; if (it.side === 'a') a += it.pts; else h += it.pts; worm.push([it.t, h - a]); last.push(it); if (it.banner && (tg - it.t) * CLIP_T.game < 1.4) bannerIt = it; }
+  for (const it of items) { if (it.t > tg) break; if (it.side === 'a') a += it.pts; else h += it.pts; worm.push([it.t, h - a]); last.push(it); if (it.banner && (tg - it.t) * TT.game < 1.4) bannerIt = it; }
   if (t >= T3) { a = sc.A; h = sc.H; }
-  const q = Math.min(per.n, Math.floor(tg * per.n) + 1), done = t >= T3;
+  const q = Math.min(per.n, Math.floor(tg * per.n) + 1), done = t >= T3, NB = sc.nba;
+  // NBA box-score table: the 5 on the floor during the game, everyone who played on the box-score page
+  const COLS = full => full ? [['MIN', 382], ['PTS', 446], ['REB', 506], ['AST', 563], ['STL', 617], ['BLK', 670], ['FG', 752], ['3PT', 862], ['FT', 966]]
+    : [['PTS', 520], ['REB', 610], ['AST', 695], ['3PM', 778], ['STL', 855], ['BLK', 925], ['FG', 990]];
+  const stat = (b, k, id) => { b = b || {}; if (k === 'MIN') return String(Math.round(NB.min[id] || 0)); if (k === 'FG') return `${b.fgm || 0}-${b.fga || 0}`; if (k === '3PT') return `${b.tpm || 0}-${b.tpa || 0}`; if (k === 'FT') return `${b.ftm || 0}-${b.fta || 0}`;
+    return String(b[{ PTS: 'pts', REB: 'reb', AST: 'ast', '3PM': 'tpm', STL: 'stl', BLK: 'blk' }[k]] || 0); };
+  const boxTable = (sd, y, ppl, box, full, hot, k0) => {
+    const c = sd === 'a' ? cA : cH, ab2 = sd === 'a' ? A : Hm, nm = sd === 'a' ? (ev.awayName || A) : (ev.homeName || Hm), rh = full ? 44 : 52, cols = COLS(full), hdr = full ? 58 : 62;
+    const h2 = hdr + ppl.length * rh + (full ? 52 : 14); card(60, y, W - 120, h2); rr(60, y, 12, h2, 6); X.fillStyle = c; X.fill();
+    txt(full ? nm.toUpperCase() : `${ab2} · ON THE FLOOR`, 96, y + 42, full ? 28 : 26, 900, c, 'left', full ? 300 : 360);
+    cols.forEach(([k2, x]) => txt(k2, x, y + 42, 22, 800, '#94a3b8', 'center'));
+    ppl.forEach((p, i) => { const yy = y + hdr + i * rh, b = box[p.id], isHot = hot?.has(p.id);
+      X.globalAlpha = k0 == null ? 1 : k0(i);
+      if (isHot) { rr(72, yy + 4, W - 144, rh - 6, 10); X.fillStyle = c + '38'; X.fill(); }
+      if (full && i === 5) { X.fillStyle = 'rgba(148,163,184,.25)'; X.fillRect(96, yy + 1, W - 192, 2); }
+      txt(full ? p.name : `${p.jersey ? '#' + p.jersey + ' ' : ''}${p.name}`, 96, yy + rh - 14, full ? 27 : 31, i < 5 || !full ? 800 : 600, '#f1f5f9', 'left', full ? 246 : 340);
+      cols.forEach(([k2, x]) => { const v = stat(b, k2, p.id); txt(v, x, yy + rh - 14, full ? 27 : 32, k2 === 'PTS' ? 900 : 700, k2 === 'PTS' ? '#fff' : v === '0' || v === '0-0' ? '#64748b' : '#e2e8f0', 'center'); }); });
+    X.globalAlpha = 1;
+    if (full) { const yy = y + hdr + ppl.length * rh, tot = {}; for (const p of ppl) { const b = box[p.id] || {}; for (const kk of Object.keys(b)) tot[kk] = (tot[kk] || 0) + b[kk]; }
+      X.fillStyle = 'rgba(148,163,184,.25)'; X.fillRect(96, yy + 2, W - 192, 2); txt('TEAM', 96, yy + 38, 26, 900, '#cbd5e1');
+      cols.forEach(([k2, x]) => { if (k2 !== 'MIN') txt(stat(tot, k2), x, yy + 38, 25, 900, '#fff', 'center'); }); }
+    return y + h2;
+  };
+  if (NB && t >= T4) {   // ---- full box scores, both teams
+    const u = t - T4, k = eo(u / 0.5); X.globalAlpha = k;
+    txt('FINAL BOX SCORE', W / 2, 205, 32, 900, '#facc15', 'center');
+    card(60, 230, W - 120, 110); txt(`${A}  ${sc.A}`, W / 2 - 60, 305, 58, 900, cA, 'right'); txt('–', W / 2, 303, 44, 700, '#64748b', 'center'); txt(`${sc.H}  ${Hm}`, W / 2 + 60, 305, 58, 900, cH);
+    X.globalAlpha = 1;
+    const who = sd => [...NB.T[sd].starters, ...NB.T[sd].bench].filter(p => (NB.min[p.id] || 0) >= 0.5 || NB.final[p.id]);
+    const yA = boxTable('a', 370, who('a'), NB.final, true, null, i => eo((u - 0.15 - i * 0.05) / 0.4));
+    const yB = boxTable('h', yA + 26, who('h'), NB.final, true, null, i => eo((u - 0.6 - i * 0.05) / 0.4));
+    if (u > 2 && yB < H - 200) { X.globalAlpha = eo((u - 2) / 0.5); rr(140, Math.min(H - 200, yB + 40), W - 280, 110, 55); const gg = X.createLinearGradient(140, 0, W - 140, 0); gg.addColorStop(0, '#10b981'); gg.addColorStop(1, '#0ea5e9'); X.fillStyle = gg; X.fill(); txt('Who you got?', W / 2, Math.min(H - 200, yB + 40) + 74, 46, 900, '#04120c', 'center'); X.globalAlpha = 1; }
+    return;
+  }
+  if (NB && !done) {   // ---- NBA live: scoreboard with clock, last plays, the 10 players on the floor, line score
+    const tq = Math.min(per.n - 1e-6, tg * per.n), box = {}, lastAt = {}; let last2 = [];
+    NB.plays.forEach((x, i) => { if (x.t > tq) return; for (const p of clipCredit(box, x)) if (p) lastAt[p.id] = x.t; last2.push(i); });
+    last2 = last2.slice(-3);
+    const hot = new Set(Object.keys(lastAt).filter(id => (tq - lastAt[id]) / per.n * TT.game < 0.7));
+    txt('THE MOST TYPICAL GAME', W / 2, 205, 30, 900, '#facc15', 'center');
+    const sy = 230; card(60, sy, W - 120, 170);
+    rr(60, sy, (W - 120) / 2 - 80, 170, 26); X.fillStyle = cA + '40'; X.fill(); rr(W / 2 + 80, sy, (W - 120) / 2 - 80, 170, 26); X.fillStyle = cH + '40'; X.fill();
+    txt(A, 100, sy + 70, 46, 900, '#fff'); txt(String(a), W / 2 - 110, sy + 135, 100, 900, '#fff', 'right');
+    txt(Hm, W - 100, sy + 70, 46, 900, '#fff', 'right'); txt(String(h), W / 2 + 110, sy + 135, 100, 900, '#fff');
+    const clk = sbClock(tq, per).split(' '); txt(clk[0], W / 2, sy + 72, 34, 900, '#e2e8f0', 'center'); txt(clk[1] || '', W / 2, sy + 118, 30, 700, '#94a3b8', 'center');
+    const fy2 = sy + 195; card(60, fy2, W - 120, 175);
+    last2.slice().reverse().forEach((i, j) => { const x = NB.plays[i]; X.globalAlpha = j ? 0.72 - j * 0.15 : 1; X.fillStyle = x.side === 'a' ? cA : cH; X.fillRect(96, fy2 + 22 + j * 50, 8, 36);
+      txt(NB.text[i], 122, fy2 + 50 + j * 50, j ? 27 : 31, j ? 600 : 800, '#f1f5f9', 'left', W - 240); }); X.globalAlpha = 1;
+    const sortF = sd => { const f = sbNbaFive(NB.T[sd], tq), order = [...NB.T[sd].starters, ...NB.T[sd].bench]; return f.slice().sort((x, y) => order.indexOf(x) - order.indexOf(y)); };
+    const yA = boxTable('a', fy2 + 200, sortF('a'), box, false, hot);
+    const yB = boxTable('h', yA + 22, sortF('h'), box, false, hot);
+    const ly = yB + 24, cols = per.n + 1, cw = (W - 300) / cols, ls = { a: new Array(per.n).fill(0), h: new Array(per.n).fill(0) };
+    for (const it of last) ls[it.side][Math.min(per.n - 1, Math.floor(it.t * per.n))] += it.pts;
+    card(60, ly, W - 120, 200);
+    for (let k2 = 0; k2 < cols; k2++) txt(k2 < per.n ? `${per.lab}${k2 + 1}` : 'T', 240 + cw * (k2 + 0.5), ly + 48, 24, 800, '#94a3b8', 'center');
+    [['a', A, cA, a], ['h', Hm, cH, h]].forEach(([sd, ab2, c, tot], r2) => { const yy = ly + 110 + r2 * 62; txt(ab2, 100, yy, 36, 900, c);
+      for (let k2 = 0; k2 < per.n; k2++) txt(k2 < q ? String(ls[sd][k2]) : '·', 240 + cw * (k2 + 0.5), yy, 36, 800, k2 < q ? '#f1f5f9' : '#475569', 'center');
+      txt(String(tot), 240 + cw * (per.n + 0.5), yy, 40, 900, '#fff', 'center'); });
+    return;
+  }
   if (!done) txt('THE MOST TYPICAL GAME', W / 2, 230, 32, 900, '#facc15', 'center');
   // scoreboard
   const sbY = done ? 300 : 270; card(60, sbY, W - 120, 220);
@@ -8612,7 +8691,7 @@ function clipDraw(X, D, t) {
   const fy = wy + wh + 70; card(60, fy, W - 120, 330); txt(done ? 'HOW IT ENDED' : 'PLAY-BY-PLAY', 100, fy + 52, 24, 800, '#94a3b8');
   last.slice(-4).reverse().forEach((it, i) => { X.globalAlpha = i ? 0.75 - i * 0.12 : 1; X.fillStyle = it.side === 'a' ? cA : cH; X.fillRect(100, fy + 84 + i * 62, 8, 42);
     txt(it.text || `${it.side === 'a' ? A : Hm} +${it.pts}`, 128, fy + 116 + i * 62, i ? 30 : 34, i ? 600 : 800, '#f1f5f9', 'left', W - 260); }); X.globalAlpha = 1;
-  if (bannerIt && !done) { const age = (tg - bannerIt.t) * CLIP_T.game, k = eo(age / 0.25) * (age > 1.1 ? clamp01((1.4 - age) / 0.3) : 1), c = bannerIt.side === 'a' ? cA : cH, bc = bannerIt.turn ? (bannerIt.side === 'a' ? cH : cA) : c;
+  if (bannerIt && !done) { const age = (tg - bannerIt.t) * TT.game, k = eo(age / 0.25) * (age > 1.1 ? clamp01((1.4 - age) / 0.3) : 1), c = bannerIt.side === 'a' ? cA : cH, bc = bannerIt.turn ? (bannerIt.side === 'a' ? cH : cA) : c;
     X.globalAlpha = k; rr(90, fy - 190, W - 180, 150, 30); X.fillStyle = bc; X.fill(); txt(bannerIt.banner, W / 2, fy - 95, 84, 900, '#fff', 'center'); X.globalAlpha = 1; }
   if (!done) {   // line score so far
     const ly = fy + 380, cols = per.n + 1, cw = (W - 300) / cols, ls = { a: new Array(per.n).fill(0), h: new Array(per.n).fill(0) };
@@ -8633,7 +8712,7 @@ function clipDraw(X, D, t) {
   if (u > 1) { const kk = eo((u - 1) / 0.5); X.globalAlpha = kk; rr(140, H - 230, W - 280, 120, 60); const gg = X.createLinearGradient(140, 0, W - 140, 0); gg.addColorStop(0, '#10b981'); gg.addColorStop(1, '#0ea5e9'); X.fillStyle = gg; X.fill(); txt('Who you got?', W / 2, H - 152, 48, 900, '#04120c', 'center'); }
   X.globalAlpha = 1;
 }
-const clipTotal = () => CLIP_T.hook + CLIP_T.model + CLIP_T.dist + CLIP_T.game + CLIP_T.final;
+const clipTotal = D => { const T = D?.times || CLIP_T; return T.hook + T.model + T.dist + T.game + T.final + (T.box || 0); };
 function clipMime() {
   const c = ['video/mp4;codecs=avc1.42E01F', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
   return typeof MediaRecorder !== 'undefined' ? c.find(m => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } }) || '' : '';
@@ -8641,7 +8720,7 @@ function clipMime() {
 function clipOpen() {
   const ev = sbEvent(), s = SB.sim; if (!ev || !s || CLIP.busy) return;
   if (!CLIP.logo) { CLIP.logo = new Image(); CLIP.logo.src = 'img/logo-192.png'; }
-  const D = clipData(ev, s), total = clipTotal(), mime = clipMime();
+  const D = clipData(ev, s), total = clipTotal(D), mime = clipMime();
   const box = document.createElement('div'); box.className = 'clip-modal'; box.id = 'clipModal';
   box.innerHTML = `<div class="clip-in"><div class="clip-hd"><b>🎬 Export clip</b><span class="xs muted">${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)} · ${Math.round(total)} s · 1080×1920</span><button type="button" class="sgp-x" id="clipClose" aria-label="Close">✕</button></div>
     <canvas id="clipCv" width="${CLIP_W}" height="${CLIP_H}"></canvas>
