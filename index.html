@@ -2571,17 +2571,29 @@ function nbaMinutesPlan(ev, teamId, sim) {
   // minutes for every healthy player with a log, + minutes freed by injured teammates
   const roster = teamRoster('NBA', teamId);
   const plan = new Map(), freed = [];
+  // the team's last 8 games before tonight, newest first (same 0.8 decay as the minutes average): if a player already sat
+  // these, his teammates' recent minutes already include his share, so freeing his minutes again would count them twice
+  const t0 = new Date(ev.start).getTime(), recent = teamGames('NBA', teamId).filter(g => new Date(g.date).getTime() < t0 - 3 * 3600e3).slice(0, 8);
+  const missedShare = pid => { const lg = REG.logs[`NBA:${pid}`]; if (!recent.length || !lg?.games?.length) return 0;
+    const played = lg.games.filter(g => (statFrom(g.names, g.stats, ['minutes']) || 0) > 0).map(g => new Date(g.date).getTime());
+    let w = 0, miss = 0; recent.forEach((g, i) => { const wi = Math.pow(0.8, i), gt = new Date(g.date).getTime(); w += wi; if (!played.some(d => Math.abs(d - gt) < 0.75 * 864e5)) miss += wi; });
+    return w ? miss / w : 0; };
   for (const p of roster) {
     const r = nbaRates(p.playerId); if (!r) continue;
-    const st = effStatus(p);
-    if (['out', 'inactive'].includes(st)) { if (r.min >= 10) freed.push({ name: p.playerName, min: r.min, group: p.group }); continue; }
-    if (st === 'questionable') freed.push({ name: p.playerName, min: r.min * 0.35, group: p.group, q: true });
-    plan.set(p.playerId, { base: st === 'questionable' ? r.min * 0.65 : r.min, group: p.group, add: 0, notes: [] });
+    const st = effStatus(p), fresh = 1 - missedShare(p.playerId);
+    if (['out', 'inactive'].includes(st)) { if (r.min >= 10 && fresh > 0.05) freed.push({ id: p.playerId, name: p.playerName, min: r.min * fresh, group: p.group }); continue; }
+    if (st === 'questionable') freed.push({ id: p.playerId, name: p.playerName, min: r.min * 0.35 * fresh, group: p.group, q: true });
+    // nobody plays more than ~5 min over his usual load, or more than 40 (regular season)
+    const cap = Math.min(40, Math.max(r.min, r.minSeason) + 5);
+    // a questionable player's props are void if he sits, so his own projection assumes he plays (slightly limited);
+    // his teammates still get his minutes weighted by the chance he sits (the 35% above)
+    plan.set(p.playerId, { base: st === 'questionable' ? r.min * 0.95 : r.min, cap, group: p.group, add: 0, notes: [] });
   }
-  const pool = freed.reduce((a, f) => a + f.min, 0);
-  if (pool > 0 && plan.size) {
+  if (freed.length && plan.size) {
     for (const f of freed) {
-      const ws = [...plan.entries()].map(([id, x]) => [id, x.base * (x.group === f.group ? 1.6 : 1)]), W = ws.reduce((a, [, v]) => a + v, 0);
+      // freed minutes go where there is room (bench and same-position players first), never back to the player himself
+      const ws = [...plan.entries()].filter(([id]) => id !== f.id).map(([id, x]) => [id, Math.max(0, x.cap - x.base - x.add) * (x.group === f.group ? 1.6 : 1)]), W = ws.reduce((a, [, v]) => a + v, 0);
+      if (!(W > 0)) continue;
       for (const [id, v] of ws) { const x = plan.get(id); const gain = f.min * 0.9 * v / W; x.add += gain; if (gain >= 0.8) x.notes.push(`+${gain.toFixed(1)} with ${f.name}${f.q ? ' (Q)' : ''} out`); }
     }
   }
@@ -2603,7 +2615,7 @@ function nbaMinutesPlan(ev, teamId, sim) {
     let m = x.base + x.add;
     if (b2b && m >= 28) { m *= 0.97; x.notes.push('−3% back-to-back'); }
     if (Math.abs(mySp) >= 10) { if (starters.has(pid)) { m *= 0.95; x.notes.push('−5% blowout risk'); } else if (x.base >= 8) { m *= 1.1; x.notes.push('+10% blowout minutes'); } }
-    x.min = Math.min(42, m);
+    x.min = Math.min(x.cap ?? 40, m);
   }
   // a team only has 240 minutes (48 × 5): scale down if the plan overshoots
   const tot = [...plan.values()].reduce((a, x) => a + x.min, 0);
@@ -2621,6 +2633,12 @@ function applyMatchupLayer(ev, sim, rows) {
       const env = s => Math.pow(clamp(pts / teamAvg, 0.7, 1.35), { pts: 0.6, reb: 0.3, ast: 0.5, tpm: 0.6 }[s]);
       const { plan } = nbaMinutesPlan(ev, teamId, sim);
       const byPlayer = new Map(); for (const r of mine) { if (!byPlayer.has(r.playerId)) byPlayer.set(r.playerId, []); byPlayer.get(r.playerId).push(r); }
+      // the players' points have to add up to the team's projected points: per-minute rates × minutes can overshoot
+      // (a star's rate applied to minutes a teammate used to play), so scale every player's points to the team total
+      let rawTeam = 0; const slotsT = buildSlots('NBA', teamId, ev);
+      for (const [pid2, P2] of plan) { const R2 = nbaRates(pid2); if (!R2) continue; const pl2 = REG.players.get(playerKey('NBA', teamId, pid2)), g2 = pl2?.group && ['G', 'F', 'C'].includes(pl2.group) ? pl2.group : null;
+        rawTeam += R2.rate.pts * P2.min * (slotsT.find(s => s.player?.playerId === pid2)?.usage ?? 1) * env('pts') * (g2 && D?.f?.[g2]?.pts ? D.f[g2].pts : 1); }
+      const teamF = rawTeam > 0 ? clamp(pts / rawTeam, 0.82, 1.12) : 1;
       for (const [pid, prs] of byPlayer) {
         const R = nbaRates(pid), P = plan.get(pid), pl = REG.players.get(playerKey('NBA', teamId, pid)), g = pl?.group && ['G', 'F', 'C'].includes(pl.group) ? pl.group : null;
         if (!R || !P) continue;
@@ -2629,7 +2647,7 @@ function applyMatchupLayer(ev, sim, rows) {
         const proj = {};
         for (const s of ['pts', 'reb', 'ast', 'tpm']) {
           const pf = g && D?.f?.[g]?.[s] ? D.f[g][s] : 1;
-          proj[s] = R.rate[s] * minutes * env(s) * pf;
+          proj[s] = R.rate[s] * minutes * env(s) * pf * (s === 'pts' || s === 'tpm' ? teamF : s === 'ast' ? Math.sqrt(teamF) : 1);
         }
         const w = clamp((R.n - 2) / 6, 0, 1);    // trust the per-minute model fully after ~8 games
         for (const r of prs) {
@@ -2650,7 +2668,7 @@ function applyMatchupLayer(ev, sim, rows) {
               if (Math.abs(capped - r.mean) > 0.05) { r.capNote = `kept within 30% of his season average (${fmtN(avg)}); raw projection was ${fmtN(r.mean)}`; if (r.dist === 'normal') r.sd *= Math.sqrt(Math.max(capped, 0.5) / Math.max(r.mean, 0.5)); r.mean = capped; r.fair = fairLine(r); }
             }
           }
-          r.mx = { min: minutes, minBase: R.min, minSeason: R.minSeason, notes: P.notes, pos: g, posF: g && D?.f?.[g] ? D.f[g] : null, defN: D?.n || 0, n: R.n };
+          r.mx = { min: minutes, minBase: R.min, minSeason: R.minSeason, notes: P.notes, pos: g, posF: g && D?.f?.[g] ? D.f[g] : null, defN: D?.n || 0, n: R.n, teamF };
           if (s || r.market === 'nba_pra') r.basis = `${minutes.toFixed(1)} min × per-min rate${r.capNote ? ' · capped near season avg' : ''}`;
         }
         const pr = prs.find(r => r.market === 'nba_pts');
@@ -7171,7 +7189,7 @@ function sbNbaTeams(ev, s) {
       if (r.team !== abbr) continue;
       const p = by.get(r.playerId) || { id: String(r.playerId), name: r.name, slot: r.slot || '', pts: 0, reb: 0, ast: 0, tpm: 0, stl: 0.6, blk: 0.4 };
       const k = { nba_pts: 'pts', nba_reb: 'reb', nba_ast: 'ast', nba_3pm: 'tpm', nba_stl: 'stl', nba_blk: 'blk' }[r.market];
-      p[k] = r.mean || 0; if (!p.slot && r.slot) p.slot = r.slot; by.set(r.playerId, p);
+      p[k] = r.mean || 0; if (!p.slot && r.slot) p.slot = r.slot; if (r.mx?.min > 0) p.min = r.mx.min; by.set(r.playerId, p);
     }
     let list = [...by.values()].filter(p => p.pts > 0.3);
     if (list.length < 5) list = synth(side);
@@ -7183,11 +7201,40 @@ function sbNbaTeams(ev, s) {
     // court spots: the ball-handler (most assists) at the top, bigs (most rebounds) inside
     const five = st.slice(0, 5).sort((x, y) => y.ast - x.ast), pg = five.shift(); five.sort((x, y) => x.reb - y.reb);
     out[side] = { abbr, starters: [pg, ...five], bench: rest.slice(0, 5), all: list };
+    out[side].rot = sbNbaRotation(out[side], SB_PERIODS(ev.sport));
   }
   return out;
 }
+// minute-by-minute rotation that follows each player's projected minutes: starters open each half and close the game,
+// everyone else comes in when he is furthest behind his minutes (with a little stickiness, so lineups don't flicker)
+function sbNbaRotation(T, per) {
+  const L = [...T.starters, ...T.bench], G = Math.round(per.n * per.len); if (L.length < 5 || !(G > 0)) return null;
+  const full = per.len * per.n, isSt = p => T.starters.includes(p);
+  let m = L.map(p => p.min > 0 ? p.min : isSt(p) ? full * 0.68 : full * 0.3);
+  for (let it = 0; it < 4; it++) { const tot = m.reduce((a, b) => a + b, 0); m = m.map(x => Math.min(full - 3, x * 5 * full / tot)); }
+  const tgt = new Map(L.map((p, i) => [p, m[i] * G / full])), played = new Map(L.map(p => [p, 0]));
+  const closers = [...L].sort((a, b) => tgt.get(b) - tgt.get(a)).slice(0, 5), half = Math.round(per.n / 2) * per.len;
+  const order = five => { const f = five.slice().sort((x, y) => y.ast - x.ast), pg = f.shift(); f.sort((x, y) => x.reb - y.reb); return [pg, ...f]; };
+  const rot = []; let cur = T.starters.slice(0, 5);
+  for (let k = 0; k < G; k++) {
+    if (k === 0 || (per.n >= 2 && k === half)) cur = T.starters.slice(0, 5);
+    else if (k >= G - 3) cur = closers.slice();
+    else {
+      const need = p => tgt.get(p) * (k + 1) / G - played.get(p);
+      for (let sw = 0; sw < 3; sw++) {
+        const off = L.filter(p => !cur.includes(p)).sort((a, b) => need(b) - need(a))[0], on = cur.slice().sort((a, b) => need(a) - need(b))[0];
+        if (!off || need(off) - need(on) < 1.5) break;
+        cur = cur.map(p => p === on ? off : p);
+      }
+    }
+    for (const p of cur) played.set(p, played.get(p) + 1);
+    rot.push(order(cur));
+  }
+  return { per, G, rot };
+}
 // who is on the floor at game time t (in periods): starters open and close every quarter, the bench plays the middle
 function sbNbaFive(T, t) {
+  if (T.rot?.rot?.length) { const R2 = T.rot; return R2.rot[Math.max(0, Math.min(R2.G - 1, Math.floor(t * R2.per.len)))]; }
   const f = t % 1, b = T.bench, s = T.starters.slice();
   if (b.length >= 3 && f > 0.5 && f < 0.78) { s[1] = b[0]; s[3] = b[1]; s[4] = b[2]; }
   else if (b.length >= 2 && f > 0.34 && f < 0.5) { s[2] = b[0] === s[2] ? s[2] : b.length > 3 ? b[3] : s[2]; s[4] = b[1]; }
@@ -7230,23 +7277,24 @@ function sbNbaScript(ev, s, a, h, seed, T) {
   seq.forEach(([side, o], i) => {
     const t = Math.min(per.n - 1e-6, (i + 0.5) / N * per.n), off = sbNbaFive(T[side], t), def = sbNbaFive(T[side === 'a' ? 'h' : 'a'], t), opp = side === 'a' ? 'h' : 'a';
     const p = { ...o, side, t, off, def };
-    const two = q => Math.max(0.3, q.pts * 0.83 - 3 * q.tpm) / 2;
+    const pm = q => q.min > 0 ? 36 / Math.max(8, q.min) : 1;   // per-minute: a 40-minute starter isn't also handed a 40-minute share of every shot
+    const two = q => pm(q) * Math.max(0.3, q.pts * 0.83 - 3 * q.tpm) / 2;
     const firstFga = !fsDone[side] && (o.kind === 'make' || o.kind === 'miss'); if (firstFga) fsDone[side] = true;
     if (o.kind === 'make') {
-      p.shooter = firstFga ? firstShooter(side, off) : pickW(off, q => o.pts === 3 ? q.tpm + 0.04 : two(q));
-      if (rng() < (o.pts === 3 ? 0.84 : 0.56)) p.ast = pickW(off.filter(q => q !== p.shooter), q => q.ast + 0.15);
-      if (o.pts === 2 && !firstFga && rng() < 0.08) { p.putback = true; p.ast = null; p.firstMiss = pickW(off.filter(q => q !== p.shooter), q => q.pts); }
+      p.shooter = firstFga ? firstShooter(side, off) : pickW(off, q => o.pts === 3 ? pm(q) * (q.tpm + 0.04) : two(q));
+      if (rng() < (o.pts === 3 ? 0.84 : 0.56)) p.ast = pickW(off.filter(q => q !== p.shooter), q => pm(q) * (q.ast + 0.15));
+      if (o.pts === 2 && !firstFga && rng() < 0.08) { p.putback = true; p.ast = null; p.firstMiss = pickW(off.filter(q => q !== p.shooter), q => pm(q) * q.pts); }
     } else if (o.kind === 'ft') {
-      p.shooter = pickW(off, q => q.pts + 0.5);
-      if (o.pts === 1) p.reb = rng() < 0.8 ? { side: opp, by: pickW(def, q => q.reb + 0.2) } : { side, by: pickW(off, q => q.reb + 0.2) };
+      p.shooter = pickW(off, q => pm(q) * (q.pts + 0.5));
+      if (o.pts === 1) p.reb = rng() < 0.8 ? { side: opp, by: pickW(def, q => pm(q) * (q.reb + 0.2)) } : { side, by: pickW(off, q => pm(q) * (q.reb + 0.2)) };
     } else if (o.kind === 'miss') {
-      p.shooter = firstFga ? firstShooter(side, off) : pickW(off, q => q.pts + 0.5); p.three = rng() < 0.4;
-      if (!p.three && rng() < 0.12) p.blk = pickW(def, q => q.blk + 0.05);
-      if (rng() < 0.22) { p.oreb = pickW(off, q => q.reb + 0.2); p.second = pickW(off, q => q.pts + 0.5); }
-      p.reb = { side: opp, by: pickW(def, q => q.reb + 0.2) };
+      p.shooter = firstFga ? firstShooter(side, off) : pickW(off, q => pm(q) * (q.pts + 0.5)); p.three = rng() < 0.4;
+      if (!p.three && rng() < 0.12) p.blk = pickW(def, q => pm(q) * (q.blk + 0.05));
+      if (rng() < 0.22) { p.oreb = pickW(off, q => pm(q) * (q.reb + 0.2)); p.second = pickW(off, q => pm(q) * (q.pts + 0.5)); }
+      p.reb = { side: opp, by: pickW(def, q => pm(q) * (q.reb + 0.2)) };
     } else if (o.kind === 'to') {
-      p.lost = pickW(off, q => q.ast * 0.6 + q.pts * 0.08 + 0.2);
-      if (rng() < 0.55) p.stl = pickW(def, q => q.stl + 0.1);
+      p.lost = pickW(off, q => pm(q) * (q.ast * 0.6 + q.pts * 0.08 + 0.2));
+      if (rng() < 0.55) p.stl = pickW(def, q => pm(q) * (q.stl + 0.1));
     }
     plays.push(p);
   });
