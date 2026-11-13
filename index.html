@@ -8620,13 +8620,16 @@ function clipDraw(X, D, t) {
   const boxTable = (sd, y, ppl, box, full, hot, k0) => {
     const c = sd === 'a' ? cA : cH, ab2 = sd === 'a' ? A : Hm, nm = sd === 'a' ? (ev.awayName || A) : (ev.homeName || Hm), rh = full ? 44 : 52, cols = COLS(full), hdr = full ? 58 : 62;
     const h2 = hdr + ppl.length * rh + (full ? 52 : 14); card(60, y, W - 120, h2); rr(60, y, 12, h2, 6); X.fillStyle = c; X.fill();
-    txt(full ? nm.toUpperCase() : `${ab2} · ON THE FLOOR`, 96, y + 42, full ? 28 : 26, 900, c, 'left', full ? 300 : 360);
+    txt(full ? nm.toUpperCase() : `${ab2} · ON THE FLOOR`, 96, y + 42, full ? 26 : 26, 900, c, 'left', full ? 248 : 360);
     cols.forEach(([k2, x]) => txt(k2, x, y + 42, 22, 800, '#94a3b8', 'center'));
     ppl.forEach((p, i) => { const yy = y + hdr + i * rh, b = box[p.id], isHot = hot?.has(p.id);
       X.globalAlpha = k0 == null ? 1 : k0(i);
       if (isHot) { rr(72, yy + 4, W - 144, rh - 6, 10); X.fillStyle = c + '38'; X.fill(); }
       if (full && i === 5) { X.fillStyle = 'rgba(148,163,184,.25)'; X.fillRect(96, yy + 1, W - 192, 2); }
-      txt(full ? p.name : `${p.jersey ? '#' + p.jersey + ' ' : ''}${p.name}`, 96, yy + rh - 14, full ? 27 : 31, i < 5 || !full ? 800 : 600, '#f1f5f9', 'left', full ? 246 : 340);
+      { const wt = i < 5 || !full ? 800 : 600, sz = full ? 27 : 31, mw = full ? 246 : 340, pre = full ? '' : (p.jersey ? '#' + p.jersey + ' ' : '');
+        X.font = `${wt} ${sz}px ${F}`; let nm2 = pre + p.name;   // a long name becomes "G. Antetokounmpo" rather than shrinking to an unreadable size
+        if (X.measureText(nm2).width > mw * 1.12) { const parts = p.name.split(' '); if (parts.length > 1) nm2 = pre + parts[0][0] + '. ' + parts.slice(1).join(' '); }
+        txt(nm2, 96, yy + rh - 14, sz, wt, '#f1f5f9', 'left', mw); }
       cols.forEach(([k2, x]) => { const v = stat(b, k2, p.id); txt(v, x, yy + rh - 14, full ? 27 : 32, k2 === 'PTS' ? 900 : 700, k2 === 'PTS' ? '#fff' : v === '0' || v === '0-0' ? '#64748b' : '#e2e8f0', 'center'); }); });
     X.globalAlpha = 1;
     if (full) { const yy = y + hdr + ppl.length * rh, tot = {}; for (const p of ppl) { const b = box[p.id] || {}; for (const kk of Object.keys(b)) tot[kk] = (tot[kk] || 0) + b[kk]; }
