@@ -2,11 +2,12 @@
 // /api/access/login    POST { key } → { token, plan, expires }   starts a new session: any other device gets signed out
 // /api/access/me       GET  (header x-access) → { ok, plan, expires } or 401 { reason }   ("elsewhere" = signed in on another device)
 // /api/access/logout   POST (header x-access) → ends this session
+// login and me set an HttpOnly cookie with the same token (it unlocks /api/pro.js); logout and a refused me clear it
 // /api/access/admin    POST (header x-admin-token = ACCESS_ADMIN_TOKEN)
 //      { action: 'add', key, plan: 'monthly'|'annual'|'comp', days?, name? }   add or extend a member (days → expiry)
 //      { action: 'revoke', key }   { action: 'get', key }   { action: 'reset', key }  (signs every device out)
 import { json, sameSite } from './_shared.mjs';
-import { paywallOn, plans, PRO_VIEWS, sha, sign, whoIs, getMember, putMember, activeNow, newSid } from './_access.mjs';
+import { paywallOn, plans, PRO_VIEWS, sha, sign, whoIs, getMember, putMember, activeNow, newSid, setCookie, cookieTok } from './_access.mjs';
 import { verifyWithProvider } from './_billing.mjs';
 const SESSION_DAYS = 30;
 const tries = new Map();   // light brute-force brake per instance: 10 sign-in attempts / 10 min / IP
@@ -30,16 +31,19 @@ export default async (req) => {
     m.sid = newSid(); m.lastLogin = new Date().toISOString(); m.logins = (m.logins || 0) + 1;
     await putMember(id, m);
     const token = await sign({ m: id, s: m.sid, iat: now, exp: now + SESSION_DAYS * 864e5 });
-    return json({ token, plan: m.plan, expires: m.expires || null, name: m.name || '' });
+    return json({ token, plan: m.plan, expires: m.expires || null, name: m.name || '' }, 200, { 'set-cookie': setCookie(token, SESSION_DAYS) });
   }
   if (what === 'me') {
     if (!paywallOn()) return json({ ok: true, plan: 'free_for_all' });
     const w = await whoIs(req);
-    return w.ok ? json({ ok: true, plan: w.member.plan, expires: w.member.expires || null, name: w.member.name || '' }) : json({ ok: false, reason: w.reason }, 401);
+    // keep the cookie in step with the token the page holds (it's what unlocks /api/pro.js); drop a stale one
+    const tok = req.headers.get('x-access') || cookieTok(req);
+    return w.ok ? json({ ok: true, plan: w.member.plan, expires: w.member.expires || null, name: w.member.name || '' }, 200, { 'set-cookie': setCookie(tok, SESSION_DAYS) })
+      : json({ ok: false, reason: w.reason }, 401, cookieTok(req) ? { 'set-cookie': setCookie('') } : {});
   }
   if (what === 'logout' && req.method === 'POST') {
     const w = await whoIs(req); if (w.ok) { w.member.sid = null; await putMember(w.id, w.member); }
-    return json({ ok: true });
+    return json({ ok: true }, 200, { 'set-cookie': setCookie('') });
   }
   if (what === 'admin' && req.method === 'POST') {
     const adm = process.env.ACCESS_ADMIN_TOKEN;

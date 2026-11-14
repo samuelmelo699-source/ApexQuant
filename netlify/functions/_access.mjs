@@ -36,8 +36,13 @@ export async function putMember(id, m) { await (await members()).setJSON(memberK
 export const activeNow = m => !!m && m.status === 'active' && (!m.expires || Date.parse(m.expires) > Date.now());
 export const newSid = () => b64u(crypto.getRandomValues(new Uint8Array(12)));
 // read and check the caller's token: { ok, member, id } or { ok: false, reason }
+// The token travels in the x-access header (API calls) and in an HttpOnly cookie, so the page's
+// <script src="/api/pro.js"> (which can't send headers) can be served the PRO code too.
+export const COOKIE = 'mc_acc';
+export const cookieTok = req => (req.headers.get('cookie') || '').split(/;\s*/).map(c => c.split('=')).find(([k]) => k === COOKIE)?.[1] || '';
+export const setCookie = (tok, days = 30) => `${COOKIE}=${tok}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${tok ? Math.round(days * 86400) : 0}`;
 export async function whoIs(req) {
-  const tok = req.headers.get('x-access') || '';
+  const tok = req.headers.get('x-access') || cookieTok(req);
   if (!tok) return { ok: false, reason: 'signed_out' };
   let p; try { p = await unsign(tok); } catch { return { ok: false, reason: 'not_configured' }; }
   if (!p?.m || !p?.s) return { ok: false, reason: 'bad_token' };

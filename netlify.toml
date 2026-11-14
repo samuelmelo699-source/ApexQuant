@@ -1,7 +1,9 @@
 [build]
-  publish = "."
-  # no build step: the site is a single page; Netlify bundles the functions automatically
-  command = "echo ready"
+  # tools/build.mjs: copies the public files (index.html, img/, data/) into dist/ with the page's script minified,
+  # and packs src/pro.js (the PRO code) into netlify/functions/_pro_bundle.mjs for /api/pro.js.
+  # Only dist/ is published, so the repo itself (functions source, tools, docs) is no longer downloadable.
+  publish = "dist"
+  command = "npm run build"
 
 [functions]
   directory = "netlify/functions"

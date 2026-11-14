@@ -7,7 +7,11 @@ The owner is **samuelmelo699**. README.md describes every feature in more detail
 The app was renamed from APEXQUANT to **ModelCitizenApp** (logo: `img/`). Internal save keys stay `apexquant.*` on purpose, because renaming them would wipe users' saved data. Same for the Blobs store name `apexquant`.
 
 A sports-betting model and simulator, live at https://modelcitizenapp.netlify.app (Netlify auto-deploys `main` from GitHub).
-- `index.html`: the whole app, vanilla JS in one file (no build step, no framework).
+- The app is vanilla JS (no framework) in two halves that share globals:
+  - `index.html`: the public page and the free code (game model, Simulator game lines, Slate, Team Ratings, Schedules, Model Report, Daily Recap, Roster Audit, bet tracker, memberships).
+  - `src/pro.js`: the PRO code (player projection model `playerMarkets`/`applyMatchupLayer`/`nbaMinutesPlan`, Why panel + splits + defense, Prop Finder, Prop Outliers, ML outliers, First Basket, Prop Analyzer, Analyze, Player Lab, Matchup Sheet, Sim Breakdown, SGP, clips, auto-fill). The page loads it with `<script src="/api/pro.js">` right after its own script.
+  - **Build step** (`npm run build` = `tools/build.mjs`, run by Netlify): copies only `index.html` (script minified), `img/`, `data/` into `dist/` (the published folder), and packs minified `src/pro.js` plus a stub into `netlify/functions/_pro_bundle.mjs` (generated, not in git). `netlify/functions/pro.mjs` serves `/api/pro.js`: full code while the paywall is off or to an active member (HttpOnly cookie `mc_acc`), the stub to everyone else.
+  - Where new code goes: anything only PRO tabs/player props use → `src/pro.js`; anything the free page calls must exist in `index.html`, or get a stand-in in `src/pro-stub.js` (the build adds empty stand-ins for every other top-level PRO name, so free code calling a PRO function quietly does nothing for non-members). Top-level declarations must start at column 0 (the build reads them that way). Free code must never call PRO code while the scripts are still loading.
 - `netlify/functions/`: server side (Netlify Functions v2 + Netlify Blobs).
   - `odds.mjs`: proxy to The Odds API with the key kept server-side. It has an opt-in shared cache: requests with `_c=<sec>` (max 1800) are served from Blobs (strong consistency).
   - `data.mjs`: server data (line snapshots, alerts, closing lines).
@@ -32,7 +36,7 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 6. **Preview first when asked:** if the owner says "let me preview", show screenshots or a preview and wait for approval.
 7. **Commits:** authored by whoever is doing the work. Don't put anyone's email address in files.
 
-## How the code is organized (`index.html`)
+## How the code is organized (`index.html` + `src/pro.js`)
 - Module prefixes: `SB` (Sim Breakdown), `SBN` (its NBA game engine), `AN` (Analyze), `TS` (Player Lab), `SC` (Schedules), `MS`/`MSN` (Matchup Sheet), `OL` (Prop Outliers), `OLQ` (`olOddsGet` dedupe), `PA` (Prop Analyzer), `GL`/`GLO` (moneyline outliers, switched off with `GLO_OFF`), `PRED` (prediction log), `GR` (finals/grading), `FS` (First Basket). `SGP` (Sim Breakdown same-game parlay), `SPL` (Why panel splits), `CLIP` (Sim Breakdown video export).
 - `simulate(ev, P)` is seeded (`mulberry32(hashStr(eventId))`) and returns win %, medians, projections, and every sim's score (`simA` / `simH`).
 - `playerMarkets(ev, sim)` gives per-player projections (`nba_pts`, `nba_reb`, `nba_ast`, `nba_3pm`, `nba_stl`, `nba_blk`, …).
@@ -56,6 +60,7 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 - **One device at a time**: each sign-in sets a new session id on the member; tokens with an older id get 401 `reason:"elsewhere"`. The page re-checks `/api/access/me` every 5 min and on tab focus, and any 401 `elsewhere` from an API call signs it out with a notice.
 - PRO = tabs `props, outliers, analyzer, testing, breakdown, first` (`PRO_VIEWS`); server-side: Odds API player props (per-event odds or `player_*` markets), `/api/scheme`, `/api/apisports`. Free: Simulator, Slate & Edges (game lines), Team Ratings, Daily Recap, Model Report, Roster Audit.
 - Client: `ACC` module at the top of the script (wraps `fetch` to send `x-access` on `/api/` calls), `#accChip` in the header, upgrade screen `accOpen()`.
+- **PRO code protection**: the PRO half of the code (`src/pro.js`) is only downloaded by members (see the build step above). Sign-in/out reloads the page so `/api/pro.js` sends the right version (`window.MC_PRO` = `'full'` or `'stub'`); login and `/me` set the HttpOnly cookie, logout and a refused `/me` clear it, and `accReload` never reloads twice within 8 s. With the stub, the Simulator's player-prop tabs and the Matchup Sheet show a 🔒 PRO card; game numbers are identical to the full version. The free game model in `index.html` stays readable (minified), by design.
 
 ## Ratings (all sports)
 - Opponent-adjusted from this season's final scores (`fetchResultsRatings`), starting from last season as a prior. Blowouts are capped at a margin (NBA/CBB 30, NFL/CFB 28) **without changing the game total**, and the league scoring average uses the real scores.
@@ -83,4 +88,4 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 - Netlify Blobs must use `consistency: 'strong'`, or the second request misses the cache.
 
 ## Testing
-Cloud sandboxes usually can't reach ESPN or Netlify, so test with Playwright and mocked responses (route ESPN and `/api/odds/*` to fixtures). Check that no `/api/odds` requests fire where they shouldn't. On phone width (390px) check there's no horizontal scroll. When a linked computer with a browser is available, verify on the live site after deploying.
+Cloud sandboxes usually can't reach ESPN or Netlify, so test with Playwright and mocked responses (route ESPN and `/api/odds/*` to fixtures). Run `npm run build` first, serve `dist/index.html`, and route `/api/pro.js` to `PRO_JS` (or `STUB_JS` to test a signed-out visitor with the paywall on) from `netlify/functions/_pro_bundle.mjs`. Check that no `/api/odds` requests fire where they shouldn't. On phone width (390px) check there's no horizontal scroll. When a linked computer with a browser is available, verify on the live site after deploying.
