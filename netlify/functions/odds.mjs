@@ -3,6 +3,7 @@
 // (same path + params) was fetched within that many seconds, by any device. Only the Prop Outliers section and its
 // moneyline tool send `_c`; every other caller behaves exactly as before (no `_c` → always a live call).
 import { sameSite, json } from './_shared.mjs';
+import { requirePro } from './_access.mjs';
 const MAX_TTL = 3600;   // never serve odds older than 1 hour from the cache (only Sim Breakdown's prop button asks for the full hour)
 const hashKey = async s => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 40); };
 export default async (req) => {
@@ -17,6 +18,8 @@ export default async (req) => {
     return new Response(await r.text(), { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   }
   if (!/^[a-z0-9_]+(\/events(\/[a-z0-9]+\/odds)?|\/odds)?$/i.test(path)) return json({ error: 'bad path' }, 400);
+  // player props are PRO when the paywall is on (game lines stay free); requirePro() does nothing while it is off
+  if (/\/events\/[a-z0-9]+\/odds$/i.test(path) || /player_/.test(url.searchParams.get('markets') || '')) { const deny = await requirePro(req); if (deny) return deny; }
   const qs = new URLSearchParams(url.search); qs.delete('apiKey');
   const ttl = Math.min(MAX_TTL, Math.max(0, parseInt(qs.get('_c') || '0', 10) || 0)); qs.delete('_c');
   const pub = [...qs.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('&');

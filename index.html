@@ -419,6 +419,17 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 .clip-in canvas{height:min(64vh,720px);width:auto;max-width:100%;aspect-ratio:9/16;border-radius:12px;background:#05070d}
 .clip-bar{width:100%;height:5px;border-radius:4px;background:rgba(148,163,184,.2);overflow:hidden}.clip-bar i{display:block;height:100%;width:0;background:#34d399}
 .clip-act,.clip-out{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;width:100%}.clip-out a{text-decoration:none;display:inline-flex;align-items:center;padding:.4rem .8rem;border-radius:10px;border:1px solid #34d399}
+.acc-tag{margin-left:.35rem;font-size:.6rem;font-weight:800;letter-spacing:.05em;padding:.05rem .32rem;border-radius:5px;background:var(--gold,#facc15);color:#1a1300;vertical-align:1px}
+#viewNav .acc-locked{opacity:.8}.acc-pro{font-size:.7rem;font-weight:900;letter-spacing:.05em;padding:.08rem .38rem;border-radius:6px;background:linear-gradient(90deg,#facc15,#f59e0b);color:#1a1300}
+.acc-modal{position:fixed;inset:0;z-index:2100;background:rgba(2,6,15,.8);display:flex;align-items:center;justify-content:center;padding:14px}
+.acc-in{position:relative;width:min(560px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:.75rem;padding:1.2rem;border-radius:18px;background:#0b1222;border:1px solid var(--line-2)}
+.acc-in h3{margin:0;font-size:1.25rem}.acc-x{position:absolute;top:.6rem;right:.6rem;border:0;background:transparent;color:var(--muted);font-size:1rem;cursor:pointer}
+.acc-plans{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}.acc-plan{position:relative;display:flex;flex-direction:column;gap:.3rem;padding:.8rem;border-radius:14px;border:1px solid var(--line-2);background:rgba(15,23,42,.6)}
+.acc-plan.best{border-color:#facc15}.acc-price{font-size:1.6rem;font-weight:900}.acc-save{position:absolute;top:-.6rem;right:.6rem;font-size:.65rem;font-weight:900;padding:.1rem .4rem;border-radius:6px;background:#facc15;color:#1a1300}
+.acc-buy{text-align:center;text-decoration:none;margin-top:.3rem}.acc-key{display:flex;flex-direction:column;gap:.35rem;padding-top:.4rem;border-top:1px solid var(--line-2)}
+.acc-key .row{gap:.4rem;flex-wrap:nowrap}.acc-key input{flex:1;min-width:0;padding:.5rem .6rem;border-radius:10px;border:1px solid var(--line-2);background:transparent;color:inherit}
+.acc-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:2200;max-width:min(520px,92vw);padding:.7rem 1rem;border-radius:12px;background:#0f172a;border:1px solid #facc15;color:#f8fafc;font-size:.9rem;box-shadow:0 10px 30px rgba(0,0,0,.4);transition:opacity .5s}.acc-toast.out{opacity:0}
+@media (max-width:560px){.acc-plans{grid-template-columns:1fr}}
 .sgp-pick{display:flex;flex-direction:column;gap:.45rem}.sgp-pick select{max-width:100%;padding:.45rem .5rem;border-radius:10px;background:var(--panel-2);color:inherit;border:1px solid var(--line-2)}
 .sgp-chips button{white-space:nowrap}.sgp-legs{display:flex;flex-direction:column;gap:.3rem;margin-top:.5rem}
 .sgp-leg{display:flex;align-items:center;gap:.5rem;padding:.4rem .55rem;border:1px solid var(--line-2);border-radius:10px;background:rgba(45,212,191,.05)}
@@ -482,6 +493,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
           <option value="1">1h</option><option value="3">3h</option><option value="6" selected>6h</option><option value="12">12h</option>
         </select>
         <button type="button" id="syncBtn" class="btn-soft">↻ Refresh schedule &amp; rosters</button>
+        <button type="button" id="accChip" class="btn-soft hidden" title="ModelCitizen PRO">🔒 Sign in</button>
       </div>
     </div>
 
@@ -938,6 +950,116 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 </main>
 
 <script>
+/* =====================================================================
+   ModelCitizen PRO (memberships). Dormant until the server says the paywall is on (Netlify env PAYWALL_ON=1):
+   while it is off, nothing here shows and every tab works exactly as before.
+   When on: PRO tabs (ACC.cfg.proViews) open the upgrade screen for signed-out visitors; a signed-in member's token is
+   sent with every /api/ call (header x-access). One device at a time: signing in elsewhere signs this device out
+   (the server refuses the old token; this page re-checks every few minutes and whenever the tab comes back).
+   ===================================================================== */
+const ACC = { cfg: null, token: null, me: null, checking: null };
+try { ACC.token = localStorage.getItem('apexquant.access') || null; } catch {}
+const accSave = t => { ACC.token = t; try { t ? localStorage.setItem('apexquant.access', t) : localStorage.removeItem('apexquant.access'); } catch {} };
+const accOn = () => !!ACC.cfg?.paywall;
+const accLocked = view => accOn() && !ACC.me && (ACC.cfg.proViews || []).includes(view);
+// every same-site /api/ call carries the member's token; a refusal because of another device signs this one out
+(() => {
+  const raw = window.fetch.bind(window);
+  window.fetch = async (input, init = {}) => {
+    const u = typeof input === 'string' ? input : input?.url || '';
+    const mine = /^\/api\//.test(u) || u.startsWith(location.origin + '/api/');
+    if (mine && ACC.token) { const h = new Headers(init.headers || (typeof input !== 'string' ? input.headers : undefined) || {}); h.set('x-access', ACC.token); init = { ...init, headers: h }; }
+    const r = await raw(input, init);
+    if (mine && accOn() && (r.status === 401 || r.status === 402) && !/\/api\/access\//.test(u)) {
+      r.clone().json().then(j => { if (j?.reason === 'elsewhere') accSignedOut('elsewhere'); else if (j?.error === 'pro_required' && ACC.me) accCheck(); }).catch(() => {});
+    }
+    return r;
+  };
+})();
+async function accInit() {
+  try { const r = await fetch('/api/access'); if (r.ok) ACC.cfg = await r.json(); } catch {}
+  if (!accOn()) return;   // free for everyone: nothing else to do
+  document.documentElement.classList.add('acc-on');
+  if (ACC.token) await accCheck();
+  accPaint();
+  if (accLocked(APP.view)) { APP.view = 'sim'; renderChrome(); }
+  setInterval(() => { if (ACC.token && document.visibilityState === 'visible') accCheck(); }, 5 * 60e3);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ACC.token) accCheck(); });
+}
+async function accCheck() {
+  if (!ACC.token) { ACC.me = null; accPaint(); return; }
+  if (ACC.checking) return ACC.checking;
+  ACC.checking = (async () => {
+    try {
+      const r = await fetch('/api/access/me'), j = await r.json().catch(() => ({}));
+      if (r.ok && j.ok) ACC.me = j; else if (r.status === 401) accSignedOut(j.reason);
+    } catch {}   // offline: keep the current state
+    ACC.checking = null; accPaint();
+  })();
+  return ACC.checking;
+}
+function accSignedOut(reason) {
+  const was = !!ACC.me; ACC.me = null; accSave(null); accPaint();
+  if (accLocked(APP.view)) { APP.view = 'sim'; renderChrome(); }
+  if (was || reason === 'elsewhere') accToast(reason === 'elsewhere' ? 'You signed in on another device, so this one was signed out. PRO works on one device at a time.'
+    : reason === 'inactive' ? 'Your PRO membership is no longer active.' : 'You were signed out.');
+}
+function accPaint() {
+  const on = accOn(), chip = $('accChip');
+  if (chip) { chip.classList.toggle('hidden', !on); chip.innerHTML = ACC.me ? `<span class="acc-pro">PRO</span> ${esc(ACC.me.name || 'Member')}` : '🔒 Sign in'; }
+  for (const b of document.querySelectorAll('#viewNav [data-view]')) {
+    const lock = on && !ACC.me && (ACC.cfg.proViews || []).includes(b.dataset.view);
+    b.classList.toggle('acc-locked', lock);
+    let tag = b.querySelector('.acc-tag'); if (lock && !tag) { tag = document.createElement('span'); tag.className = 'acc-tag'; tag.textContent = 'PRO'; b.appendChild(tag); } else if (!lock && tag) tag.remove();
+  }
+}
+function accToast(msg) { const d = document.createElement('div'); d.className = 'acc-toast'; d.textContent = msg; document.body.appendChild(d); setTimeout(() => d.classList.add('out'), 5200); setTimeout(() => d.remove(), 5800); }
+function accOpen(view) {
+  if (!accOn()) return;
+  document.getElementById('accModal')?.remove();
+  const P = ACC.cfg.plans || {}, m = P.monthly || {}, a = P.annual || {};
+  const save = (() => { const pm = parseFloat(String(m.price).replace(/[^\d.]/g, '')), pa = parseFloat(String(a.price).replace(/[^\d.]/g, '')); return pm && pa ? Math.round((1 - pa / (pm * 12)) * 100) : 0; })();
+  const NAMES = { props: 'Prop Finder', outliers: 'Prop Outliers', analyzer: 'Prop Analyzer', testing: 'Player Lab', breakdown: 'Sim Breakdown', first: 'First Basket' };
+  const plan = (k, p, label, sub) => `<div class="acc-plan ${k === 'annual' ? 'best' : ''}">${k === 'annual' && save > 0 ? `<span class="acc-save">SAVE ${save}%</span>` : ''}
+      <div class="xs muted b">${label}</div><div class="acc-price mono">${esc(p.price || '—')}</div><div class="xs muted">${sub}</div>
+      ${p.url ? `<a class="btn-go acc-buy" href="${esc(p.url)}" target="_blank" rel="noopener">Get ${label.toLowerCase()}</a>` : '<span class="xs muted">Checkout coming soon</span>'}</div>`;
+  const box = document.createElement('div'); box.id = 'accModal'; box.className = 'acc-modal';
+  box.innerHTML = ACC.me ? `<div class="acc-in"><button type="button" class="acc-x" aria-label="Close">✕</button>
+      <h3>ModelCitizen <span class="acc-pro">PRO</span></h3>
+      <div class="sm">Signed in${ACC.me.name ? ` as <b>${esc(ACC.me.name)}</b>` : ''} · ${esc(ACC.me.plan || '')} plan${ACC.me.expires ? ` · renews or ends ${new Date(ACC.me.expires).toLocaleDateString()}` : ''}.</div>
+      <div class="xs muted">PRO works on one device at a time. Signing in on another device signs this one out.</div>
+      <button type="button" class="btn-soft" id="accOut">Sign out</button></div>`
+    : `<div class="acc-in"><button type="button" class="acc-x" aria-label="Close">✕</button>
+      <h3>Unlock ModelCitizen <span class="acc-pro">PRO</span></h3>
+      <div class="sm">${view && NAMES[view] ? `<b>${NAMES[view]}</b> is part of PRO. ` : ''}Every player prop the model prices, Prop Outliers, the same-game parlay builder, sim videos, splits and the defense data in every Why panel.</div>
+      <div class="acc-plans">${plan('monthly', m, 'Monthly', 'billed every month · cancel anytime')}${plan('annual', a, 'Annual', 'billed once a year')}</div>
+      <div class="xs muted">Free stays free: the Simulator, Slate &amp; Edges, Team Ratings and the Model Report.</div>
+      <div class="acc-key"><label class="xs b" for="accKey">Already a member? Enter your access key</label>
+        <div class="row"><input id="accKey" autocomplete="off" spellcheck="false" placeholder="Access key"><button type="button" class="btn-go" id="accGo">Sign in</button></div>
+        <div class="xs" id="accMsg"></div></div>
+      <div class="xs muted">One device at a time: signing in here signs out any other device. 21+. Analytics, not betting advice. If gambling stops being fun, call 1-800-GAMBLER.</div></div>`;
+  document.body.appendChild(box);
+  const close = () => box.remove();
+  box.addEventListener('click', async e => {
+    if (e.target === box || e.target.closest('.acc-x')) return close();
+    if (e.target.closest('#accOut')) { try { await fetch('/api/access/logout', { method: 'POST' }); } catch {} ACC.me = null; accSave(null); accPaint(); if (accLocked(APP.view)) { APP.view = 'sim'; renderChrome(); } return close(); }
+    if (e.target.closest('#accGo')) accLogin(view);
+  });
+  box.querySelector('#accKey')?.addEventListener('keydown', e => { if (e.key === 'Enter') accLogin(view); });
+  box.querySelector('#accKey')?.focus();
+}
+async function accLogin(view) {
+  const key = ($('accKey')?.value || '').trim(), msg = $('accMsg'); if (!key) return;
+  msg.textContent = 'Checking…'; msg.className = 'xs muted';
+  try {
+    const r = await fetch('/api/access/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) }), j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.token) { msg.className = 'xs rose'; msg.textContent = j.error === 'too_many_tries' ? 'Too many tries. Wait a few minutes.' : j.error === 'inactive' ? 'That membership is no longer active.' : 'That key wasn’t recognized.'; return; }
+    accSave(j.token); ACC.me = { ok: true, plan: j.plan, expires: j.expires, name: j.name }; accPaint();
+    document.getElementById('accModal')?.remove(); accToast('Welcome to PRO. Any other device signed in with this key was signed out.');
+    if (view) document.querySelector(`#viewNav [data-view="${view}"]`)?.click();
+  } catch { msg.className = 'xs rose'; msg.textContent = 'Couldn’t reach the server. Try again.'; }
+}
+
 'use strict';
 
 /* =====================================================================
@@ -10007,6 +10129,7 @@ function bind() {
   $('viewNav').addEventListener('click', e => {
     const b = e.target.closest('[data-view]'); if (!b) return;
     navMenu(false);
+    if (accLocked(b.dataset.view)) { accOpen(b.dataset.view); return; }   // PRO tab while signed out (only when the paywall is on)
     const changed = APP.view !== b.dataset.view;
     APP.view = b.dataset.view; renderChrome();
     // start the new page at its top (the tab bar stays pinned above it)
@@ -10172,6 +10295,7 @@ function bind() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  accInit(); document.getElementById('accChip')?.addEventListener('click', () => accOpen());
   loadRatings();
   bind();
   bindOutliers();

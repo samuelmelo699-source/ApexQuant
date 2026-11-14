@@ -1,0 +1,62 @@
+// /api/access          GET  → { paywall, plans, proViews }  (the page asks this once at start; paywall:false = all free)
+// /api/access/login    POST { key } → { token, plan, expires }   starts a new session: any other device gets signed out
+// /api/access/me       GET  (header x-access) → { ok, plan, expires } or 401 { reason }   ("elsewhere" = signed in on another device)
+// /api/access/logout   POST (header x-access) → ends this session
+// /api/access/admin    POST (header x-admin-token = ACCESS_ADMIN_TOKEN)
+//      { action: 'add', key, plan: 'monthly'|'annual'|'comp', days?, name? }   add or extend a member (days → expiry)
+//      { action: 'revoke', key }   { action: 'get', key }   { action: 'reset', key }  (signs every device out)
+import { json, sameSite } from './_shared.mjs';
+import { paywallOn, plans, PRO_VIEWS, sha, sign, whoIs, getMember, putMember, activeNow, newSid } from './_access.mjs';
+import { verifyWithProvider } from './_billing.mjs';
+const SESSION_DAYS = 30;
+const tries = new Map();   // light brute-force brake per instance: 10 sign-in attempts / 10 min / IP
+export default async (req) => {
+  const url = new URL(req.url), what = url.pathname.replace(/^.*\/api\/access\/?/, '');
+  if (!what) return json({ paywall: paywallOn(), plans: plans(), proViews: PRO_VIEWS, oneDevice: true });
+  if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
+  if (what === 'login' && req.method === 'POST') {
+    if (!paywallOn()) return json({ error: 'paywall_off' }, 400);
+    const ip = req.headers.get('x-nf-client-connection-ip') || 'x', now = Date.now(), t = (tries.get(ip) || []).filter(x => now - x < 600e3);
+    if (t.length >= 10) return json({ error: 'too_many_tries' }, 429); t.push(now); tries.set(ip, t);
+    const { key } = await req.json().catch(() => ({}));
+    if (!key || String(key).trim().length < 6) return json({ error: 'missing_key' }, 400);
+    const id = await sha(key);
+    let m = await getMember(id);
+    if (!activeNow(m)) {   // not in our list (or lapsed): ask the payment provider, if one is connected
+      const v = await verifyWithProvider(String(key).trim()).catch(() => null);
+      if (v?.active) { m = { ...(m || {}), plan: v.plan || 'monthly', status: 'active', expires: v.expires || null, source: v.source, name: v.name || m?.name || '' }; }
+    }
+    if (!activeNow(m)) return json({ error: m ? 'inactive' : 'unknown_key' }, 401);
+    m.sid = newSid(); m.lastLogin = new Date().toISOString(); m.logins = (m.logins || 0) + 1;
+    await putMember(id, m);
+    const token = await sign({ m: id, s: m.sid, iat: now, exp: now + SESSION_DAYS * 864e5 });
+    return json({ token, plan: m.plan, expires: m.expires || null, name: m.name || '' });
+  }
+  if (what === 'me') {
+    if (!paywallOn()) return json({ ok: true, plan: 'free_for_all' });
+    const w = await whoIs(req);
+    return w.ok ? json({ ok: true, plan: w.member.plan, expires: w.member.expires || null, name: w.member.name || '' }) : json({ ok: false, reason: w.reason }, 401);
+  }
+  if (what === 'logout' && req.method === 'POST') {
+    const w = await whoIs(req); if (w.ok) { w.member.sid = null; await putMember(w.id, w.member); }
+    return json({ ok: true });
+  }
+  if (what === 'admin' && req.method === 'POST') {
+    const adm = process.env.ACCESS_ADMIN_TOKEN;
+    if (!adm || req.headers.get('x-admin-token') !== adm) return json({ error: 'forbidden' }, 403);
+    const b = await req.json().catch(() => ({})); if (!b.key) return json({ error: 'missing_key' }, 400);
+    const id = await sha(b.key); let m = await getMember(id);
+    if (b.action === 'get') return json({ member: m ? { ...m, sid: m.sid ? 'set' : null } : null });
+    if (b.action === 'revoke') { if (m) { m.status = 'revoked'; m.sid = null; await putMember(id, m); } return json({ ok: true }); }
+    if (b.action === 'reset') { if (m) { m.sid = null; await putMember(id, m); } return json({ ok: true }); }
+    if (b.action === 'add') {
+      const base = m?.expires && Date.parse(m.expires) > Date.now() ? Date.parse(m.expires) : Date.now();
+      m = { ...(m || {}), plan: b.plan || 'comp', status: 'active', name: b.name || m?.name || '', source: 'admin',
+            expires: b.days ? new Date(base + b.days * 864e5).toISOString() : (b.plan === 'comp' ? null : m?.expires || null) };
+      await putMember(id, m); return json({ ok: true, member: { ...m, sid: undefined } });
+    }
+    return json({ error: 'bad_action' }, 400);
+  }
+  return json({ error: 'not_found' }, 404);
+};
+export const config = { path: ['/api/access', '/api/access/*'] };

@@ -49,6 +49,14 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 - `applyMatchupLayer` NBA: every player's points (and threes) are scaled by `teamF` so the team's players add up to the team's projected points (clamped 0.82–1.12). Shown in `r.mx.teamF`.
 - Sample-game engine (Sim Breakdown, clips): `sbNbaRotation` builds a minute-by-minute rotation from projected minutes (starters open halves and close games); shots, assists, rebounds etc. are handed out per minute (`pm`), so sample-game averages match the projections.
 
+## Memberships / ModelCitizen PRO (built, switched OFF)
+- Dormant until Netlify env `PAYWALL_ON=1`. While off, `/api/access` answers `paywall:false` and the site is fully free (nothing shows).
+- Env vars when turning it on: `ACCESS_SECRET` (16+ random chars, signs tokens), `ACCESS_ADMIN_TOKEN`, `PRICE_MONTHLY`, `PRICE_ANNUAL`, `CHECKOUT_URL_MONTHLY`, `CHECKOUT_URL_ANNUAL`; later `BILLING_PROVIDER` (+ the provider's API key) once `_billing.mjs` is filled in.
+- Server: `_access.mjs` (HMAC tokens, members in Blobs `members/<sha256(access key)>`, `requirePro`), `access.mjs` (`/api/access`, `/login`, `/me`, `/logout`, `/admin` add/revoke/reset), `_billing.mjs` + `billing-webhook.mjs` (provider stubs, not connected).
+- **One device at a time**: each sign-in sets a new session id on the member; tokens with an older id get 401 `reason:"elsewhere"`. The page re-checks `/api/access/me` every 5 min and on tab focus, and any 401 `elsewhere` from an API call signs it out with a notice.
+- PRO = tabs `props, outliers, analyzer, testing, breakdown, first` (`PRO_VIEWS`); server-side: Odds API player props (per-event odds or `player_*` markets), `/api/scheme`, `/api/apisports`. Free: Simulator, Slate & Edges (game lines), Team Ratings, Daily Recap, Model Report, Roster Audit.
+- Client: `ACC` module at the top of the script (wraps `fetch` to send `x-access` on `/api/` calls), `#accChip` in the header, upgrade screen `accOpen()`.
+
 ## Ratings (all sports)
 - Opponent-adjusted from this season's final scores (`fetchResultsRatings`), starting from last season as a prior. Blowouts are capped at a margin (NBA/CBB 30, NFL/CFB 28) **without changing the game total**, and the league scoring average uses the real scores.
 - **College basketball prior** = last season's opponent-adjusted ratings at 80%, loaded from `data/cbb-prior-<lastSeason>.json` (raw standings ignore strength of schedule and badly squeezed spreads: Houston −12 vs Vegas −34). **Each November, build the new file:** `node tools/build-cbb-prior.mjs <season that just ended>` (e.g. 2027 in Nov 2027). It downloads ~160 days from ESPN, so run it where ESPN is reachable (a computer or a GitHub Action), commit the JSON, and deploy. Without the file the app falls back to the old standings method.
