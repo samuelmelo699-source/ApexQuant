@@ -23,7 +23,7 @@
   .between { justify-content: space-between; }
   .stack > * + * { margin-top: .75rem; }
   .grid { display: grid; gap: .75rem; }
-  .g2, .g3, .g4 { grid-template-columns: 1fr; }
+  .g2, .g3, .g4 { grid-template-columns: minmax(0,1fr); }   /* minmax(0,…): wide charts/tables scroll inside their box instead of widening the phone page */
   @media (min-width: 760px) { .g3 { grid-template-columns: repeat(3, minmax(0,1fr)); } .g4 { grid-template-columns: repeat(4, minmax(0,1fr)); } .g2s { grid-template-columns: repeat(2, minmax(0,1fr)); } }
   @media (min-width: 1024px) { .g2 { grid-template-columns: repeat(2, minmax(0,1fr)); } }
   .g2s { display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0,1fr)); }
@@ -903,6 +903,11 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
           <button type="button" id="bkSaveBtn" title="Download everything this site saved in your browser: API key, bets, prediction log, settings">💾 Backup all data</button>
           <label class="btn-like" style="cursor:pointer"><input type="file" id="bkFile" accept=".json,application/json" class="hidden">📂 Restore backup</label></div>
       </div>
+      <details class="inset xs" id="plogBox"><summary class="muted">🔑 Report-card logger key (owner only)</summary>
+        <div class="row" style="gap:.5rem;margin-top:.4rem;flex-wrap:wrap"><input id="plogKey" type="password" autocomplete="off" placeholder="paste the PREDS_WRITE_TOKEN value" style="flex:1;min-width:200px" class="mono">
+          <button type="button" id="plogSave" class="btn-soft">Save on this device</button></div>
+        <div class="note" id="plogMsg">Only needed if PREDS_WRITE_TOKEN is set in Netlify: then only devices with this key add picks to the shared report card. Results are always graded by the server.</div>
+      </details>
       <div class="inset grid g4 xs">
         <div><label class="muted" for="bankroll">Bankroll ($)</label><input id="bankroll" type="number" min="0" step="50" class="mono"></div>
         <div><label class="muted" for="kellyFrac">Kelly fraction</label><input id="kellyFrac" type="number" min="0" max="1" step="0.05" class="mono"><div class="note">0.25 = quarter-Kelly (recommended)</div></div>
@@ -4457,9 +4462,12 @@ async function predsPush() {
   try {
     for (let i = 0; i < todo.length; i += 1500) {
       const chunk = todo.slice(i, i + 1500);
-      const res = await fetch('/api/data/preds', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ preds: chunk.map(({ su, ...r }) => r) }) });
+      let tok = ''; try { tok = localStorage.getItem('apexquant.predsToken') || ''; } catch {}
+      const res = await fetch('/api/data/preds', { method: 'POST', headers: { 'content-type': 'application/json', ...(tok ? { 'x-preds-token': tok } : {}) }, body: JSON.stringify({ preds: chunk.map(({ su, ...r }) => r) }) });
       if (!res.ok) break;
-      for (const r of chunk) r.su = predSig(r);
+      // the server checks each pick against ESPN; "retry" = it couldn't reach ESPN just now, so send those again later
+      const j = await res.json().catch(() => ({})), retry = new Set(j.retry || []);
+      for (const r of chunk) if (!retry.has(r.k)) r.su = predSig(r);
       PRED.dirty = true;
     }
   } catch {} finally { PSYNC.busy = false; }
@@ -4469,6 +4477,8 @@ function mergePredLocal(r) {
   const old = PRED.byK.get(r.k);
   if (!old) { r.su = predSig(r); PRED.list.push(r); PRED.byK.set(r.k, r); return true; }
   const og = old.y !== undefined, rg = r.y !== undefined;
+  // the shared log is graded on the server (grade-cron.mjs): its result replaces this device's own grade
+  if (r.gs === 'server' && old.gs !== 'server') { Object.assign(old, r); old.su = predSig(old); return true; }
   if (og && !rg) return false;
   if ((rg && !og) || (!og && (r.t || 0) > (old.t || 0))) { Object.assign(old, r); old.su = predSig(old); return true; }
   return false;
@@ -4833,6 +4843,11 @@ async function restoreAll(file) {
 function bindReport() {
   document.addEventListener('change', e => { if (e.target.id === 'tuneOn') { STORE.tune.on = e.target.checked; save(); APP.simCache.clear(); renderReport(); if (APP.view === 'props') renderPropFinder(); } });
   $('bkSaveBtn').addEventListener('click', backupAll);
+  $('plogSave').addEventListener('click', () => {
+    const v = $('plogKey').value.trim(); try { v ? localStorage.setItem('apexquant.predsToken', v) : localStorage.removeItem('apexquant.predsToken'); } catch {}
+    $('plogKey').value = ''; $('plogMsg').textContent = v ? 'Saved. This device now adds picks to the shared report card.' : 'Removed from this device.';
+    PRED.list.forEach(r => { if (r.y === undefined) r.su = ''; }); predsPush();   // resend this device's open picks with the key
+  });
   $('bkFile').addEventListener('change', e => { const f = e.target.files?.[0]; if (f) restoreAll(f); e.target.value = ''; });
   $('rcSport').addEventListener('change', e => { STORE.rc.sport = e.target.value; save(); renderReport(); });
   $('rcDays').addEventListener('change', e => { STORE.rc.days = +e.target.value; save(); renderReport(); });

@@ -14,7 +14,7 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
   - Where new code goes: anything only PRO tabs/player props use → `src/pro.js`; anything the free page calls must exist in `index.html`, or get a stand-in in `src/pro-stub.js` (the build adds empty stand-ins for every other top-level PRO name, so free code calling a PRO function quietly does nothing for non-members). Top-level declarations must start at column 0 (the build reads them that way). Free code must never call PRO code while the scripts are still loading.
 - `netlify/functions/`: server side (Netlify Functions v2 + Netlify Blobs).
   - `odds.mjs`: proxy to The Odds API with the key kept server-side. Shared cache in Blobs (strong consistency): every request is cached at least 60 s; `_c=<sec>` asks for longer (max 3600). Credit brakes: see Security.
-  - `data.mjs`: server data (line snapshots, alerts, closing lines).
+  - `data.mjs`: server data (line snapshots, alerts, closing lines, the shared prediction log). `grade-cron.mjs`: grades that log hourly from ESPN.
   - `snapshot.mjs`: scheduled every 30 min (line movement / closing lines). Leave it alone unless asked.
   - `apisports.mjs`: API-Sports proxy.
 - Data: ESPN public APIs (scoreboard, summary, gamelogs, rosters, injuries) are fetched directly from the browser and are free. The Odds API is paid and always goes through `/api/odds/*`.
@@ -67,7 +67,13 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 - **Odds API credits** (`odds.mjs`): only known query params are forwarded, max 40 markets/bookmakers and 4 regions per call, 60 s minimum cache, per-visitor budget `ODDS_IP_HOURLY` credits/hour (default 1000) and a site-wide `ODDS_DAILY_CAP` credits per UTC day (default 3000; `snapshot.mjs` isn't counted). Over a limit → last cached answer (`x-cache: STALE`) or 429. Counters live in Blobs `guard/*` (`_guard.mjs`). Set the two env vars to fit the plan.
 - **Admin & sign-in**: admin password compared in constant time; 5 wrong tries per IP per 15 min (30 site-wide per hour) lock the admin endpoint; sign-in 10 tries / 10 min per IP across all instances. `ACCESS_SECRET` must be 32+ chars and `ACCESS_ADMIN_TOKEN` 24+, otherwise PRO stays locked / admin stays shut (fails closed).
 - **Watermark**: each member's copy of the PRO code carries a code (constants `UI_REV`, `SYNC_TAG` reversed, `CACHE_SALT`). Leaked copy → `POST /api/access/admin {action:'trace', code}` names the member (Blobs `wm/<code>`).
-- **Shared report card** (`data.mjs`): once a pick is graded it can't be re-graded; record size and tracked-bet list are capped.
+- **Shared report card** (Model Report + Daily Recap) can't be faked:
+  - `data.mjs` POST `/api/data/preds` keeps only known fields (`cleanPred`), drops any result a browser sends, checks each pick against ESPN's scoreboard (`_espn.mjs`, cached 10 min in Blobs `espnsb/*`), and refuses games that started or don't exist. It also takes the start time from ESPN, stamps server time, never touches a graded pick, and caps 30k picks per connection per day. ESPN unreachable → `retry` list, and the page resends those later.
+  - `grade-cron.mjs` (hourly at :41) grades every due pick from ESPN's final box score (`final/<sport>:<eid>` in Blobs), marking `gs:'server'`. The page accepts server grades over its own (`mergePredLocal`).
+  - The grading code is NOT duplicated: `tools/build.mjs` copies `parseFinal`, `gradeOne`, `STAT_OF_`, `fsResolver`… verbatim from `index.html` into `netlify/functions/_grade_bundle.mjs` (generated, not in git) plus `src/grade-shim.js`. If you rename one of those functions, update the name list in the build.
+  - Optional lock: Netlify env `PREDS_WRITE_TOKEN` → only devices holding that key (Model Report → 🔑 Report-card logger key, saved as `apexquant.predsToken`) can add picks. Their picks (`src:'owner'`) can't be overwritten by anyone else.
+  - Picks graded by browsers before this change stay as they were.
+  - Tracked-bet list and record size are capped.
 - **API-Sports**: `fresh` only bypasses cache for answers older than 10 min.
 - **Payments**: `billing-webhook.mjs` accepts only signed calls (Standard Webhooks: `webhook-id`/`-timestamp`/`-signature`, secret `BILLING_WEBHOOK_SECRET`), 5-minute window, replays refused (`whk/<id>`); verified events go to `handleProviderEvent` in `_billing.mjs` (stub).
 - Static pages send `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, a strict referrer policy (`netlify.toml`).
