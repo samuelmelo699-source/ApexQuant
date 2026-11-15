@@ -11,3 +11,8 @@ export async function verifyWithProvider(key) {
   // e.g. provider === 'stripe': look the customer up by email and check for an active subscription the same way.
   return null;
 }
+// Called by billing-webhook.mjs only after the provider's signature checked out. Map the provider's event to a member:
+// find members/<sha256(license key)> and set plan / status ('active' | 'cancelled') / expires. Stub until a provider is picked.
+export async function handleProviderEvent(event) {
+  return { handled: false, type: event?.type || event?.action || null };
+}

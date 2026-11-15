@@ -1,7 +1,7 @@
 // Memberships (ModelCitizen PRO). Everything here is OFF until the Netlify env var PAYWALL_ON is "1".
 //   PAYWALL_ON          "1" turns the paywall on (anything else: the whole site stays free, exactly as before)
-//   ACCESS_SECRET       long random string that signs sign-in tokens (required when the paywall is on)
-//   ACCESS_ADMIN_TOKEN  password for /api/access/admin (add, extend or revoke members by hand)
+//   ACCESS_SECRET       32+ random characters; signs sign-in tokens (required when the paywall is on; shorter = PRO stays locked)
+//   ACCESS_ADMIN_TOKEN  24+ random characters; password for /api/access/admin (add, extend or revoke members by hand)
 //   PRICE_MONTHLY / PRICE_ANNUAL          shown on the upgrade screen, e.g. "$19.99" / "$179"
 //   CHECKOUT_URL_MONTHLY / CHECKOUT_URL_ANNUAL   the payment provider's checkout links (Whop, Stripe, …)
 // Members are stored in Netlify Blobs under members/<sha256 of their access key>. A member signs in with the access key
@@ -14,7 +14,7 @@ const enc = new TextEncoder();
 const b64u = buf => Buffer.from(buf).toString('base64url');
 export const sha = async s => b64u(await crypto.subtle.digest('SHA-256', enc.encode(String(s).trim()))).slice(0, 32);
 async function hmac(data) {
-  const secret = process.env.ACCESS_SECRET; if (!secret || secret.length < 16) throw new Error('ACCESS_SECRET is not set (16+ characters)');
+  const secret = process.env.ACCESS_SECRET; if (!secret || secret.length < 32) throw new Error('ACCESS_SECRET is not set (32+ random characters)');   // too short → every PRO check fails closed
   const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return b64u(await crypto.subtle.sign('HMAC', k, enc.encode(data)));
 }

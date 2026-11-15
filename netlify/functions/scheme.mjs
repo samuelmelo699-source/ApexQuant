@@ -19,4 +19,4 @@ export default async (req) => {
   // shared CDN caching only while everything is free (a cached copy would skip the membership check)
   return json(out, 200, paywallOn() ? { 'cache-control': 'private, max-age=1800' } : { 'cache-control': 'public, max-age=1800', 'netlify-cdn-cache-control': 'public, s-maxage=1800' });
 };
-export const config = { path: '/api/scheme' };
+export const config = { path: '/api/scheme', rateLimit: { windowLimit: 30, windowSize: 60, aggregateBy: ['ip', 'domain'] } };

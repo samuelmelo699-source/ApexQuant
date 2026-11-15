@@ -17,4 +17,4 @@ export default async (req) => {
   await (await store()).setJSON('scheme/nbapt', d);
   return json({ ok: true, teams: nT, players: nP, types: types.length, season: d.season, at: d.built });
 };
-export const config = { path: '/api/scheme-upload' };
+export const config = { path: '/api/scheme-upload', rateLimit: { windowLimit: 10, windowSize: 60, aggregateBy: ['ip', 'domain'] } };

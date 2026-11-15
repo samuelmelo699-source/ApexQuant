@@ -967,9 +967,10 @@ const accOn = () => !!ACC.cfg?.paywall;
 const accLocked = view => accOn() && !ACC.me && (ACC.cfg.proViews || []).includes(view);
 const accSS = (k, v) => { try { if (v === undefined) { const x = sessionStorage.getItem(k); sessionStorage.removeItem(k); return x; } sessionStorage.setItem(k, v); } catch {} };
 // signed in or out: reload so /api/pro.js hands this page the full PRO code or the stub
-function accReload(toast, view) {
-  let last = 0; try { last = +sessionStorage.getItem('apexquant.accRl') || 0; sessionStorage.setItem('apexquant.accRl', Date.now()); } catch {}
-  if (Date.now() - last < 8000) { if (toast) accToast(toast); return; }   // never loop
+function accReload(toast, view, kind = 'out') {
+  let last = ''; try { last = sessionStorage.getItem('apexquant.accRl') || ''; sessionStorage.setItem('apexquant.accRl', `${kind}|${Date.now()}`); } catch {}
+  const [k0, t0] = last.split('|');
+  if (k0 === kind && Date.now() - (+t0 || 0) < 8000) { if (toast) accToast(toast); return; }   // never loop on the same kind of reload
   if (toast) accSS('apexquant.accToast', toast); if (view) accSS('apexquant.accGo', view); location.reload();
 }
 // every same-site /api/ call carries the member's token; a refusal because of another device signs this one out
@@ -996,7 +997,7 @@ async function accInit() {
   if (toast) accToast(toast);
   // a member whose page got the stub (cookie missing or older than the token): /me just reset the cookie, reload once
   let fixed = null; try { fixed = sessionStorage.getItem('apexquant.accFix'); } catch {}
-  if (ACC.me && window.MC_PRO !== 'full' && !fixed) { accSS('apexquant.accFix', '1'); return accReload(null, go || ''); }
+  if (ACC.me && window.MC_PRO !== 'full' && !fixed) { accSS('apexquant.accFix', '1'); return accReload(null, go || '', 'fix'); }
   if (accLocked(APP.view)) { APP.view = 'sim'; renderChrome(); }
   if (ACC.me && go) document.querySelector(`#viewNav [data-view="${go}"]`)?.click();
   setInterval(() => { if (ACC.token && document.visibilityState === 'visible') accCheck(); }, 5 * 60e3);
@@ -1072,7 +1073,7 @@ async function accLogin(view) {
     const r = await fetch('/api/access/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) }), j = await r.json().catch(() => ({}));
     if (!r.ok || !j.token) { msg.className = 'xs rose'; msg.textContent = j.error === 'too_many_tries' ? 'Too many tries. Wait a few minutes.' : j.error === 'inactive' ? 'That membership is no longer active.' : 'That key wasn’t recognized.'; return; }
     accSave(j.token); msg.className = 'xs muted'; msg.textContent = 'Signed in. Loading PRO…';
-    accReload('Welcome to PRO. Any other device signed in with this key was signed out.', view || '');
+    accReload('Welcome to PRO. Any other device signed in with this key was signed out.', view || '', 'in');
   } catch { msg.className = 'xs rose'; msg.textContent = 'Couldn’t reach the server. Try again.'; }
 }
 

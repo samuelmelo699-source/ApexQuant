@@ -6,9 +6,13 @@
 // /api/access/admin    POST (header x-admin-token = ACCESS_ADMIN_TOKEN)
 //      { action: 'add', key, plan: 'monthly'|'annual'|'comp', days?, name? }   add or extend a member (days → expiry)
 //      { action: 'revoke', key }   { action: 'get', key }   { action: 'reset', key }  (signs every device out)
+//      { action: 'trace', code }   who a leaked copy of the PRO code belongs to (code = the watermark found in it)
+// Brakes: sign-in 10 tries / 10 min per IP; admin 5 wrong passwords / 15 min per IP (and 30 site-wide per hour)
+// lock the admin endpoint for everyone. ACCESS_ADMIN_TOKEN must be 24+ characters or the admin endpoint stays shut.
 import { json, sameSite } from './_shared.mjs';
-import { paywallOn, plans, PRO_VIEWS, sha, sign, whoIs, getMember, putMember, activeNow, newSid, setCookie, cookieTok } from './_access.mjs';
+import { paywallOn, plans, PRO_VIEWS, sha, sign, whoIs, getMember, putMember, activeNow, newSid, setCookie, cookieTok, members } from './_access.mjs';
 import { verifyWithProvider } from './_billing.mjs';
+import { ip, count, peek, sameSecret } from './_guard.mjs';
 const SESSION_DAYS = 30;
 const tries = new Map();   // light brute-force brake per instance: 10 sign-in attempts / 10 min / IP
 export default async (req) => {
@@ -17,8 +21,9 @@ export default async (req) => {
   if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
   if (what === 'login' && req.method === 'POST') {
     if (!paywallOn()) return json({ error: 'paywall_off' }, 400);
-    const ip = req.headers.get('x-nf-client-connection-ip') || 'x', now = Date.now(), t = (tries.get(ip) || []).filter(x => now - x < 600e3);
-    if (t.length >= 10) return json({ error: 'too_many_tries' }, 429); t.push(now); tries.set(ip, t);
+    const who = ip(req), now = Date.now(), t = (tries.get(who) || []).filter(x => now - x < 600e3);
+    if (t.length >= 10) return json({ error: 'too_many_tries' }, 429); t.push(now); tries.set(who, t);
+    if (!(await count('login', who, 10, 600e3)).ok) return json({ error: 'too_many_tries' }, 429);   // across all server instances
     const { key } = await req.json().catch(() => ({}));
     if (!key || String(key).trim().length < 6) return json({ error: 'missing_key' }, 400);
     const id = await sha(key);
@@ -46,9 +51,20 @@ export default async (req) => {
     return json({ ok: true }, 200, { 'set-cookie': setCookie('') });
   }
   if (what === 'admin' && req.method === 'POST') {
-    const adm = process.env.ACCESS_ADMIN_TOKEN;
-    if (!adm || req.headers.get('x-admin-token') !== adm) return json({ error: 'forbidden' }, 403);
-    const b = await req.json().catch(() => ({})); if (!b.key) return json({ error: 'missing_key' }, 400);
+    const adm = process.env.ACCESS_ADMIN_TOKEN, who = ip(req);
+    if (!adm || adm.length < 24) return json({ error: 'admin not configured (ACCESS_ADMIN_TOKEN needs 24+ characters)' }, 503);
+    if ((await peek('admin', who, 5, 900e3)).n >= 5 || (await peek('admin', 'site', 30, 3600e3)).n >= 30) return json({ error: 'locked, try later' }, 429);
+    if (!sameSecret(req.headers.get('x-admin-token') || '', adm)) {
+      await Promise.all([count('admin', who, 5, 900e3), count('admin', 'site', 30, 3600e3)]);
+      return json({ error: 'forbidden' }, 403);
+    }
+    const b = await req.json().catch(() => ({}));
+    if (b.action === 'trace') {
+      const id = b.code && await (await members()).get(`wm/${String(b.code).replace(/[^\w-]/g, '')}`, { type: 'json' }).catch(() => null);
+      const m = id && await getMember(id.id);
+      return json({ found: !!m, member: m ? { name: m.name || '', plan: m.plan, status: m.status, expires: m.expires || null, lastLogin: m.lastLogin || null, logins: m.logins || 0, servedAt: id.at } : null });
+    }
+    if (!b.key) return json({ error: 'missing_key' }, 400);
     const id = await sha(b.key); let m = await getMember(id);
     if (b.action === 'get') return json({ member: m ? { ...m, sid: m.sid ? 'set' : null } : null });
     if (b.action === 'revoke') { if (m) { m.status = 'revoked'; m.sid = null; await putMember(id, m); } return json({ ok: true }); }
@@ -63,4 +79,4 @@ export default async (req) => {
   }
   return json({ error: 'not_found' }, 404);
 };
-export const config = { path: ['/api/access', '/api/access/*'] };
+export const config = { path: ['/api/access', '/api/access/*'], rateLimit: { windowLimit: 40, windowSize: 60, aggregateBy: ['ip', 'domain'] } };

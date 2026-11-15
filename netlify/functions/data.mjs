@@ -6,11 +6,13 @@
 //   POST /api/data/bets   { bets: [{ eventId, sportKey, market, alt, start }] }
 import { store, getJSON, sameSite, json } from './_shared.mjs';
 const etDay = t => Number.isFinite(t) ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t) : null;
-// a graded record wins; otherwise the one logged closest to the start (latest t); grades are never lost
+// a graded record wins; otherwise the one logged closest to the start (latest t); grades are never lost,
+// and once a pick is graded nobody can re-grade it (stops a script from rewriting the shared report card)
 const graded = r => r && (r.y === 0 || r.y === 1 || r.y === null);
 function mergePred(old, r) {
   if (!old) return r;
   if (graded(old) && !graded(r)) return old;
+  if (graded(old)) return old;
   if (graded(r) && !graded(old)) return { ...old, ...r };
   return (r.t || 0) > (old.t || 0) ? { ...old, ...r } : old;
 }
@@ -27,7 +29,7 @@ export default async (req) => {
       for (const m of [b.market, ...(b.alt ? [b.market + '_alternate'] : [])]) if (!t.markets.includes(m)) { t.markets.push(m); t.closed = false; }
       byEv.set(b.eventId, t);
     }
-    const list = [...byEv.values()].filter(t => now - Date.parse(t.start) < 2 * 864e5);
+    const list = [...byEv.values()].filter(t => now - Date.parse(t.start) < 2 * 864e5 && Date.parse(t.start) - now < 14 * 864e5).slice(-400);
     await st.setJSON('tracked', list);
     return json({ ok: true, watching: list.length });
   }
@@ -40,7 +42,7 @@ export default async (req) => {
     const body = await req.json().catch(() => ({}));
     const byDay = new Map();
     for (const r of (body.preds || []).slice(0, 5000)) {
-      if (!r || typeof r.k !== 'string' || !r.start || r.k.length > 200) continue;
+      if (!r || typeof r.k !== 'string' || !r.start || r.k.length > 200 || JSON.stringify(r).length > 4000) continue;
       const day = etDay(Date.parse(r.start)); if (!day) continue;
       if (!byDay.has(day)) byDay.set(day, []); byDay.get(day).push(r);
     }
@@ -69,4 +71,4 @@ export default async (req) => {
   if (what === 'status') return json({ ...(await getJSON(st, 'state', {})), key: Boolean(process.env.ODDS_API_KEY), alertHours: process.env.ALERT_HOURS || '', ntfy: Boolean(process.env.NTFY_TOPIC) });
   return json({ error: 'unknown' }, 404);
 };
-export const config = { path: '/api/data/*' };
+export const config = { path: '/api/data/*', rateLimit: { windowLimit: 90, windowSize: 60, aggregateBy: ['ip', 'domain'] } };
