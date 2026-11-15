@@ -229,6 +229,7 @@
   .sim-drop > summary:hover { background: rgba(148,163,184,.05); } .sim-drop > summary::-webkit-details-marker { display: none; }
   .sim-drop-t { font-weight: 800; font-size: .9rem; } .sim-chev { margin-left: auto; color: var(--muted); transition: transform .2s; } .sim-drop[open] .sim-chev { transform: rotate(180deg); }
   .sim-drop[open] > summary { border-bottom: 1px solid var(--line); } .sim-drop-body { padding: .8rem .9rem; }
+  .pf-rank { display: block; font-size: .7rem; font-weight: 800; color: #facc15; letter-spacing: .02em; }
   .ol-top { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); }
   .ol-topcat table td, .ol-topcat table th { white-space: nowrap; }
   .ol-grid { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); grid-auto-flow: row dense; }   /* dense: the cards beside an opened card stay on its row; the panel goes right below it */
@@ -665,6 +666,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         <select id="pfSide" aria-label="Show"><option value="all">Overs &amp; unders</option><option value="O">Overs only</option><option value="U">Unders only</option></select>
         <label class="pf-tog"><input type="checkbox" id="pfPriced"><span>Priced only</span></label>
         <label class="pf-tog" title="Only the most likely prop to hit in each category (points, rebounds…) for every game"><input type="checkbox" id="pfBestOnly"><span>🔥 Best per game</span></label>
+        <label class="pf-tog" title="The 10 best props in each category (points, rebounds, passing yards…) across the whole slate, ranked by the Sort choice"><input type="checkbox" id="pfTop10"><span>🏆 Top 10 per stat</span></label>
         <div class="pf-view" role="group" aria-label="Layout"><button type="button" data-pfview="cards">Cards</button><button type="button" data-pfview="table">Table</button></div>
       </div>
       <select id="pfMarket" class="hidden" aria-hidden="true"></select>
@@ -4180,17 +4182,27 @@ function renderPropFinder() {
   for (const r of all) { const L = lean(r); leanOf.set(r.id, L); if (!eligible(r)) continue; const k = `${r.game}|${r.market}`, cur = bestBy.get(k); if (!cur || L.p > leanOf.get(cur.id).p) bestBy.set(k, r); }
   PF_HL = { best: new Set([...bestBy.values()].map(r => r.id)), lean: leanOf };
   $('pfBestOnly').checked = Boolean(STORE.pf.best);
-  const rows = all.filter(r => (!STORE.pf.best || PF_HL.best.has(r.id)) && (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) &&
+  let rows = all.filter(r => (!STORE.pf.best || PF_HL.best.has(r.id)) && (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) &&
     (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)) && (!$('pfPriced').checked || propEval(r).priced) &&
     (STORE.pf.side === 'all' || lean(r).side === STORE.pf.side))
     .map(r => [r, sortVal(r)]).sort((a, b) => (b[1] ?? -9) - (a[1] ?? -9)).map(x => x[0]);
+  // 🏆 top 10 per stat: the first 10 of every category in the chosen sort (across all games)
+  $('pfTop10').checked = Boolean(STORE.pf.top10);
+  let t10 = null;
+  if (STORE.pf.top10) { t10 = new Map(); for (const r of rows) { const a = t10.get(r.market) || []; if (a.length < 10) a.push(r); t10.set(r.market, a); } rows = markets.filter(([k]) => t10.has(k)).flatMap(([k]) => t10.get(k)); }
   // market chips (drive the hidden market select), view switch, summary
   $('pfChips').innerHTML = `<button type="button" class="pf-chip ${!mk.value ? 'on' : ''}" data-pfmk="">All</button>${markets.map(([k, l]) => `<button type="button" class="pf-chip ${mk.value === k ? 'on' : ''}" data-pfmk="${k}">${esc(l)}</button>`).join('')}`;
   const view = STORE.pf.view || 'cards';
   document.querySelectorAll('[data-pfview]').forEach(b => b.classList.toggle('on', b.dataset.pfview === view));
   const priced = rows.filter(r => propEval(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = propEval(r); return pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k === 'strong'; }).length;
   $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> 🔥 best in game</span>` : '';
-  $('pfBody').innerHTML = !all.length ? '<div class="pf-empty">Open a game with loaded rosters to fill the Prop Finder.</div>' : view === 'table' ? propTable(rows.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(rows.filter(r => r.binary), true)}` : '') : propCards(rows);
+  $('pfBody').innerHTML = !all.length ? '<div class="pf-empty">Open a game with loaded rosters to fill the Prop Finder.</div>' : view === 'table' ? propTable(rows.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(rows.filter(r => r.binary), true)}` : '') : t10 ? propCardsByStat(rows, markets) : propCards(rows);
+}
+// 🏆 Top 10 per stat: one group per category, ranked 1–10
+function propCardsByStat(rows, markets) {
+  if (!rows.length) return '<div class="pf-empty">No props match these filters.</div>';
+  return markets.filter(([k]) => rows.some(r => r.market === k)).map(([k, l]) => { const g = rows.filter(r => r.market === k);
+    return `<div class="pf-game"><div class="pf-gh"><b>🏆 ${esc(l)}</b><span>top ${g.length} · all games</span></div>${g.map((r, i) => pfCard(r).replace('<div class="pf-who">', `<div class="pf-who"><span class="pf-rank">#${i + 1} · ${esc(r.game)}</span>`)).join('')}</div>`; }).join('');
 }
 // Card layout: one clean row per prop, grouped by game (games in start order, props in the chosen sort order)
 function propCards(rows) {
@@ -10469,6 +10481,7 @@ function bind() {
     if (row && r) row.outerHTML = pfCard(r);
   });
   $('pfBestOnly').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), best: e.target.checked }; save(); renderPropFinder(); });
+  $('pfTop10').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), top10: e.target.checked }; save(); renderPropFinder(); });
   $('pfSort').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), sort: e.target.value }; save(); renderPropFinder(); });
   $('pfSide').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), side: e.target.value }; save(); renderPropFinder(); });
   $('auditSearch').addEventListener('input', renderAudit);
