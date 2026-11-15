@@ -1508,6 +1508,15 @@ async function fetchRoster(ev, side) {
     source = leaders ? 'stats' : 'estimated';
   }
 
+  // NFL/CFB fullbacks share the RB group but must never take RB1/RB2 ahead of a real running back
+  // (they were landing in RB1 and getting a lead back's carries and TD share, e.g. a +6000 FB at 28%).
+  if (sport === 'NFL' || sport === 'CFB') {
+    const isFb = r => /^(FB)$/i.test(String(r.posAbbr || '').replace(/\d+$/, '').trim());
+    const rbs = recs.filter(r => r.group === 'RB' && r.depthRank !== null)
+      .sort((a, b) => isFb(a) - isFb(b) || a.depthRank - b.depthRank);
+    rbs.forEach((r, i) => { r.depthRank = i + 1; });
+  }
+
   // Atomic swap: drop this team's old records and any traded players, then commit.
   const ids = new Set(recs.map(r => r.playerId));
   for (const [k, r] of REG.players) if (r.sport === sport && (r.teamId === teamId || ids.has(r.playerId))) REG.players.delete(k);
