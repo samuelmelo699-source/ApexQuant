@@ -8770,6 +8770,46 @@ function clipDraw(X, D, t) {
     if (u > 2 && yB < H - 200) { X.globalAlpha = eo((u - 2) / 0.5); rr(140, Math.min(H - 200, yB + 40), W - 280, 110, 55); const gg = X.createLinearGradient(140, 0, W - 140, 0); gg.addColorStop(0, '#10b981'); gg.addColorStop(1, '#0ea5e9'); X.fillStyle = gg; X.fill(); txt('Who you got?', W / 2, Math.min(H - 200, yB + 40) + 74, 46, 900, '#04120c', 'center'); X.globalAlpha = 1; }
     return;
   }
+  // NBA court with every shot so far (made = dot, miss = ring, the latest one labeled). Drawn as a vertical court (away
+  // shoots at the top basket) and rotated for the horizontal version; returns the index of the latest shot.
+  const nbaCourt = (ccx, ccy, ft, horiz, tq) => {
+    const P = NB.plays, pt = (x, y) => horiz ? [ccx + y * ft, ccy - x * ft] : [ccx + x * ft, ccy + y * ft];
+    X.save(); X.translate(ccx, ccy); if (horiz) X.rotate(-Math.PI / 2);
+    const top = -47 * ft, bot = 47 * ft, cw = 50 * ft, L = -cw / 2;
+    const wood = X.createLinearGradient(0, top, 0, bot); wood.addColorStop(0, '#b7793f'); wood.addColorStop(1, '#a86a33'); X.fillStyle = wood; X.fillRect(L, top, cw, 94 * ft);
+    X.globalAlpha = 0.55; X.fillStyle = cA; X.fillRect(-8 * ft, top, 16 * ft, 19 * ft); X.fillStyle = cH; X.fillRect(-8 * ft, bot - 19 * ft, 16 * ft, 19 * ft); X.globalAlpha = 1;
+    X.strokeStyle = 'rgba(255,255,255,.9)'; X.lineWidth = 3; X.strokeRect(L, top, cw, 94 * ft);
+    X.beginPath(); X.moveTo(L, 0); X.lineTo(L + cw, 0); X.stroke(); X.beginPath(); X.arc(0, 0, 6 * ft, 0, Math.PI * 2); X.stroke();
+    for (const [base, dir] of [[top, 1], [bot, -1]]) {
+      X.strokeRect(-8 * ft, dir > 0 ? base : base - 19 * ft, 16 * ft, 19 * ft);
+      X.beginPath(); X.arc(0, base + dir * 19 * ft, 6 * ft, 0, Math.PI * 2); X.stroke();
+      const hy = base + dir * 5.25 * ft, ang = Math.acos(22 / 23.75);
+      X.beginPath(); X.moveTo(-22 * ft, base); X.lineTo(-22 * ft, hy + dir * Math.sin(ang) * 23.75 * ft);
+      if (dir > 0) X.arc(0, hy, 23.75 * ft, Math.PI - ang, ang, true); else X.arc(0, hy, 23.75 * ft, Math.PI + ang, -ang, false);
+      X.lineTo(22 * ft, base); X.stroke();
+      X.fillStyle = '#fff'; X.fillRect(-3 * ft, base + dir * 4 * ft - 2, 6 * ft, 4); X.beginPath(); X.arc(0, hy, 0.9 * ft, 0, Math.PI * 2); X.strokeStyle = '#f97316'; X.lineWidth = 4; X.stroke(); X.strokeStyle = 'rgba(255,255,255,.9)'; X.lineWidth = 3;
+    }
+    const spot = (x, i) => { const r = mulberry32((hashStr(ev.eventId) + i * 2654435761) >>> 0), three = x.kind === 'make' ? x.pts === 3 : !!x.three;
+      let fx2, fy2; if (x.kind === 'ft') { fx2 = 0; fy2 = 15 + 5.25; }
+      else if (three) { const th = (r() * 2 - 1) * 1.35; if (Math.abs(th) > 1.18) { fx2 = Math.sign(th) * 22.4; fy2 = 3 + r() * 8; } else { fx2 = Math.sin(th) * 24.2; fy2 = 5.25 + Math.cos(th) * 24.2; } }
+      else { const rim = r() < 0.6, d = rim ? r() * 4 : 8 + r() * 11, th = (r() * 2 - 1) * 1.3; fx2 = Math.sin(th) * d; fy2 = 5.25 + Math.cos(th) * d; }
+      return x.side === 'a' ? [fx2, -47 + fy2] : [-fx2, 47 - fy2]; };
+    const dotR = Math.max(7, ft * 1.05);
+    let lastShot = -1;
+    P.forEach((x, i) => { if (x.t > tq || !['make', 'miss', 'ft'].includes(x.kind)) return; lastShot = i;
+      const [sx, sy2] = spot(x, i), c = x.side === 'a' ? cA : cH; X.beginPath(); X.arc(sx * ft, sy2 * ft, dotR, 0, Math.PI * 2);
+      if (x.kind === 'miss') { X.strokeStyle = c; X.lineWidth = 4; X.stroke(); } else { X.fillStyle = c; X.fill(); X.strokeStyle = '#fff'; X.lineWidth = 2; X.stroke(); } });
+    X.restore();
+    if (!horiz) { txt(A, ccx, ccy - 6 * ft - 18, 40, 900, 'rgba(255,255,255,.85)', 'center'); txt(Hm, ccx, ccy + 6 * ft + 52, 40, 900, 'rgba(255,255,255,.85)', 'center'); }
+    else { txt(A, ccx - 6 * ft - 22, ccy + 14, 36, 900, 'rgba(255,255,255,.85)', 'right'); txt(Hm, ccx + 6 * ft + 22, ccy + 14, 36, 900, 'rgba(255,255,255,.85)'); }
+    if (lastShot >= 0) { const x = P[lastShot], [lx0, ly0] = spot(x, lastShot), [px, py] = pt(lx0, ly0), age = (tq - x.t) / per.n * TT.game, c = x.side === 'a' ? cA : cH, mk = x.kind !== 'miss';
+      X.globalAlpha = clamp01(1.2 - age); X.beginPath(); X.arc(px, py, dotR * 2.2 + 26 * clamp01(age / 0.5), 0, Math.PI * 2); X.strokeStyle = mk ? '#fff' : c; X.lineWidth = 5; X.stroke();
+      const lab = `${mk ? `+${x.kind === 'ft' ? x.pts : x.pts + (x.and1 ? 1 : 0)} ` : 'miss · '}${x.shooter?.short || ''}`; X.font = `900 34px ${F}`;
+      const lw = X.measureText(lab).width + 36, ext = horiz ? [ccx - 47 * ft, ccx + 47 * ft] : [ccx - 25 * ft, ccx + 25 * ft], lx = clamp(px - lw / 2, ext[0] + 6, ext[1] - lw - 6);
+      const ly = horiz ? (py < ccy ? py + 26 : py - 80) : py + (x.side === 'a' ? 30 : -84);
+      rr(lx, ly, lw, 54, 14); X.fillStyle = c; X.fill(); txt(lab, lx + lw / 2, ly + 39, 34, 900, '#fff', 'center'); X.globalAlpha = 1; }
+    return lastShot;
+  };
   // ---- 1st half (NBA/NFL): the broadcast look — scoreboard, the court / field with the action, last plays.
   //      2nd half switches to the stats views below (NBA live box score, NFL field + leaders).
   if ((NB || NF) && !done && tg < 0.5) {
@@ -8783,36 +8823,7 @@ function clipDraw(X, D, t) {
     const cy0 = 425, ch = 1100; card(60, cy0, W - 120, ch);
     const feedIdx = [], feedTxt = NB ? NB.text : NF.text, P = NB ? NB.plays : NF.plays;
     if (NB) {
-      // vertical full court; the away team shoots at the top basket in the 1st half. Every shot so far on the chart.
-      const ft = (ch - 40) / 94, cw = 50 * ft, cx = W / 2, top = cy0 + 20, bot = top + 94 * ft, L = cx - cw / 2;
-      const wood = X.createLinearGradient(0, top, 0, bot); wood.addColorStop(0, '#b7793f'); wood.addColorStop(1, '#a86a33'); X.fillStyle = wood; X.fillRect(L, top, cw, 94 * ft);
-      X.globalAlpha = 0.55; X.fillStyle = cA; X.fillRect(cx - 8 * ft, top, 16 * ft, 19 * ft); X.fillStyle = cH; X.fillRect(cx - 8 * ft, bot - 19 * ft, 16 * ft, 19 * ft); X.globalAlpha = 1;
-      X.strokeStyle = 'rgba(255,255,255,.9)'; X.lineWidth = 3; X.strokeRect(L, top, cw, 94 * ft);
-      X.beginPath(); X.moveTo(L, top + 47 * ft); X.lineTo(L + cw, top + 47 * ft); X.stroke(); X.beginPath(); X.arc(cx, top + 47 * ft, 6 * ft, 0, Math.PI * 2); X.stroke();
-      for (const [base, dir] of [[top, 1], [bot, -1]]) {
-        X.strokeRect(cx - 8 * ft, dir > 0 ? base : base - 19 * ft, 16 * ft, 19 * ft);
-        X.beginPath(); X.arc(cx, base + dir * 19 * ft, 6 * ft, 0, Math.PI * 2); X.stroke();
-        const hy = base + dir * 5.25 * ft, ang = Math.acos(22 / 23.75);
-        X.beginPath(); X.moveTo(cx - 22 * ft, base); X.lineTo(cx - 22 * ft, hy + dir * Math.sin(ang) * 23.75 * ft);
-        if (dir > 0) X.arc(cx, hy, 23.75 * ft, Math.PI - ang, ang, true); else X.arc(cx, hy, 23.75 * ft, Math.PI + ang, -ang, false);
-        X.lineTo(cx + 22 * ft, base); X.stroke();
-        X.fillStyle = '#fff'; X.fillRect(cx - 3 * ft, base + dir * 4 * ft - 2, 6 * ft, 4); X.beginPath(); X.arc(cx, hy, 0.9 * ft, 0, Math.PI * 2); X.strokeStyle = '#f97316'; X.lineWidth = 4; X.stroke(); X.strokeStyle = 'rgba(255,255,255,.9)'; X.lineWidth = 3;
-      }
-      txt(A, cx, top + 47 * ft - 6 * ft - 18, 40, 900, 'rgba(255,255,255,.85)', 'center'); txt(Hm, cx, top + 47 * ft + 6 * ft + 52, 40, 900, 'rgba(255,255,255,.85)', 'center');
-      // shot spots (made = filled, missed = ring), seeded per play so the chart is the same every frame
-      const spot = (x, i) => { const r = mulberry32((hashStr(ev.eventId) + i * 2654435761) >>> 0), three = x.kind === 'make' ? x.pts === 3 : !!x.three, ftx = x.kind === 'ft';
-        let fx2, fy2; if (ftx) { fx2 = 0; fy2 = 15 + 5.25; }
-        else if (three) { const th = (r() * 2 - 1) * 1.35; if (Math.abs(th) > 1.18) { fx2 = Math.sign(th) * 22.4; fy2 = 3 + r() * 8; } else { fx2 = Math.sin(th) * 24.2; fy2 = 5.25 + Math.cos(th) * 24.2; } }
-        else { const rim = r() < 0.6, d = rim ? r() * 4 : 8 + r() * 11, th = (r() * 2 - 1) * 1.3; fx2 = Math.sin(th) * d; fy2 = 5.25 + Math.cos(th) * d; }
-        return x.side === 'a' ? [cx + fx2 * ft, top + fy2 * ft] : [cx - fx2 * ft, bot - fy2 * ft]; };
-      let lastShot = -1;
-      P.forEach((x, i) => { if (x.t > tq || !['make', 'miss', 'ft'].includes(x.kind)) return; lastShot = i;
-        const [px, py] = spot(x, i), c = x.side === 'a' ? cA : cH; X.beginPath(); X.arc(px, py, 11, 0, Math.PI * 2);
-        if (x.kind === 'miss') { X.strokeStyle = c; X.lineWidth = 4; X.stroke(); } else { X.fillStyle = c; X.fill(); X.strokeStyle = '#fff'; X.lineWidth = 2; X.stroke(); } });
-      if (lastShot >= 0) { const x = P[lastShot], [px, py] = spot(x, lastShot), age = (tq - x.t) / per.n * TT.game, c = x.side === 'a' ? cA : cH, mk = x.kind !== 'miss';
-        X.globalAlpha = clamp01(1.2 - age); X.beginPath(); X.arc(px, py, 24 + 26 * clamp01(age / 0.5), 0, Math.PI * 2); X.strokeStyle = mk ? '#fff' : c; X.lineWidth = 5; X.stroke();
-        const lab = `${mk ? `+${x.kind === 'ft' ? x.pts : x.pts + (x.and1 ? 1 : 0)} ` : 'miss · '}${x.shooter?.short || ''}`; X.font = `900 34px ${F}`; const lw = X.measureText(lab).width + 36, lx = clamp(px - lw / 2, L + 6, L + cw - lw - 6), ly = py + (x.side === 'a' ? 30 : -84);
-        rr(lx, ly, lw, 54, 14); X.fillStyle = c; X.fill(); txt(lab, lx + lw / 2, ly + 39, 34, 900, '#fff', 'center'); X.globalAlpha = 1; }
+      const ft = (ch - 40) / 94, cw = 50 * ft, L = W / 2 - cw / 2, lastShot = nbaCourt(W / 2, cy0 + ch / 2, ft, false, tq);
       // who's on the floor, down each side of the court
       const five = (sd, x0, al) => { const c = sd === 'a' ? cA : cH, ppl = sbNbaFive(NB.T[sd], tq), sh = lastShot >= 0 && P[lastShot].side === sd ? P[lastShot].shooter?.id : null;
         txt(sd === 'a' ? A : Hm, x0, cy0 + 70, 34, 900, c, al); txt('ON FLOOR', x0, cy0 + 102, 18, 800, '#94a3b8', al);
@@ -8893,19 +8904,14 @@ function clipDraw(X, D, t) {
     txt(A, 100, sy + 70, 46, 900, '#fff'); txt(String(a), W / 2 - 110, sy + 135, 100, 900, '#fff', 'right');
     txt(Hm, W - 100, sy + 70, 46, 900, '#fff', 'right'); txt(String(h), W / 2 + 110, sy + 135, 100, 900, '#fff');
     const clk = sbClock(tq, per).split(' '); txt(clk[0], W / 2, sy + 72, 34, 900, '#e2e8f0', 'center'); txt(clk[1] || '', W / 2, sy + 118, 30, 700, '#94a3b8', 'center');
-    const fy2 = sy + 195; card(60, fy2, W - 120, 175);
-    last2.slice().reverse().forEach((i, j) => { const x = NB.plays[i]; X.globalAlpha = j ? 0.72 - j * 0.15 : 1; X.fillStyle = x.side === 'a' ? cA : cH; X.fillRect(96, fy2 + 22 + j * 50, 8, 36);
-      txt(NB.text[i], 122, fy2 + 50 + j * 50, j ? 27 : 31, j ? 600 : 800, '#f1f5f9', 'left', W - 240); }); X.globalAlpha = 1;
+    // the court stays on screen (horizontal, shot chart), with the latest play under it
+    const cy2 = sy + 190, cft = (W - 160) / 94; card(60, cy2, W - 120, 50 * cft + 100);
+    nbaCourt(W / 2, cy2 + 20 + 25 * cft, cft, true, tq);
+    if (last2.length) { const i = last2[last2.length - 1], x = NB.plays[i]; X.fillStyle = x.side === 'a' ? cA : cH; X.fillRect(96, cy2 + 50 * cft + 38, 8, 40); txt(NB.text[i], 122, cy2 + 50 * cft + 70, 30, 800, '#f1f5f9', 'left', W - 240); }
+    const fy2 = cy2 + 50 * cft + 100 - 178;   // box tables start under the court card
     const sortF = sd => { const f = sbNbaFive(NB.T[sd], tq), order = [...NB.T[sd].starters, ...NB.T[sd].bench]; return f.slice().sort((x, y) => order.indexOf(x) - order.indexOf(y)); };
     const yA = boxTable('a', fy2 + 200, sortF('a'), box, false, hot);
     const yB = boxTable('h', yA + 22, sortF('h'), box, false, hot);
-    const ly = yB + 24, cols = per.n + 1, cw = (W - 300) / cols, ls = { a: new Array(per.n).fill(0), h: new Array(per.n).fill(0) };
-    for (const it of last) ls[it.side][Math.min(per.n - 1, Math.floor(it.t * per.n))] += it.pts;
-    card(60, ly, W - 120, 200);
-    for (let k2 = 0; k2 < cols; k2++) txt(k2 < per.n ? `${per.lab}${k2 + 1}` : 'T', 240 + cw * (k2 + 0.5), ly + 48, 24, 800, '#94a3b8', 'center');
-    [['a', A, cA, a], ['h', Hm, cH, h]].forEach(([sd, ab2, c, tot], r2) => { const yy = ly + 110 + r2 * 62; txt(ab2, 100, yy, 36, 900, c);
-      for (let k2 = 0; k2 < per.n; k2++) txt(k2 < q ? String(ls[sd][k2]) : '·', 240 + cw * (k2 + 0.5), yy, 36, 800, k2 < q ? '#f1f5f9' : '#475569', 'center');
-      txt(String(tot), 240 + cw * (per.n + 0.5), yy, 40, 900, '#fff', 'center'); });
     return;
   }
   // ---- NFL: the field during the game, the top performers for both teams after the final card
