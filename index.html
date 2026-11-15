@@ -229,6 +229,8 @@
   .sim-drop > summary:hover { background: rgba(148,163,184,.05); } .sim-drop > summary::-webkit-details-marker { display: none; }
   .sim-drop-t { font-weight: 800; font-size: .9rem; } .sim-chev { margin-left: auto; color: var(--muted); transition: transform .2s; } .sim-drop[open] .sim-chev { transform: rotate(180deg); }
   .sim-drop[open] > summary { border-bottom: 1px solid var(--line); } .sim-drop-body { padding: .8rem .9rem; }
+  .ol-top { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); }
+  .ol-topcat table td, .ol-topcat table th { white-space: nowrap; }
   .ol-grid { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); grid-auto-flow: row dense; }   /* dense: the cards beside an opened card stay on its row; the panel goes right below it */
   .ol-inline { grid-column: 1 / -1; border-color: rgba(56,189,248,.45); animation: olIn .18s ease-out; }
   @keyframes olIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
@@ -737,6 +739,8 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
           <div><label class="muted" for="olMarket">Market</label><select id="olMarket" style="width:100%"></select></div>
           <div><label class="muted" for="olSort">Sort by</label><select id="olSort" style="width:100%">
             <option value="ev">EV % (best first)</option><option value="model">Model % (highest first)</option><option value="fair">Books' fair % (highest first)</option><option value="hit">Hit rate % (highest first)</option></select></div>
+          <div><label class="muted" for="olView">View</label><select id="olView" style="width:100%" title="Top 10 per stat: the 10 best outliers in each category (points, rebounds, passing yards…), ranked by the Sort by choice">
+            <option value="all">All outliers</option><option value="top10">🏆 Top 10 per stat</option></select></div>
           <div><label class="muted" for="olSide">Show</label><select id="olSide" style="width:100%">
             <option value="all">Overs &amp; unders</option><option value="O">Overs only (incl. yes bets)</option><option value="U">Unders only</option></select></div>
           <div><label class="muted" for="olSearch">Search</label><input id="olSearch" type="text" placeholder="Player or team" style="width:100%"></div>
@@ -4981,7 +4985,7 @@ function renderOutliersControls() {
   $('olScanBtn').textContent = `Scan ${spLabel(o.tab)}`;
   $('olAlt').checked = o.alt; $('olBooks').value = o.books; $('olHideStale').checked = o.hideStale; $('olGameLines').checked = o.gameLines !== false;
   for (const [id, k] of [['olMin', 'min'], ['olMax', 'max'], ['olMinEV', 'minEV'], ['olMinBooks', 'minBooks'], ['olTtl', 'ttl'], ['olMaxAge', 'maxAge']]) $(id).value = o[k];
-  $('olSort').value = o.sort || 'ev'; $('olSide').value = o.side || 'all';
+  $('olSort').value = o.sort || 'ev'; $('olSide').value = o.side || 'all'; $('olView').value = o.view || 'all';
   $('olMinHit').value = o.minHit || 0; $('olMinHitVal').textContent = o.minHit ? `${o.minHit}%+` : 'off';
   $('olSearch').value = o.q;
   const per = Math.round(olMarketsFor(o.tab).length * regionCount());
@@ -5019,7 +5023,9 @@ function renderOutliers() {
   const base = OL.rows.filter(r => r.sport === o.tab && r.price >= o.min && r.price <= o.max && r.ev * 100 >= o.minEV && r.nBooks >= o.minBooks && olHitOK(r) && olSideOK(r) &&
       (!mk.value || r.market === mk.value) && (!q || normName(r.player).includes(q) || normName(r.label).includes(q)));
   const hiddenStale = o.hideStale ? base.filter(r => r.stale).length : 0;
-  const rows = base.filter(r => !(o.hideStale && r.stale)).sort(olSortFn(o.sort || 'ev')).slice(0, 250);
+  const all = base.filter(r => !(o.hideStale && r.stale)).sort(olSortFn(o.sort || 'ev')), rows = all.slice(0, 250);
+  // 🏆 Top 10 per stat (NBA & NFL): the best 10 in every category, same filters and sort as the cards
+  const top10 = o.view === 'top10' && (o.tab === 'NBA' || o.tab === 'NFL');
   const errs = OL.errors.length ? `<div class="banner bad">${OL.errors.map(esc).join('<br>')}</div>` : '';
   const nG = [...OL.data.values()].filter(v => v.sport === o.tab).length;
   const cs = OL.callStat && OL.scanAt[o.tab] ? ` · last scan: ${OL.callStat.live} paid request${OL.callStat.live === 1 ? '' : 's'}${OL.callStat.shared ? `, ${OL.callStat.shared} from cache (free)` : ''}` : '';
@@ -5027,6 +5033,20 @@ function renderOutliers() {
     ? `${spLabel(o.tab)}: ${nG} games · ${OL.rows.filter(r => r.sport === o.tab).length} prices checked · <b class="green">${rows.length} outliers</b>${o.myBooks?.length ? ` at ${o.myBooks.map(k => esc(OL_BOOK_NAMES[k] || k)).join(', ')}` : ''}${hiddenStale ? ` · ${hiddenStale} stale hidden` : ''}<span class="muted">${cs}</span>${o.minHit && o.tab !== APP.sport && !OL.rows.some(r => r.sport === o.tab && olHit(r)) ? `<div class="amber">Hit rates need ${o.tab} game logs: pick ${o.tab} at the top of the page once, then come back.</div>` : ''}`
     : (hasOdds() ? `Press Scan ${spLabel(o.tab)} to load ${spLabel(o.tab)} props.${o.tab === 'CBB' ? ' NCAAB props are priced against the other books only (no college player model).' : ''} Other tabs aren't touched.` : '<span class="amber">Add your Odds API key to start.</span>');
   if (!rows.length) { $('olBody').innerHTML = errs + (nG ? `<div class="inset xs muted">No outliers match${o.myBooks?.length ? ` at ${o.myBooks.map(k => esc(OL_BOOK_NAMES[k] || k)).join(', ')}` : ''}. Try a lower minimum EV, a wider odds range${o.myBooks?.length ? ' or more books' : ''}.</div>` : ''); return; }
+  if (top10) {
+    const groups = new Map(); for (const r of all) { const g = groups.get(r.mLabel) || []; if (g.length < 10) g.push(r); groups.set(r.mLabel, g); }
+    const cnt = new Map(); for (const r of all) cnt.set(r.mLabel, (cnt.get(r.mLabel) || 0) + 1);
+    const order = markets.map(([, l]) => l).filter(l => groups.has(l));
+    $('olBody').innerHTML = errs + `<div class="ol-top">${order.map(lab => { const g = groups.get(lab);
+      return `<div class="inset stack ol-topcat"><div class="row between"><b class="sm">${esc(lab)}</b><span class="xs muted">top ${g.length}${cnt.get(lab) > g.length ? ` of ${cnt.get(lab)}` : ''}</span></div>
+        <div class="table-wrap"><table class="xs"><thead><tr><th>#</th><th>Player</th><th>Bet</th><th>Book</th><th>Odds</th><th title="expected value against the books' no-vig consensus">EV</th><th title="the model's own % for this bet">Model</th><th title="last 10 games at this line">Hit L10</th></tr></thead><tbody>
+        ${g.map((r, i) => { const h = olHit(r);
+          return `<tr><td class="muted">${i + 1}</td><td><b>${esc(r.player)}</b>${r.stale ? ' <span class="amber" title="possibly stale price">⚠</span>' : ''}<div class="muted">${esc(r.label)}</div></td><td class="mono">${r.side === 'Yes' ? 'Yes' : `${r.side} ${r.line}`}${r.alt ? ' <span class="muted">alt</span>' : ''}</td><td>${esc(r.book)}</td>
+            <td class="mono green b">${fmtOdds(r.price)}</td><td class="mono ${r.ev > 0.5 ? 'amber' : r.ev >= 0 ? 'green' : 'rose'}">${r.ev >= 0 ? '+' : ''}${(r.ev * 100).toFixed(1)}%</td>
+            <td class="mono sky">${r.modelP !== null ? pct(r.modelP) : '<span class="muted">—</span>'}</td><td class="mono ${h ? h.rate >= 0.6 ? 'green' : h.rate <= 0.4 ? 'rose' : '' : ''}">${h ? `${h.hits}/${h.n}` : '<span class="muted">—</span>'}</td></tr>`; }).join('')}
+        </tbody></table></div></div>`; }).join('')}</div>`;
+    return;
+  }
   const chartRow = OL.chart ? OL.rows.find(r => r.id === OL.chart) : null, chartX = chartRow ? paFromOutlier(chartRow) : null;
   PA.cw = $('olBody').clientWidth || 600;
   const chartBox = chartRow ? `<div class="inset pa-detail-box ol-inline">${chartX && chartX.r ? paDetail(chartX) : chartX?.loading ? `<div class="xs muted">Loading ${esc(chartRow.player)}'s game log from ESPN…</div>` : `<div class="xs muted">Couldn't find ${esc(chartRow.player)} on a loaded ${esc(chartRow.sport)} roster yet (scan with ${esc(chartRow.sport)} picked at the top).</div>`}<div style="text-align:right;margin-top:.3rem"><button type="button" class="xs" data-olchartclose>Close ✕</button></div></div>` : '';
@@ -5239,6 +5259,7 @@ function bindOutliers() {
     if (!k) cur.clear(); else cur.has(k) ? cur.delete(k) : cur.add(k);
     o().myBooks = [...cur]; save(); computeOutliers(); renderOutliers(); });
   $('olSort').addEventListener('change', e => { o().sort = e.target.value; save(); renderOutliers(); });
+  $('olView').addEventListener('change', e => { o().view = e.target.value; save(); renderOutliers(); });
   $('olSide').addEventListener('change', e => { o().side = e.target.value; save(); renderOutliers(); });
   $('olMinHit').addEventListener('input', e => { o().minHit = +e.target.value; save(); renderOutliers(); });
   $('olMarket').addEventListener('change', renderOutliers);
