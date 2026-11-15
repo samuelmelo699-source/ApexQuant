@@ -2182,12 +2182,31 @@ function logSeries(sport, pid, market) {
     if (LOG_SUMS[market] && b) { const parts = LOG_SUMS[market].map(m => b[m]); if (parts.every(Boolean)) return { n: Math.min(...parts.map(x => x.n)), mean: parts.reduce((a, x) => a + x.mean, 0), sd: null, box: true }; }
     return b?.[market] ? { n: b[market].n, mean: b[market].mean, sd: null, box: true } : null;
   }
-  const games = lg.games.filter(g => sport !== 'NBA' || (statFrom(g.names, g.stats, ['minutes']) ?? 1) > 0).slice(0, 10);
+  // NFL passing stats: skip relief / garbage-time appearances (<12 attempts) so a QB who just took over
+  // isn't projected off his backup snaps (e.g. 14 attempts when the books expect 30+).
+  const relief = sport === 'NFL' && /^pass_/.test(market) ? g => (statFrom(g.names, g.stats, ['passingAttempts']) ?? 99) >= 12 : () => true;
+  const games = lg.games.filter(g => (sport !== 'NBA' || (statFrom(g.names, g.stats, ['minutes']) ?? 1) > 0) && relief(g)).slice(0, 10);
   const xs = games.map(g => logVal(sport, g, market)).filter(v => v !== null);
   if (!xs.length) return null;
   let ws = 0, m = 0; xs.forEach((x, i) => { const w = 0.85 ** i; ws += w; m += w * x; }); m /= ws;
   let v = 0; xs.forEach((x, i) => { v += 0.85 ** i * (x - m) ** 2; }); v /= ws;
   return { n: xs.length, mean: m, sd: Math.sqrt(v) };
+}
+// Anytime TD calibration (no betting lines involved):
+//  TD_K / TD_K_QB = games of "role prior" weight when blending a player's own TD count (TDs are very noisy),
+//  TD_MAX = ceiling on any one player's chance (the best RBs in the best spots score ~75-80%),
+//  TD_SLOT_SHARE = share of a team's TDs that go to the 8 modelled players (rest: other skill players, D/ST).
+const TD_K = 8, TD_K_QB = 10, TD_MAX = 0.82, TD_SLOT_SHARE = 0.84;
+function nflTdLog(pid, qb) {   // per-game TDs scored (rush + receiving; QBs: rushing only), recent games weighted more
+  const lg = REG.logs[`NFL:${pid}`];
+  if (!lg?.games?.length) return null;
+  const xs = lg.games.slice(0, 12).map(g => {
+    const r = statFrom(g.names, g.stats, ['rushingTouchdowns']), c = qb ? 0 : statFrom(g.names, g.stats, ['receivingTouchdowns']);
+    return r === null && c === null ? null : (r || 0) + (c || 0);
+  }).filter(v => v !== null);
+  if (!xs.length) return null;
+  let ws = 0, m = 0; xs.forEach((x, i) => { const w = 0.9 ** i; ws += w; m += w * x; });
+  return { n: xs.length, mean: m / ws };
 }
 async function ensureLogs(events) {
   const want = [];
@@ -2262,8 +2281,10 @@ function playerMarkets(ev, sim) {
       const lg = logSeries(sport, p.playerId, market);
       if (lg) {
         const env = Math.pow(clamp(pts / teamAvg, 0.6, 1.5), ENV_ALPHA[market] ?? 0.5) * roleOf(s);
-        const k = sport === 'NBA' ? 3 : 2, obs = lg.mean * env;
-        const prior = mean > 0 ? mean : obs;
+        const obs = lg.mean * env, prior = mean > 0 ? mean : obs;
+        // NFL role change: a starter whose logs are mostly backup games (way under his role) leans on the role more
+        const promoted = sport === 'NFL' && /^(QB|RB1|WR1|WR2|TE1)$/.test(s.slot) && obs < 0.6 * prior;
+        const k = sport === 'NBA' ? 3 : promoted ? 6 : 2;
         mean = (lg.n * obs + k * prior) / (lg.n + k);
         if (dist === 'normal') { const so = lg.n >= 4 && lg.sd !== null ? lg.sd * env : sd; sd = Math.max(sd * 0.6, Math.sqrt((lg.n * so * so + k * sd * sd) / (lg.n + k))); }
         basis = lg.box ? `box last ${lg.n} + role` : `last ${lg.n} + role`;
@@ -2276,10 +2297,20 @@ function playerMarkets(ev, sim) {
     };
     const addTd = (s, market, label, prob) => {
       const p = s.player;
-      const lg = market === 'anytime_td' ? logSeries(sport, p.playerId, 'anytime_td') : null;
-      if (lg) prob = (lg.n * lg.mean * Math.pow(clamp(pts / teamAvg, 0.6, 1.5), 0.5) + 4 * prob) / (lg.n + 4);
+      if (market === 'anytime_td' && sport === 'NFL') {
+        // Work in expected TDs (λ), not "scored in X of N": a 7-for-8 streak is mostly noise. The player's own
+        // TD count per game is pulled toward his role's share of the team's TDs with a heavy prior (TD_K games).
+        const lamRole = -Math.log(1 - clamp(prob, 0.001, 0.95));
+        const lg = nflTdLog(p.playerId, s.slot === 'QB');
+        let lam = lamRole;
+        if (lg) { const K = s.slot === 'QB' ? TD_K_QB : TD_K; lam = (lg.n * lg.mean * clamp(pts / teamAvg, 0.6, 1.5) + K * lamRole) / (lg.n + K); }
+        prob = 1 - Math.exp(-lam);
+      } else {
+        const lg = market === 'anytime_td' ? logSeries(sport, p.playerId, 'anytime_td') : null;
+        if (lg) prob = (lg.n * lg.mean * Math.pow(clamp(pts / teamAvg, 0.6, 1.5), 0.5) + 4 * prob) / (lg.n + 4);
+      }
       out.push({ id: `${sport}:${ev.eventId}:${p.playerId}:${market}`, eventId: ev.eventId, game: `${ev.awayAbbr} @ ${ev.homeAbbr}`, team: abbr, slot: s.slot,
-        playerId: p.playerId, name: p.playerName, status: effStatus(p), market, label, prob: clamp(prob, 0.005, 0.95), binary: true });
+        playerId: p.playerId, name: p.playerName, status: effStatus(p), market, label, prob: clamp(prob, 0.005, market === 'anytime_td' ? TD_MAX : 0.95), binary: true });
     };
 
     for (const s of slots) {
@@ -2299,7 +2330,11 @@ function playerMarkets(ev, sim) {
           add(s, 'pass_int', 'Interceptions', clamp(0.78 - e.pass * 0.01, 0.3, 1.4), 0, 'poisson');
           const qbRush = rushAtt * s.carry * role;
           add(s, 'rush_yds', 'Rush yards', qbRush * 4.6, Math.max(9, qbRush * 4.6 * 0.6), 'normal');
-          addTd(s, 'anytime_td', 'Anytime TD', 1 - Math.exp(-teamTDs * 0.4 * s.carry * carryK * 1.3 * role));
+          // QB rushing TDs follow HIS carries: a pocket passer (~2 carries) is not a running QB (~8). Goal-line
+          // weight (1.3) only for QBs who actually run; sneaks alone don't make a scorer.
+          const qbCar = logSeries(sport, s.player.playerId, 'rush_att');
+          const qbShare = qbCar && qbCar.n >= 2 ? clamp(((qbCar.n * qbCar.mean + 2 * rushAtt * 0.08) / (qbCar.n + 2)) / rushAtt, 0.02, 0.35) : 0.08;
+          addTd(s, 'anytime_td', 'Anytime TD', 1 - Math.exp(-teamTDs * 0.4 * qbShare * (qbShare >= 0.15 ? 1.3 : 1) * role));
         } else {
           const carry = s.carry * carryK * role, rec = s.catch * catchK * role;
           const ra = rushAtt * carry, rc = passAtt * 0.64 * rec;
@@ -2343,8 +2378,20 @@ function playerMarkets(ev, sim) {
     }
   }
   try { applyMatchupLayer(ev, sim, out); } catch (e) { console.warn('matchup layer', e); }
+  if (sport === 'NFL') nflTdBudget(ev, sim, out);
   try { out.derived = derivedMarkets(out, sport); } catch (e) { out.derived = []; }
   return out;
+}
+// A team can't score more TDs than the sims say it does: if its players' expected TDs add up to more than the
+// team's projected TDs (× the share that goes to these 8 players), every player is scaled down together.
+function nflTdBudget(ev, sim, rows) {
+  for (const [abbr, pts] of [[ev.awayAbbr, sim.avgAway], [ev.homeAbbr, sim.avgHome]]) {
+    const tds = rows.filter(r => r.market === 'anytime_td' && r.team === abbr);
+    if (!tds.length) continue;
+    const lam = r => -Math.log(1 - clamp(r.prob, 0.001, 0.99));
+    const sum = tds.reduce((a, r) => a + lam(r), 0), budget = pts * 0.105 * TD_SLOT_SHARE;
+    if (sum > budget) { const f = budget / sum; for (const r of tds) { r.prob = clamp(1 - Math.exp(-lam(r) * f), 0.005, TD_MAX); r.tdScale = f; } }
+  }
 }
 // Extra prop markets built only from the model's own projections (no betting lines): combos, double-double,
 // rush+rec yards, NHL assists. Used to give prop outliers a model %; not shown as rows in the props table.
@@ -2693,9 +2740,13 @@ function applyMatchupLayer(ev, sim, rows) {
         const k = DEF_STAT[sport][r.market];
         if (k && D.f[k] && r.mean) { r.mean *= D.f[k]; if (r.dist === 'normal') r.sd *= Math.sqrt(D.f[k]); r.fair = fairLine(r); r.mx = { defStat: k, f: D.f[k], raw: D.raw[k], defN: D.n }; }
         if (r.market === 'anytime_td' && sport === 'NFL') {
-          const fTD = ((D.raw.rushTD?.pg || 0) + (D.raw.recTD?.pg || 0)) / Math.max(0.01, (D.raw.rushTD?.lpg || 0) + (D.raw.recTD?.lpg || 0));
-          const f = 1 + (clamp(fTD, 0.5, 1.8) - 1) * D.n / (D.n + 4);
-          r.prob = clamp(1 - Math.pow(1 - r.prob, f), 0.005, 0.95); r.mx = { defStat: 'TDs', f, defN: D.n };
+          // The team's projected points already include how many TDs this defense allows, so only HOW they score
+          // shifts here (run vs pass), never how many: RBs gain vs run-TD-leaky defenses, receivers vs pass-leaky ones.
+          const rate = k => (D.raw[k]?.pg || 0) / Math.max(0.01, D.raw[k]?.lpg || 0);
+          const tot = ((D.raw.rushTD?.pg || 0) + (D.raw.recTD?.pg || 0)) / Math.max(0.01, (D.raw.rushTD?.lpg || 0) + (D.raw.recTD?.lpg || 0));
+          const mixF = clamp((/^RB/.test(r.slot) || r.slot === 'QB' ? rate('rushTD') : rate('recTD')) / Math.max(0.3, tot), 0.75, 1.3);
+          const f = 1 + (mixF - 1) * D.n / (D.n + 6);
+          r.prob = clamp(1 - Math.pow(1 - r.prob, f), 0.005, TD_MAX); r.mx = { defStat: 'TD mix', f, defN: D.n };
         }
         if (r.market === 'nhl_goal' && D.f.goals) { r.prob = clamp(1 - Math.pow(1 - r.prob, D.f.goals), 0.005, 0.95); r.mx = { defStat: 'goals', f: D.f.goals, raw: D.raw.goals, defN: D.n }; }
       }
