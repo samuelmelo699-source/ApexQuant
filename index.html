@@ -7836,6 +7836,7 @@ function sbNflScript(ev, A, H, seed, T) {
       if (o.kind === 'safety' && last) { push({ kind: 'safetyplay', who: T[sd].qb, gain: -y - 1 }); y = 0; break; }
       if (o.kind === 'int' && last) { const to = target(sd); push({ kind: 'int', qb: T[sd].qb, to }); break; }
       if (o.kind === 'fum' && last) { push({ kind: 'fum', who: runner(sd) }); break; }
+      if (pass && (o.kind === 'td' || o.kind === 'fg') && !last && rng() < 0.3) { push({ kind: 'pass', qb: T[sd].qb, to: target(sd), comp: false, gain: 0 }); continue; }   // scoring drives throw incompletions too
       if (pass) { const to = target(sd), comp = gain > 0; push({ kind: 'pass', qb: T[sd].qb, to, comp, gain: comp ? gain : 0 }); if (comp) y += gain; }
       else { const who = runner(sd); push({ kind: 'run', who, gain }); y += gain; }
       if (o.kind === 'fg' && y >= goal) break;
@@ -8616,11 +8617,24 @@ function clipNbaBox(ev, T, sc) {
   const final = {}; for (const x of sc.plays) clipCredit(final, x);
   return { T, plays: sc.plays, text: sc.plays.map(x => clipStrip(sbNbaText(x, ev, per))), min, final };
 }
+// NFL box score for the clip: sbNflCredit (same as the page's box) plus longest run/catch and turnovers by team
+function clipNflCredit(box, to, p) {
+  sbNflCredit(box, p);
+  if (p.kind === 'run') { const b = box[p.who.id]; b.lr = Math.max(b.lr || 0, p.gain); }
+  if (p.kind === 'pass' && p.comp) { const b = box[p.to.id]; b.lc = Math.max(b.lc || 0, p.gain); }
+  if (p.kind === 'int' || p.kind === 'fum') to[p.side] = (to[p.side] || 0) + 1;
+  return p.kind === 'pass' ? [p.qb, p.to] : p.kind === 'run' || p.kind === 'fum' ? [p.who] : p.kind === 'int' ? [p.qb, p.to] : [];
+}
+function clipNflBox(ev, T, sc) {
+  const final = {}, to = {}; for (const p of sc.plays) if (p.kind !== 'toss') clipNflCredit(final, to, p);
+  return { T, plays: sc.plays, text: sc.plays.map(p => clipStrip(sbNflText(p, ev))), final, to };
+}
 function clipScript(ev, s, idx) {
   const A = s.simA[idx], H = s.simH[idx], seed = (hashStr(ev.eventId) + idx * 7919) >>> 0, out = { A, H, items: [], per: SB_PERIODS(ev.sport), line: null };
   const ab = sd => sd === 'a' ? ev.awayAbbr : ev.homeAbbr;
   try {
     if (ev.sport === 'NFL' || ev.sport === 'CFB') { const T = sbNflTeams(ev, s); if (T) { const sc = sbNflScript(ev, A, H, seed, T); out.per = sc.per; out.line = sc.line;
+      out.nfl = clipNflBox(ev, T, sc);
       const sideOf = p => p.kind === 'safetypts' ? p.side : p.side;
       for (const p of sc.plays) { const big = p.td || p.kind === 'fg' || p.kind === 'int' || p.kind === 'fum' || p.kind === 'downs' || p.kind === 'safetypts' || ((p.kind === 'pass' || p.kind === 'run') && p.gain >= 20);
         if (!big && !p.pts) continue;
@@ -8630,7 +8644,7 @@ function clipScript(ev, s, idx) {
       for (const x of sc.plays) { if (x.kind !== 'make' && x.kind !== 'ft') continue; out.items.push({ t: x.t / sc.per.n, side: x.side, pts: x.pts + (x.and1 ? 1 : 0), text: clipStrip(sbNbaText(x, ev, sc.per)), banner: null }); }
       out.nba = clipNbaBox(ev, T, sc); } }
   } catch {}
-  { let a = 0, h = 0; for (const it of out.items) { if (it.side === 'a') a += it.pts; else h += it.pts; } if (a !== A || h !== H) { out.items = []; out.nba = null; } }   // the clip must land exactly on the sim's final score
+  { let a = 0, h = 0; for (const it of out.items) { if (it.side === 'a') a += it.pts; else h += it.pts; } if (a !== A || h !== H) { out.items = []; out.nba = null; out.nfl = null; } }   // the clip must land exactly on the sim's final score
   if (!out.items.length) {
     const sc = sbGameScript(ev, A, H, seed); out.per = sc.per; out.line = sc.line;
     const word = ev.sport === 'NHL' || isSoc(ev.sport) ? 'GOAL' : ev.sport === 'MLB' ? (v => v > 1 ? `${v} RUNS SCORE` : 'RUN SCORES') : 'SCORE';
@@ -8648,7 +8662,7 @@ function clipData(ev, s) {
     if (ev.sport === 'NFL' || ev.sport === 'CFB') { const T = sbNflTeams(ev, s), R = T ? sbNflFirstTdAll(ev, s, T) : null; if (R) stars = { title: 'FIRST TOUCHDOWN SCORER', rows: R.rows.slice(0, 3).map(x => [x.p.name, x.side === 'a' ? ev.awayAbbr : ev.homeAbbr, pct(x.n / R.n, 1)]) }; }
     else if (ev.sport === 'NBA' || ev.sport === 'CBB') { const r = (s.players || []).filter(x => x.market === 'nba_pts' && x.status !== 'out').sort((a, b) => b.mean - a.mean).slice(0, 3); if (r.length) stars = { title: 'TOP PROJECTED SCORERS', rows: r.map(x => [x.name, x.team, `${x.mean.toFixed(1)} pts`]) }; }
   } catch {}
-  const times = { ...CLIP_T, ...(sc.nba ? { game: 18, final: 5, box: 8 } : { box: 0 }) };   // NBA: longer game (live box) + a full box-score page
+  const times = { ...CLIP_T, ...(sc.nba || sc.nfl ? { game: 18, final: 5, box: 8 } : { box: 0 }) };   // NBA/NFL: longer game (live box / field) + a box-score page
   return { ev, s, idx, sc, V, colA, colH, mar, stars, times };
 }
 function clipDraw(X, D, t) {
@@ -8719,7 +8733,7 @@ function clipDraw(X, D, t) {
   let a = 0, h = 0, last = [], bannerIt = null; const worm = [[0, 0]];
   for (const it of items) { if (it.t > tg) break; if (it.side === 'a') a += it.pts; else h += it.pts; worm.push([it.t, h - a]); last.push(it); if (it.banner && (tg - it.t) * TT.game < 1.4) bannerIt = it; }
   if (t >= T3) { a = sc.A; h = sc.H; }
-  const q = Math.min(per.n, Math.floor(tg * per.n) + 1), done = t >= T3, NB = sc.nba;
+  const q = Math.min(per.n, Math.floor(tg * per.n) + 1), done = t >= T3, NB = sc.nba, NF = sc.nfl;
   // NBA box-score table: the 5 on the floor during the game, everyone who played on the box-score page
   const COLS = full => full ? [['MIN', 382], ['PTS', 446], ['REB', 506], ['AST', 563], ['STL', 617], ['BLK', 670], ['FG', 752], ['3PT', 862], ['FT', 966]]
     : [['PTS', 520], ['REB', 610], ['AST', 695], ['3PM', 778], ['STL', 855], ['BLK', 925], ['FG', 990]];
@@ -8778,6 +8792,111 @@ function clipDraw(X, D, t) {
     card(60, ly, W - 120, 200);
     for (let k2 = 0; k2 < cols; k2++) txt(k2 < per.n ? `${per.lab}${k2 + 1}` : 'T', 240 + cw * (k2 + 0.5), ly + 48, 24, 800, '#94a3b8', 'center');
     [['a', A, cA, a], ['h', Hm, cH, h]].forEach(([sd, ab2, c, tot], r2) => { const yy = ly + 110 + r2 * 62; txt(ab2, 100, yy, 36, 900, c);
+      for (let k2 = 0; k2 < per.n; k2++) txt(k2 < q ? String(ls[sd][k2]) : '·', 240 + cw * (k2 + 0.5), yy, 36, 800, k2 < q ? '#f1f5f9' : '#475569', 'center');
+      txt(String(tot), 240 + cw * (per.n + 0.5), yy, 40, 900, '#fff', 'center'); });
+    return;
+  }
+  // ---- NFL: the field during the game, the top performers for both teams after the final card
+  const nflName = (p, sz, wt, mw) => { X.font = `${wt} ${sz}px ${F}`; let n = p.name; if (X.measureText(n).width > mw * 1.12) { const w = n.split(' '); if (w.length > 1) n = w[0][0] + '. ' + w.slice(1).join(' '); } return n; };
+  const nflScore = (y, big) => { card(60, y, W - 120, big ? 170 : 110);
+    if (big) { rr(60, y, (W - 120) / 2 - 80, 170, 26); X.fillStyle = cA + '40'; X.fill(); rr(W / 2 + 80, y, (W - 120) / 2 - 80, 170, 26); X.fillStyle = cH + '40'; X.fill(); } };
+  if (NF && t >= T4) {   // ---- top performers, both teams
+    const u = t - T4, k = eo(u / 0.5), B = NF.final; X.globalAlpha = k;
+    txt('FINAL · TOP PERFORMERS', W / 2, 205, 32, 900, '#facc15', 'center');
+    nflScore(230, false); txt(`${A}  ${sc.A}`, W / 2 - 60, 305, 58, 900, cA, 'right'); txt('–', W / 2, 303, 44, 700, '#64748b', 'center'); txt(`${sc.H}  ${Hm}`, W / 2 + 60, 305, 58, 900, cH);
+    X.globalAlpha = 1;
+    const COLX = [640, 770, 870, 960];
+    const team = (sd, y, d0) => {
+      const Tm = NF.T[sd], c = sd === 'a' ? cA : cH, nm = sd === 'a' ? (ev.awayName || A) : (ev.homeName || Hm), b = id => B[id] || {};
+      const rush = Tm.all.filter(p => b(p.id).car).sort((x, y2) => b(y2.id).ry - b(x.id).ry).slice(0, 2);
+      const recv = Tm.all.filter(p => b(p.id).rec).sort((x, y2) => b(y2.id).cy - b(x.id).cy).slice(0, 3);
+      const secs = [['PASSING', ['C/ATT', 'YDS', 'TD', 'INT'], [Tm.qb], p => { const q = b(p.id); return [`${q.c || 0}/${q.a || 0}`, q.py || 0, q.ptd || 0, q.int || 0]; }],
+        ['RUSHING', ['CAR', 'YDS', 'TD', 'LNG'], rush, p => { const q = b(p.id); return [q.car || 0, q.ry || 0, q.rtd || 0, q.lr || 0]; }],
+        ['RECEIVING', ['REC', 'YDS', 'TD', 'LNG'], recv, p => { const q = b(p.id); return [q.rec || 0, q.cy || 0, q.ctd || 0, q.lc || 0]; }]];
+      const rows = secs.reduce((n, x) => n + Math.max(1, x[2].length), 0), h2 = 62 + secs.length * 40 + rows * 46 + 62;
+      card(60, y, W - 120, h2); rr(60, y, 12, h2, 6); X.fillStyle = c; X.fill();
+      txt(nm.toUpperCase(), 96, y + 44, 30, 900, c, 'left', W - 220);
+      let yy = y + 62, r = 0;
+      for (const [lab, cols, ppl, val] of secs) {
+        X.globalAlpha = eo((u - d0 - r * 0.06) / 0.4);
+        txt(lab, 96, yy + 30, 22, 900, '#94a3b8'); cols.forEach((cl, i) => txt(cl, COLX[i], yy + 30, 22, 800, '#94a3b8', 'center')); yy += 40;
+        if (!ppl.length) { txt('—', 96, yy + 34, 28, 700, '#64748b'); yy += 46; r++; continue; }
+        for (const p of ppl) { X.globalAlpha = eo((u - d0 - r * 0.06) / 0.4); r++;
+          txt(nflName(p, 30, 800, 470), 96, yy + 34, 30, 800, '#f1f5f9', 'left', 470);
+          val(p).forEach((v, i) => txt(String(v), COLX[i], yy + 34, 30, i === 1 ? 900 : 700, i === 1 ? '#fff' : String(v) === '0' || v === '0/0' ? '#64748b' : '#e2e8f0', 'center')); yy += 46; }
+      }
+      X.globalAlpha = eo((u - d0 - r * 0.06) / 0.4);
+      let py = 0, ry = 0; for (const p of Tm.all) { py += b(p.id).py || 0; ry += b(p.id).ry || 0; }
+      X.fillStyle = 'rgba(148,163,184,.25)'; X.fillRect(96, yy + 6, W - 192, 2);
+      txt(`TOTAL ${py + ry} YDS  ·  PASS ${py}  ·  RUSH ${ry}  ·  TURNOVERS ${NF.to[sd] || 0}`, W / 2, yy + 46, 26, 900, '#cbd5e1', 'center', W - 200);
+      X.globalAlpha = 1; return y + h2;
+    };
+    const yA = team('a', 370, 0.15), yB = team('h', yA + 26, 0.6);
+    if (u > 2 && yB < H - 200) { X.globalAlpha = eo((u - 2) / 0.5); const py = Math.min(H - 200, yB + 40); rr(140, py, W - 280, 110, 55); const gg = X.createLinearGradient(140, 0, W - 140, 0); gg.addColorStop(0, '#10b981'); gg.addColorStop(1, '#0ea5e9'); X.fillStyle = gg; X.fill(); txt('Who you got?', W / 2, py + 74, 46, 900, '#04120c', 'center'); X.globalAlpha = 1; }
+    return;
+  }
+  if (NF && !done) {   // ---- NFL live: scoreboard + clock, the field with the ball, last plays, leaders so far, line score
+    const tq = Math.min(per.n - 1e-6, tg * per.n), P = NF.plays, box = {}, to = {}, lastAt = {};
+    let ci = 0; for (let i = 1; i < P.length; i++) { if (P[i].t > tq) break; ci = i; }
+    for (let i = 1; i <= ci; i++) for (const p of clipNflCredit(box, to, P[i])) if (p) lastAt[p.id] = P[i].t;
+    const hot = new Set(Object.keys(lastAt).filter(id => (tq - lastAt[id]) / per.n * TT.game < 0.7));
+    txt('THE MOST TYPICAL GAME', W / 2, 205, 30, 900, '#facc15', 'center');
+    const sy = 230; nflScore(sy, true);
+    txt(A, 100, sy + 70, 46, 900, '#fff'); txt(String(a), W / 2 - 110, sy + 135, 100, 900, '#fff', 'right');
+    txt(Hm, W - 100, sy + 70, 46, 900, '#fff', 'right'); txt(String(h), W / 2 + 110, sy + 135, 100, 900, '#fff');
+    const clk = sbClock(tq, per).split(' '); txt(clk[0], W / 2, sy + 72, 34, 900, '#e2e8f0', 'center'); txt(clk[1] || '', W / 2, sy + 118, 30, 700, '#94a3b8', 'center');
+    // the field: away drives to the right (same as the page), end zones in team colors
+    const fcy = 425, fx = 80, fw = W - 160, fy0 = fcy + 30, fh = 400, ppy = fw / 120, gl = fx + 10 * ppy, gr = fx + 110 * ppy, mid = fy0 + fh / 2;
+    card(60, fcy, W - 120, fh + 110);
+    for (let i = 0; i < 10; i++) { X.fillStyle = i % 2 ? '#166534' : '#15803d'; X.fillRect(gl + i * 10 * ppy, fy0, 10 * ppy, fh); }
+    X.globalAlpha = 0.85; X.fillStyle = cA; X.fillRect(fx, fy0, 10 * ppy, fh); X.fillStyle = cH; X.fillRect(gr, fy0, 10 * ppy, fh); X.globalAlpha = 1;
+    for (const [sd, x0, rot] of [['a', fx + 5 * ppy, -Math.PI / 2], ['h', gr + 5 * ppy, Math.PI / 2]]) { X.save(); X.translate(x0, mid); X.rotate(rot); txt(sd === 'a' ? A : Hm, 0, 16, 44, 900, '#fff', 'center'); X.restore(); }
+    X.fillStyle = 'rgba(255,255,255,.55)'; for (let yd = 0; yd <= 100; yd += 5) X.fillRect(gl + yd * ppy - (yd % 10 ? 1 : 1.5), fy0, yd % 10 ? 2 : 3, fh);
+    for (let yd = 10; yd < 100; yd += 10) { const lab = String(yd <= 50 ? yd : 100 - yd); txt(lab, gl + yd * ppy, fy0 + 46, 30, 900, 'rgba(255,255,255,.7)', 'center'); txt(lab, gl + yd * ppy, fy0 + fh - 18, 30, 900, 'rgba(255,255,255,.7)', 'center'); }
+    X.strokeStyle = 'rgba(255,255,255,.8)'; X.lineWidth = 3; X.strokeRect(fx, fy0, fw, fh);
+    for (const gx of [fx + 4, fx + fw - 4]) { X.fillStyle = '#facc15'; X.fillRect(gx - 3, mid - 48, 6, 96); X.fillRect(gx - 3, mid - 4, gx < W / 2 ? 18 : -18 + 6, 8); }   // goalposts
+    const cur = P[ci], fX = (sd, yd) => sd === 'a' ? gl + yd * ppy : gr - yd * ppy, y0 = cur.y0 ?? 50;
+    const endY = cur.kind === 'pass' ? (cur.comp ? y0 + cur.gain : y0) : cur.kind === 'run' ? y0 + cur.gain : cur.kind === 'punt' ? Math.min(100, y0 + cur.dist) : cur.kind === 'fg' || cur.kind === 'xp' ? 110 : cur.kind === 'safetyplay' ? -2 : y0;
+    const nextT = P[ci + 1]?.t ?? per.n, fr = ci ? eo((tq - cur.t) / Math.max(1e-6, (nextT - cur.t) * 0.7)) : 0;
+    const offSide = cur.kind === 'safetypts' ? (cur.side === 'a' ? 'h' : 'a') : cur.kind === 'toss' ? cur.recv : cur.side, oc = offSide === 'a' ? cA : cH;
+    const bx = clamp(cur.kind === 'toss' || cur.kind === 'safetypts' ? fX('a', 50) : fX(cur.side, y0 + (endY - y0) * fr), fx + 34, fx + fw - 34), losX = fX(cur.side, Math.min(100, y0));
+    if (['pass', 'run', 'int', 'fum', 'punt', 'downs'].includes(cur.kind)) {
+      X.fillStyle = '#60a5fa'; X.fillRect(losX - 2, fy0, 4, fh);
+      X.globalAlpha = 0.75; X.strokeStyle = oc; X.lineWidth = 9; X.lineCap = 'round'; X.beginPath(); X.moveTo(losX, mid); X.lineTo(bx, mid); X.stroke(); X.globalAlpha = 1; X.lineCap = 'butt'; }
+    X.beginPath(); X.ellipse(bx, mid + 22, 26, 8, 0, 0, Math.PI * 2); X.fillStyle = 'rgba(0,0,0,.4)'; X.fill();
+    X.beginPath(); X.ellipse(bx, mid, 30, 19, 0, 0, Math.PI * 2); X.fillStyle = '#a0522d'; X.fill(); X.strokeStyle = '#fff'; X.lineWidth = 4; X.stroke();
+    X.fillStyle = '#fff'; X.fillRect(bx - 12, mid - 2, 24, 4); for (let i = -8; i <= 8; i += 8) X.fillRect(bx + i - 1.5, mid - 7, 3, 14);
+    const spot = y0 >= 100 ? 'in the end zone' : y0 === 50 ? 'at midfield' : y0 < 50 ? `at own ${Math.round(y0)}` : `at opp ${Math.round(100 - y0)}`;
+    txt(`${offSide === 'a' ? '▶' : '◀'} ${offSide === 'a' ? A : Hm} ball ${cur.kind === 'toss' ? '· kickoff' : spot}`, W / 2, fy0 + fh + 58, 32, 900, oc, 'center');
+    if (bannerIt) { const age = (tg - bannerIt.t) * TT.game, kb = eo(age / 0.25) * (age > 1.1 ? clamp01((1.4 - age) / 0.3) : 1), bc = bannerIt.turn ? (bannerIt.side === 'a' ? cH : cA) : bannerIt.side === 'a' ? cA : cH;
+      X.globalAlpha = kb; rr(200, fy0 + 70, W - 400, 100, 26); X.fillStyle = bc; X.fill(); txt(bannerIt.banner, W / 2, fy0 + 140, 58, 900, '#fff', 'center'); X.globalAlpha = 1; }
+    // last plays
+    const fy2 = fcy + fh + 130; card(60, fy2, W - 120, 175);
+    const shown = []; for (let i = ci; i >= 1 && shown.length < 3; i--) if (NF.text[i]) shown.push(i);
+    shown.forEach((i, j) => { const x = P[i], sd = x.kind === 'safetypts' ? x.side : x.side; X.globalAlpha = j ? 0.72 - j * 0.15 : 1; X.fillStyle = sd === 'a' ? cA : cH; X.fillRect(96, fy2 + 22 + j * 50, 8, 36);
+      txt(NF.text[i], 122, fy2 + 50 + j * 50, j ? 27 : 31, j ? 600 : 800, '#f1f5f9', 'left', W - 240); }); X.globalAlpha = 1;
+    // leaders so far
+    const lead = (sd, y) => {
+      const Tm = NF.T[sd], c = sd === 'a' ? cA : cH, b = id => box[id] || {};
+      const qb = Tm.qb, ru = Tm.all.filter(p => b(p.id).car).sort((x, y2) => b(y2.id).ry - b(x.id).ry)[0], re = Tm.all.filter(p => b(p.id).rec).sort((x, y2) => b(y2.id).cy - b(x.id).cy)[0];
+      const rows = [['PASS', qb, q => `${q.c || 0}/${q.a || 0} · ${q.py || 0} YDS${q.ptd ? ` · ${q.ptd} TD` : ''}${q.int ? ` · ${q.int} INT` : ''}`],
+        ['RUSH', ru, q => `${q.car} CAR · ${q.ry} YDS${q.rtd ? ` · ${q.rtd} TD` : ''}`], ['REC', re, q => `${q.rec} REC · ${q.cy} YDS${q.ctd ? ` · ${q.ctd} TD` : ''}`]];
+      const h2 = 54 + rows.length * 50 + 12; card(60, y, W - 120, h2); rr(60, y, 12, h2, 6); X.fillStyle = c; X.fill();
+      txt(`${sd === 'a' ? A : Hm} · LEADERS`, 96, y + 40, 26, 900, c);
+      rows.forEach(([lab, p, f], i) => { const yy = y + 54 + i * 50;
+        if (p && hot.has(p.id)) { rr(72, yy + 4, W - 144, 44, 10); X.fillStyle = c + '38'; X.fill(); }
+        txt(lab, 96, yy + 36, 22, 900, '#94a3b8');
+        if (!p) { txt('—', 190, yy + 36, 28, 700, '#64748b'); return; }
+        txt(nflName(p, 29, 800, 330), 190, yy + 36, 29, 800, '#f1f5f9', 'left', 330); txt(f(b(p.id)), W - 96, yy + 36, 28, 800, '#e2e8f0', 'right', 470); });
+      return y + h2;
+    };
+    const yA = lead('a', fy2 + 198), yB = lead('h', yA + 18);
+    // line score
+    const ly = yB + 22, cols = per.n + 1, cw = (W - 300) / cols, ls = { a: new Array(per.n).fill(0), h: new Array(per.n).fill(0) };
+    for (const it of last) ls[it.side][Math.min(per.n - 1, Math.floor(it.t * per.n))] += it.pts;
+    card(60, ly, W - 120, 190);
+    for (let k2 = 0; k2 < cols; k2++) txt(k2 < per.n ? `${per.lab}${k2 + 1}` : 'T', 240 + cw * (k2 + 0.5), ly + 46, 24, 800, '#94a3b8', 'center');
+    [['a', A, cA, a], ['h', Hm, cH, h]].forEach(([sd, ab2, c, tot], r2) => { const yy = ly + 104 + r2 * 60; txt(ab2, 100, yy, 36, 900, c);
       for (let k2 = 0; k2 < per.n; k2++) txt(k2 < q ? String(ls[sd][k2]) : '·', 240 + cw * (k2 + 0.5), yy, 36, 800, k2 < q ? '#f1f5f9' : '#475569', 'center');
       txt(String(tot), 240 + cw * (per.n + 0.5), yy, 40, 900, '#fff', 'center'); });
     return;
