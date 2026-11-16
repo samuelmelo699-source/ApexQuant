@@ -7341,7 +7341,11 @@ function sbNbaScript(ev, s, a, h, seed, T) {
   const outcomes = side => {
     const pts = side === 'a' ? a : h, u = sbSplitUnits('NBA', pts, rng), o = [];
     let ones = u.filter(x => x === 1).length;
-    for (const v of u) if (v > 1) o.push({ kind: 'make', pts: v });
+    // match the team's projected threes (scaled to this sim's score): swap three 2s ↔ two 3s, points unchanged
+    const proj = T[side].all.reduce((x, q) => x + (q.pts || 0), 0) || pts, want = Math.round(T[side].all.reduce((x, q) => x + (q.tpm || 0), 0) * pts / proj + (rng() - 0.5) * 3);
+    let n3 = u.filter(x => x === 3).length, n2 = u.filter(x => x === 2).length;
+    while (n3 < want - 1 && n2 >= 3) { n3 += 2; n2 -= 3; } while (n3 > want + 1 && n3 >= 2) { n3 -= 2; n2 += 3; }
+    for (let k = 0; k < n3; k++) o.push({ kind: 'make', pts: 3 }); for (let k = 0; k < n2; k++) o.push({ kind: 'make', pts: 2 });
     while (ones >= 2) { o.push({ kind: 'ft', pts: 2, of: 2 }); ones -= 2; }
     if (ones) { const two = o.find(x => x.kind === 'make' && x.pts === 2 && !x.and1); if (two && rng() < 0.6) two.and1 = true; else o.push({ kind: 'ft', pts: 1, of: 2 }); }
     return o;
@@ -7350,7 +7354,7 @@ function sbNbaScript(ev, s, a, h, seed, T) {
   // 2. possessions: pace from the projected total, never fewer than the scoring plays need
   let P = Math.round((a + h) / 2 / 1.13); P = Math.max(P, oA.length + 6, oH.length + 6);
   const spread = (sc, n) => {          // scoring + empty possessions, evenly spread through the game (jittered)
-    const empty = Array.from({ length: n - sc.length }, () => { const r = rng(); return r < 0.15 ? { kind: 'to' } : { kind: 'miss' }; });
+    const empty = Array.from({ length: n - sc.length }, () => { const r = rng(); return r < 0.25 ? { kind: 'to' } : { kind: 'miss' }; });
     for (let i = sc.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [sc[i], sc[j]] = [sc[j], sc[i]]; }
     const keyed = [...sc.map((x, i) => [(i + rng()) / sc.length, x]), ...empty.map((x, i) => [(i + rng()) / empty.length, x])];
     return keyed.sort((x, y) => x[0] - y[0]).map(x => x[1]);
@@ -7364,6 +7368,10 @@ function sbNbaScript(ev, s, a, h, seed, T) {
   // 4. walk the alternating possessions and credit players
   const seq = []; for (let i = 0; i < P; i++) { seq.push(tipW === 'a' ? ['a', lA[i]] : ['h', lH[i]]); seq.push(tipW === 'a' ? ['h', lH[i]] : ['a', lA[i]]); }
   const N = seq.length;
+  // steal and block rates come from the defense's projected steals / blocks (they were ~40% short)
+  const sumP = (sd, k) => T[sd].all.reduce((x, q) => x + (q[k] || 0), 0), cntK = (l, k) => l.filter(x => x.kind === k).length;
+  const stlP = { a: clamp(sumP('h', 'stl') / Math.max(1, cntK(lA, 'to')), 0.25, 0.85), h: clamp(sumP('a', 'stl') / Math.max(1, cntK(lH, 'to')), 0.25, 0.85) };
+  const blkP = { a: clamp(sumP('h', 'blk') / Math.max(1, cntK(lA, 'miss') * 0.6), 0.03, 0.3), h: clamp(sumP('a', 'blk') / Math.max(1, cntK(lH, 'miss') * 0.6), 0.03, 0.3) };
   // each team's first shot of the sample game goes to a starter in proportion to who really took it in recent games
   const fsCnt = { a: firstShotStats(ev.awayTeamId).cnt, h: firstShotStats(ev.homeTeamId).cnt }, fsDone = { a: false, h: false };
   const firstShooter = (side, off) => pickW(off.filter(q => T[side].starters.includes(q)).length ? off.filter(q => T[side].starters.includes(q)) : off, q => (fsCnt[side][q.id] || 0) + 1);
@@ -7375,22 +7383,26 @@ function sbNbaScript(ev, s, a, h, seed, T) {
     const firstFga = !fsDone[side] && (o.kind === 'make' || o.kind === 'miss'); if (firstFga) fsDone[side] = true;
     if (o.kind === 'make') {
       p.shooter = firstFga ? firstShooter(side, off) : pickW(off, q => o.pts === 3 ? pm(q) * (q.tpm + 0.04) : two(q));
-      if (rng() < (o.pts === 3 ? 0.84 : 0.56)) p.ast = pickW(off.filter(q => q !== p.shooter), q => pm(q) * (q.ast + 0.15));
+      if (rng() < (o.pts === 3 ? 0.84 : 0.56)) p.ast = pickW(off.filter(q => q !== p.shooter), q => pm(q) * Math.pow(q.ast + 0.15, 1.3));
       if (o.pts === 2 && !firstFga && rng() < 0.08) { p.putback = true; p.ast = null; p.firstMiss = pickW(off.filter(q => q !== p.shooter), q => pm(q) * q.pts); }
     } else if (o.kind === 'ft') {
       p.shooter = pickW(off, q => pm(q) * (q.pts + 0.5));
       if (o.pts === 1) p.reb = rng() < 0.8 ? { side: opp, by: pickW(def, q => pm(q) * (q.reb + 0.2)) } : { side, by: pickW(off, q => pm(q) * (q.reb + 0.2)) };
     } else if (o.kind === 'miss') {
       p.shooter = firstFga ? firstShooter(side, off) : pickW(off, q => pm(q) * (q.pts + 0.5)); p.three = rng() < 0.4;
-      if (!p.three && rng() < 0.12) p.blk = pickW(def, q => pm(q) * (q.blk + 0.05));
+      if (!p.three && rng() < blkP[side]) p.blk = pickW(def, q => pm(q) * (q.blk + 0.05));
       if (rng() < 0.22) { p.oreb = pickW(off, q => pm(q) * (q.reb + 0.2)); p.second = pickW(off, q => pm(q) * (q.pts + 0.5)); }
       p.reb = { side: opp, by: pickW(def, q => pm(q) * (q.reb + 0.2)) };
     } else if (o.kind === 'to') {
       p.lost = pickW(off, q => pm(q) * (q.ast * 0.6 + q.pts * 0.08 + 0.2));
-      if (rng() < 0.55) p.stl = pickW(def, q => pm(q) * (q.stl + 0.1));
+      if (rng() < stlP[side]) p.stl = pickW(def, q => pm(q) * (q.stl + 0.1));
     }
     plays.push(p);
   });
+  for (const sd of ['a', 'h']) {
+    const evs = plays.filter(x => x.reb && x.reb.side === sd), want = Math.round(sumP(sd, 'reb') - plays.filter(x => x.oreb && x.side === sd).length);
+    for (let ex = evs.length - want; ex > 0 && evs.length; ex--) evs.splice(Math.floor(rng() * evs.length), 1)[0].reb.tm = true;
+  }
   // first basket = first made field goal; first shot = first field-goal attempt
   const fb = plays.find(x => x.kind === 'make'), fs = plays.find(x => x.kind === 'make' || x.kind === 'miss');
   const line = { a: Array(per.n).fill(0), h: Array(per.n).fill(0) };
@@ -7402,16 +7414,16 @@ function sbNbaText(x, ev, per) {
   const nm = p => p ? esc(p.short) : '?', ab = sd => sd === 'a' ? ev.awayAbbr : ev.homeAbbr;
   if (x.kind === 'tip') return `Tip-off: ${nm(x.jA)} vs ${nm(x.jH)} → <b>${ab(x.side)}</b> ball (${nm(x.to)})`;
   if (x.kind === 'make') return `${x.putback ? `${nm(x.firstMiss)} misses, ` : ''}<b>${nm(x.shooter)}</b> ${x.putback ? 'putback' : x.pts === 3 ? 'makes 3PT' : 'makes 2PT'}${x.and1 ? ' + and-one' : ''}${x.ast ? ` (${nm(x.ast)} ast)` : ''}`;
-  if (x.kind === 'ft') return `<b>${nm(x.shooter)}</b> makes ${x.pts} of 2 free throws${x.reb ? ` · ${nm(x.reb.by)} reb` : ''}`;
-  if (x.kind === 'miss') return `${nm(x.shooter)} misses ${x.three ? '3PT' : '2PT'}${x.blk ? ` (${nm(x.blk)} blk)` : ''}${x.oreb ? ` · ${nm(x.oreb)} off. reb, ${nm(x.second)} misses` : ''} · ${nm(x.reb.by)} reb`;
+  if (x.kind === 'ft') return `<b>${nm(x.shooter)}</b> makes ${x.pts} of 2 free throws${x.reb ? ` · ${x.reb.tm ? 'team' : nm(x.reb.by)} reb` : ''}`;
+  if (x.kind === 'miss') return `${nm(x.shooter)} misses ${x.three ? '3PT' : '2PT'}${x.blk ? ` (${nm(x.blk)} blk)` : ''}${x.oreb ? ` · ${nm(x.oreb)} off. reb, ${nm(x.second)} misses` : ''} · ${x.reb.tm ? 'team' : nm(x.reb.by)} reb`;
   if (x.kind === 'to') return `${nm(x.lost)} turnover${x.stl ? ` (${nm(x.stl)} stl)` : ''}`;
   return '';
 }
 function sbNbaCredit(box, x) {
   const B = id => box[id] || (box[id] = { pts: 0, reb: 0, ast: 0, tpm: 0, stl: 0, blk: 0, fgm: 0, fga: 0 });
   if (x.kind === 'make') { const s = B(x.shooter.id); s.pts += x.pts + (x.and1 ? 1 : 0); s.fgm++; s.fga++; if (x.pts === 3) s.tpm++; if (x.ast) B(x.ast.id).ast++; if (x.putback) { B(x.firstMiss.id).fga++; B(x.shooter.id).reb++; } }
-  else if (x.kind === 'ft') { B(x.shooter.id).pts += x.pts; if (x.reb) B(x.reb.by.id).reb++; }
-  else if (x.kind === 'miss') { B(x.shooter.id).fga++; if (x.blk) B(x.blk.id).blk++; if (x.oreb) { B(x.oreb.id).reb++; B(x.second.id).fga++; } B(x.reb.by.id).reb++; }
+  else if (x.kind === 'ft') { B(x.shooter.id).pts += x.pts; if (x.reb && !x.reb.tm) B(x.reb.by.id).reb++; }
+  else if (x.kind === 'miss') { B(x.shooter.id).fga++; if (x.blk) B(x.blk.id).blk++; if (x.oreb) { B(x.oreb.id).reb++; B(x.second.id).fga++; } if (!x.reb.tm) B(x.reb.by.id).reb++; }
   else if (x.kind === 'to') { if (x.stl) B(x.stl.id).stl++; }
 }
 function sbNbaBoxHtml(ev, T, box, five, side) {
@@ -7733,7 +7745,7 @@ const sbNflHasData = () => Object.entries(boxCache()).some(([k, b]) => (k.starts
 function sbNflFirstTdAll(ev, s, T) {
   if (SB.ftdAll?.key === SB.key) return SB.ftdAll;
   const cand = side => [T[side].qb, ...T[side].rush, ...T[side].tgt].filter((p, i, a) => a.indexOf(p) === i);
-  const C = { a: cand('a'), h: cand('h') }, W = { a: C.a.map(p => p.td + 0.01), h: C.h.map(p => p.td + 0.01) };
+  const C = { a: cand('a'), h: cand('h') }, W = { a: C.a.map(p => -Math.log(1 - Math.min(0.95, p.td)) + 0.005), h: C.h.map(p => -Math.log(1 - Math.min(0.95, p.td)) + 0.005) };   // same λ weights as the sample game
   const WT = { a: W.a.reduce((x, y) => x + y, 0), h: W.h.reduce((x, y) => x + y, 0) };
   const cnt = new Map(), team = { a: 0, h: 0 }; let none = 0;
   for (let i = 0; i < s.n; i++) {
@@ -7819,10 +7831,10 @@ function sbNflTeams(ev, s) {
     }
     for (const p of list) { const reg = REG.players.get(playerKey(ev.sport, tid, p.id)); p.jersey = reg?.jersey || ''; const w = p.name.split(' ').filter(x => !/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(x)); p.short = w[w.length - 1] || p.name; }
     const qb = list.filter(p => p.slot === 'QB').sort((a, b) => b.att - a.att)[0] || list[0];
-    const rush = list.filter(p => p.car > 0.3 || /^RB/.test(p.slot)).sort((a, b) => b.car - a.car).slice(0, 4);
+    const rush = list.filter(p => p !== qb && (p.car > 0.3 || /^RB/.test(p.slot))).sort((a, b) => b.car - a.car).slice(0, 4);   // the QB joins the carry pool once, in runner()
     const tgt = list.filter(p => p.rec > 0.3 && p !== qb).sort((a, b) => b.rec - a.rec).slice(0, 6);
     if (!qb || !rush.length || !tgt.length) return null;
-    out[side] = { abbr, qb, rush, tgt, all: [qb, ...new Set([...rush, ...tgt].filter(p => p !== qb))], passRate: clamp((qb.att || 33) / ((qb.att || 33) + rush.reduce((a, p) => a + p.car, 0) + 1), 0.45, 0.68) };
+    out[side] = { abbr, qb, rush, tgt, all: [qb, ...new Set([...rush, ...tgt].filter(p => p !== qb))], passRate: clamp((qb.att || 33) / ((qb.att || 33) + rush.reduce((a, p) => a + p.car, 0) + (qb.car || 0) + 1), 0.45, 0.68) };
   }
   return out;
 }
@@ -7849,37 +7861,48 @@ function sbNflScript(ev, A, H, seed, T) {
   // 3. play-by-play for every drive
   const plays = [{ kind: 'toss', side: tossW, recv, t: 0 }], box = {};
   const N = order.length; let start = 25;
-  const runner = sd => pickW(T[sd].rush.concat(T[sd].qb.car > 1 ? [T[sd].qb] : []), p => p.car + 0.2);
+  const runner = sd => pickW(T[sd].rush.concat(T[sd].qb.car > 0.5 ? [T[sd].qb] : []), p => p.car + (p === T[sd].qb ? 0 : 0.2));
   const target = sd => pickW(T[sd].tgt, p => p.rec + 0.2);
   order.forEach(([sd, o], di) => {
     const t0 = di / N * per.n, t1 = (di + 1) / N * per.n, opp = sd === 'a' ? 'h' : 'a', drive = [];
     let y = clamp(start, 5, 80);
     const push = (p, extra = {}) => drive.push({ side: sd, y0: y, ...p, ...extra });
-    // the scorer is decided first so touchdowns go to players by their anytime-TD odds
-    const scorer = o.kind === 'td' ? pickW([T[sd].qb, ...T[sd].rush, ...T[sd].tgt].filter((p, i, a) => a.indexOf(p) === i), p => p.td + 0.01) : null;
-    const goal = o.kind === 'td' ? 100 : o.kind === 'fg' ? 62 + Math.floor(rng() * 20) : 0;
-    const nPlays = o.kind === 'td' || o.kind === 'fg' ? 4 + Math.floor(rng() * 6) : 2 + Math.floor(rng() * 4);
-    for (let k = 0; k < nPlays; k++) {
-      const last = k === nPlays - 1, pass = rng() < T[sd].passRate;
-      if (o.kind === 'td' && last) break;
-      let gain;
-      if ((o.kind === 'td' || o.kind === 'fg') && !last) gain = Math.max(1, Math.round((goal - y) / (nPlays - k) + gauss() * 4));
-      else gain = Math.round(pass ? (rng() < 0.62 ? 8 + gauss() * 6 : 0) : 3.5 + gauss() * 3.5);
-      gain = clamp(gain, -5, Math.max(0, (o.kind === 'td' ? 99 : 94) - y));
-      if (o.kind === 'safety' && last) { push({ kind: 'safetyplay', who: T[sd].qb, gain: -y - 1 }); y = 0; break; }
-      if (o.kind === 'int' && last) { const to = target(sd); push({ kind: 'int', qb: T[sd].qb, to }); break; }
-      if (o.kind === 'fum' && last) { push({ kind: 'fum', who: runner(sd) }); break; }
-      if (pass && (o.kind === 'td' || o.kind === 'fg') && !last && rng() < 0.3) { push({ kind: 'pass', qb: T[sd].qb, to: target(sd), comp: false, gain: 0 }); continue; }   // scoring drives throw incompletions too
-      if (pass) { const to = target(sd), comp = gain > 0; push({ kind: 'pass', qb: T[sd].qb, to, comp, gain: comp ? gain : 0 }); if (comp) y += gain; }
-      else { const who = runner(sd); push({ kind: 'run', who, gain }); y += gain; }
-      if (o.kind === 'fg' && y >= goal) break;
+    // the scorer is decided first so touchdowns go to players by their anytime-TD odds (as expected TDs, λ = −ln(1−p),
+    // so a 45% RB isn't squeezed toward a 6% pocket QB)
+    const scorer = o.kind === 'td' ? pickW([T[sd].qb, ...T[sd].rush, ...T[sd].tgt].filter((p, i, a) => a.indexOf(p) === i), p => -Math.log(1 - Math.min(0.95, p.td)) + 0.005) : null;
+    const isQb = scorer === T[sd].qb, viaPass = !!scorer && !isQb && (scorer.rec > scorer.car || !T[sd].rush.includes(scorer));
+    // how far out the scoring play starts: rushing TDs (QB keepers / sneaks especially) come from close in, passing TDs from further
+    const expo = m => -m * Math.log(1 - rng() * 0.999);
+    const tdDist = !scorer ? 0 : Math.min(100 - y, viaPass ? Math.round(3 + expo(12)) : Math.round(1 + expo(isQb ? 1.5 : 4.5)));
+    const goal = o.kind === 'td' ? 100 - tdDist : o.kind === 'fg' ? Math.max(y, 62 + Math.floor(rng() * 20)) : 0;
+    if (o.kind === 'td' || o.kind === 'fg') {
+      // a scoring drive: ~8 yards per gaining snap plus incompletions, runs ~4 and catches ~10 before scaling, so the yards (and who gets them)
+      // look like a real box score instead of a few 20-yard chunks
+      const need = Math.max(0, goal - y), nPre = need <= 0 ? 0 : clamp(Math.round(need / 8 + gauss() * 1.2), 1, 12), seq = [];
+      for (let k = 0; k < nPre; k++) {
+        if (rng() < T[sd].passRate) { const to = target(sd); if (rng() < 0.3) seq.push({ kind: 'pass', to, comp: false, w: 0 }); seq.push({ kind: 'pass', to: rng() < 0.33 ? target(sd) : to, comp: true, w: Math.max(2, 10 + gauss() * 5) }); }
+        else seq.push({ kind: 'run', who: runner(sd), w: Math.max(0.5, 4.2 + gauss() * 3) });
+      }
+      const W = seq.reduce((a, x) => a + x.w, 0) || 1; let left = need;
+      seq.forEach((x, k) => { if (!x.w) { push({ kind: 'pass', qb: T[sd].qb, to: x.to, comp: false, gain: 0 }); return; }
+        const isLast = !seq.slice(k + 1).some(z => z.w), g = isLast ? left : Math.min(left, Math.round(need * x.w / W)); left -= g;
+        if (x.kind === 'pass') push({ kind: 'pass', qb: T[sd].qb, to: x.to, comp: true, gain: g }); else push({ kind: 'run', who: x.who, gain: g });
+        y += g; });
+    } else {
+      const nPlays = 2 + Math.floor(rng() * 4);
+      for (let k = 0; k < nPlays; k++) {
+        const last = k === nPlays - 1, pass = rng() < T[sd].passRate;
+        let gain = Math.round(pass ? (rng() < 0.62 ? 8 + gauss() * 6 : 0) : 3.5 + gauss() * 3.5);
+        gain = clamp(gain, -5, Math.max(0, 94 - y));
+        if (o.kind === 'safety' && last) { push({ kind: 'safetyplay', who: T[sd].qb, gain: -y - 1 }); y = 0; break; }
+        if (o.kind === 'int' && last) { const to = target(sd); push({ kind: 'int', qb: T[sd].qb, to }); break; }
+        if (o.kind === 'fum' && last) { push({ kind: 'fum', who: runner(sd) }); break; }
+        if (pass) { const to = target(sd), comp = gain > 0; push({ kind: 'pass', qb: T[sd].qb, to, comp, gain: comp ? gain : 0 }); if (comp) y += gain; }
+        else { const who = runner(sd); push({ kind: 'run', who, gain }); y += gain; }
+      }
     }
-    // a field-goal drive must actually reach field-goal range (it used to stall and "kick" 70+ yards)
-    if (o.kind === 'fg' && y < goal - 3) { const g2 = goal - y;
-      if (rng() < T[sd].passRate) { const to = target(sd); push({ kind: 'pass', qb: T[sd].qb, to, comp: true, gain: g2 }); } else push({ kind: 'run', who: runner(sd), gain: g2 });
-      y += g2; }
     if (o.kind === 'td') {
-      const g = 100 - y, isQb = scorer === T[sd].qb, viaPass = !isQb && (scorer.rec > scorer.car || !T[sd].rush.includes(scorer));
+      const g = 100 - y;
       if (viaPass) push({ kind: 'pass', qb: T[sd].qb, to: scorer, comp: true, gain: g, td: true }); else push({ kind: 'run', who: scorer, gain: g, td: true });
       y = 100;
       if (o.pat === 'xp') push({ kind: 'xp', good: true }); else if (o.pat === 'miss') push({ kind: 'xp', good: false });
@@ -8672,8 +8695,8 @@ function clipCredit(box, x) {
   const B = p => box[p.id] || (box[p.id] = { pts: 0, reb: 0, ast: 0, stl: 0, blk: 0, to: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0 });
   if (x.kind === 'make') { const q = B(x.shooter); q.pts += x.pts + (x.and1 ? 1 : 0); q.fgm++; q.fga++; if (x.pts === 3) { q.tpm++; q.tpa++; } if (x.and1) { q.ftm++; q.fta++; }
     if (x.ast) B(x.ast).ast++; if (x.putback) { B(x.firstMiss).fga++; q.reb++; } return [x.shooter, x.ast, x.firstMiss]; }
-  if (x.kind === 'ft') { const q = B(x.shooter); q.pts += x.pts; q.ftm += x.pts; q.fta += x.of || 2; if (x.reb) B(x.reb.by).reb++; return [x.shooter, x.reb?.by]; }
-  if (x.kind === 'miss') { const q = B(x.shooter); q.fga++; if (x.three) q.tpa++; if (x.blk) B(x.blk).blk++; if (x.oreb) { B(x.oreb).reb++; B(x.second).fga++; } if (x.reb) B(x.reb.by).reb++; return [x.shooter, x.blk, x.oreb, x.second, x.reb?.by]; }
+  if (x.kind === 'ft') { const q = B(x.shooter); q.pts += x.pts; q.ftm += x.pts; q.fta += x.of || 2; if (x.reb && !x.reb.tm) B(x.reb.by).reb++; return [x.shooter, x.reb?.by]; }
+  if (x.kind === 'miss') { const q = B(x.shooter); q.fga++; if (x.three) q.tpa++; if (x.blk) B(x.blk).blk++; if (x.oreb) { B(x.oreb).reb++; B(x.second).fga++; } if (x.reb && !x.reb.tm) B(x.reb.by).reb++; return [x.shooter, x.blk, x.oreb, x.second, x.reb?.by]; }
   if (x.kind === 'to') { B(x.lost).to++; if (x.stl) B(x.stl).stl++; return [x.lost, x.stl]; }
   return [];
 }
