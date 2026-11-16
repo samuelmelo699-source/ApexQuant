@@ -7067,7 +7067,7 @@ function renderBreakdown(keepAnim) {
   const A = ev.homeAbbr, B = ev.awayAbbr, cfg = SPORTS[ev.sport];
   $('sbBody').innerHTML = `
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">1</span><h3>Matchup ratings</h3><span class="xs muted">the inputs the model uses · <span style="color:${SB_CORAL}">■ ${esc(B)}</span> <span style="color:${SB_TEAL}">■ ${esc(A)}</span></span></div><div id="sbRatings">${sbRatingsHtml(ev, s)}</div></div>
-    <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">2</span><h3>One sample sim</h3><button type="button" class="btn-soft xs" id="sbAgain">🎲 Simulate another</button><button type="button" class="btn-soft xs" id="sbClip" title="Make a 9:16 video of this game for TikTok / Reels">🎬 Export clip</button></div>
+    <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">2</span><h3>One sample sim</h3><button type="button" class="btn-soft xs" id="sbAgain">${sbTypSport(ev.sport) ? '↻ Replay' : '🎲 Simulate another'}</button><button type="button" class="btn-soft xs" id="sbClip" title="Make a 9:16 video of this game for TikTok / Reels">🎬 Export clip</button></div>
       <div id="sbBroad"></div><p class="sb-cap">One game proves nothing.</p></div>
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">3</span><h3>Every sim, by final margin</h3><button type="button" class="btn-soft xs" id="sbReplay">↻ Replay</button></div><div id="sbHist"></div></div>
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">4</span><h3>Results</h3></div><div id="sbCards">${sbCardsHtml(ev, s)}</div></div>
@@ -7180,7 +7180,7 @@ function sbBroadcast(ev, s) {
   const host = $('sbBroad'); if (!host) return;
   if (ev.sport === 'NFL' || ev.sport === 'CFB') { let T = null; try { T = sbNflTeams(ev, s); } catch {} if (T) { SBN.paused = false; SBN.done = false; return sbNflBroadcast(ev, s, T); } }
   if (ev.sport === 'NBA' || ev.sport === 'CBB') { let T = null; try { T = sbNbaTeams(ev, s); } catch {} if (T) { SBN.paused = false; SBN.done = false; return sbNbaBroadcast(ev, s, T); } }   // full players + box score
-  const n = s.n, rng = mulberry32((hashStr(ev.eventId) ^ (SB.pick * 2654435761)) >>> 0), idx = Math.floor(rng() * n);
+  const n = s.n, typ = sbTypSport(ev.sport) ? sbTypical(s) : null, idx = typ ? typ.idx : Math.floor(mulberry32((hashStr(ev.eventId) ^ (SB.pick * 2654435761)) >>> 0)() * n);
   const a = s.simA[idx], h = s.simH[idx], sc = sbGameScript(ev, a, h, (hashStr(ev.eventId) + idx) >>> 0), per = sc.per, sp = ev.sport;
   const nPl = sp === 'NBA' || sp === 'CBB' ? 5 : sp === 'NHL' ? 6 : 11;
   const fav = s.pHome >= s.pAway ? { ab: ev.homeAbbr, p: s.pHome } : { ab: ev.awayAbbr, p: s.pAway };
@@ -7189,7 +7189,7 @@ function sbBroadcast(ev, s) {
     <div class="sb-stage"><svg class="sb-court" viewBox="0 0 940 500" preserveAspectRatio="none">${sbCourtSvg(sp)}<g id="sbPlayers">${
       Array.from({ length: nPl * 2 }, (_, i) => { const home = i >= nPl; return `<g class="sb-pl"><ellipse rx="15" ry="6" cy="16" fill="rgba(0,0,0,.28)"/><circle r="13" fill="${home ? SB_TEAL : SB_CORAL}" stroke="${home ? '#0f766e' : '#9f1239'}" stroke-width="3"/><text y="5" text-anchor="middle" font-size="13" font-weight="800" fill="#0b1220" font-family="sans-serif">${(i % nPl) + 1}</text></g>`; }).join('')
     }<circle id="sbBall" r="7" fill="#f97316" stroke="#7c2d12" stroke-width="2"/></g><g id="sbPops"></g></svg></div>
-    <div class="sb-slip"><div class="xs muted">MODEL · ${n.toLocaleString()} SIMS</div><div><b>${esc(fav.ab)} to win</b> <span class="mono" style="color:#4ade80">${pct(fav.p)}</span></div><div class="xs muted">Sim #${(idx + 1).toLocaleString()} of ${n.toLocaleString()} shown</div></div>
+    <div class="sb-slip"><div class="xs muted">MODEL · ${n.toLocaleString()} SIMS</div><div><b>${esc(fav.ab)} to win</b> <span class="mono" style="color:#4ade80">${pct(fav.p)}</span></div><div class="xs muted">Sim #${(idx + 1).toLocaleString()} of ${n.toLocaleString()}${typ ? ` · ${sbTypNote(typ, n)}` : ' shown'}</div></div>
     <div class="sb-mini mono"><div><span>${esc(ev.awayAbbr)}</span><b id="sbMa">0</b></div><div><span>${esc(ev.homeAbbr)}</span><b id="sbMh">0</b></div><div class="xs" id="sbMp">${per.lab}1</div></div>
     <div class="sb-bug"><div class="sb-tm" style="--c:${SB_CORAL}"><span>${esc(ev.awayAbbr)}</span><b id="sbBa">0</b></div><div class="sb-tm" style="--c:${SB_TEAL}"><span>${esc(ev.homeAbbr)}</span><b id="sbBh">0</b></div>
       <div class="sb-clk"><span id="sbBp">${per.lab}1</span><b id="sbBc">${per.clock === 'up' ? "0'" : per.len + ':00'}</b></div><div class="sb-tick" id="sbTick">SIMULATED GAME · MODEL RATINGS ONLY · NO BETTING LINES</div></div>
@@ -7424,7 +7424,7 @@ function sbNbaBoxHtml(ev, T, box, five, side) {
     <tr class="tot"><td>Team</td><td class="b">${tot.pts}</td><td>${tot.reb}</td><td>${tot.ast}</td><td>${tot.tpm}</td><td>${tot.stl}</td><td>${tot.blk}</td><td class="muted">${tot.fgm}-${tot.fga}</td><td></td></tr></tbody></table></div></div>`;
 }
 function sbNbaBroadcast(ev, s, T) {
-  const host = $('sbBroad'), n = s.n, rng = mulberry32((hashStr(ev.eventId) ^ (SB.pick * 2654435761)) >>> 0), idx = Math.floor(rng() * n);
+  const host = $('sbBroad'), n = s.n, typ = sbTypSport(ev.sport) ? sbTypical(s) : null, idx = typ ? typ.idx : Math.floor(mulberry32((hashStr(ev.eventId) ^ (SB.pick * 2654435761)) >>> 0)() * n);
   const a = s.simA[idx], h = s.simH[idx], sc = sbNbaScript(ev, s, a, h, (hashStr(ev.eventId) + idx * 7919) >>> 0, T), per = sc.per;
   const fav = s.pHome >= s.pAway ? { ab: ev.homeAbbr, p: s.pHome } : { ab: ev.awayAbbr, p: s.pAway };
   const dot = (side, k) => { const c = side === 'h' ? SB_TEAL : SB_CORAL, d = side === 'h' ? '#0f766e' : '#9f1239';
@@ -7442,7 +7442,7 @@ function sbNbaBroadcast(ev, s, T) {
       <g id="sbRefs">${[0, 1, 2].map(k => `<g class="sb-ref" data-ref="${k}"><ellipse rx="12" ry="4" fill="rgba(0,0,0,.3)"/><rect x="-6" y="-13" width="4" height="13" rx="2" fill="#111827"/><rect x="2" y="-13" width="4" height="13" rx="2" fill="#111827"/><rect x="-10" y="-35" width="20" height="23" rx="5" fill="url(#sbStripe)" stroke="#111827" stroke-width="1.5"/><circle cy="-41" r="6" fill="#94a3b8" stroke="#475569"/></g>`).join('')}</g>
       <ellipse id="sbBallSh" rx="6" ry="2.5" fill="rgba(0,0,0,.4)"/><g id="sbPlayers">${[0, 1, 2, 3, 4].map(k => dot('a', k)).join('')}${[0, 1, 2, 3, 4].map(k => dot('h', k)).join('')}</g>
       <circle id="sbBall" r="6" fill="#f97316" stroke="#7c2d12" stroke-width="1.5"/><g id="sbPops"></g></svg></div>
-    <div class="sb-slip"><div class="xs muted">MODEL · ${n.toLocaleString()} SIMS</div><div><b>${esc(fav.ab)} to win</b> <span class="mono" style="color:#4ade80">${pct(fav.p)}</span></div><div class="xs muted">Sim #${(idx + 1).toLocaleString()} of ${n.toLocaleString()}</div></div>
+    <div class="sb-slip"><div class="xs muted">MODEL · ${n.toLocaleString()} SIMS</div><div><b>${esc(fav.ab)} to win</b> <span class="mono" style="color:#4ade80">${pct(fav.p)}</span></div><div class="xs muted">Sim #${(idx + 1).toLocaleString()} of ${n.toLocaleString()}${typ ? ` · ${sbTypNote(typ, n)}` : ''}</div></div>
     <div class="sb-mini mono"><div><span>${esc(ev.awayAbbr)}</span><b id="sbMa">0</b></div><div><span>${esc(ev.homeAbbr)}</span><b id="sbMh">0</b></div><div class="xs" id="sbMp">${per.lab}1</div></div>
     <div class="sb-feed" id="sbFeed"></div>
     ${(() => { const t = tipFor(ev); if (!t || !t.known) return ''; const r = j => j ? `${esc(j.name.split(' ').slice(-1)[0])} <span class="mono">${j.w}-${j.n - j.w}</span>` : '?'; const fav = t.pHome >= t.pAway ? ev.homeAbbr : ev.awayAbbr;
@@ -7936,7 +7936,7 @@ function sbNflBoxHtml(ev, T, box, side) {
   return `<div class="sb-box"><div class="sb-boxh" style="border-color:${col}"><b style="color:${col}">${esc(ab)}</b></div><div class="sb-tbl"><table class="xs mono"><thead><tr><th>Player</th><th title="completions/attempts, yards">Pass</th><th title="passing TDs / interceptions">TD/INT</th><th title="carries-yards">Rush</th><th title="catches/targets, yards">Rec</th><th>TD</th><th title="the model's projected yards">Proj</th></tr></thead><tbody>${t.all.map(row).join('')}</tbody></table></div></div>`;
 }
 function sbNflBroadcast(ev, s, T) {
-  const host = $('sbBroad'), n = s.n, rng = mulberry32((hashStr(ev.eventId) ^ (SB.pick * 2654435761)) >>> 0), idx = Math.floor(rng() * n);
+  const host = $('sbBroad'), n = s.n, typ = sbTypSport(ev.sport) ? sbTypical(s) : null, idx = typ ? typ.idx : Math.floor(mulberry32((hashStr(ev.eventId) ^ (SB.pick * 2654435761)) >>> 0)() * n);
   const A = s.simA[idx], H = s.simH[idx], sc = sbNflScript(ev, A, H, (hashStr(ev.eventId) + idx * 7919) >>> 0, T), per = sc.per;
   const fav = s.pHome >= s.pAway ? { ab: ev.homeAbbr, p: s.pHome } : { ab: ev.awayAbbr, p: s.pAway };
   const fig = (sd, k, named) => { const c = sd === 'h' ? SB_TEAL : SB_CORAL, d = sd === 'h' ? '#0f766e' : '#9f1239';
@@ -7950,7 +7950,7 @@ function sbNflBroadcast(ev, s, T) {
       <svg class="sb-sprites" id="sbSprites"><line id="sbLos" stroke="#60a5fa" stroke-width="3" opacity=".9"/><line id="sbFd" stroke="#facc15" stroke-width="3" opacity=".9"/>
       <g id="sbPlayers">${Array.from({ length: 11 }, (_, k) => fig('a', k, k >= 5)).join('')}${Array.from({ length: 11 }, (_, k) => fig('h', k, k >= 5)).join('')}</g>
       <ellipse id="sbBallSh" rx="5" ry="2" fill="rgba(0,0,0,.4)"/><ellipse id="sbBall" rx="7" ry="4.5" fill="#92400e" stroke="#451a03" stroke-width="1.5"/><g id="sbPops"></g></svg></div>
-    <div class="sb-slip"><div class="xs muted">MODEL · ${n.toLocaleString()} SIMS</div><div><b>${esc(fav.ab)} to win</b> <span class="mono" style="color:#4ade80">${pct(fav.p)}</span></div><div class="xs muted">Sim #${(idx + 1).toLocaleString()} of ${n.toLocaleString()}</div></div>
+    <div class="sb-slip"><div class="xs muted">MODEL · ${n.toLocaleString()} SIMS</div><div><b>${esc(fav.ab)} to win</b> <span class="mono" style="color:#4ade80">${pct(fav.p)}</span></div><div class="xs muted">Sim #${(idx + 1).toLocaleString()} of ${n.toLocaleString()}${typ ? ` · ${sbTypNote(typ, n)}` : ''}</div></div>
     <div class="sb-mini mono"><div><span>${esc(ev.awayAbbr)}</span><b id="sbMa">0</b></div><div><span>${esc(ev.homeAbbr)}</span><b id="sbMh">0</b></div><div class="xs" id="sbMp">${per.lab}1</div></div>
     <div class="sb-feed" id="sbFeed"></div>
     <div class="sb-jb" id="sbJb"><div class="sb-jbt">COIN TOSS</div><div><b style="color:${sc.tossW === 'a' ? SB_CORAL : SB_TEAL}">${esc(sc.tossW === 'a' ? ev.awayAbbr : ev.homeAbbr)}</b> wins and defers</div><div class="xs">${F ? `First TD: <b>${esc(F.pHome >= F.pAway ? ev.homeAbbr : ev.awayAbbr)} ${pct(Math.max(F.pHome, F.pAway), 0)}</b>` : `${esc(sc.recv === 'a' ? ev.awayAbbr : ev.homeAbbr)} receives`}</div></div>
@@ -8631,7 +8631,40 @@ function clipTypical(s) {
   for (let i = 0; i < n; i++) { const a = s.simA[i], h = s.simH[i], d = Math.abs(a - mA) + Math.abs(h - mH) + ((h > a) === favH && a !== h ? 0 : 3); if (d < bd) { bd = d; best = i; if (!d) break; } }
   return best;
 }
-const clipStrip = h => String(h || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+// NBA / NFL Sim Breakdown: the ONE sim to show instead of a random draw. Candidates = sims where the model's favourite wins
+// and the margin + total sit within a band of the model's medians (closest to the model). Among those, pick the score that
+// the most sims look like (same winner, margin and total within the same band), ties to the one nearest the medians.
+// Band = 0.35 SD of margin / total. One 2D prefix-sum over (margin, total), so it's O(n) on the 20,000 sims.
+function sbTypical(s) {
+  if (s._typ) return s._typ;
+  const n = s.n, favH = s.pHome >= s.pAway, mar = s.mar || Int16Array.from({ length: n }, (_, i) => s.simH[i] - s.simA[i]);
+  const tot = new Int16Array(n); let sM = 0, sM2 = 0, sT = 0, sT2 = 0;
+  for (let i = 0; i < n; i++) { tot[i] = s.simA[i] + s.simH[i]; sM += mar[i]; sM2 += mar[i] * mar[i]; sT += tot[i]; sT2 += tot[i] * tot[i]; }
+  const sdM = Math.sqrt(Math.max(0, sM2 / n - (sM / n) ** 2)), sdT = Math.sqrt(Math.max(0, sT2 / n - (sT / n) ** 2));
+  const bM = Math.max(1, Math.round(0.35 * sdM)), bT = Math.max(2, Math.round(0.35 * sdT));
+  const mM = s.medMargin ?? Int16Array.from(mar).sort()[Math.floor(n / 2)], mT = s.medTotal ?? Int16Array.from(tot).sort()[Math.floor(n / 2)];
+  const favWin = i => favH ? mar[i] > 0 : mar[i] < 0;
+  let m0 = 1e9, m1 = -1e9, t0 = 1e9, t1 = -1e9;
+  for (let i = 0; i < n; i++) { if (mar[i] < m0) m0 = mar[i]; if (mar[i] > m1) m1 = mar[i]; if (tot[i] < t0) t0 = tot[i]; if (tot[i] > t1) t1 = tot[i]; }
+  const W = m1 - m0 + 2, H = t1 - t0 + 2, P = new Int32Array(W * H);          // P[(m+1)*H + (t+1)] = fav-winning sims with margin ≤ m, total ≤ t
+  for (let i = 0; i < n; i++) if (favWin(i)) P[(mar[i] - m0 + 1) * H + (tot[i] - t0 + 1)]++;
+  for (let x = 1; x < W; x++) for (let y = 1; y < H; y++) P[x * H + y] += P[(x - 1) * H + y] + P[x * H + y - 1] - P[(x - 1) * H + y - 1];
+  const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const box = (ma, mb, ta, tb) => { ma = cl(ma - m0, 0, W - 2); mb = cl(mb - m0, 0, W - 2); ta = cl(ta - t0, 0, H - 2); tb = cl(tb - t0, 0, H - 2);
+    return P[(mb + 1) * H + tb + 1] - P[ma * H + tb + 1] - P[(mb + 1) * H + ta] + P[ma * H + ta]; };
+  let best = -1, bc = -1, bd = 1e9;
+  for (let pass = 0; pass < 2 && best < 0; pass++) for (let i = 0; i < n; i++) {
+    if (!favWin(i)) continue;
+    const dM = Math.abs(mar[i] - mM) / (sdM || 1), dT = Math.abs(tot[i] - mT) / (sdT || 1);
+    if (!pass && (Math.abs(mar[i] - mM) > bM || Math.abs(tot[i] - mT) > bT)) continue;   // pass 2 (rare): drop the band, keep the favourite winning
+    const c = box(mar[i] - bM, mar[i] + bM, tot[i] - bT, tot[i] + bT), d = dM + dT;
+    if (c > bc || (c === bc && d < bd)) { bc = c; bd = d; best = i; }
+  }
+  return (s._typ = best < 0 ? { idx: clipTypical(s), share: null, bM, bT } : { idx: best, share: bc / n, bM, bT });
+}
+const sbTypSport = sp => sp === 'NBA' || sp === 'NFL';
+const sbTypNote = (t, n) => t.share == null ? 'the result closest to the model' : `most typical result · ${pct(t.share, 0)} of the ${n.toLocaleString()} sims match it (same winner, margin ±${t.bM}, total ±${t.bT})`;
+const clipStrip =h => String(h || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 // timeline of the typical game: scoring plays (and NFL/NBA play text), scaled to [0,1]
 // NBA box score for the clip: every counting stat (incl. 3PA, FT, turnovers) credited play by play, and minutes from
 // who was on the floor (sbNbaFive) through the game, so team minutes add up to 5 × game length
@@ -8686,7 +8719,7 @@ function clipScript(ev, s, idx) {
   return out;
 }
 function clipData(ev, s) {
-  const idx = clipTypical(s), sc = clipScript(ev, s, idx), V = sbVegas(ev);
+  const idx = sbTypSport(ev.sport) ? sbTypical(s).idx : clipTypical(s), sc = clipScript(ev, s, idx), V = sbVegas(ev);
   const colA = clipColor(ev.awayColors, SB_CORAL), colH = clipColor(ev.homeColors, SB_TEAL);
   const mar = s.mar || Int16Array.from({ length: s.n }, (_, i) => s.simH[i] - s.simA[i]);
   // what the model says about players: NFL first TD (all sims), NBA top projected scorers, else none
