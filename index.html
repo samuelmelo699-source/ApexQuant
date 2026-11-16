@@ -7141,7 +7141,7 @@ function renderBreakdown(keepAnim) {
   const A = ev.homeAbbr, B = ev.awayAbbr, cfg = SPORTS[ev.sport];
   $('sbBody').innerHTML = `
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">1</span><h3>Matchup ratings</h3><span class="xs muted">the inputs the model uses · <span style="color:${SB_CORAL}">■ ${esc(B)}</span> <span style="color:${SB_TEAL}">■ ${esc(A)}</span></span></div><div id="sbRatings">${sbRatingsHtml(ev, s)}</div></div>
-    <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">2</span><h3>One sample sim</h3><button type="button" class="btn-soft xs" id="sbAgain">${sbTypSport(ev.sport) ? '↻ Replay' : '🎲 Simulate another'}</button><button type="button" class="btn-soft xs" id="sbClip" title="Make a 9:16 video of this game for TikTok / Reels">🎬 Export clip</button></div>
+    <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">2</span><h3>One sample sim</h3><button type="button" class="btn-soft xs" id="sbAgain">${sbTypSport(ev.sport) ? '↻ Replay' : '🎲 Simulate another'}</button>${sbTypSport(ev.sport) ? `<button type="button" class="btn-soft xs" id="sbRoll" title="Play a different one of the sims. 🎬 Export clip blends the game on screen with the model's average">🎲 Another sim</button><button type="button" class="btn-soft xs" id="sbTypBtn" title="Back to the most typical sim">🎯 Typical</button>` : ''}<button type="button" class="btn-soft xs" id="sbClip" title="Make a 9:16 video of this game for TikTok / Reels">🎬 Export clip</button></div>
       <div id="sbBroad"></div><p class="sb-cap">One game proves nothing.</p></div>
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">3</span><h3>Every sim, by final margin</h3><button type="button" class="btn-soft xs" id="sbReplay">↻ Replay</button></div><div id="sbHist"></div></div>
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">4</span><h3>Results</h3></div><div id="sbCards">${sbCardsHtml(ev, s)}</div></div>
@@ -7254,7 +7254,7 @@ function sbBroadcast(ev, s) {
   const host = $('sbBroad'); if (!host) return;
   if (ev.sport === 'NFL' || ev.sport === 'CFB') { let T = null; try { T = sbNflTeams(ev, s); } catch {} if (T) { SBN.paused = false; SBN.done = false; return sbNflBroadcast(ev, s, T); } }
   if (ev.sport === 'NBA' || ev.sport === 'CBB') { let T = null; try { T = sbNbaTeams(ev, s); } catch {} if (T) { SBN.paused = false; SBN.done = false; return sbNbaBroadcast(ev, s, T); } }   // full players + box score
-  const n = s.n, typ = sbTypSport(ev.sport) ? sbTypical(s) : null, idx = typ ? typ.idx : Math.floor(mulberry32((hashStr(ev.eventId) ^ (SB.pick * 2654435761)) >>> 0)() * n);
+  const n = s.n, typ = sbTypSport(ev.sport) && !SB.pick ? sbTypical(s) : null, idx = sbPickIdx(ev, s);
   const a = s.simA[idx], h = s.simH[idx], sc = sbGameScript(ev, a, h, (hashStr(ev.eventId) + idx) >>> 0), per = sc.per, sp = ev.sport;
   const nPl = sp === 'NBA' || sp === 'CBB' ? 5 : sp === 'NHL' ? 6 : 11;
   const fav = s.pHome >= s.pAway ? { ab: ev.homeAbbr, p: s.pHome } : { ab: ev.awayAbbr, p: s.pAway };
@@ -7510,7 +7510,7 @@ function sbNbaBoxHtml(ev, T, box, five, side) {
     <tr class="tot"><td>Team</td><td class="b">${tot.pts}</td><td>${tot.reb}</td><td>${tot.ast}</td><td>${tot.tpm}</td><td>${tot.stl}</td><td>${tot.blk}</td><td class="muted">${tot.fgm}-${tot.fga}</td><td></td></tr></tbody></table></div></div>`;
 }
 function sbNbaBroadcast(ev, s, T) {
-  const host = $('sbBroad'), n = s.n, typ = sbTypSport(ev.sport) ? sbTypical(s) : null, idx = typ ? typ.idx : Math.floor(mulberry32((hashStr(ev.eventId) ^ (SB.pick * 2654435761)) >>> 0)() * n);
+  const host = $('sbBroad'), n = s.n, typ = sbTypSport(ev.sport) && !SB.pick ? sbTypical(s) : null, idx = sbPickIdx(ev, s);
   const a = s.simA[idx], h = s.simH[idx], sc = sbNbaScript(ev, s, a, h, (hashStr(ev.eventId) + idx * 7919) >>> 0, T), per = sc.per;
   const fav = s.pHome >= s.pAway ? { ab: ev.homeAbbr, p: s.pHome } : { ab: ev.awayAbbr, p: s.pAway };
   const dot = (side, k) => { const c = side === 'h' ? SB_TEAL : SB_CORAL, d = side === 'h' ? '#0f766e' : '#9f1239';
@@ -8033,7 +8033,7 @@ function sbNflBoxHtml(ev, T, box, side) {
   return `<div class="sb-box"><div class="sb-boxh" style="border-color:${col}"><b style="color:${col}">${esc(ab)}</b></div><div class="sb-tbl"><table class="xs mono"><thead><tr><th>Player</th><th title="completions/attempts, yards">Pass</th><th title="passing TDs / interceptions">TD/INT</th><th title="carries-yards">Rush</th><th title="catches/targets, yards">Rec</th><th>TD</th><th title="the model's projected yards">Proj</th></tr></thead><tbody>${t.all.map(row).join('')}</tbody></table></div></div>`;
 }
 function sbNflBroadcast(ev, s, T) {
-  const host = $('sbBroad'), n = s.n, typ = sbTypSport(ev.sport) ? sbTypical(s) : null, idx = typ ? typ.idx : Math.floor(mulberry32((hashStr(ev.eventId) ^ (SB.pick * 2654435761)) >>> 0)() * n);
+  const host = $('sbBroad'), n = s.n, typ = sbTypSport(ev.sport) && !SB.pick ? sbTypical(s) : null, idx = sbPickIdx(ev, s);
   const A = s.simA[idx], H = s.simH[idx], sc = sbNflScript(ev, A, H, (hashStr(ev.eventId) + idx * 7919) >>> 0, T), per = sc.per;
   const fav = s.pHome >= s.pAway ? { ab: ev.homeAbbr, p: s.pHome } : { ab: ev.awayAbbr, p: s.pAway };
   const fig = (sd, k, named) => { const c = sd === 'h' ? SB_TEAL : SB_CORAL, d = sd === 'h' ? '#0f766e' : '#9f1239';
@@ -8722,6 +8722,25 @@ function clipColor(cols, fb) {
   return fb;
 }
 // the "most typical" sim: each team at its median score, the model's favourite winning; else the closest one
+// which sim the Sim Breakdown shows: NBA/NFL start on the most typical one; 🎲 Another sim rolls a random one (SB.pick)
+function sbPickIdx(ev, s) {
+  if (sbTypSport(ev.sport) && !SB.pick) return sbTypical(s).idx;
+  return Math.floor(mulberry32((hashStr(ev.eventId) ^ (SB.pick * 2654435761)) >>> 0)() * s.n);
+}
+// Export score = the sim on screen blended 50/50 with the model's 20,000-sim average (total and margin averaged
+// separately), keeping the on-screen sim's winner. "Feel" (the game you liked) + model data.
+function clipBlend(ev, s, idx) {
+  const a0 = s.simA[idx], h0 = s.simH[idx], nfl = ev.sport === 'NFL' || ev.sport === 'CFB', draws = SPORTS[ev.sport]?.draws;
+  const m0 = h0 - a0, mAvg = s.avgHome - s.avgAway, minM = nfl ? 3 : 1;
+  const T = Math.round(((a0 + h0) + (s.avgAway + s.avgHome)) / 2);
+  let M = (m0 + mAvg) / 2;
+  const sign = m0 !== 0 ? Math.sign(m0) : Math.sign(mAvg) || 1;
+  if (!(draws && m0 === 0)) { if (Math.sign(M) !== sign || Math.abs(M) < minM) M = sign * minM; }
+  M = Math.round(M); if ((T + M) % 2) M += sign;      // whole-number scores
+  let H = (T + M) / 2, A = T - H;
+  if (nfl) { if (A === 1) A = 2; if (H === 1) H = 2; }
+  return { A: Math.max(0, A), H: Math.max(0, H), a0, h0 };
+}
 function clipTypical(s) {
   const n = s.n, med = arr => { const c = Int16Array.from(arr).sort(); return c[Math.floor(n / 2)]; }, mA = med(s.simA), mH = med(s.simH), favH = s.pHome >= s.pAway;
   let best = 0, bd = 1e9;
@@ -8792,8 +8811,8 @@ function clipNflBox(ev, T, sc) {
   const final = {}, to = {}; for (const p of sc.plays) if (p.kind !== 'toss') clipNflCredit(final, to, p);
   return { T, plays: sc.plays, text: sc.plays.map(p => clipStrip(sbNflText(p, ev))), final, to };
 }
-function clipScript(ev, s, idx) {
-  const A = s.simA[idx], H = s.simH[idx], seed = (hashStr(ev.eventId) + idx * 7919) >>> 0, out = { A, H, items: [], per: SB_PERIODS(ev.sport), line: null };
+function clipScript(ev, s, idx, tgt = null) {
+  const A = tgt?.A ?? s.simA[idx], H = tgt?.H ?? s.simH[idx], seed = (hashStr(ev.eventId) + idx * 7919) >>> 0, out = { A, H, items: [], per: SB_PERIODS(ev.sport), line: null };
   const ab = sd => sd === 'a' ? ev.awayAbbr : ev.homeAbbr;
   try {
     if (ev.sport === 'NFL' || ev.sport === 'CFB') { const T = sbNflTeams(ev, s); if (T) { const sc = sbNflScript(ev, A, H, seed, T); out.per = sc.per; out.line = sc.line;
@@ -8816,7 +8835,10 @@ function clipScript(ev, s, idx) {
   return out;
 }
 function clipData(ev, s) {
-  const idx = sbTypSport(ev.sport) ? sbTypical(s).idx : clipTypical(s), sc = clipScript(ev, s, idx), V = sbVegas(ev);
+  // the game on screen (typical, or the one you rolled) blended with the 20k-sim average → the exported game
+  const idx = sbTypSport(ev.sport) ? sbPickIdx(ev, s) : clipTypical(s), blend = sbTypSport(ev.sport) ? clipBlend(ev, s, idx) : null;
+  const sc = clipScript(ev, s, idx, blend), V = sbVegas(ev);
+  const label = blend ? (SB.pick ? 'YOUR SIM + THE MODEL' : 'THE MODEL\'S GAME') : 'THE MOST TYPICAL GAME';
   const colA = clipColor(ev.awayColors, SB_CORAL), colH = clipColor(ev.homeColors, SB_TEAL);
   const mar = s.mar || Int16Array.from({ length: s.n }, (_, i) => s.simH[i] - s.simA[i]);
   // what the model says about players: NFL first TD (all sims), NBA top projected scorers, else none
@@ -8826,7 +8848,7 @@ function clipData(ev, s) {
     else if (ev.sport === 'NBA' || ev.sport === 'CBB') { const r = (s.players || []).filter(x => x.market === 'nba_pts' && x.status !== 'out').sort((a, b) => b.mean - a.mean).slice(0, 3); if (r.length) stars = { title: 'TOP PROJECTED SCORERS', rows: r.map(x => [x.name, x.team, `${x.mean.toFixed(1)} pts`]) }; }
   } catch {}
   const times = { ...CLIP_T, ...(sc.nba || sc.nfl ? { game: 18, final: 5, box: 8 } : { box: 0 }) };   // NBA/NFL: longer game (live box / field) + a box-score page
-  return { ev, s, idx, sc, V, colA, colH, mar, stars, times };
+  return { ev, s, idx, sc, V, colA, colH, mar, stars, times, blend, label };
 }
 function clipDraw(X, D, t) {
   const { ev, s, sc } = D, W = CLIP_W, H = CLIP_H, F = CLIP_FONT, A = ev.awayAbbr, Hm = ev.homeAbbr, cA = D.colA, cH = D.colH;
@@ -8977,7 +8999,7 @@ function clipDraw(X, D, t) {
   //      2nd half switches to the stats views below (NBA live box score, NFL field + leaders).
   if ((NB || NF) && !done && tg < 0.5) {
     const tq = Math.min(per.n - 1e-6, tg * per.n);
-    txt('THE MOST TYPICAL GAME · 1ST HALF', W / 2, 205, 30, 900, '#facc15', 'center');
+    txt(`${D.label} · 1ST HALF`, W / 2, 205, 30, 900, '#facc15', 'center');
     const sy = 230; card(60, sy, W - 120, 170);
     rr(60, sy, (W - 120) / 2 - 80, 170, 26); X.fillStyle = cA + '40'; X.fill(); rr(W / 2 + 80, sy, (W - 120) / 2 - 80, 170, 26); X.fillStyle = cH + '40'; X.fill();
     txt(A, 100, sy + 70, 46, 900, '#fff'); txt(String(a), W / 2 - 110, sy + 135, 100, 900, '#fff', 'right');
@@ -9061,7 +9083,7 @@ function clipDraw(X, D, t) {
     NB.plays.forEach((x, i) => { if (x.t > tq) return; for (const p of clipCredit(box, x)) if (p) lastAt[p.id] = x.t; last2.push(i); });
     last2 = last2.slice(-3);
     const hot = new Set(Object.keys(lastAt).filter(id => (tq - lastAt[id]) / per.n * TT.game < 0.7));
-    txt(tg < 0.5 ? 'THE MOST TYPICAL GAME' : 'THE MOST TYPICAL GAME · 2ND HALF', W / 2, 205, 30, 900, '#facc15', 'center');
+    txt(tg < 0.5 ? D.label : `${D.label} · 2ND HALF`, W / 2, 205, 30, 900, '#facc15', 'center', W - 120);
     const sy = 230; card(60, sy, W - 120, 170);
     rr(60, sy, (W - 120) / 2 - 80, 170, 26); X.fillStyle = cA + '40'; X.fill(); rr(W / 2 + 80, sy, (W - 120) / 2 - 80, 170, 26); X.fillStyle = cH + '40'; X.fill();
     txt(A, 100, sy + 70, 46, 900, '#fff'); txt(String(a), W / 2 - 110, sy + 135, 100, 900, '#fff', 'right');
@@ -9121,7 +9143,7 @@ function clipDraw(X, D, t) {
     let ci = 0; for (let i = 1; i < P.length; i++) { if (P[i].t > tq) break; ci = i; }
     for (let i = 1; i <= ci; i++) for (const p of clipNflCredit(box, to, P[i])) if (p) lastAt[p.id] = P[i].t;
     const hot = new Set(Object.keys(lastAt).filter(id => (tq - lastAt[id]) / per.n * TT.game < 0.7));
-    txt(tg < 0.5 ? 'THE MOST TYPICAL GAME' : 'THE MOST TYPICAL GAME · 2ND HALF', W / 2, 205, 30, 900, '#facc15', 'center');
+    txt(tg < 0.5 ? D.label : `${D.label} · 2ND HALF`, W / 2, 205, 30, 900, '#facc15', 'center', W - 120);
     const sy = 230; nflScore(sy, true);
     txt(A, 100, sy + 70, 46, 900, '#fff'); txt(String(a), W / 2 - 110, sy + 135, 100, 900, '#fff', 'right');
     txt(Hm, W - 100, sy + 70, 46, 900, '#fff', 'right'); txt(String(h), W / 2 + 110, sy + 135, 100, 900, '#fff');
@@ -9182,7 +9204,7 @@ function clipDraw(X, D, t) {
       txt(String(tot), 240 + cw * (per.n + 0.5), yy, 40, 900, '#fff', 'center'); });
     return;
   }
-  if (!done) txt('THE MOST TYPICAL GAME', W / 2, 230, 32, 900, '#facc15', 'center');
+  if (!done) txt(D.label, W / 2, 230, 32, 900, '#facc15', 'center');
   // scoreboard
   const sbY = done ? 300 : 270; card(60, sbY, W - 120, 220);
   rr(60, sbY, (W - 120) / 2 - 70, 220, 26); X.fillStyle = cA + '40'; X.fill(); rr(W / 2 + 70, sbY, (W - 120) / 2 - 70, 220, 26); X.fillStyle = cH + '40'; X.fill();
@@ -9219,7 +9241,8 @@ function clipDraw(X, D, t) {
   const y0 = fy + 380; card(60, y0, W - 120, 300);
   txt(`Model average: ${A} ${s.avgAway.toFixed(1)} – ${s.avgHome.toFixed(1)} ${Hm}`, W / 2, y0 + 70, 34, 800, '#cbd5e1', 'center', W - 180);
   txt(`${Hm} win ${pct(s.pHome, 1)}`, W / 2 - 200, y0 + 160, 50, 900, cH, 'center'); txt(`${A} win ${pct(s.pAway, 1)}`, W / 2 + 200, y0 + 160, 50, 900, cA, 'center');
-  txt(`This was sim #${(D.idx + 1).toLocaleString()} of ${s.n.toLocaleString()} · the result closest to the typical score`, W / 2, y0 + 240, 24, 600, '#94a3b8', 'center', W - 180);
+  txt(D.blend ? `Sim #${(D.idx + 1).toLocaleString()} (${A} ${D.blend.a0}–${D.blend.h0} ${Hm}) blended with the ${s.n.toLocaleString()}-sim average`
+    : `This was sim #${(D.idx + 1).toLocaleString()} of ${s.n.toLocaleString()} · the result closest to the typical score`, W / 2, y0 + 240, 24, 600, '#94a3b8', 'center', W - 180);
   if (u > 1) { const kk = eo((u - 1) / 0.5); X.globalAlpha = kk; rr(140, H - 230, W - 280, 120, 60); const gg = X.createLinearGradient(140, 0, W - 140, 0); gg.addColorStop(0, '#10b981'); gg.addColorStop(1, '#0ea5e9'); X.fillStyle = gg; X.fill(); txt('Who you got?', W / 2, H - 152, 48, 900, '#04120c', 'center'); }
   X.globalAlpha = 1;
 }
@@ -9275,7 +9298,9 @@ function sbInit() {
     const g = e.target.closest('[data-sbev]');
     if (g) { SB.eid = g.dataset.sbev; APP.eventId = SB.eid; renderBreakdown(); return; }
     if (e.target.closest('#sbClip')) { clipOpen(); return; }
-    if (e.target.closest('#sbAgain')) { SB.pick++; const ev = sbEvent(); if (ev && SB.sim) sbBroadcast(ev, SB.sim); return; }
+    if (e.target.closest('#sbAgain')) { const ev = sbEvent(); if (ev && !sbTypSport(ev.sport)) SB.pick++; if (ev && SB.sim) sbBroadcast(ev, SB.sim); return; }   // NBA/NFL: Replay = same sim
+    if (e.target.closest('#sbRoll')) { SB.pick++; const ev = sbEvent(); if (ev && SB.sim) sbBroadcast(ev, SB.sim); return; }
+    if (e.target.closest('#sbTypBtn')) { SB.pick = 0; const ev = sbEvent(); if (ev && SB.sim) sbBroadcast(ev, SB.sim); return; }
     const c = e.target.closest('[data-sbc]');
     if (c) { const v = c.dataset.sbc;
       if (v === 'pause') { if (!SBN.done) { SBN.paused = true; $('sbPause')?.classList.add('on'); $('sbPlay')?.classList.remove('on'); } }
