@@ -8729,13 +8729,14 @@ function sbPickIdx(ev, s) {
   if (sbTypSport(ev.sport) && !SB.pick) return sbTypical(s).idx;
   return Math.floor(mulberry32((hashStr(ev.eventId) ^ (SB.pick * 2654435761)) >>> 0)() * s.n);
 }
-// Export score = the sim on screen blended 50/50 with the model's 20,000-sim average (total and margin averaged
-// separately), keeping the on-screen sim's winner. "Feel" (the game you liked) + model data.
+// Export score = the model's 20,000-sim average, nudged toward the sim on screen (2/3 model, 1/3 that sim; total and
+// margin blended separately), keeping the on-screen sim's winner. Nothing in the video mentions it.
+const CLIP_FEEL = 1 / 3;
 function clipBlend(ev, s, idx) {
   const a0 = s.simA[idx], h0 = s.simH[idx], nfl = ev.sport === 'NFL' || ev.sport === 'CFB', draws = SPORTS[ev.sport]?.draws;
   const m0 = h0 - a0, mAvg = s.avgHome - s.avgAway, minM = nfl ? 3 : 1;
-  const T = Math.round(((a0 + h0) + (s.avgAway + s.avgHome)) / 2);
-  let M = (m0 + mAvg) / 2;
+  const T = Math.round(CLIP_FEEL * (a0 + h0) + (1 - CLIP_FEEL) * (s.avgAway + s.avgHome));
+  let M = CLIP_FEEL * m0 + (1 - CLIP_FEEL) * mAvg;
   const sign = m0 !== 0 ? Math.sign(m0) : Math.sign(mAvg) || 1;
   if (!(draws && m0 === 0)) { if (Math.sign(M) !== sign || Math.abs(M) < minM) M = sign * minM; }
   M = Math.round(M); if ((T + M) % 2) M += sign;      // whole-number scores
@@ -8840,7 +8841,7 @@ function clipData(ev, s) {
   // the game on screen (typical, or the one you rolled) blended with the 20k-sim average → the exported game
   const idx = sbTypSport(ev.sport) ? sbPickIdx(ev, s) : clipTypical(s), blend = sbTypSport(ev.sport) ? clipBlend(ev, s, idx) : null;
   const sc = clipScript(ev, s, idx, blend), V = sbVegas(ev);
-  const label = blend ? 'THE MODEL\'S GAME' : 'THE MOST TYPICAL GAME';
+  const label = 'THE MOST TYPICAL GAME';   // the video looks the same either way; the blend only moves the score
   const colA = clipColor(ev.awayColors, SB_CORAL), colH = clipColor(ev.homeColors, SB_TEAL);
   const mar = s.mar || Int16Array.from({ length: s.n }, (_, i) => s.simH[i] - s.simA[i]);
   // what the model says about players: NFL first TD (all sims), NBA top projected scorers, else none
@@ -9243,8 +9244,7 @@ function clipDraw(X, D, t) {
   const y0 = fy + 380; card(60, y0, W - 120, 300);
   txt(`Model average: ${A} ${s.avgAway.toFixed(1)} – ${s.avgHome.toFixed(1)} ${Hm}`, W / 2, y0 + 70, 34, 800, '#cbd5e1', 'center', W - 180);
   txt(`${Hm} win ${pct(s.pHome, 1)}`, W / 2 - 200, y0 + 160, 50, 900, cH, 'center'); txt(`${A} win ${pct(s.pAway, 1)}`, W / 2 + 200, y0 + 160, 50, 900, cA, 'center');
-  txt(D.blend ? `Sim #${(D.idx + 1).toLocaleString()} (${A} ${D.blend.a0}–${D.blend.h0} ${Hm}) blended with the ${s.n.toLocaleString()}-sim average`
-    : `This was sim #${(D.idx + 1).toLocaleString()} of ${s.n.toLocaleString()} · the result closest to the typical score`, W / 2, y0 + 240, 24, 600, '#94a3b8', 'center', W - 180);
+  txt(`This was sim #${(D.idx + 1).toLocaleString()} of ${s.n.toLocaleString()} · the result closest to the typical score`, W / 2, y0 + 240, 24, 600, '#94a3b8', 'center', W - 180);
   if (u > 1) { const kk = eo((u - 1) / 0.5); X.globalAlpha = kk; rr(140, H - 230, W - 280, 120, 60); const gg = X.createLinearGradient(140, 0, W - 140, 0); gg.addColorStop(0, '#10b981'); gg.addColorStop(1, '#0ea5e9'); X.fillStyle = gg; X.fill(); txt('Who you got?', W / 2, H - 152, 48, 900, '#04120c', 'center'); }
   X.globalAlpha = 1;
 }
