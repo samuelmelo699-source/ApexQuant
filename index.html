@@ -2155,7 +2155,9 @@ function simulate(ev, P) {
 const LOG_STATS = {
   nba_pts: ['points'], nba_reb: ['totalRebounds', 'rebounds'], nba_ast: ['assists'], nba_3pm: ['threePointFieldGoalsMade', 'threePointsMade'], nba_blk: ['blocks'], nba_stl: ['steals'],
   pass_yds: ['passingYards'], pass_td: ['passingTouchdowns'], pass_int: ['interceptions'], pass_cmp: ['completions'], pass_att: ['passingAttempts'],
-  rush_yds: ['rushingYards'], rush_att: ['rushingAttempts'], rec: ['receptions'], rec_yds: ['receivingYards']
+  rush_yds: ['rushingYards'], rush_att: ['rushingAttempts'], rec: ['receptions'], rec_yds: ['receivingYards'],
+  // NHL: only for hit rates (Prop Finder) — NHL projections don't use game logs (see `add` in playerMarkets)
+  nhl_pts: ['points'], nhl_ast: ['assists'], nhl_goals: ['goals'], nhl_sog: ['shotsTotal', 'shots', 'shotsOnGoal'], nhl_saves: ['saves']
 };
 const LOG_SUMS = { nba_sb: ['nba_stl', 'nba_blk'], nba_pra: ['nba_pts', 'nba_reb', 'nba_ast'], nba_pr: ['nba_pts', 'nba_reb'], nba_pa: ['nba_pts', 'nba_ast'], nba_ra: ['nba_reb', 'nba_ast'], rush_rec_yds: ['rush_yds', 'rec_yds'] };
 const ENV_ALPHA = { pass_int: 0, rec: 0.3, rush_att: 0.3, pass_att: 0.3, nba_reb: 0.3 };
@@ -2237,7 +2239,7 @@ function nflTdLog(pid, qb) {   // per-game TDs scored (rush + receiving; QBs: ru
 async function ensureLogs(events) {
   const want = [];
   for (const ev of events) {
-    if (ev.sport !== 'NBA' && ev.sport !== 'NFL') continue;
+    if (ev.sport !== 'NBA' && ev.sport !== 'NFL' && ev.sport !== 'NHL') continue;   // NHL: hit rates only
     for (const tid of [ev.awayTeamId, ev.homeTeamId]) for (const s of buildSlots(ev.sport, tid, ev)) {
       const k = s.player && `${ev.sport}:${s.player.playerId}`;
       if (k && !(REG.logs[k] && Date.now() - REG.logs[k].t < 6 * 3600e3) && !want.some(w => w.k === k)) want.push({ k, sport: ev.sport, pid: s.player.playerId });
@@ -2304,7 +2306,7 @@ function playerMarkets(ev, sim) {
     const add = (s, market, label, mean, sd, dist) => {
       const p = s.player;
       let basis = 'role';
-      const lg = logSeries(sport, p.playerId, market);
+      const lg = sport === 'NHL' ? null : logSeries(sport, p.playerId, market);   // NHL model stays on season stats (logs are for hit rates)
       if (lg) {
         const env = Math.pow(clamp(pts / teamAvg, 0.6, 1.5), ENV_ALPHA[market] ?? 0.5) * roleOf(s);
         const obs = lg.mean * env, prior = mean > 0 ? mean : obs;
@@ -3243,7 +3245,7 @@ const PASSING = new Set(['pass_yds', 'pass_td', 'pass_cmp', 'pass_att', 'rec', '
 function logValues(sport, pid, market) {
   const lg = REG.logs[`${sport}:${pid}`];
   if (!lg?.games?.length) return null;
-  const base = market === 'nba_20' || market === 'nba_30' ? 'nba_pts' : market === 'nhl_goal' ? null : market;
+  const base = market === 'nba_20' || market === 'nba_30' ? 'nba_pts' : market === 'nhl_goal' ? 'nhl_goals' : market;   // anytime goal = goals ≥ 1
   const games = lg.games.filter(g => sport !== 'NBA' || (statFrom(g.names, g.stats, ['minutes']) ?? 1) > 0).slice(0, 10);
   const out = [];
   for (const g of games) {
@@ -3257,7 +3259,7 @@ function logValues(sport, pid, market) {
 function logAll(sport, pid, market) {
   const lg = REG.logs[`${sport}:${pid}`];
   if (!lg?.games?.length) return null;
-  const base = market === 'nba_20' || market === 'nba_30' ? 'nba_pts' : market === 'nhl_goal' ? null : market;
+  const base = market === 'nba_20' || market === 'nba_30' ? 'nba_pts' : market === 'nhl_goal' ? 'nhl_goals' : market;   // anytime goal = goals ≥ 1
   if (!base) return null;
   const out = [];
   for (const g of lg.games) {
