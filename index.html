@@ -344,7 +344,10 @@
 .pf-ev{font-family:var(--mono);font-weight:900;font-size:.95rem;color:var(--text)}.pf-ev span{font-family:inherit;font-weight:400;font-size:.62rem;color:var(--muted)}.pf-ev.up{color:#4ade80}.pf-ev.dn{color:#fb7185}
 .pf-dots{display:flex;gap:3px}.pf-dots i{width:8px;height:8px;border-radius:2px;background:var(--line-2)}.pf-dots i.w{background:#22c55e}.pf-dots i.l{background:#f43f5e;opacity:.75}.pf-dots i.push{background:#94a3b8}
 .pf-btns{display:flex;gap:.3rem}.pf-ib{border:1px solid var(--line-2);background:none;color:var(--muted);border-radius:8px;padding:.32rem .55rem;font-size:.75rem;cursor:pointer}.pf-ib.on,.pf-ib:hover{color:var(--text);border-color:var(--text)}
-.pf-edit,.pf-whybox{grid-column:1/-1}.pf-edit{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-end;padding-top:.45rem;border-top:1px dashed var(--line-2)}.pf-edit label{display:flex;flex-direction:column;font-size:.68rem;color:var(--muted);gap:.15rem}.pf-edit input{width:84px}
+.pf-edit,.pf-whybox,.pf-hitrow{grid-column:1/-1}
+.pf-hitrow{display:grid;grid-template-columns:auto 1fr;gap:.6rem;align-items:center;font-size:.72rem;color:var(--muted)}.pf-hitrow .ol-hits{margin-top:0;max-width:420px}
+@media (max-width:900px){.pf-hitrow{grid-template-columns:1fr}}
+.pf-num{display:inline-flex;align-items:center;gap:.3rem;font-size:.75rem;color:var(--muted)}.pf-num input{width:64px}.pf-edit{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-end;padding-top:.45rem;border-top:1px dashed var(--line-2)}.pf-edit label{display:flex;flex-direction:column;font-size:.68rem;color:var(--muted);gap:.15rem}.pf-edit input{width:84px}
 .pf-whybox{padding-top:.5rem;border-top:1px dashed var(--line-2)}.pf-whybox .why-box{max-width:none;position:static}
 @media (max-width:900px){.pf-row{grid-template-columns:1fr auto;grid-template-areas:"who pick" "proj proj" "price ev" "hit btns"}.pf-who{grid-area:who}.pf-pick{grid-area:pick;align-items:flex-end}.pf-proj{grid-area:proj}.pf-price{grid-area:price;flex-direction:row;gap:.4rem;align-items:baseline}.pf-ev{grid-area:ev;align-items:flex-end}.pf-hit{grid-area:hit;flex-direction:row;align-items:center;gap:.5rem}.pf-btns{grid-area:btns;justify-content:flex-end}.pf-view{margin-left:0}}
 /* ---- Prop Finder highlights ---- */
@@ -675,6 +678,10 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         <label class="pf-tog"><input type="checkbox" id="pfPriced"><span>Priced only</span></label>
         <label class="pf-tog" title="Only the most likely prop to hit in each category (points, rebounds…) for every game"><input type="checkbox" id="pfBestOnly"><span>🔥 Best per game</span></label>
         <label class="pf-tog" title="The 10 best props in each category (points, rebounds, passing yards…) across the whole slate, ranked by the Sort choice"><input type="checkbox" id="pfTop10"><span>🏆 Top 10 per stat</span></label>
+        <select id="pfHitWin" aria-label="Hit-rate window" title="Hit-rate window: used by the hit-rate sort and the min hit rate / min games filters"><option value="L5">Hits: L5</option><option value="L10">Hits: L10</option><option value="L15">Hits: L15</option><option value="S">Hits: Season</option></select>
+        <select id="pfMinHit" aria-label="Min hit rate"><option value="0">Min hit: off</option><option value="50">Min hit 50%+</option><option value="60">Min hit 60%+</option><option value="70">Min hit 70%+</option><option value="80">Min hit 80%+</option><option value="90">Min hit 90%+</option></select>
+        <label class="pf-num">Min games<input id="pfMinGames" type="number" min="0" step="1" class="mono" placeholder="0"></label>
+        <label class="pf-num">Odds<input id="pfMinOdds" type="number" step="10" class="mono" placeholder="min"><span>to</span><input id="pfMaxOdds" type="number" step="10" class="mono" placeholder="max"></label>
         <div class="pf-view" role="group" aria-label="Layout"><button type="button" data-pfview="cards">Cards</button><button type="button" data-pfview="table">Table</button></div>
       </div>
       <select id="pfMarket" class="hidden" aria-hidden="true"></select>
@@ -1060,6 +1067,9 @@ const STORE = (() => {
   const base = { ratings: {}, picks: {}, statusOv: {}, lines: {}, propBook: {}, tdBook: {}, anchor: true, hfa: {} };
   let st; try { st = Object.assign(base, JSON.parse(localStorage.getItem(STORE_KEY) || '{}')); } catch { st = base; }
   st.anchor = false;      // the model never starts from the betting lines: stats + ratings only
+  // Nov 2026: the name matcher could hand one player another's line (Davion ← Donovan Mitchell). Drop every auto-filled
+  // line once; the next sportsbook refresh fills them again with the stricter matcher. Lines typed by hand are kept.
+  if (!st.afNameFix) { for (const k of Object.keys(st.propBook || {})) if (st.propBook[k]?.auto === true) delete st.propBook[k]; st.afNameFix = 1; }
   return st;
 })();
 let saveTimer = null;
@@ -2396,6 +2406,11 @@ function playerMarkets(ev, sim) {
   try { applyMatchupLayer(ev, sim, out); } catch (e) { console.warn('matchup layer', e); }
   if (sport === 'NFL') nflTdBudget(ev, sim, out);
   try { out.derived = derivedMarkets(out, sport); } catch (e) { out.derived = []; }
+  // NBA Stl + Blk: the player's projected steals + blocks (Poisson), listed like any other prop so books' lines load for it
+  if (sport === 'NBA') { const dv = new Map(out.derived.map(r => [`${r.playerId}|${r.market}`, r]));
+    for (const st of out.derived.filter(r => r.market === 'nba_stl')) { const bl = dv.get(`${st.playerId}|nba_blk`); if (!bl) continue;
+      const row = { ...st, id: st.id.replace(/:[^:]+$/, ':nba_sb'), market: 'nba_sb', label: 'Stl + Blk', mean: st.mean + bl.mean, dist: 'poisson', binary: false, derived: false, basis: 'steals + blocks projections' };
+      row.fair = fairLine(row); out.push(row); } }
   return out;
 }
 // A team can't score more TDs than the sims say it does: if its players' expected TDs add up to more than the
@@ -3991,11 +4006,32 @@ function pfTier(p, ev) {
   const tp = p >= 0.58 ? 2 : p >= 0.52 ? 1 : 0, te = ev == null ? tp : ev >= 0.08 ? 2 : ev >= 0.03 ? 1 : 0;
   return [{ k: 'pass', t: '🔴 Pass' }, { k: 'lean', t: '🟡 Lean' }, { k: 'strong', t: '🟢 Strong' }][Math.min(tp, te)];
 }
+// Prop Finder hit rates: how often the model's side at this line would have won over L5 / L10 / L15 / the season
+const PF_HITC = new Map();
+function pfHit(r, wnd = STORE.pf?.hitWin || 'L10', side) {
+  side = side || PF_HL?.lean.get(r.id)?.side || 'O';
+  const line = r.binary ? null : propEval(r).line, ck = `${r.id}|${wnd}|${side}|${line}`;
+  if (PF_HITC.has(ck)) return PF_HITC.get(ck);
+  let out = null;
+  try { const lg = logAll(APP.sport, r.playerId, r.market);
+    if (lg?.length && (r.binary || line != null)) { const xs = lg.slice(0, (OL_WINS.find(x => x[0] === wnd) || OL_WINS[1])[1]).map(g => g.v);
+      const g2 = r.binary ? xs : xs.filter(v => v !== line), hits = g2.filter(v => r.binary ? v > 0.5 : side === 'O' ? v > line : v < line).length;
+      if (g2.length) out = { hits, n: g2.length, rate: hits / g2.length }; } } catch {}
+  PF_HITC.set(ck, out); return out;
+}
+const pfHitOK = (r, side) => { const f = STORE.pf; if (!f.minHit && !f.minGames) return true; const h = pfHit(r, f.hitWin || 'L10', side); return h !== null && h.rate * 100 >= (f.minHit || 0) - 1e-9 && h.n >= (f.minGames || 0); };
+const pfPrice = (r, side) => r.binary ? STORE.tdBook[r.id] ?? null : (bk => bk ? (side === 'O' ? bk.over : bk.under) ?? null : null)(propEval(r).bk);
+const pfOddsOK = (r, side) => { const f = STORE.pf, lo = f.minOdds, hi = f.maxOdds; if (lo == null && hi == null) return true; const o = pfPrice(r, side); return o != null && (lo == null || o >= lo) && (hi == null || o <= hi); };
+function pfHitStrip(r, side) {
+  const cells = OL_WINS.map(([w]) => [w, pfHit(r, w, side)]); if (!cells.some(([, h]) => h)) return '';
+  const pick = STORE.pf.hitWin || 'L10';
+  return `<div class="ol-hits">${cells.map(([w, h]) => `<span class="ol-hw ${w === pick ? 'on' : ''} ${h ? h.rate >= 0.7 ? 'g' : h.rate >= 0.5 ? 'y' : 'r' : ''}" title="${olWinLab(w)}: ${h ? `won ${h.hits} of ${h.n}` : 'no games'}"><i>${w === 'S' ? 'SZN' : w}</i><b>${h ? Math.round(h.rate * 100) + '%' : '—'}</b><small>${h ? `${h.hits}/${h.n}` : ''}</small></span>`).join('')}</div>`;
+}
 function propTable(rows, withGame) {
   if (!rows.length) return '<div class="inset xs muted">No rows match.</div>';
   const hl = withGame && PF_HL;
   return `<div class="table-wrap"><table>
-    <thead><tr>${withGame ? '<th>Game</th>' : ''}<th>Player</th><th>Role</th><th>Market</th><th>Proj</th><th>Fair line</th><th>Book line</th><th>Over</th><th>Under</th><th>Over %</th><th>Under %</th><th title="Model: the odds that match the model's chances (pushes excluded). Books: the sportsbooks' price with the margin removed.">Fair odds</th><th>Best EV</th></tr></thead>
+    <thead><tr>${withGame ? '<th>Game</th>' : ''}<th>Player</th><th>Role</th><th>Market</th><th>Proj</th><th>Fair line</th><th>Book line</th><th>Over</th><th>Under</th><th>Over %</th><th>Under %</th>${withGame ? '<th title="How often the model\'s side would have won at this line: last 5 / 10 / 15 games and the season">Hit rate</th>' : ''}<th title="Model: the odds that match the model's chances (pushes excluded). Books: the sportsbooks' price with the margin removed.">Fair odds</th><th>Best EV</th></tr></thead>
     <tbody>${rows.map(r => {
       const x = propEval(r);
       const dM = Math.max(1e-9, x.p.over + x.p.under), mO = x.p.over / dM;
@@ -4012,11 +4048,12 @@ function propTable(rows, withGame) {
         <td><input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="over" value="${x.bk?.over ?? ''}" placeholder="−110">${x.bk?.overBook ? `<div class="xs muted">${esc(x.bk.overBook)}</div>` : ''}</td>
         <td><input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="under" value="${x.bk?.under ?? ''}" placeholder="−110">${x.bk?.underBook ? `<div class="xs muted">${esc(x.bk.underBook)}</div>` : ''}</td>
         <td class="mono ${hl && L.side === 'O' ? 'pf-p ' + pfTier(L.p, null).k : ''}">${pct(x.p.over)}</td><td class="mono ${hl && L.side === 'U' ? 'pf-p ' + pfTier(L.p, null).k : ''}">${pct(x.p.under)}</td>
+        ${withGame ? `<td style="min-width:200px">${pfHitStrip(r, L.side) || '<span class="muted xs">no logs</span>'}</td>` : ''}
         <td class="mono xs" style="white-space:nowrap"><div><span class="muted">Model</span> O <b>${fmtOdds(toAmerican(mO))}</b> · U <b>${fmtOdds(toAmerican(1 - mO))}</b></div>
           <div><span class="muted">Books</span> ${bF === null ? '<span class="muted">—</span>' : `O ${fmtOdds(toAmerican(bF))} · U ${fmtOdds(toAmerican(1 - bF))}`}</div>
           ${bF !== null && Math.abs(mO - bF) > 0.25 ? `<div class="amber" title="The model and the books are more than 25 points apart. Usually the model is missing news (minutes, injury, role) or the line is for a different spot. Open Why ▾ to see what drives the projection.">⚠ ${Math.round(Math.abs(mO - bF) * 100)} pts from books: check Why</div>` : ''}</td>
         <td class="mono ${x.best?.ev > 0 ? 'pos' : x.best ? 'neg' : 'muted'}">${x.best ? `${x.best.side} $${x.best.ev.toFixed(3)}` : '—'}</td>
-</tr>${whyRow(r.id, withGame ? 13 : 12)}`;
+</tr>${whyRow(r.id, withGame ? 14 : 12)}`;
     }).join('')}</tbody></table></div>`;
 }
 
@@ -4153,10 +4190,12 @@ function renderSlate() {
 
 function propFinderRows() {
   const rows = [];
-  for (const sim of APP.simCache.values()) if (sim.ev.sport === APP.sport && sim.gate.players) rows.push(...sim.players.filter(r => !r.binary || r.market === 'anytime_td'));
+  // Stl + Blk only once the books have posted its main (base) line — no model-only Stl + Blk rows
+  for (const sim of APP.simCache.values()) if (sim.ev.sport === APP.sport && sim.gate.players) rows.push(...sim.players.filter(r => (!r.binary || r.market === 'anytime_td') && (r.market !== 'nba_sb' || STORE.propBook[r.id]?.auto === true)));
   return rows;
 }
 function renderPropFinder() {
+  PF_HITC.clear();
   setTimeout(renderAfStatus, 0);
   const all = propFinderRows();
   const mk = $('pfMarket'), gm = $('pfGame');
@@ -4177,7 +4216,7 @@ function renderPropFinder() {
     const k = STORE.pf.sort, L = lean(r);
     if (k === 'model') return L.p;
     if (k === 'fair' && r.binary) { const o = STORE.tdBook[r.id]; return o ? implied(o) / ONE_SIDED_HOLD : null; }
-    if (k === 'hit' && r.binary) { const lg = logAll(APP.sport, r.playerId, r.market); if (!lg?.length) return null; const w = lg.slice(0, 10); return w.filter(g => g.v > 0.5).length / w.length; }
+    if (k === 'hit') return pfHit(r, STORE.pf.hitWin || 'L10', L.side)?.rate ?? null;
     if (k === 'fair') { const bk = STORE.propBook[r.id]; if (r.binary || !bk?.over || !bk?.under) return null; const f = devig(bk.over, bk.under); return L.side === 'O' ? f : 1 - f; }
     if (k === 'hit') { if (r.binary) return null; const logs = logAll(APP.sport, r.playerId, r.market); const line = propEval(r).line; if (!logs?.length || line == null) return null;
       const win = (logs.length >= 10 ? logs.slice(0, 10) : logs).filter(g => g.v !== line); if (!win.length) return null; const o = win.filter(g => g.v > line).length / win.length; return L.side === 'O' ? o : 1 - o; }
@@ -4194,10 +4233,12 @@ function renderPropFinder() {
   $('pfBestOnly').checked = Boolean(STORE.pf.best);
   let rows = all.filter(r => (!STORE.pf.best || PF_HL.best.has(r.id)) && (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) &&
     (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)) && (!$('pfPriced').checked || propEval(r).priced) &&
-    (STORE.pf.side === 'all' || lean(r).side === STORE.pf.side))
+    (STORE.pf.side === 'all' || lean(r).side === STORE.pf.side) && pfHitOK(r, lean(r).side) && pfOddsOK(r, lean(r).side))
     .map(r => [r, sortVal(r)]).sort((a, b) => (b[1] ?? -9) - (a[1] ?? -9)).map(x => x[0]);
   // 🏆 top 10 per stat: the first 10 of every category in the chosen sort (across all games)
   $('pfTop10').checked = Boolean(STORE.pf.top10);
+  { const pf = STORE.pf; $('pfHitWin').value = pf.hitWin || 'L10'; $('pfMinHit').value = String(pf.minHit || 0); $('pfMinGames').value = pf.minGames || '';
+    $('pfMinOdds').value = pf.minOdds ?? ''; $('pfMaxOdds').value = pf.maxOdds ?? ''; $('pfSort').querySelector('option[value="hit"]').textContent = `Sort: hit rate ${olWinLab(pf.hitWin || 'L10')}`; }
   let t10 = null;
   if (STORE.pf.top10) { t10 = new Map(); for (const r of rows) { const a = t10.get(r.market) || []; if (a.length < 10) a.push(r); t10.set(r.market, a); } rows = markets.filter(([k]) => t10.has(k)).flatMap(([k]) => t10.get(k)); }
   // market chips (drive the hidden market select), view switch, summary
@@ -4246,6 +4287,7 @@ function pfCard(r) {
     <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span></div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>L10 ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
     <div class="pf-btns"><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own line / prices">✎</button></div>
+    ${(st => st ? `<div class="pf-hitrow"><span>🎯 ${L.side === 'O' ? 'Over' : 'Under'} ${line ?? ''} hit rate</span>${st}</div>` : '')(pfHitStrip(r, L.side))}
     ${edit ? `<div class="pf-edit"><label>Line<input type="number" step="0.5" class="mono" data-pb="${esc(r.id)}" data-f="line" value="${bk?.line ?? ''}" placeholder="${r.fair.toFixed(1)}"></label><label>Over<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="over" value="${bk?.over ?? ''}" placeholder="−110"></label><label>Under<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="under" value="${bk?.under ?? ''}" placeholder="−110"></label><span class="xs muted">Model fair line ${r.fair.toFixed(1)} · fair odds O ${fmtOdds(toAmerican(x.p.over / Math.max(1e-9, x.p.over + x.p.under)))} / U ${fmtOdds(toAmerican(x.p.under / Math.max(1e-9, x.p.over + x.p.under)))}</span></div>` : ''}
     ${open ? `<div class="pf-whybox">${whyHtml(r.id)}</div>` : ''}
   </div>`;
@@ -4882,9 +4924,8 @@ function computeOutliers() {
     modelIndex.set(`${normName(r.name)}|${r.market}`, r);
     const { first, last } = parts(r.name); addLoose(`${first[0]}|${last}|${r.market}`, r); addLoose(`${last}|${r.market}`, r);
   }
-  // Stl + Blk has no model row of its own: steals + blocks projections added up (Poisson)
-  const findModel = (name, market) => { if (market === 'nba_sb') { const st = findModel(name, 'nba_stl'), bl = findModel(name, 'nba_blk'); return st && bl ? { ...st, market: 'nba_sb', mean: st.mean + bl.mean, dist: 'poisson', binary: false } : null; }
-    if (!market) return null; const ex = modelIndex.get(`${normName(name)}|${market}`); if (ex) return ex; const { first, last } = parts(name); return loose.get(`${first[0]}|${last}|${market}`) || loose.get(`${last}|${market}`) || null; };
+  const findModel = (name, market) => { if (!market) return null; const ex = modelIndex.get(`${normName(name)}|${market}`); if (ex) return ex; const { first, last } = parts(name); const m = loose.get(`${first[0]}|${last}|${market}`) || loose.get(`${last}|${market}`) || null;
+    return m && firstOK(parts(m.name).first, first) ? m : null; };   // never pair Davion's model with Donovan's line
   for (const { sport, ev, data, t: fetchedAt } of OL.data.values()) {
     const label = `${shortTeam(ev.away_team)} @ ${shortTeam(ev.home_team)}`;
     for (const g of buildGroups(data, sport).values()) {
@@ -8277,7 +8318,7 @@ function sbSaveTdOdds(ev, data, t) {
   save(); return Object.keys(o.any).length + Object.keys(o.first).length;
 }
 function sbFillProps(ev, s, data, t) {
-  const groups = buildGroups(data, ev.sport), find = playerIndex(groups); let n = 0;
+  const groups = buildGroups(data, ev.sport), find = playerIndex(groups, (s.players || []).map(r => r.name)); let n = 0;
   for (const r of s.players || []) {
     if (r.binary) continue; const base = MODEL_TO_ODDS[r.market]; if (!base) continue;
     const cur = STORE.propBook[r.id]; if (cur && cur.auto !== true) continue;       // a line typed in by hand wins
@@ -10263,7 +10304,17 @@ function mainLineQuotes(g) {
 }
 // Book names often differ from ESPN's ("Cameron"/"Cam", "Herbert"/"Herb", "Nicolas"/"Nic"):
 // match exact → same last name + first initial → unique last name (within this game & market).
-function playerIndex(groups) {
+// A loose match must also have a compatible first name (one starts with the other, or a known nickname), and a book
+// player whose exact name is someone else on the roster is never handed to another player — so Davion Mitchell can't
+// get Donovan Mitchell's points line when the books haven't posted one for Davion.
+const NICKS = [['mike', 'michael'], ['matt', 'matthew'], ['nick', 'nicholas'], ['alex', 'alexander'], ['chris', 'christopher'], ['jon', 'jonathan'], ['will', 'william'], ['bill', 'william'],
+  ['bob', 'robert'], ['rob', 'robert'], ['bobby', 'robert'], ['jim', 'james'], ['jimmy', 'james'], ['joe', 'joseph'], ['tony', 'anthony'], ['ken', 'kenneth'], ['kenny', 'kenneth'], ['andy', 'andrew'],
+  ['drew', 'andrew'], ['dan', 'daniel'], ['danny', 'daniel'], ['dave', 'david'], ['tom', 'thomas'], ['tommy', 'thomas'], ['ben', 'benjamin'], ['sam', 'samuel'], ['zach', 'zachary'], ['zack', 'zachary'],
+  ['greg', 'gregory'], ['jake', 'jacob'], ['josh', 'joshua'], ['nate', 'nathan'], ['nate', 'nathaniel'], ['pat', 'patrick'], ['steve', 'steven'], ['steve', 'stephen'], ['ed', 'edward'], ['gabe', 'gabriel'],
+  ['herb', 'herbert'], ['cam', 'cameron'], ['moe', 'mohamed'], ['mo', 'mohamed'], ['trey', 'william'], ['deuce', 'william']];
+const firstOK = (a, b) => !a || !b || a === b || a.startsWith(b) || b.startsWith(a) || NICKS.some(([x, y]) => (a === x && b === y) || (a === y && b === x)) || a.replace(/\s/g, '') === b.replace(/\s/g, '');
+function playerIndex(groups, roster = []) {
+  const taken = new Set(roster.map(normName));
   const idx = new Map();
   for (const g of groups.values()) {
     const n = normName(g.player), parts = n.split(' '), last = parts.slice(-1)[0], fi = parts[0]?.[0] || '';
@@ -10271,7 +10322,12 @@ function playerIndex(groups) {
   }
   return (name, base) => {
     const n = normName(name), parts = n.split(' '), last = parts.slice(-1)[0], fi = parts[0]?.[0] || '';
-    for (const k of [`x|${n}|${base}`, `li|${last}|${fi}|${base}`, `l|${last}|${base}`]) { const hit = idx.get(k); if (hit?.length === 1) return hit[0]; }
+    const hitX = idx.get(`x|${n}|${base}`); if (hitX?.length === 1) return hitX[0];
+    for (const k of [`li|${last}|${fi}|${base}`, `l|${last}|${base}`]) { const hit = idx.get(k); if (hit?.length !== 1) continue;
+      const bn = normName(hit[0].player); if (taken.has(bn) && bn !== n) return null;        // that line belongs to a teammate / opponent with that exact name
+      const first = s => s.split(' ').slice(0, -1).join(' ');
+      if (!firstOK(first(bn), first(n))) return null;                                          // Davion ≠ Donovan
+      return hit[0]; }
     return null;
   };
 }
@@ -10313,7 +10369,7 @@ async function autoFillLines(sport, force = false, only = null) {
       }
       games++;
       AF.evAt[`${sport}:${sim.ev.eventId}`] = Date.now();
-      const groups = buildGroups(entry.data, sport), find = playerIndex(groups);
+      const groups = buildGroups(entry.data, sport), find = playerIndex(groups, sim.players.map(r => r.name));
       if (!groups.size) {   // nothing posted for this game yet (common early in the day): say so, retry on the next refresh
         noBoard++;
         for (const r of sim.players) if (!STORE.tdBook[r.id] && !STORE.propBook[r.id]) AF.miss[r.id] = 'books haven\'t posted player props for this game yet (usually up by the afternoon) · retries every ' + ttlMin(sport) + ' min';
@@ -10338,7 +10394,8 @@ async function autoFillLines(sport, force = false, only = null) {
         const base = MODEL_TO_ODDS[r.market];
         if (!base) continue;
         const g = find(r.name, base);
-        if (!g) { AF.miss[r.id] = 'not posted by the books'; notPosted++; continue; }
+        if (!g) { if (STORE.propBook[r.id]?.auto === true) delete STORE.propBook[r.id];   // a line filled earlier but not posted (anymore): drop it
+          AF.miss[r.id] = 'not posted by the books'; notPosted++; continue; }
         if (r.binary) {
           if (STORE.tdBook[r.id] && !STORE.tdAuto?.[r.id]) continue;               // manual price wins
           const yes = g.quotes.filter(x => /^yes$/i.test(x.side)).sort((a, b) => payout(b.price) - payout(a.price))[0];
@@ -10348,7 +10405,7 @@ async function autoFillLines(sport, force = false, only = null) {
         const cur = STORE.propBook[r.id];
         if (cur && cur.auto !== true) continue;                                    // manual entry wins
         const m = mainLineQuotes(g);
-        if (!m || (!m.over && !m.under)) { AF.miss[r.id] = 'only alternate lines posted'; notPosted++; continue; }
+        if (!m || (!m.over && !m.under)) { if (cur?.auto === true) delete STORE.propBook[r.id]; AF.miss[r.id] = 'only alternate lines posted'; notPosted++; continue; }
         lhRecord(r.id, sim.ev.start, { line: m.line, over: m.over?.price ?? null, under: m.under?.price ?? null });
         STORE.propBook[r.id] = { line: m.line, over: m.over?.price ?? null, under: m.under?.price ?? null,
           overBook: m.over?.title || '', underBook: m.under?.title || '', nBooks: m.nBooks, auto: true, t: entry.t };
@@ -10573,6 +10630,13 @@ function bind() {
   $('pfTop10').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), top10: e.target.checked }; save(); renderPropFinder(); });
   $('pfSort').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), sort: e.target.value }; save(); renderPropFinder(); });
   $('pfSide').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), side: e.target.value }; save(); renderPropFinder(); });
+  const pfSet = (k, v) => { STORE.pf = { ...(STORE.pf || {}), [k]: v }; save(); renderPropFinder(); };
+  const numOrNull = v => v === '' || v === null || !Number.isFinite(+v) ? null : +v;
+  $('pfHitWin').addEventListener('change', e => pfSet('hitWin', e.target.value));
+  $('pfMinHit').addEventListener('change', e => pfSet('minHit', +e.target.value || 0));
+  $('pfMinGames').addEventListener('change', e => pfSet('minGames', Math.max(0, Math.round(+e.target.value || 0))));
+  $('pfMinOdds').addEventListener('change', e => pfSet('minOdds', numOrNull(e.target.value)));
+  $('pfMaxOdds').addEventListener('change', e => pfSet('maxOdds', numOrNull(e.target.value)));
   $('auditSearch').addEventListener('input', renderAudit);
 
   $('csvBtn').addEventListener('click', () => {
