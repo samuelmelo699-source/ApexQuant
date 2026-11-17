@@ -7575,7 +7575,7 @@ function sbNbaFive(T, t) {
 }
 const SB_GUIDE = 1.3, SB_FORM = 0.85;
 const gaussR = r => { let u = 0, v = 0; while (!u) u = r(); while (!v) v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
-function sbNbaScript(ev, s, a, h, seed, T) {
+function sbNbaScript(ev, s, a, h, seed, T, fix = null) {
   const rng = mulberry32(seed), per = SB_PERIODS(ev.sport);
   const pickW = (arr, w) => { const ws = arr.map(w), tot = ws.reduce((x, y) => x + y, 0); let r = rng() * tot; for (let i = 0; i < arr.length; i++) { r -= ws[i]; if (r <= 0) return arr[i]; } return arr[arr.length - 1]; };
   // 1. scoring outcomes per team (threes, twos, free-throw trips) that add up exactly to the sim's final score
@@ -7623,25 +7623,30 @@ function sbNbaScript(ev, s, a, h, seed, T) {
   // (that game's stats ÷ his average, shrunk by SB_FORM), so a 35-point scorer's big nights show up as often as they
   // really do; without game logs, a generic spread. Same form across his stats (a hot night is hot everywhere).
   // Averages stay at the projections; the pace guide then steers each player toward tonight's form-adjusted target.
-  const FORM = new Map();
+  // fix (export clip): each player's box from the game on screen — the clip replays THAT game's players (to the blended
+  // score), with a strong guide, instead of drawing new forms. Forms use their own random stream, so the same sim
+  // always gives the same forms whatever its final score.
+  const FORM = new Map(), rf = mulberry32((seed ^ 0x5bd1e995) >>> 0), GS = fix ? 6 : SB_GUIDE;
   for (const sd of ['a', 'h']) for (const q of T[sd].all) {
+    const fx = fix ? (fix.get(q.id) || {}) : null;   // didn't appear in the game on screen → stays quiet in the clip too
+    if (fx) { FORM.set(q, { pts: fx.pts || 0, reb: fx.reb || 0, ast: fx.ast || 0, tpm: fx.tpm || 0, stl: fx.stl || 0, blk: fx.blk || 0 }); continue; }
     const lg = typeof REG !== 'undefined' ? REG.logs?.[`NBA:${q.id}`] : null;
     const gs = (lg?.games || []).map(g => ({ min: statFrom(g.names, g.stats, ['minutes']) || 0, pts: statFrom(g.names, g.stats, ['points']) || 0, reb: statFrom(g.names, g.stats, ['totalRebounds', 'rebounds']) || 0,
       ast: statFrom(g.names, g.stats, ['assists']) || 0, tpm: statFrom(g.names, g.stats, ['threePointFieldGoalsMade', 'threePointsMade']) || 0, stl: statFrom(g.names, g.stats, ['steals']) || 0, blk: statFrom(g.names, g.stats, ['blocks']) || 0 }))
       .filter(g => g.min > 0).slice(0, 20);
     const C = { pts: 2, reb: 1, ast: 1, tpm: 0.5, stl: 0.4, blk: 0.4 }, f = {};
     if (gs.length >= 5) {
-      const g = gs[Math.floor(rng() * gs.length)];
+      const g = gs[Math.floor(rf() * gs.length)];
       for (const k in C) { const m = gs.reduce((x, y) => x + y[k], 0) / gs.length; f[k] = (q[k] || 0) * clamp(1 + SB_FORM * ((g[k] + C[k]) / (m + C[k]) - 1), 0.3, 2.3); }
-    } else { const z = gaussR(rng); for (const k in C) f[k] = (q[k] || 0) * clamp(Math.exp(0.28 * SB_FORM * z - 0.04 * SB_FORM), 0.4, 2); }
+    } else { const z = gaussR(rf); for (const k in C) f[k] = (q[k] || 0) * clamp(Math.exp(0.28 * SB_FORM * z - 0.04 * SB_FORM), 0.4, 2); }
     FORM.set(q, f);
   }
   const X = q => FORM.get(q) || q;
   const got = new Map(), gOf = q => got.get(q.id) || (got.set(q.id, { pts: 0, reb: 0, ast: 0, tpm: 0 }), got.get(q.id));
   const projSum = sd => T[sd].all.reduce((x, q) => x + (X(q).pts || 0), 0) || 1, scl = { a: a / projSum('a'), h: h / projSum('h') };
   let frac = 0;
-  const guide = (q, k, sd) => { const want = (X(q)[k] || 0) * frac * (k === 'reb' ? 1 : scl[sd]), pad = k === 'pts' ? 4 : 1.5;
-    return Math.pow(clamp((want + pad) / (gOf(q)[k] + pad), 0.3, 3.5), SB_GUIDE); };
+  const guide = (q, k, sd) => { const want = (X(q)[k] || 0) * frac * (k === 'reb' ? 1 : scl[sd]), pad = fix ? 1 : k === 'pts' ? 4 : 1.5;
+    return Math.pow(clamp((want + pad) / (gOf(q)[k] + pad), fix ? 0.02 : 0.3, fix ? 50 : 3.5), GS); };
   seq.forEach(([side, o], i) => {
     frac = (i + 1) / N;
     const t = Math.min(per.n - 1e-6, (i + 0.5) / N * per.n), off = sbNbaFive(T[side], t), def = sbNbaFive(T[side === 'a' ? 'h' : 'a'], t), opp = side === 'a' ? 'h' : 'a';
@@ -7671,6 +7676,23 @@ function sbNbaScript(ev, s, a, h, seed, T) {
   for (const sd of ['a', 'h']) {
     const evs = plays.filter(x => x.reb && x.reb.side === sd), want = Math.round(sumP(sd, 'reb') - plays.filter(x => x.oreb && x.side === sd).length);
     for (let ex = evs.length - want; ex > 0 && evs.length; ex--) evs.splice(Math.floor(rng() * evs.length), 1)[0].reb.tm = true;
+  }
+  // export replay: re-credit points and rebounds between the players on the floor at that moment until every player's
+  // line is as close as possible to the game on screen (picks alone leave a few points / boards off)
+  if (fix) for (const sd of ['a', 'h']) {
+    const cur = new Map(), C = q => cur.get(q) || (cur.set(q, { pts: 0, reb: 0 }), cur.get(q)), sc2 = scl[sd];
+    const firstFga = { [sd]: plays.find(y => y.side === sd && (y.kind === 'make' || y.kind === 'miss')) };   // the first shot follows the real first-shot data
+    for (const x of plays) { if (x.side === sd && (x.kind === 'make' || x.kind === 'ft')) C(x.shooter).pts += x.pts + (x.and1 ? 1 : 0);
+      if (x.reb && !x.reb.tm && x.reb.side === sd) C(x.reb.by).reb++; if (x.oreb && x.side === sd) C(x.oreb).reb++; if (x.putback && x.side === sd) C(x.shooter).reb++; }
+    const E = (q, k, v) => (v - (X(q)[k] || 0) * (k === 'pts' ? sc2 : 1)) ** 2;
+    const move = (from, pool, k, g, set) => { let best = null, bd = -1e-9; const a = C(from);
+      for (const q of pool) { if (q === from) continue; const b = C(q), d = E(from, k, a[k] - g) + E(q, k, b[k] + g) - E(from, k, a[k]) - E(q, k, b[k]); if (d < bd) { bd = d; best = q; } }
+      if (best) { a[k] -= g; C(best)[k] += g; set(best); } };
+    for (let it = 0; it < 3; it++) for (const x of plays) {
+      if (x.side === sd && (x.kind === 'make' || x.kind === 'ft') && !x.putback && x !== firstFga[sd])
+        move(x.shooter, x.off.filter(q => q !== x.ast), 'pts', x.pts + (x.and1 ? 1 : 0), q => { x.shooter = q; });
+      if (x.reb && !x.reb.tm && x.reb.side === sd) move(x.reb.by, x.reb.side === x.side ? x.off : x.def, 'reb', 1, q => { x.reb.by = q; });
+    }
   }
   // first basket = first made field goal; first shot = first field-goal attempt
   const fb = plays.find(x => x.kind === 'make'), fs = plays.find(x => x.kind === 'make' || x.kind === 'miss');
@@ -8107,7 +8129,7 @@ function sbNflTeams(ev, s) {
   }
   return out;
 }
-function sbNflScript(ev, A, H, seed, T) {
+function sbNflScript(ev, A, H, seed, T, fix = null) {
   const rng = mulberry32(seed), per = SB_PERIODS(ev.sport), gauss = () => { let u = 0, v = 0; while (!u) u = rng(); while (!v) v = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
   const pickW = (arr, w) => { const ws = arr.map(w), tot = ws.reduce((x, y) => x + y, 0); let r = rng() * tot; for (let i = 0; i < arr.length; i++) { r -= ws[i]; if (r <= 0) return arr[i]; } return arr[arr.length - 1]; };
   // 1. scoring units → drive outcomes per team (safeties happen on the other team's drive)
@@ -8132,12 +8154,14 @@ function sbNflScript(ev, A, H, seed, T) {
   const N = order.length; let start = 25;
   // Pace guide (same idea as the NBA engine, SB_GUIDE): carries / catches lean toward players behind their projected
   // pace so far — touches and yards — so a sample game lands near the projections; the averages don't change.
-  const got = new Map(), gOf = q => got.get(q.id) || (got.set(q.id, { car: 0, ryd: 0, rec: 0, cyd: 0 }), got.get(q.id));
+  const got = new Map(), gOf = q => got.get(q.id) || (got.set(q.id, { car: 0, ryd: 0, rec: 0, cyd: 0 }), got.get(q.id)), tdGot = new Map();
   let frac = 0;
-  const guide = (q, k) => { const want = (q[k] || 0) * frac, pad = k === 'ryd' || k === 'cyd' ? 15 : 1.5;
-    return Math.pow(clamp((want + pad) / (gOf(q)[k] + pad), 0.3, 3.5), SB_GUIDE); };
-  const runner = sd => pickW(T[sd].rush.concat(T[sd].qb.car > 0.5 ? [T[sd].qb] : []), p => (p.car + (p === T[sd].qb ? 0 : 0.2)) * guide(p, 'car') * Math.sqrt(guide(p, 'ryd')));
-  const target = sd => pickW(T[sd].tgt, p => (p.rec + 0.2) * guide(p, 'rec') * Math.sqrt(guide(p, 'cyd')));
+  // fix (export clip): each player's line from the game on screen; the clip replays those lines (strong guide)
+  const TG = q => { if (!fix) return q; const b = fix.get(q.id) || {}; return { car: b.car || 0, ryd: b.ry || 0, rec: b.rec || 0, cyd: b.cy || 0 }; }, GS = fix ? 6 : SB_GUIDE;
+  const guide = (q, k) => { const want = (TG(q)[k] || 0) * frac, pad = fix ? (k === 'ryd' || k === 'cyd' ? 5 : 0.6) : k === 'ryd' || k === 'cyd' ? 15 : 1.5;
+    return Math.pow(clamp((want + pad) / (gOf(q)[k] + pad), fix ? 0.02 : 0.3, fix ? 50 : 3.5), GS); };
+  const runner = sd => pickW(T[sd].rush.concat(T[sd].qb.car > 0.5 ? [T[sd].qb] : []), p => (p.car + (p === T[sd].qb ? 0 : 0.2)) * (fix ? Math.sqrt(guide(p, 'car')) * guide(p, 'ryd') : guide(p, 'car') * Math.sqrt(guide(p, 'ryd'))));
+  const target = sd => pickW(T[sd].tgt, p => (p.rec + 0.2) * (fix ? Math.sqrt(guide(p, 'rec')) * guide(p, 'cyd') : guide(p, 'rec') * Math.sqrt(guide(p, 'cyd'))));
   order.forEach(([sd, o], di) => {
     const t0 = di / N * per.n, t1 = (di + 1) / N * per.n, opp = sd === 'a' ? 'h' : 'a', drive = [];
     let y = clamp(start, 5, 80); frac = (di + 0.5) / N;
@@ -8145,7 +8169,8 @@ function sbNflScript(ev, A, H, seed, T) {
       if (x.kind === 'run' && x.who) { gOf(x.who).car++; gOf(x.who).ryd += x.gain || 0; } else if (x.kind === 'pass' && x.comp && x.to) { gOf(x.to).rec++; gOf(x.to).cyd += x.gain || 0; } };
     // the scorer is decided first so touchdowns go to players by their anytime-TD odds (as expected TDs, λ = −ln(1−p),
     // so a 45% RB isn't squeezed toward a 6% pocket QB)
-    const scorer = o.kind === 'td' ? pickW([T[sd].qb, ...T[sd].rush, ...T[sd].tgt].filter((p, i, a) => a.indexOf(p) === i), p => -Math.log(1 - Math.min(0.95, p.td)) + 0.005) : null;
+    const scorer = o.kind === 'td' ? pickW([T[sd].qb, ...T[sd].rush, ...T[sd].tgt].filter((p, i, a) => a.indexOf(p) === i), p => fix ? ((fix.get(p.id)?.rtd || 0) + (fix.get(p.id)?.ctd || 0) - (tdGot.get(p) || 0) > 0 ? 50 : 0.05) * (-Math.log(1 - Math.min(0.95, p.td)) + 0.005) : -Math.log(1 - Math.min(0.95, p.td)) + 0.005) : null;
+    if (scorer) tdGot.set(scorer, (tdGot.get(scorer) || 0) + 1);
     const isQb = scorer === T[sd].qb, viaPass = !!scorer && !isQb && (scorer.rec > scorer.car || !T[sd].rush.includes(scorer));
     // how far out the scoring play starts: rushing TDs (QB keepers / sneaks especially) come from close in, passing TDs from further
     const expo = m => -m * Math.log(1 - rng() * 0.999);
@@ -8192,6 +8217,24 @@ function sbNflScript(ev, A, H, seed, T) {
     else if (o.kind === 'one') { push({ kind: 'onept' }); start = 25; }
     drive.forEach((p, k) => { p.t = Math.min(per.n - 1e-6, t0 + (t1 - t0) * (k + 0.5) / drive.length); p.di = di; plays.push(p); });
   });
+  // export replay: picks alone can't pin yards (gains come from the drive), so re-credit plain gains (not TDs) between
+  // eligible teammates until every player's carries/yards and catches/yards are as close as possible to the game on screen
+  if (fix) for (const sd of ['a', 'h']) {
+    const qb = T[sd].qb, run = T[sd].rush.concat(qb.car > 0.5 ? [qb] : []), tg = T[sd].tgt, cur = new Map();
+    const C = q => cur.get(q) || (cur.set(q, { car: 0, ryd: 0, rec: 0, cyd: 0 }), cur.get(q));
+    for (const p of plays) if (p.side === sd) { if (p.kind === 'run' && p.who) { C(p.who).car++; C(p.who).ryd += p.gain || 0; } else if (p.kind === 'pass' && p.comp && p.to) { C(p.to).rec++; C(p.to).cyd += p.gain || 0; } }
+    const E = (q, n, y, kn, ky) => { const t = TG(q); return (y - (t[ky] || 0)) ** 2 + 50 * (n - (t[kn] || 0)) ** 2; };
+    for (let it = 0; it < 3; it++) for (const p of plays) {
+      if (p.side !== sd || p.td) continue;
+      const isRun = p.kind === 'run' && p.who, isRec = p.kind === 'pass' && p.comp && p.to; if (!isRun && !isRec) continue;
+      const [kn, ky, pool, who] = isRun ? ['car', 'ryd', run, p.who] : ['rec', 'cyd', tg, p.to], g = p.gain || 0, a = C(who);
+      let best = null, bd = -1e-9;
+      for (const q of pool) { if (q === who) continue; const b = C(q);
+        const d = E(who, a[kn] - 1, a[ky] - g, kn, ky) + E(q, b[kn] + 1, b[ky] + g, kn, ky) - E(who, a[kn], a[ky], kn, ky) - E(q, b[kn], b[ky], kn, ky);
+        if (d < bd) { bd = d; best = q; } }
+      if (best) { a[kn]--; a[ky] -= g; C(best)[kn]++; C(best)[ky] += g; if (isRun) p.who = best; else p.to = best; }
+    }
+  }
   // points by quarter / first TD / first score
   const line = { a: Array(per.n).fill(0), h: Array(per.n).fill(0) }, pts = p => p.td ? 6 : p.kind === 'xp' ? (p.good ? 1 : 0) : p.kind === 'two' ? 2 : p.kind === 'fg' ? 3 : p.kind === 'safetypts' ? 2 : p.kind === 'onept' ? 1 : 0;
   for (const p of plays) { const v = pts(p); if (v) { const sd = p.kind === 'safetypts' ? p.side : p.side; line[sd][Math.floor(p.t)] += v; } p.pts = v; }
@@ -8931,7 +8974,7 @@ function sbPickIdx(ev, s) {
 }
 // Export score = the model's 20,000-sim average, nudged toward the sim on screen (2/3 model, 1/3 that sim; total and
 // margin blended separately), keeping the on-screen sim's winner. Nothing in the video mentions it.
-const CLIP_FEEL = 1 / 3;
+const CLIP_FEEL = 0.6;   // owner, Nov 2026: 60% the sim you picked, 40% the 20k-sim average (was 1/3)
 function clipBlend(ev, s, idx) {
   const a0 = s.simA[idx], h0 = s.simH[idx], nfl = ev.sport === 'NFL' || ev.sport === 'CFB', draws = SPORTS[ev.sport]?.draws;
   const m0 = h0 - a0, mAvg = s.avgHome - s.avgAway, minM = nfl ? 3 : 1;
@@ -9018,14 +9061,23 @@ function clipScript(ev, s, idx, tgt = null) {
   const A = tgt?.A ?? s.simA[idx], H = tgt?.H ?? s.simH[idx], seed = (hashStr(ev.eventId) + idx * 7919) >>> 0, out = { A, H, items: [], per: SB_PERIODS(ev.sport), line: null };
   const ab = sd => sd === 'a' ? ev.awayAbbr : ev.homeAbbr;
   try {
-    if (ev.sport === 'NFL' || ev.sport === 'CFB') { const T = sbNflTeams(ev, s); if (T) { const sc = sbNflScript(ev, A, H, seed, T); out.per = sc.per; out.line = sc.line;
+    if (ev.sport === 'NFL' || ev.sport === 'CFB') { const T = sbNflTeams(ev, s); if (T) {
+      let fix = null;   // the game on screen gives each player's line; the clip replays those lines to the blended score
+      if (tgt && (A !== s.simA[idx] || H !== s.simH[idx])) { const base = sbNflScript(ev, s.simA[idx], s.simH[idx], seed, T), box = {};
+        for (const p of base.plays) if (p.kind !== 'toss') sbNflCredit(box, p); fix = new Map(Object.entries(box)); }
+      const sc = sbNflScript(ev, A, H, seed, T, fix); out.per = sc.per; out.line = sc.line;
       out.nfl = clipNflBox(ev, T, sc);
       const sideOf = p => p.kind === 'safetypts' ? p.side : p.side;
       for (const p of sc.plays) { const big = p.td || p.kind === 'fg' || p.kind === 'int' || p.kind === 'fum' || p.kind === 'downs' || p.kind === 'safetypts' || ((p.kind === 'pass' || p.kind === 'run') && p.gain >= 20);
         if (!big && !p.pts) continue;
         out.items.push({ t: p.t / sc.per.n, side: sideOf(p), pts: p.pts || 0, text: clipStrip(sbNflText(p, ev)), banner: p.td ? 'TOUCHDOWN' : p.kind === 'fg' ? 'FIELD GOAL' : p.kind === 'int' ? 'INTERCEPTED' : p.kind === 'fum' ? 'FUMBLE' : p.kind === 'downs' ? 'STOPPED' : p.kind === 'safetypts' ? 'SAFETY' : null,
           turn: p.kind === 'int' || p.kind === 'fum' || p.kind === 'downs' }); } } }
-    else if (ev.sport === 'NBA' || ev.sport === 'CBB') { const T = sbNbaTeams(ev, s); if (T) { const sc = sbNbaScript(ev, s, A, H, seed, T); out.per = sc.per; out.line = sc.line;
+    else if (ev.sport === 'NBA' || ev.sport === 'CBB') { const T = sbNbaTeams(ev, s); if (T) {
+      // the game on screen (its own score) gives each player's line; the clip replays those lines to the blended score
+      let fix = null;
+      if (tgt && (A !== s.simA[idx] || H !== s.simH[idx])) { const base = sbNbaScript(ev, s, s.simA[idx], s.simH[idx], seed, T), box = {};
+        for (const x of base.plays) if (x.kind !== 'tip') sbNbaCredit(box, x); fix = new Map(Object.entries(box)); }
+      const sc = sbNbaScript(ev, s, A, H, seed, T, fix); out.per = sc.per; out.line = sc.line;
       for (const x of sc.plays) { if (x.kind !== 'make' && x.kind !== 'ft') continue; out.items.push({ t: x.t / sc.per.n, side: x.side, pts: x.pts + (x.and1 ? 1 : 0), text: clipStrip(sbNbaText(x, ev, sc.per)), banner: null }); }
       out.nba = clipNbaBox(ev, T, sc); } }
   } catch {}
