@@ -230,6 +230,10 @@
   .sim-drop-t { font-weight: 800; font-size: .9rem; } .sim-chev { margin-left: auto; color: var(--muted); transition: transform .2s; } .sim-drop[open] .sim-chev { transform: rotate(180deg); }
   .sim-drop[open] > summary { border-bottom: 1px solid var(--line); } .sim-drop-body { padding: .8rem .9rem; }
   .pf-rank { display: block; font-size: .7rem; font-weight: 800; color: #facc15; letter-spacing: .02em; }
+  .u-badge { display: inline-block; margin-left: .35rem; padding: .05rem .4rem; border-radius: 999px; font: 800 .72rem ui-monospace, monospace; color: #04120c; background: linear-gradient(90deg, #34d399, #22d3ee); vertical-align: middle; }
+  .u-badge.u0 { background: rgba(148,163,184,.18); color: #94a3b8; }
+  .pf-ev span.u-badge { display: block; margin: .25rem 0 0; width: max-content; font: 800 .72rem ui-monospace, monospace; color: #04120c; }
+  .pf-ev span.u-badge.u0 { color: #94a3b8; }
   .ol-hits { display: grid; grid-template-columns: repeat(4, 1fr); gap: .3rem; margin-top: .3rem; }
   .ol-hw { display: flex; flex-direction: column; align-items: center; padding: .28rem .2rem; border-radius: 8px; background: rgba(148,163,184,.08); border: 1px solid transparent; line-height: 1.15; }
   .ol-hw.on { border-color: #38bdf8; }
@@ -673,7 +677,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <div class="pf-bar">
         <div class="pf-search"><span aria-hidden="true">🔍</span><input id="pfSearch" type="text" placeholder="Search player or team" autocomplete="off"></div>
         <select id="pfGame" aria-label="Game"></select>
-        <select id="pfSort" aria-label="Sort by"><option value="ev">Sort: best EV</option><option value="model">Sort: model %</option><option value="fair">Sort: books' fair %</option><option value="hit">Sort: hit rate L10</option></select>
+        <select id="pfSort" aria-label="Sort by"><option value="ev">Sort: best EV</option><option value="model">Sort: model %</option><option value="fair">Sort: books' fair %</option><option value="units">Sort: units</option><option value="hit">Sort: hit rate L10</option></select>
         <select id="pfSide" aria-label="Show"><option value="all">Overs &amp; unders</option><option value="O">Overs only</option><option value="U">Unders only</option></select>
         <label class="pf-tog"><input type="checkbox" id="pfPriced"><span>Priced only</span></label>
         <label class="pf-tog" title="Only the most likely prop to hit in each category (points, rebounds…) for every game"><input type="checkbox" id="pfBestOnly"><span>🔥 Best per game</span></label>
@@ -681,6 +685,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         <select id="pfHitWin" aria-label="Hit-rate window" title="Hit-rate window: used by the hit-rate sort and the min hit rate / min games filters"><option value="L5">Hits: L5</option><option value="L10">Hits: L10</option><option value="L15">Hits: L15</option><option value="S">Hits: Season</option></select>
         <select id="pfMinHit" aria-label="Min hit rate"><option value="0">Min hit: off</option><option value="50">Min hit 50%+</option><option value="60">Min hit 60%+</option><option value="70">Min hit 70%+</option><option value="80">Min hit 80%+</option><option value="90">Min hit 90%+</option></select>
         <label class="pf-num">Min games<input id="pfMinGames" type="number" min="0" step="1" class="mono" placeholder="0"></label>
+        <select id="pfMinUnits" aria-label="Min units" title="Units = fractional Kelly on the lower of the model's % and the books' no-vig %"><option value="0">Units: any</option><option value="0.25">0.25u+</option><option value="0.5">0.5u+</option><option value="1">1u+</option><option value="1.5">1.5u+</option><option value="2">2u</option></select>
         <label class="pf-num">Odds<input id="pfMinOdds" type="number" step="10" class="mono" placeholder="min"><span>to</span><input id="pfMaxOdds" type="number" step="10" class="mono" placeholder="max"></label>
         <div class="pf-view" role="group" aria-label="Layout"><button type="button" data-pfview="cards">Cards</button><button type="button" data-pfview="table">Table</button></div>
       </div>
@@ -745,6 +750,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
           <div><label class="muted" for="olMinBooks">Min books</label><input id="olMinBooks" type="number" step="1" min="2" class="mono"></div>
           <div><label class="muted" for="olHitWin">Hit-rate window</label><select id="olHitWin" style="width:100%"><option value="L5">Last 5 games</option><option value="L10">Last 10 games</option><option value="L15">Last 15 games</option><option value="S">Season</option></select></div>
           <div><label class="muted" for="olMinGames">Min games</label><input id="olMinGames" type="number" step="1" min="0" class="mono"></div>
+          <div><label class="muted" for="olMinUnits" title="Units = fractional Kelly on the lower of the model's % and the books' no-vig %">Min units</label><select id="olMinUnits" style="width:100%"><option value="0">Off</option><option value="0.25">0.25u+</option><option value="0.5">0.5u+</option><option value="1">1u+</option><option value="1.5">1.5u+</option><option value="2">2u</option></select></div>
           <div style="grid-column:1/-1"><label class="muted" for="olMinHit">Min hit rate (<span id="olMinHitWin">L10</span>): <b id="olMinHitVal" class="mono"></b></label><input id="olMinHit" type="range" min="0" max="100" step="5" style="width:100%">
             <div class="note">How often the bet would have won at this line over the chosen window (L5, L10, L15 or the season). Off at 0%. With a min hit rate or min games set, props without a game log (NHL, players not on the slate yet) are hidden. Every card shows all four windows.</div></div>
         </div>
@@ -757,7 +763,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
           <div><label class="row" style="margin-top:1.2rem" title="Moneyline, spread and total for NFL, CFB, NBA and NHL from 10 books. About 3 credits per sport, refreshed at most every 30 min."><input type="checkbox" id="olGameLines"> Game lines from these books</label></div>
           <div><label class="muted" for="olMarket">Market</label><select id="olMarket" style="width:100%"></select></div>
           <div><label class="muted" for="olSort">Sort by</label><select id="olSort" style="width:100%">
-            <option value="ev">EV % (best first)</option><option value="model">Model % (highest first)</option><option value="fair">Books' fair % (highest first)</option><option value="hit">Hit rate % (highest first)</option></select></div>
+            <option value="ev">EV % (best first)</option><option value="model">Model % (highest first)</option><option value="fair">Books' fair % (highest first)</option><option value="units">Units (most first)</option><option value="hit">Hit rate % (highest first)</option></select></div>
           <div><label class="muted" for="olView">View</label><select id="olView" style="width:100%" title="Top 10 per stat: the 10 best outliers in each category (points, rebounds, passing yards…), ranked by the Sort by choice">
             <option value="all">All outliers</option><option value="top10">🏆 Top 10 per stat</option></select></div>
           <div><label class="muted" for="olSide">Show</label><select id="olSide" style="width:100%">
@@ -918,6 +924,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         <div><label class="muted" for="bankroll">Bankroll ($)</label><input id="bankroll" type="number" min="0" step="50" class="mono"></div>
         <div><label class="muted" for="kellyFrac">Kelly fraction</label><input id="kellyFrac" type="number" min="0" max="1" step="0.05" class="mono"><div class="note">0.25 = quarter-Kelly (recommended)</div></div>
         <div><label class="muted" for="maxPct">Max stake (% of bankroll)</label><input id="maxPct" type="number" min="0" max="25" step="0.5" class="mono"></div>
+        <div><label class="muted" for="unitPct">1 unit (% of bankroll)</label><input id="unitPct" type="number" min="0.1" max="10" step="0.1" class="mono"><div class="note">Units on Prop Finder / Prop Outliers</div></div>
         <div class="xs muted" id="trMsg" style="align-self:end"></div>
       </div>
       <div class="xs muted" id="bkMsg"></div>
@@ -4054,7 +4061,7 @@ function propTable(rows, withGame) {
         <td class="mono xs" style="white-space:nowrap"><div><span class="muted">Model</span> O <b>${fmtOdds(toAmerican(mO))}</b> · U <b>${fmtOdds(toAmerican(1 - mO))}</b></div>
           <div><span class="muted">Books</span> ${bF === null ? '<span class="muted">—</span>' : `O ${fmtOdds(toAmerican(bF))} · U ${fmtOdds(toAmerican(1 - bF))}`}</div>
           ${bF !== null && Math.abs(mO - bF) > 0.25 ? `<div class="amber" title="The model and the books are more than 25 points apart. Usually the model is missing news (minutes, injury, role) or the line is for a different spot. Open Why ▾ to see what drives the projection.">⚠ ${Math.round(Math.abs(mO - bF) * 100)} pts from books: check Why</div>` : ''}</td>
-        <td class="mono ${x.best?.ev > 0 ? 'pos' : x.best ? 'neg' : 'muted'}">${x.best ? `${x.best.side} $${x.best.ev.toFixed(3)}` : '—'}</td>
+        <td class="mono ${x.best?.ev > 0 ? 'pos' : x.best ? 'neg' : 'muted'}">${x.best ? `${x.best.side} $${x.best.ev.toFixed(3)}` : '—'}${withGame && hl ? unitBadge(pfUnits(r, L)) : ''}</td>
 </tr>${whyRow(r.id, withGame ? 14 : 12)}`;
     }).join('')}</tbody></table></div>`;
 }
@@ -4217,6 +4224,7 @@ function renderPropFinder() {
   const sortVal = r => {
     const k = STORE.pf.sort, L = lean(r);
     if (k === 'model') return L.p;
+    if (k === 'units') return pfUnits(r, L);
     if (k === 'fair' && r.binary) { const o = STORE.tdBook[r.id]; return o ? implied(o) / ONE_SIDED_HOLD : null; }
     if (k === 'hit') return pfHit(r, STORE.pf.hitWin || 'L10', L.side)?.rate ?? null;
     if (k === 'fair') { const bk = STORE.propBook[r.id]; if (r.binary || !bk?.over || !bk?.under) return null; const f = devig(bk.over, bk.under); return L.side === 'O' ? f : 1 - f; }
@@ -4235,11 +4243,11 @@ function renderPropFinder() {
   $('pfBestOnly').checked = Boolean(STORE.pf.best);
   let rows = all.filter(r => (!STORE.pf.best || PF_HL.best.has(r.id)) && (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) &&
     (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)) && (!$('pfPriced').checked || propEval(r).priced) &&
-    (STORE.pf.side === 'all' || lean(r).side === STORE.pf.side) && pfHitOK(r, lean(r).side) && pfOddsOK(r, lean(r).side))
+    (STORE.pf.side === 'all' || lean(r).side === STORE.pf.side) && pfHitOK(r, lean(r).side) && pfOddsOK(r, lean(r).side) && (!STORE.pf.minUnits || (pfUnits(r, lean(r)) ?? 0) >= STORE.pf.minUnits))
     .map(r => [r, sortVal(r)]).sort((a, b) => (b[1] ?? -9) - (a[1] ?? -9)).map(x => x[0]);
   // 🏆 top 10 per stat: the first 10 of every category in the chosen sort (across all games)
   $('pfTop10').checked = Boolean(STORE.pf.top10);
-  { const pf = STORE.pf; $('pfHitWin').value = pf.hitWin || 'L10'; $('pfMinHit').value = String(pf.minHit || 0); $('pfMinGames').value = pf.minGames || '';
+  { const pf = STORE.pf; $('pfHitWin').value = pf.hitWin || 'L10'; $('pfMinHit').value = String(pf.minHit || 0); $('pfMinGames').value = pf.minGames || ''; $('pfMinUnits').value = String(pf.minUnits || 0);
     $('pfMinOdds').value = pf.minOdds ?? ''; $('pfMaxOdds').value = pf.maxOdds ?? ''; $('pfSort').querySelector('option[value="hit"]').textContent = `Sort: hit rate ${olWinLab(pf.hitWin || 'L10')}`; }
   let t10 = null;
   if (STORE.pf.top10) { t10 = new Map(); for (const r of rows) { const a = t10.get(r.market) || []; if (a.length < 10) a.push(r); t10.set(r.market, a); } rows = markets.filter(([k]) => t10.has(k)).flatMap(([k]) => t10.get(k)); }
@@ -4286,7 +4294,7 @@ function pfCard(r) {
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
     <div class="pf-pick"><span class="pf-pill ${tier.k}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2">${tier.t}</span></div>
     <div class="pf-price">${price ? `<b class="mono">${fmtOdds(price)}</b><span>${esc(book || 'book')}</span>` : '<span class="muted">no price yet</span>'}${bookSide != null ? `<span>Books ${pct(bookSide, 0)}</span>` : ''}</div>
-    <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span></div>
+    <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span>${unitBadge(pfUnits(r))}</div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>L10 ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
     <div class="pf-btns"><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own line / prices">✎</button></div>
     ${(st => st ? `<div class="pf-hitrow"><span>🎯 ${L.side === 'O' ? 'Over' : 'Under'} ${line ?? ''} hit rate</span>${st}</div>` : '')(pfHitStrip(r, L.side))}
@@ -4308,7 +4316,7 @@ function pfCardTd(r) {
       <div class="pf-gauge pf-tdbar"><span class="pf-tdfill" style="width:${w.toFixed(0)}%"></span>${pB != null ? `<span class="pf-gl" style="left:${Math.min(99, pB * 100).toFixed(0)}%" title="books ${pct(pB, 0)}"></span>` : ''}</div></div>
     <div class="pf-pick"><span class="pf-pill ${tier.k}">YES ${pct(r.prob, 0)}</span><span class="pf-tier2">${tier.t}</span></div>
     <div class="pf-price">${o ? `<b class="mono">${fmtOdds(o)}</b><span>${esc(x.bk.book || 'your price')}${x.bk.nBooks ? ` · best of ${x.bk.nBooks}` : ''}</span>` : '<span class="muted">no price yet</span>'}${pB != null ? `<span>Books ${pct(pB, 0)}</span>` : ''}</div>
-    <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span></div>
+    <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span>${unitBadge(pfUnits(r))}</div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>TD in ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
     <div class="pf-btns"><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own price">✎</button></div>
     ${edit ? `<div class="pf-edit"><label>Yes price<input type="number" step="5" class="mono" data-td="${esc(r.id)}" value="${o ?? ''}" placeholder="+150"></label><span class="xs muted">Model fair price ${fmtOdds(toAmerican(r.prob))}${o ? ` · edge ${((r.prob - implied(o)) * 100).toFixed(1)} pts` : ''}</span></div>` : ''}
@@ -4688,7 +4696,7 @@ for (const k of SOC_KEYS) { OL_SPORTS[k] = { key: SPORTS[k].oddsKey, days: 4 }; 
 const OL_TABS = ['NBA', 'NFL'];
 if (!OL_TABS.includes(STORE.ol.tab)) STORE.ol.tab = 'NBA';
 if (STORE.ol.regions && !STORE.ol.books) STORE.ol.books = STORE.ol.regions;
-STORE.bank = { bankroll: 1000, kelly: 0.25, maxPct: 2, ...(STORE.bank || {}) };
+STORE.bank = { bankroll: 1000, kelly: 0.25, maxPct: 2, unitPct: 1, ...(STORE.bank || {}) };
 STORE.bets = Array.isArray(STORE.bets) ? STORE.bets : [];
 const OL = { events: [], data: new Map(), rows: [], credits: null, busy: false, errors: [], scanAt: {}, nEvents: {} };
 const OL_CACHE_KEY = 'apexquant.oddscache';
@@ -4845,6 +4853,30 @@ function wMedian(vals, ws) {
 }
 function devig(o, u) { const a = implied(o), b = implied(u); return a && b ? a / (a + b) : null; }
 
+/* ---------- Units (fractional Kelly) ----------
+   Recommended units = Kelly fraction × full Kelly, capped at the max stake, ÷ unit size (1u = STORE.bank.unitPct %),
+   rounded to 0.25u. The win % used is the LOWER of the model's % and the books' no-vig %, so units only show when
+   both say there's an edge; null when either is missing. */
+function kellyUnits(pModel, pFair, price) {
+  if (pModel == null || pFair == null || price == null || !Number.isFinite(+price)) return null;
+  const p = Math.min(pModel, pFair), b = payout(price), f = (b * p - (1 - p)) / b;
+  if (!(f > 0)) return 0;
+  const bankPct = Math.min(STORE.bank.maxPct / 100, STORE.bank.kelly * f) * 100;
+  return Math.round(bankPct / Math.max(0.01, STORE.bank.unitPct || 1) * 4) / 4;
+}
+const unitTitle = 'Recommended units: fractional Kelly (bet tracker settings) on the lower of the model\'s % and the books\' no-vig %, capped at the max stake';
+const unitBadge = u => u == null ? '' : `<span class="u-badge ${u > 0 ? '' : 'u0'}" title="${unitTitle}">${u > 0 ? `${u}u` : '0u'}</span>`;
+const unitDollars = u => Math.round(u * (STORE.bank.unitPct || 1) / 100 * STORE.bank.bankroll);
+// Prop Outliers row: model % for the row's side vs the books' no-vig win % (pushes left out)
+const olUnits = r => kellyUnits(r.modelP, r.pWin != null ? r.pWin / Math.max(1e-9, r.pWin + (r.pLose ?? 1 - r.pWin)) : null, r.price);
+// Prop Finder row: the model's side at the best price, against the books' consensus no-vig % (median of each book's
+// own de-vigged over/under, saved by the line loader). Lines typed by hand fall back to de-vigging those two prices.
+function pfUnits(r, L = PF_HL?.lean.get(r.id)) {
+  if (r.binary) return null;
+  const bk = STORE.propBook[r.id]; if (!L || !bk?.over || !bk?.under) return null;
+  const f = bk.fairO ?? devig(bk.over, bk.under), fair = L.side === 'O' ? f : 1 - f, price = L.side === 'O' ? bk.over : bk.under;
+  return kellyUnits(L.p, fair, price);
+}
 /* ---------- Kelly stake ---------- */
 function kellyStake(pWin, pLose, price) {
   const b = payout(price), f = (b * pWin - pLose) / b;
@@ -5047,7 +5079,7 @@ function renderOutliersControls() {
   $('olSocLeague').classList.toggle('hidden', !isSoc(o.tab)); if (isSoc(o.tab)) $('olSocLeague').value = o.tab;
   for (const sp of Object.keys(OL_SPORTS)) {
     const el = document.querySelector(`[data-olcount="${sp}"]`); if (!el) continue;
-    const n = OL.rows.filter(r => r.sport === sp && r.price >= o.min && r.price <= o.max && r.ev * 100 >= o.minEV && r.nBooks >= o.minBooks && !(o.hideStale && r.stale) && olHitOK(r) && olSideOK(r)).length;
+    const n = OL.rows.filter(r => r.sport === sp && r.price >= o.min && r.price <= o.max && r.ev * 100 >= o.minEV && r.nBooks >= o.minBooks && !(o.hideStale && r.stale) && olHitOK(r) && olUnitsOK(r) && olSideOK(r)).length;
     el.textContent = OL.scanAt[sp] ? `· ${n} · ${new Date(OL.scanAt[sp]).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
   }
   $('olScanBtn').textContent = `Scan ${spLabel(o.tab)}`;
@@ -5055,7 +5087,7 @@ function renderOutliersControls() {
   for (const [id, k] of [['olMin', 'min'], ['olMax', 'max'], ['olMinEV', 'minEV'], ['olMinBooks', 'minBooks'], ['olTtl', 'ttl'], ['olMaxAge', 'maxAge']]) $(id).value = o[k];
   $('olSort').value = o.sort || 'ev'; $('olSide').value = o.side || 'all'; $('olView').value = o.view || 'all';
   $('olMinHit').value = o.minHit || 0; $('olMinHitVal').textContent = o.minHit ? `${o.minHit}%+` : 'off';
-  $('olHitWin').value = o.hitWin || 'L10'; $('olMinGames').value = o.minGames || 0; $('olMinHitWin').textContent = olWinLab(o.hitWin || 'L10');
+  $('olHitWin').value = o.hitWin || 'L10'; $('olMinGames').value = o.minGames || 0; $('olMinUnits').value = String(o.minUnits || 0); $('olMinHitWin').textContent = olWinLab(o.hitWin || 'L10');
   $('olSort').querySelector('option[value="hit"]').textContent = `Hit rate ${olWinLab(o.hitWin || 'L10')} (highest first)`;
   $('olSearch').value = o.q;
   const per = Math.round(olMarketsFor(o.tab).length * regionCount());
@@ -5086,8 +5118,9 @@ function olHit_(r, wnd) {
   return graded.length ? { hits: graded.filter(win).length, n: graded.length, rate: graded.filter(win).length / graded.length } : null;
 }
 // sort key for outlier cards (missing values go last)
-const olSortVal = (r, k) => k === 'model' ? r.modelP : k === 'fair' ? (r.pWin / Math.max(1e-9, r.pWin + (r.pLose ?? 1 - r.pWin))) : k === 'hit' ? olHit(r)?.rate ?? null : r.ev;
+const olSortVal = (r, k) => k === 'units' ? olUnits(r) : k === 'model' ? r.modelP : k === 'fair' ? (r.pWin / Math.max(1e-9, r.pWin + (r.pLose ?? 1 - r.pWin))) : k === 'hit' ? olHit(r)?.rate ?? null : r.ev;
 const olSortFn = k => (a, b) => { const x = olSortVal(a, k), y = olSortVal(b, k); return (y ?? -Infinity) - (x ?? -Infinity) || b.ev - a.ev; };
+const olUnitsOK = r => !STORE.ol.minUnits || (olUnits(r) ?? 0) >= STORE.ol.minUnits;
 const olSideOK = r => STORE.ol.side === 'all' || (STORE.ol.side === 'O' ? r.side !== 'U' : r.side === 'U');
 // min hit rate and min games (both on the chosen window); with either on, props without a game log are hidden
 const olHitOK = r => { const o = STORE.ol; if (!o.minHit && !o.minGames) return true; const h = olHit(r); return h !== null && h.rate * 100 >= (o.minHit || 0) - 1e-9 && h.n >= (o.minGames || 0); };
@@ -5106,7 +5139,7 @@ function renderOutliers() {
   const markets = [...new Map(OL.rows.filter(r => r.sport === o.tab).map(r => [r.market, r.mLabel])).entries()];
   mk.innerHTML = `<option value="">All markets</option>${markets.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}`;
   mk.value = markets.some(([k]) => k === prevM) ? prevM : '';
-  const base = OL.rows.filter(r => r.sport === o.tab && r.price >= o.min && r.price <= o.max && r.ev * 100 >= o.minEV && r.nBooks >= o.minBooks && olHitOK(r) && olSideOK(r) &&
+  const base = OL.rows.filter(r => r.sport === o.tab && r.price >= o.min && r.price <= o.max && r.ev * 100 >= o.minEV && r.nBooks >= o.minBooks && olHitOK(r) && olUnitsOK(r) && olSideOK(r) &&
       (!mk.value || r.market === mk.value) && (!q || normName(r.player).includes(q) || normName(r.label).includes(q)));
   const hiddenStale = o.hideStale ? base.filter(r => r.stale).length : 0;
   const all = base.filter(r => !(o.hideStale && r.stale)).sort(olSortFn(o.sort || 'ev')), rows = all.slice(0, 250);
@@ -5125,11 +5158,11 @@ function renderOutliers() {
     const order = markets.map(([, l]) => l).filter(l => groups.has(l));
     $('olBody').innerHTML = errs + `<div class="ol-top">${order.map(lab => { const g = groups.get(lab);
       return `<div class="inset stack ol-topcat"><div class="row between"><b class="sm">${esc(lab)}</b><span class="xs muted">top ${g.length}${cnt.get(lab) > g.length ? ` of ${cnt.get(lab)}` : ''}</span></div>
-        <div class="table-wrap"><table class="xs"><thead><tr><th>#</th><th>Player</th><th>Bet</th><th>Odds</th><th title="expected value against the books' no-vig consensus">EV</th><th title="the model's own % for this bet">Model</th>${OL_WINS.map(([w]) => `<th class="${w === (o.hitWin || 'L10') ? 'sky' : ''}" title="${olWinLab(w)} hit rate at this line">${w === 'S' ? 'SZN' : w}</th>`).join('')}</tr></thead><tbody>
+        <div class="table-wrap"><table class="xs"><thead><tr><th>#</th><th>Player</th><th>Bet</th><th>Odds</th><th title="expected value against the books' no-vig consensus">EV</th><th title="the model's own % for this bet">Model</th><th title="${unitTitle}">Units</th>${OL_WINS.map(([w]) => `<th class="${w === (o.hitWin || 'L10') ? 'sky' : ''}" title="${olWinLab(w)} hit rate at this line">${w === 'S' ? 'SZN' : w}</th>`).join('')}</tr></thead><tbody>
         ${g.map((r, i) => { const hc = h => `<td class="mono ${h ? h.rate >= 0.7 ? 'green' : h.rate < 0.5 ? 'rose' : 'amber' : ''}" title="${h ? `won ${h.hits} of ${h.n}` : 'no games'}">${h ? `${Math.round(h.rate * 100)}%` : '<span class="muted">—</span>'}</td>`;
           return `<tr><td class="muted">${i + 1}</td><td><b>${esc(r.player)}</b>${r.stale ? ' <span class="amber" title="possibly stale price">⚠</span>' : ''}<div class="muted">${esc(r.label)}</div></td><td class="mono">${r.side === 'Yes' ? 'Yes' : `${r.side} ${r.line}`}${r.alt ? ' <span class="muted">alt</span>' : ''}</td>
             <td><b class="mono green">${fmtOdds(r.price)}</b><div class="muted">${esc(r.book)}</div></td><td class="mono ${r.ev > 0.5 ? 'amber' : r.ev >= 0 ? 'green' : 'rose'}">${r.ev >= 0 ? '+' : ''}${(r.ev * 100).toFixed(1)}%</td>
-            <td class="mono sky">${r.modelP !== null ? pct(r.modelP) : '<span class="muted">—</span>'}</td>${OL_WINS.map(([w]) => hc(olHit(r, w))).join('')}</tr>`; }).join('')}
+            <td class="mono sky">${r.modelP !== null ? pct(r.modelP) : '<span class="muted">—</span>'}</td><td>${unitBadge(olUnits(r)) || '<span class="muted">—</span>'}</td>${OL_WINS.map(([w]) => hc(olHit(r, w))).join('')}</tr>`; }).join('')}
         </tbody></table></div></div>`; }).join('')}</div>`;
     return;
   }
@@ -5155,7 +5188,7 @@ function renderOutliers() {
       ${(st => st ? `<div class="xs muted" style="margin-top:.45rem">🎯 Hit rate ${r.mm === 'nba_dd' ? '(double-doubles)' : r.side === 'Yes' ? '' : 'at this line'}</div>${st}` : '')(olHitStrip(r))}
       <div class="xs" style="margin-top:.4rem">📗 <b>${esc(r.book)}</b> · fair ${fmtOdds(r.fairOdds)} (${pct(r.pWin)}) · ${r.nBooks} books${age}</div>
       <div class="row between xs" style="margin-top:.4rem">
-        <span>${r.modelP !== null ? `<span class="sky">Model ${pct(r.modelP)}</span> · ` : ''}Stake <b class="mono">$${r.stake}</b></span>
+        <span>${r.modelP !== null ? `<span class="sky">Model ${pct(r.modelP)}</span> · ` : ''}${(u => u == null ? `Stake <b class="mono">$${r.stake}</b>` : `${unitBadge(u)}${u > 0 ? ` <span class="muted">$${unitDollars(u)}</span>` : ''}`)(olUnits(r))}</span>
         <span class="row" style="gap:.35rem">${r.mm && (r.side !== 'Yes' || r.mm === 'nba_dd') ? `<button type="button" class="xs ${OL.chart === r.id ? 'on' : ''}" data-olchart="${esc(r.id)}">📈 Chart</button>` : ''}${anOK(r) ? `<button type="button" class="xs ${AN.open === r.id ? 'on' : ''}" data-olan="${esc(r.id)}">🔍 Analyze</button>` : ''}</span>
       </div>
       ${r.stale ? `<div class="xs amber" style="margin-top:.3rem">⚠ Possibly stale: ${r.lagMin !== null && r.lagMin > 10 ? `this book updated ${Math.round(r.lagMin)} min before the others` : `price is ${Math.round(r.ageMin)} min old`}.</div>` : ''}
@@ -5278,7 +5311,7 @@ function trackerStats() {
 }
 function renderTracker() {
   if (!$('trBody')) return;
-  $('bankroll').value = STORE.bank.bankroll; $('kellyFrac').value = STORE.bank.kelly; $('maxPct').value = STORE.bank.maxPct;
+  $('bankroll').value = STORE.bank.bankroll; $('kellyFrac').value = STORE.bank.kelly; $('maxPct').value = STORE.bank.maxPct; $('unitPct').value = STORE.bank.unitPct;
   const s = trackerStats();
   const sign = (x, d = 1) => x === null ? '—' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(d)}%`;
   $('trStats').innerHTML = `
@@ -5349,6 +5382,7 @@ function bindOutliers() {
   $('olSide').addEventListener('change', e => { o().side = e.target.value; save(); renderOutliers(); });
   $('olMinHit').addEventListener('input', e => { o().minHit = +e.target.value; save(); renderOutliers(); });
   $('olHitWin').addEventListener('change', e => { o().hitWin = e.target.value; save(); renderOutliers(); });
+  $('olMinUnits').addEventListener('change', e => { o().minUnits = +e.target.value || 0; save(); renderOutliers(); });
   $('olMinGames').addEventListener('change', e => { o().minGames = Math.max(0, Math.round(+e.target.value || 0)); save(); renderOutliers(); });
   $('olMarket').addEventListener('change', renderOutliers);
   $('olScanBtn').addEventListener('click', () => scanOutliers(false));
@@ -5366,7 +5400,7 @@ function bindOutliers() {
   bindReport();
   bindRecap();
   // tracker
-  for (const [id, k] of [['bankroll', 'bankroll'], ['kellyFrac', 'kelly'], ['maxPct', 'maxPct']])
+  for (const [id, k] of [['bankroll', 'bankroll'], ['kellyFrac', 'kelly'], ['maxPct', 'maxPct'], ['unitPct', 'unitPct']])
     $(id).addEventListener('change', e => { const v = num(e.target.value); if (v !== null && v >= 0) STORE.bank[k] = v; save(); computeOutliers(); renderTracker(); runSelected(); });
   $('trBody').addEventListener('change', e => {
     const t = e.target, find = id => STORE.bets.find(b => b.id === id);
@@ -10327,7 +10361,10 @@ function mainLineQuotes(g) {
   const line = +[...books.entries()].sort((a, b) => b[1].size - a[1].size)[0][0];
   const at = q.filter(x => x.line === line);
   const best = side => at.filter(x => new RegExp(`^${side}$`, 'i').test(x.side)).sort((a, b) => payout(b.price) - payout(a.price))[0] || null;
-  return { line, over: best('over'), under: best('under'), nBooks: books.get(String(line)).size };
+  // books' consensus no-vig Over % at this line: each book's own over/under de-vigged, then the median
+  const per = new Map(); for (const x of at) { const e = per.get(x.book) || {}; if (/^over$/i.test(x.side)) e.o = x.price; else if (/^under$/i.test(x.side)) e.u = x.price; per.set(x.book, e); }
+  const fs = [...per.values()].filter(e => e.o && e.u).map(e => devig(e.o, e.u));
+  return { line, over: best('over'), under: best('under'), nBooks: books.get(String(line)).size, fairO: fs.length ? median(fs) : null, nFair: fs.length };
 }
 // Book names often differ from ESPN's ("Cameron"/"Cam", "Herbert"/"Herb", "Nicolas"/"Nic"):
 // match exact → same last name + first initial → unique last name (within this game & market).
@@ -10435,7 +10472,7 @@ async function autoFillLines(sport, force = false, only = null) {
         if (!m || (!m.over && !m.under)) { if (cur?.auto === true) delete STORE.propBook[r.id]; AF.miss[r.id] = 'only alternate lines posted'; notPosted++; continue; }
         lhRecord(r.id, sim.ev.start, { line: m.line, over: m.over?.price ?? null, under: m.under?.price ?? null });
         STORE.propBook[r.id] = { line: m.line, over: m.over?.price ?? null, under: m.under?.price ?? null,
-          overBook: m.over?.title || '', underBook: m.under?.title || '', nBooks: m.nBooks, auto: true, t: entry.t };
+          overBook: m.over?.title || '', underBook: m.under?.title || '', nBooks: m.nBooks, fairO: m.fairO, nFair: m.nFair, auto: true, t: entry.t };
         delete AF.miss[r.id];
         filled++;
       }
@@ -10662,6 +10699,7 @@ function bind() {
   $('pfHitWin').addEventListener('change', e => pfSet('hitWin', e.target.value));
   $('pfMinHit').addEventListener('change', e => pfSet('minHit', +e.target.value || 0));
   $('pfMinGames').addEventListener('change', e => pfSet('minGames', Math.max(0, Math.round(+e.target.value || 0))));
+  $('pfMinUnits').addEventListener('change', e => pfSet('minUnits', +e.target.value || 0));
   $('pfMinOdds').addEventListener('change', e => pfSet('minOdds', numOrNull(e.target.value)));
   $('pfMaxOdds').addEventListener('change', e => pfSet('maxOdds', numOrNull(e.target.value)));
   $('auditSearch').addEventListener('input', renderAudit);
