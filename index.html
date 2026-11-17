@@ -2248,18 +2248,20 @@ function logSeries(sport, pid, market) {
   const lg = REG.logs[`${sport}:${pid}`];
   if (!lg?.games?.length) {
     const b = REG.boxStats[`${sport}:${pid}`];
-    if (LOG_SUMS[market] && b) { const parts = LOG_SUMS[market].map(m => b[m]); if (parts.every(Boolean)) return { n: Math.min(...parts.map(x => x.n)), mean: parts.reduce((a, x) => a + x.mean, 0), sd: null, box: true }; }
-    return b?.[market] ? { n: b[market].n, mean: b[market].mean, sd: null, box: true } : null;
+    if (LOG_SUMS[market] && b) { const parts = LOG_SUMS[market].map(m => b[m]); if (parts.every(Boolean)) return { n: Math.min(...parts.map(x => x.n)), mean: parts.reduce((a, x) => a + x.mean, 0), ns: Math.min(...parts.map(x => x.n)), sm: parts.reduce((a, x) => a + x.mean, 0), sd: null, box: true }; }
+    return b?.[market] ? { n: b[market].n, mean: b[market].mean, ns: b[market].n, sm: b[market].mean, sd: null, box: true } : null;
   }
   // NFL passing stats: skip relief / garbage-time appearances (<12 attempts) so a QB who just took over
   // isn't projected off his backup snaps (e.g. 14 attempts when the books expect 30+).
   const relief = sport === 'NFL' && /^pass_/.test(market) ? g => (statFrom(g.names, g.stats, ['passingAttempts']) ?? 99) >= 12 : () => true;
-  const games = lg.games.filter(g => (sport !== 'NBA' || (statFrom(g.names, g.stats, ['minutes']) ?? 1) > 0) && relief(g)).slice(0, 10);
-  const xs = games.map(g => logVal(sport, g, market)).filter(v => v !== null);
+  const played = lg.games.filter(g => (sport !== 'NBA' || (statFrom(g.names, g.stats, ['minutes']) ?? 1) > 0) && relief(g));
+  const xs = played.slice(0, 10).map(g => logVal(sport, g, market)).filter(v => v !== null);
   if (!xs.length) return null;
   let ws = 0, m = 0; xs.forEach((x, i) => { const w = 0.85 ** i; ws += w; m += w * x; }); m /= ws;
   let v = 0; xs.forEach((x, i) => { v += 0.85 ** i * (x - m) ** 2; }); v /= ws;
-  return { n: xs.length, mean: m, sd: Math.sqrt(v) };
+  // season average (every game he played this season): the prior the recent form is blended toward (NBA)
+  const all = played.map(g => logVal(sport, g, market)).filter(v => v !== null);
+  return { n: xs.length, mean: m, sd: Math.sqrt(v), ns: all.length, sm: all.reduce((a, b) => a + b, 0) / all.length };
 }
 // Anytime TD calibration (no betting lines involved):
 //  TD_K / TD_K_QB = games of "role prior" weight when blending a player's own TD count (TDs are very noisy),
@@ -2350,7 +2352,9 @@ function playerMarkets(ev, sim) {
       const lg = sport === 'NHL' ? null : logSeries(sport, p.playerId, market);   // NHL model stays on season stats (logs are for hit rates)
       if (lg) {
         const env = Math.pow(clamp(pts / teamAvg, 0.6, 1.5), ENV_ALPHA[market] ?? 0.5) * roleOf(s);
-        const obs = lg.mean * env, prior = mean > 0 ? mean : obs;
+        // NBA: the prior is the player's OWN season average (not his lineup slot's generic share — that pulled stars listed
+        // at C / S5 like Wembanyama down and guards in S1/S2 up); the slot share is only used when he has no season games
+        const obs = lg.mean * env, prior = sport === 'NBA' && lg.ns >= 5 && lg.sm > 0 ? lg.sm * env : mean > 0 ? mean : obs;
         // NFL role change: a starter whose logs are mostly backup games (way under his role) leans on the role more
         const promoted = sport === 'NFL' && /^(QB|RB1|WR1|WR2|TE1)$/.test(s.slot) && obs < 0.6 * prior;
         const k = sport === 'NBA' ? 3 : promoted ? 6 : 2;
@@ -7224,7 +7228,8 @@ function sbEvent() { const evs = sbEvents(); return evs.find(e => e.eventId === 
 function sbSim(ev) {
   const P = paramsFor(ev);
   P.lines = { ...P.lines, spread: null, total: null, awayMl: null, homeMl: null, fairHome: null, fairOver: null, overOdds: null, underOdds: null };
-  const key = `${ev.sport}:${ev.eventId}:${P.simCount}:${JSON.stringify(P.ratings)}:${P.hfa}:${P.autoInj}`;
+  // logs stamp: the players' projections change once their game logs load, so the sample games must be rebuilt then
+  const key = `${ev.sport}:${ev.eventId}:${P.simCount}:${JSON.stringify(P.ratings)}:${P.hfa}:${P.autoInj}:${Object.keys(REG.logs).length}:${Object.keys(REG.boxStats || {}).length}`;
   if (SB.sim && SB.key === key) return SB.sim;
   const s = simulate(ev, P), n = s.n, mar = new Int16Array(n);
   for (let i = 0; i < n; i++) mar[i] = s.simH[i] - s.simA[i];
@@ -7238,6 +7243,8 @@ function openBreakdown() {
   renderBreakdown();
   // fill the last-10 form from ESPN results if it isn't cached yet (free ESPN calls, never odds credits)
   const ev = sbEvent();
+  // player game logs (free ESPN): without them the sample games fall back to generic lineup-slot shares
+  if (ev && (ev.sport === 'NBA' || ev.sport === 'NFL')) ensureLogs([ev]).then(got => { if (got && APP.view === 'breakdown' && sbEvent()?.eventId === ev.eventId) renderBreakdown(); }).catch(() => {});
   if (ev && !SB.busyForm[ev.sport] && (!teamGames(ev.sport, ev.awayTeamId).length || !teamGames(ev.sport, ev.homeTeamId).length)) {
     SB.busyForm[ev.sport] = true;
     seasonResultEvents(ev.sport).then(() => { TEAM_GAMES.memo.clear(); if (APP.view === 'breakdown') renderBreakdown(true); }).catch(() => {});

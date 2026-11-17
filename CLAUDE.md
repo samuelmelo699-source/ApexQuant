@@ -53,6 +53,8 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 ## NBA player projections (Nov 2026 fix)
 - `nbaMinutesPlan`: minutes freed by an injured teammate count only for games he was still playing (`missedShare` over the team's last 8 games), go to players with room under their cap (`cap` = usual minutes + 5, max 40), never back to the player himself. A questionable player's own projection assumes he plays (95% of his minutes; props void if he sits).
 - `applyMatchupLayer` NBA: every player's points (and threes) are scaled by `teamF` so the team's players add up to the team's projected points (clamped 0.82–1.12). Shown in `r.mx.teamF`.
+- **Sim Breakdown loads player game logs itself** (`openBreakdown` → `ensureLogs([ev])`, free ESPN) and `sbSim`'s cache key includes the number of logs loaded, so the sample games are rebuilt once logs arrive. Before (Nov 2026 bug), opening Sim Breakdown first played the games off generic lineup-slot shares (S1 guard ≈ 19% of team points, S5 ≈ 11%), so a star listed at center (Wembanyama) scored like a role player and the guards got his shots and rebounds.
+- Players with few logs (< ~8 games, before the per-minute model takes over): the blend prior is the player's **own season average** (`logSeries` → `sm`), not his slot's generic share; the slot share is used only with < 5 season games.
 - Sample-game engine (Sim Breakdown, clips): `sbNbaRotation` builds a minute-by-minute rotation from projected minutes (starters open halves and close games); shots, assists, rebounds etc. are handed out per minute (`pm`), so sample-game averages match the projections.
 
 ## Sample-game engines must match the projections (Nov 2026 audit)
