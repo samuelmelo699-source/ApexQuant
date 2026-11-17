@@ -9154,6 +9154,9 @@ function clipDraw(X, D, t) {
   const clamp01 = u => Math.max(0, Math.min(1, u)), eo = u => 1 - Math.pow(1 - clamp01(u), 3);
   const rr = (x, y, w, h, r) => { X.beginPath(); X.moveTo(x + r, y); X.arcTo(x + w, y, x + w, y + h, r); X.arcTo(x + w, y + h, x, y + h, r); X.arcTo(x, y + h, x, y, r); X.arcTo(x, y, x + w, y, r); X.closePath(); };
   const txt = (str, x, y, size, weight = 700, color = '#f1f5f9', align = 'left', maxW = 0) => { let sz = size; X.font = `${weight} ${sz}px ${F}`; if (maxW) while (sz > 12 && X.measureText(str).width > maxW) { sz -= 2; X.font = `${weight} ${sz}px ${F}`; } X.fillStyle = color; X.textAlign = align; X.textBaseline = 'alphabetic'; X.fillText(str, x, y); };
+  // closing call to action: a compact "Who you got?" pill + a comment prompt under it
+  const cta = y => { const w = 560, x = (W - w) / 2; rr(x, y, w, 84, 42); const gg = X.createLinearGradient(x, 0, x + w, 0); gg.addColorStop(0, '#10b981'); gg.addColorStop(1, '#0ea5e9'); X.fillStyle = gg; X.fill();
+    txt('Who you got?', W / 2, y + 56, 38, 900, '#04120c', 'center'); txt('💬 Drop your pick in the comments 👇', W / 2, y + 128, 28, 700, '#cbd5e1', 'center'); };
   const card = (x, y, w, h) => { rr(x, y, w, h, 26); X.fillStyle = 'rgba(15,23,42,.82)'; X.fill(); X.strokeStyle = 'rgba(148,163,184,.18)'; X.lineWidth = 2; X.stroke(); };
   // background
   const g = X.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0b1222'); g.addColorStop(1, '#05070d'); X.fillStyle = g; X.fillRect(0, 0, W, H);
@@ -9251,7 +9254,7 @@ function clipDraw(X, D, t) {
     const who = sd => [...NB.T[sd].starters, ...NB.T[sd].bench].filter(p => (NB.min[p.id] || 0) >= 0.5 || NB.final[p.id]);
     const yA = boxTable('a', 370, who('a'), NB.final, true, null, i => eo((u - 0.15 - i * 0.05) / 0.4));
     const yB = boxTable('h', yA + 26, who('h'), NB.final, true, null, i => eo((u - 0.6 - i * 0.05) / 0.4));
-    if (u > 2 && yB < H - 200) { X.globalAlpha = eo((u - 2) / 0.5); rr(140, Math.min(H - 200, yB + 40), W - 280, 110, 55); const gg = X.createLinearGradient(140, 0, W - 140, 0); gg.addColorStop(0, '#10b981'); gg.addColorStop(1, '#0ea5e9'); X.fillStyle = gg; X.fill(); txt('Who you got?', W / 2, Math.min(H - 200, yB + 40) + 74, 46, 900, '#04120c', 'center'); X.globalAlpha = 1; }
+    if (u > 2 && yB < H - 200) { X.globalAlpha = eo((u - 2) / 0.5); cta(Math.min(H - 200, yB + 40)); X.globalAlpha = 1; }
     return;
   }
   // NBA court with every shot so far (made = dot, miss = ring, the latest one labeled). Drawn as a vertical court (away
@@ -9434,7 +9437,7 @@ function clipDraw(X, D, t) {
       X.globalAlpha = 1; return y + h2;
     };
     const yA = team('a', 370, 0.15), yB = team('h', yA + 26, 0.6);
-    if (u > 2 && yB < H - 200) { X.globalAlpha = eo((u - 2) / 0.5); const py = Math.min(H - 200, yB + 40); rr(140, py, W - 280, 110, 55); const gg = X.createLinearGradient(140, 0, W - 140, 0); gg.addColorStop(0, '#10b981'); gg.addColorStop(1, '#0ea5e9'); X.fillStyle = gg; X.fill(); txt('Who you got?', W / 2, py + 74, 46, 900, '#04120c', 'center'); X.globalAlpha = 1; }
+    if (u > 2 && yB < H - 200) { X.globalAlpha = eo((u - 2) / 0.5); const py = Math.min(H - 200, yB + 40); cta(py); X.globalAlpha = 1; }
     return;
   }
   if (NF && !done) {   // ---- NFL live: scoreboard + clock, the field with the ball, last plays, leaders so far, line score
@@ -9558,7 +9561,7 @@ function clipDraw(X, D, t) {
   txt(`Model average: ${A} ${s.avgAway.toFixed(1)} – ${s.avgHome.toFixed(1)} ${Hm}`, W / 2, y0 + 70, 34, 800, '#cbd5e1', 'center', W - 180);
   txt(`${Hm} win ${pct(s.pHome, 1)}`, W / 2 - 200, y0 + 160, 50, 900, cH, 'center'); txt(`${A} win ${pct(s.pAway, 1)}`, W / 2 + 200, y0 + 160, 50, 900, cA, 'center');
   txt(`This was sim #${(D.idx + 1).toLocaleString()} of ${s.n.toLocaleString()} · the result closest to the typical score`, W / 2, y0 + 240, 24, 600, '#94a3b8', 'center', W - 180);
-  if (u > 1) { const kk = eo((u - 1) / 0.5); X.globalAlpha = kk; rr(140, H - 230, W - 280, 120, 60); const gg = X.createLinearGradient(140, 0, W - 140, 0); gg.addColorStop(0, '#10b981'); gg.addColorStop(1, '#0ea5e9'); X.fillStyle = gg; X.fill(); txt('Who you got?', W / 2, H - 152, 48, 900, '#04120c', 'center'); }
+  if (u > 1) { const kk = eo((u - 1) / 0.5); X.globalAlpha = kk; cta(H - 236); }
   X.globalAlpha = 1;
 }
 const clipTotal = D => { const T = D?.times || CLIP_T; return T.hook + T.model + T.dist + T.game + T.final + (T.box || 0); };
