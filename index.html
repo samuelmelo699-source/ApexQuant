@@ -211,6 +211,10 @@
   .dvp-tbl td, .dvp-tbl th { text-align: center; } .dvp-tbl th.on { color: var(--text); }
   .dvp-team { display: inline-flex; align-items: center; gap: .4rem; } .dvp-team img { width: 20px; height: 20px; } .dvp-tn { font-size: .68rem; }
   .dvp-rk { font-size: .62rem; opacity: .75; margin-left: .15rem; }
+  .dvp-cap { font-size: .78rem; color: var(--muted); margin-bottom: .35rem; } .dvp-cap b { color: var(--text); }
+  .dvp-tbl td.dvp-face { text-align: left; white-space: normal; min-width: 260px; max-width: 520px; font-size: .72rem; }
+  .dvp-pl { display: inline-block; margin: .05rem .35rem .05rem 0; padding: .05rem .4rem; border-radius: 999px; background: rgba(148,163,184,.1); color: #e2e8f0; }
+  .dvp-pl i { font-style: normal; color: #94a3b8; font-family: ui-monospace, monospace; }
   @media (max-width: 640px) { .dvp-tn { display: none; } }
   .ms-tbl { width: 100%; border-collapse: collapse; font-size: .76rem; } .ms-tbl th { font-size: .62rem; color: var(--muted); font-weight: 600; text-align: right; padding: .2rem .3rem; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
   .ms-tbl th:first-child, .ms-tbl td:first-child { text-align: left; } .ms-tbl td { padding: .22rem .3rem; text-align: right; border-top: 1px solid #141c2b; white-space: nowrap; }
@@ -9399,7 +9403,18 @@ function scWire() {
    (msData / msnData, this season's ESPN box scores, loaded once via anEnsureLeague). Free: no Odds API.
    NBA positions are ESPN's G / F / C; window = last 14 days or the season. NFL: QB / RB / WR / TE; last 5 games or season.
    ===================================================================== */
-const DVP = { pos: { NBA: 'G', NFL: 'WR' }, win: { NBA: 'L14', NFL: 'L5' }, sort: null, dir: -1 };
+const DVP = { pos: { NBA: 'G', NFL: 'WR' }, win: { NBA: 'L14', NFL: 'L5' }, sort: null, dir: -1, tonightOnly: false };
+const DVP_POSNAME = { G: 'Guards', F: 'Forwards', C: 'Centers', '': 'All positions', QB: 'Quarterbacks', RB: 'Running backs', WR: 'Wide receivers', TE: 'Tight ends' };
+// the players this defense faces tonight at the position: every healthy player the opponent has there (ordered by
+// playing time / usage), with his season average of the stat being sorted
+function dvpFacing(sp, offTid, pos, statKey) {
+  const P = sp === 'NBA' ? msData().P : msnData().P;
+  const ros = teamRoster(sp, offTid).filter(r => (!pos || r.group === pos) && PLAYABLE.has(effStatus(r)));
+  const use = r => { const o = P[r.playerId]; if (!o?.g) return -1; return sp === 'NBA' ? o.min / o.g : (MSN_ROLE[pos]?.vol(o) ?? 0) / o.g; };
+  return ros.sort((a, b) => use(b) - use(a)).map(r => { const o = P[r.playerId];
+    const v = !o?.g ? null : sp === 'NBA' ? (statKey === 'pra' ? (o.pts + o.reb + o.ast) / o.g : o[statKey] / o.g) : (statKey === 'td' ? o.td : o[statKey]) / o.g;
+    return { name: r.playerName, v, out: false }; });
+}
 const DVP_COLS = {
   NBA: [['pts', 'PTS', l => l.pts], ['reb', 'REB', l => l.reb], ['ast', 'AST', l => l.ast], ['tpm', '3PM', l => l.tpm], ['pra', 'PRA', l => l.pts + l.reb + l.ast]],
   NFL: { QB: [['pyd', 'PASS YDS'], ['ptd', 'PASS TD'], ['cmp', 'CMP'], ['att', 'ATT'], ['ryd', 'RUSH YDS']],
@@ -9447,23 +9462,28 @@ function renderDvp() {
   tids.sort((a, b) => DVP.dir * ((data[si][1][a]?.v ?? -1) - (data[si][1][b]?.v ?? -1)) || 0);
   if (DVP.sort === 'team') tids.sort((a, b) => (teams[a]?.abbr || '').localeCompare(teams[b]?.abbr || '') * -DVP.dir);
   // tonight: team id → opponent abbr
-  const tonight = {}; for (const ev of REG.events.values()) if (ev.sport === sp && !ev.completed && Date.parse(ev.start) - Date.now() < (sp === 'NFL' ? 8 * 24 : 36) * 3600e3) { tonight[ev.homeTeamId] = ev.awayAbbr; tonight[ev.awayTeamId] = ev.homeAbbr; }
+  const tonight = {}; for (const ev of REG.events.values()) if (ev.sport === sp && !ev.completed && Date.parse(ev.start) - Date.now() < (sp === 'NFL' ? 8 * 24 : 36) * 3600e3) { tonight[ev.homeTeamId] = { abbr: ev.awayAbbr, tid: ev.awayTeamId }; tonight[ev.awayTeamId] = { abbr: ev.homeAbbr, tid: ev.homeTeamId }; }
+  if (DVP.tonightOnly) for (let i = tids.length - 1; i >= 0; i--) if (!tonight[tids[i]]) tids.splice(i, 1);
+  const colLab = cols.find(c => c[0] === sortK)?.[1] || '';
   const n = tids.length, heat = r => msHeat(n + 1 - r, n);   // msHeat: h5 = allows the most
   const games = data[0] ? Math.round(anAvg(Object.values(data[0][1]).map(o => o.g))) : 0;
   $('dvpMeta').textContent = n ? `${n} teams · ${win === 'S' ? 'season' : wins.find(w => w[0] === win)[1].toLowerCase()} · ~${games} games each` : '';
   const chip = (attr, val, cur, lab) => `<button type="button" class="pf-chip ${val === cur ? 'on' : ''}" ${attr}="${val}">${lab}</button>`;
-  const head = `<div class="row" style="flex-wrap:wrap;gap:.4rem;margin:.4rem 0">${posList.map(([v, l]) => chip('data-dvppos', v, pos, l)).join('')}<span style="width:.6rem"></span>${wins.map(([v, l]) => chip('data-dvpwin', v, win, l)).join('')}</div>`;
+  const head = `<div class="row" style="flex-wrap:wrap;gap:.4rem;margin:.4rem 0">${posList.map(([v, l]) => chip('data-dvppos', v, pos, l)).join('')}<span style="width:.6rem"></span>${wins.map(([v, l]) => chip('data-dvpwin', v, win, l)).join('')}<span style="width:.6rem"></span>
+    <label class="pf-tog"><input type="checkbox" id="dvpTonight" ${DVP.tonightOnly ? 'checked' : ''}><span>${sp === 'NFL' ? 'This week only' : 'Tonight only'}</span></label></div>
+    <div class="dvp-cap">Allowed to <b>${DVP_POSNAME[pos]}</b> per game${sp === 'NBA' ? '' : ''} · sorted by <b>${esc(colLab)}</b></div>`;
   if (!n) { $('dvpBody').innerHTML = head + `<div class="note">${prog ? `Loading this season's ${sp} box scores from ESPN: ${prog.d}/${prog.t} games (first time only, then it's saved)…` : MS.loading ? 'Loading this season\'s box scores from ESPN (first time only)…' : 'No box scores yet.'}</div>`; return; }
   const th = (k, lab) => `<th data-dvpsort="${k}" class="${sortK === k && DVP.sort !== 'team' ? 'on' : ''}" style="cursor:pointer">${lab}${sortK === k && DVP.sort !== 'team' ? (DVP.dir < 0 ? ' ▾' : ' ▴') : ''}</th>`;
-  $('dvpBody').innerHTML = head + `<div class="table-wrap"><table class="ms-tbl dvp-tbl"><thead><tr><th data-dvpsort="team" style="cursor:pointer">Defense</th><th>Tonight</th>${cols.map(([k, lab]) => th(k, lab)).join('')}</tr></thead><tbody>
+  $('dvpBody').innerHTML = head + `<div class="table-wrap"><table class="ms-tbl dvp-tbl"><thead><tr><th data-dvpsort="team" style="cursor:pointer">Defense</th><th title="Tonight's opponent and his players at this position (season average of the sorted stat)">Facing ${sp === 'NFL' ? 'this week' : 'tonight'}</th>${cols.map(([k, lab]) => th(k, lab)).join('')}</tr></thead><tbody>
     ${tids.map(tid => { const t = teams[tid] || { abbr: tid };
       return `<tr><td><span class="dvp-team">${t.logo ? `<img src="${esc(t.logo)}" alt="" loading="lazy">` : ''}<b>${esc(t.abbr)}</b><span class="muted dvp-tn">${esc(t.name || '')}</span></span></td>
-        <td class="muted">${tonight[tid] ? `vs <b>${esc(tonight[tid])}</b>` : ''}</td>
+        <td class="dvp-face">${tonight[tid] ? `<b>${esc(tonight[tid].abbr)}</b> ${dvpFacing(sp, tonight[tid].tid, pos, sortK).map(x => `<span class="dvp-pl">${esc(x.name)}${x.v != null ? ` <i>${x.v.toFixed(sortK === 'ptd' || sortK === 'td' ? 2 : 1)}</i>` : ''}</span>`).join('')}` : `<span class="muted">${sp === 'NFL' ? 'no game this week' : 'no game tonight'}</span>`}</td>
         ${data.map(([k, v, rk]) => { const o = v[tid]; if (!o) return '<td class="muted">—</td>'; const r = rk[tid];
           return `<td class="${heat(r)}" title="${o.v.toFixed(2)} per game over ${o.g} games · rank ${r} of ${n} (1 = allows the most)"><b>${o.v.toFixed(k === 'ptd' || k === 'td' ? 2 : 1)}</b> <span class="dvp-rk">${r}</span></td>`; }).join('')}</tr>`; }).join('')}
   </tbody></table></div>${prog ? `<div class="note">Still loading box scores: ${prog.d}/${prog.t}…</div>` : ''}`;
 }
 function bindDvp() {
+  $('dvpBody').addEventListener('change', e => { if (e.target.id === 'dvpTonight') { DVP.tonightOnly = e.target.checked; renderDvp(); } });
   $('dvpBody').addEventListener('click', e => {
     const p = e.target.closest('[data-dvppos]'); if (p) { DVP.pos[APP.sport] = p.dataset.dvppos; DVP.sort = null; DVP.dir = -1; return renderDvp(); }
     const w = e.target.closest('[data-dvpwin]'); if (w) { DVP.win[APP.sport] = w.dataset.dvpwin; return renderDvp(); }
