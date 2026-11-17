@@ -37,12 +37,15 @@ export async function odds(path, params = {}) {
   await logUsage(path, r.headers.get('x-requests-last'), 'background');
   return { data: await r.json(), remaining: r.headers.get('x-requests-remaining') };
 }
-// only the site itself may use the proxy / write endpoints (blocks other sites from spending your credits)
+// only the site itself may use the proxy / write endpoints (blocks other sites and scripts from spending your credits).
+// A request must come from the site's own pages: the browser's Sec-Fetch-Site says same-origin, or its Referer/Origin is
+// one of this site's addresses. Requests with no such header (curl, bots, scripts) are refused (Nov 2026; they used to pass).
 export function sameSite(req) {
+  if (req.headers.get('sec-fetch-site') === 'same-origin') return true;
   const ref = req.headers.get('referer') || req.headers.get('origin') || '';
-  if (!ref) return true;
+  if (!ref) return false;
   const ok = [process.env.URL, process.env.DEPLOY_PRIME_URL, process.env.DEPLOY_URL].filter(Boolean);
-  if (!ok.length) return true;
+  if (!ok.length) return true;   // local dev / tests without Netlify env
   return ok.some(u => ref.startsWith(u));
 }
 export const json = (obj, status = 200, extra = {}) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra } });

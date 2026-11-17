@@ -4,6 +4,16 @@
 // moneyline tool send `_c`; every other caller behaves exactly as before (no `_c` → always a live call).
 import { sameSite, json, logUsage } from './_shared.mjs';
 const MAX_TTL = 3600;   // never serve odds older than 1 hour from the cache (only Sim Breakdown's prop button asks for the full hour)
+const PAID_PER_HOUR = +(process.env.ODDS_PAID_PER_HOUR || 150);
+async function underLimit(req) {
+  try {
+    const ip = req.headers.get('x-nf-client-connection-ip') || req.headers.get('x-forwarded-for')?.split(',')[0].trim() || '';
+    if (!ip) return true;
+    const st = globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({ name: 'apexquant', consistency: 'strong' });
+    const k = `ratelimit/${await hashKey(ip)}/${Math.floor(Date.now() / 3600e3)}`, n = ((await st.get(k, { type: 'json' })) || 0) + 1;
+    await st.setJSON(k, n); return n <= PAID_PER_HOUR;
+  } catch { return true; }   // limiter trouble never blocks the app
+}
 const hashKey = async s => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 40); };
 export default async (req) => {
   const url = new URL(req.url);
@@ -38,6 +48,8 @@ export default async (req) => {
         return new Response(hit.body, { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-cache': 'HIT', 'x-cache-age': String(Math.round((Date.now() - hit.t) / 1000)), 'x-requests-remaining': hit.rem || '' } });
     } catch { st = null; }   // cache trouble never blocks a live call
   }
+  // backstop: each visitor (IP) gets at most PAID_PER_HOUR live paid calls per hour (cache hits and the free events list don't count)
+  if (/\/odds$/.test(path) && !(await underLimit(req))) return json({ error: 'Too many live odds requests from this connection, try again later.' }, 429);
   qs.set('apiKey', key);
   const r = await fetch(`https://api.the-odds-api.com/v4/sports/${path}?${qs}`);
   const body = await r.text(), rem = r.headers.get('x-requests-remaining') || '';
