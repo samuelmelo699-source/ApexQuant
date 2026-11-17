@@ -208,6 +208,10 @@
   .ms-team { border: 1px solid #1f2937; border-radius: .8rem; background: #0b1220; padding: .55rem; display: flex; flex-direction: column; gap: .45rem; min-width: 0; }
   .ms-head { display: flex; justify-content: space-between; align-items: center; gap: .4rem; flex-wrap: wrap; } .ms-abbr { font-size: 1.05rem; }
   .ms-chips { display: flex; gap: .25rem; flex-wrap: wrap; } .ms-chips span { display: inline-flex; gap: .25rem; align-items: baseline; padding: .1rem .4rem; border-radius: .35rem; border: 1px solid #1f2937; font-family: ui-monospace, monospace; font-size: .74rem; } .ms-chips i { font-style: normal; color: var(--muted); font-size: .62rem; font-family: inherit; }
+  .dvp-tbl td, .dvp-tbl th { text-align: center; } .dvp-tbl th.on { color: var(--text); }
+  .dvp-team { display: inline-flex; align-items: center; gap: .4rem; } .dvp-team img { width: 20px; height: 20px; } .dvp-tn { font-size: .68rem; }
+  .dvp-rk { font-size: .62rem; opacity: .75; margin-left: .15rem; }
+  @media (max-width: 640px) { .dvp-tn { display: none; } }
   .ms-tbl { width: 100%; border-collapse: collapse; font-size: .76rem; } .ms-tbl th { font-size: .62rem; color: var(--muted); font-weight: 600; text-align: right; padding: .2rem .3rem; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
   .ms-tbl th:first-child, .ms-tbl td:first-child { text-align: left; } .ms-tbl td { padding: .22rem .3rem; text-align: right; border-top: 1px solid #141c2b; white-space: nowrap; }
   .ms-name { max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
@@ -528,6 +532,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <button type="button" data-view="outliers">🔥 Prop Outliers</button>
       <button type="button" data-view="analyzer">📈 Prop Analyzer</button>
       <button type="button" data-view="testing">🧪 Player Lab</button>
+      <button type="button" data-view="dvp">🛡️ Defense vs Position</button>
       <span class="nav-sep" aria-hidden="true"></span>
       <button type="button" data-view="breakdown">🔬 Sim Breakdown</button>
       <button type="button" data-view="first">🥇 First Basket</button>
@@ -861,6 +866,13 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
     <div id="sbBody" class="stack"></div>
   </section>
 
+  <section id="view-dvp" class="stack hidden">
+    <div class="card stack">
+      <div class="row between" style="flex-wrap:wrap;gap:.5rem"><h2 class="sm xb">🛡️ Defense vs Position</h2><span class="xs muted" id="dvpMeta"></span></div>
+      <p class="xs muted" style="margin:0">What every defense allows per game to each position, from this season's ESPN box scores. Rank 1 = allows the most (best matchup for the player), green = soft defense, red = tough. This week's / tonight's opponents are tagged.</p>
+      <div id="dvpBody"></div>
+    </div>
+  </section>
   <section id="view-testing" class="stack hidden">
     <div class="card stack">
       <div class="row between" style="flex-wrap:wrap;gap:.5rem">
@@ -2880,8 +2892,8 @@ function renderChrome() {
   const props = SPORTS[APP.sport].props;
   document.querySelectorAll('[data-needs-props]').forEach(b => b.classList.toggle('hidden', !props));
   $('tdTabBtn').textContent = { NBA: '20+ points', NHL: 'Anytime goal',}[APP.sport] || 'Anytime TD';
-  $('tickerCard').classList.toggle('hidden', ['outliers', 'first', 'recap', 'tracker', 'ratings', 'testing', 'breakdown', 'slate'].includes(APP.view));
-  for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'tracker', 'audit']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
+  $('tickerCard').classList.toggle('hidden', ['outliers', 'first', 'recap', 'tracker', 'ratings', 'testing', 'dvp', 'breakdown', 'slate'].includes(APP.view));
+  for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'dvp', 'tracker', 'audit']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
   $('td30TabBtn').classList.toggle('hidden', APP.sport !== 'NBA');
   if (APP.tab === 'td30' && APP.sport !== 'NBA') APP.tab = 'summary';
   for (const t of ['summary', 'props', 'td', 'td30', 'roster']) $(`tab-${t}`).classList.toggle('hidden', t !== APP.tab);
@@ -9382,6 +9394,83 @@ function scWire() {
   $('scBody').addEventListener('change', e => { if (e.target.id === 'scPast') { STORE.scPast = e.target.checked; save(); renderSched(); } });
 }
 /* =====================================================================
+   🛡️ DEFENSE VS POSITION (NBA + NFL) — league table: per-game stats each defense allows to a position,
+   ranked across the league (1 = allows the most = best matchup). Built on the matchup sheet's box-score data
+   (msData / msnData, this season's ESPN box scores, loaded once via anEnsureLeague). Free: no Odds API.
+   NBA positions are ESPN's G / F / C; window = last 14 days or the season. NFL: QB / RB / WR / TE; last 5 games or season.
+   ===================================================================== */
+const DVP = { pos: { NBA: 'G', NFL: 'WR' }, win: { NBA: 'L14', NFL: 'L5' }, sort: null, dir: -1 };
+const DVP_COLS = {
+  NBA: [['pts', 'PTS', l => l.pts], ['reb', 'REB', l => l.reb], ['ast', 'AST', l => l.ast], ['tpm', '3PM', l => l.tpm], ['pra', 'PRA', l => l.pts + l.reb + l.ast]],
+  NFL: { QB: [['pyd', 'PASS YDS'], ['ptd', 'PASS TD'], ['cmp', 'CMP'], ['att', 'ATT'], ['ryd', 'RUSH YDS']],
+    RB: [['ryd', 'RUSH YDS'], ['car', 'CAR'], ['rec', 'REC'], ['cyd', 'REC YDS'], ['td', 'TD']],
+    WR: [['cyd', 'REC YDS'], ['rec', 'REC'], ['tgt', 'TGT'], ['td', 'TD']],
+    TE: [['cyd', 'REC YDS'], ['rec', 'REC'], ['tgt', 'TGT'], ['td', 'TD']] } };
+// team id → { abbr, name, logo } from the season's results (both leagues)
+function dvpTeams(sp) {
+  const out = {};
+  for (const [k, evs] of Object.entries(resultsCache())) if (k.startsWith(sp + ':')) for (const ev of evs || []) for (const c of ev.competitions?.[0]?.competitors || []) {
+    const t = c.team; if (t?.id && !out[t.id]) out[t.id] = { abbr: t.abbreviation || '', name: t.displayName || t.name || '', logo: t.logo || t.logos?.[0]?.href || '' }; }
+  for (const ev of REG.events.values()) if (ev.sport === sp) { out[ev.awayTeamId] ||= { abbr: ev.awayAbbr, name: ev.awayName }; out[ev.homeTeamId] ||= { abbr: ev.homeAbbr, name: ev.homeName }; }
+  return out;
+}
+// per-game average allowed by each team for one stat; returns { tid: { v, g } }
+function dvpAllowed(sp, pos, win, f) {
+  const T = sp === 'NBA' ? msData().T : msnData().T, cut = Date.now() - 14 * 864e5, out = {};
+  for (const [tid, gs0] of Object.entries(T)) {
+    const gs = [...gs0].sort((a, b) => b.dt - a.dt);
+    let w = sp === 'NBA' ? (win === 'L14' ? gs.filter(g => g.dt >= cut) : gs) : (win === 'L5' ? gs.slice(0, 5) : gs);
+    if (sp === 'NBA' && win === 'L14' && w.length < 3) w = gs.slice(0, 3);
+    if (w.length < 2) continue;
+    const xs = w.map(g => g.against.filter(l => !pos || l.pos === pos).reduce((a, l) => a + f(l), 0));
+    out[tid] = { v: anAvg(xs), g: w.length };
+  }
+  return out;
+}
+const dvpRanks = vals => { const xs = Object.values(vals).map(o => o.v).sort((a, b) => b - a), out = {};
+  for (const [tid, o] of Object.entries(vals)) out[tid] = xs.filter(x => x > o.v + 1e-9).length + 1; return out; };   // 1 = allows the most
+function openDvp() {
+  const sp = APP.sport;
+  if (sp !== 'NBA' && sp !== 'NFL') { $('dvpBody').innerHTML = '<div class="note">Defense vs Position covers the NBA and NFL. Switch the sport at the top.</div>'; $('dvpMeta').textContent = ''; return; }
+  renderDvp();
+  if (!TS.ready?.[sp] && !MS.loading) msLoad().then(() => { if (APP.view === 'dvp') renderDvp(); });
+}
+function renderDvp() {
+  const sp = APP.sport; if (sp !== 'NBA' && sp !== 'NFL') return openDvp();
+  const prog = TS.prog?.[sp], pos = DVP.pos[sp], win = DVP.win[sp];
+  const cols = sp === 'NBA' ? DVP_COLS.NBA : DVP_COLS.NFL[pos].map(([k, lab]) => [k, lab, l => msnVal(l, k)]);
+  const posList = sp === 'NBA' ? [['G', 'Guards'], ['F', 'Forwards'], ['C', 'Centers'], ['', 'All']] : [['QB', 'QB'], ['RB', 'RB'], ['WR', 'WR'], ['TE', 'TE']];
+  const wins = sp === 'NBA' ? [['L14', 'Last 14 days'], ['S', 'Season']] : [['L5', 'Last 5 games'], ['S', 'Season']];
+  const teams = dvpTeams(sp), data = cols.map(([k, , f]) => { const v = dvpAllowed(sp, pos, win, f); return [k, v, dvpRanks(v)]; });
+  const tids = Object.keys(data[0]?.[1] || {});
+  const sortK = DVP.sort && cols.some(c => c[0] === DVP.sort) ? DVP.sort : cols[0][0], si = cols.findIndex(c => c[0] === sortK);
+  tids.sort((a, b) => DVP.dir * ((data[si][1][a]?.v ?? -1) - (data[si][1][b]?.v ?? -1)) || 0);
+  if (DVP.sort === 'team') tids.sort((a, b) => (teams[a]?.abbr || '').localeCompare(teams[b]?.abbr || '') * -DVP.dir);
+  // tonight: team id → opponent abbr
+  const tonight = {}; for (const ev of REG.events.values()) if (ev.sport === sp && !ev.completed && Date.parse(ev.start) - Date.now() < (sp === 'NFL' ? 8 * 24 : 36) * 3600e3) { tonight[ev.homeTeamId] = ev.awayAbbr; tonight[ev.awayTeamId] = ev.homeAbbr; }
+  const n = tids.length, heat = r => msHeat(n + 1 - r, n);   // msHeat: h5 = allows the most
+  const games = data[0] ? Math.round(anAvg(Object.values(data[0][1]).map(o => o.g))) : 0;
+  $('dvpMeta').textContent = n ? `${n} teams · ${win === 'S' ? 'season' : wins.find(w => w[0] === win)[1].toLowerCase()} · ~${games} games each` : '';
+  const chip = (attr, val, cur, lab) => `<button type="button" class="pf-chip ${val === cur ? 'on' : ''}" ${attr}="${val}">${lab}</button>`;
+  const head = `<div class="row" style="flex-wrap:wrap;gap:.4rem;margin:.4rem 0">${posList.map(([v, l]) => chip('data-dvppos', v, pos, l)).join('')}<span style="width:.6rem"></span>${wins.map(([v, l]) => chip('data-dvpwin', v, win, l)).join('')}</div>`;
+  if (!n) { $('dvpBody').innerHTML = head + `<div class="note">${prog ? `Loading this season's ${sp} box scores from ESPN: ${prog.d}/${prog.t} games (first time only, then it's saved)…` : MS.loading ? 'Loading this season\'s box scores from ESPN (first time only)…' : 'No box scores yet.'}</div>`; return; }
+  const th = (k, lab) => `<th data-dvpsort="${k}" class="${sortK === k && DVP.sort !== 'team' ? 'on' : ''}" style="cursor:pointer">${lab}${sortK === k && DVP.sort !== 'team' ? (DVP.dir < 0 ? ' ▾' : ' ▴') : ''}</th>`;
+  $('dvpBody').innerHTML = head + `<div class="table-wrap"><table class="ms-tbl dvp-tbl"><thead><tr><th data-dvpsort="team" style="cursor:pointer">Defense</th><th>Tonight</th>${cols.map(([k, lab]) => th(k, lab)).join('')}</tr></thead><tbody>
+    ${tids.map(tid => { const t = teams[tid] || { abbr: tid };
+      return `<tr><td><span class="dvp-team">${t.logo ? `<img src="${esc(t.logo)}" alt="" loading="lazy">` : ''}<b>${esc(t.abbr)}</b><span class="muted dvp-tn">${esc(t.name || '')}</span></span></td>
+        <td class="muted">${tonight[tid] ? `vs <b>${esc(tonight[tid])}</b>` : ''}</td>
+        ${data.map(([k, v, rk]) => { const o = v[tid]; if (!o) return '<td class="muted">—</td>'; const r = rk[tid];
+          return `<td class="${heat(r)}" title="${o.v.toFixed(2)} per game over ${o.g} games · rank ${r} of ${n} (1 = allows the most)"><b>${o.v.toFixed(k === 'ptd' || k === 'td' ? 2 : 1)}</b> <span class="dvp-rk">${r}</span></td>`; }).join('')}</tr>`; }).join('')}
+  </tbody></table></div>${prog ? `<div class="note">Still loading box scores: ${prog.d}/${prog.t}…</div>` : ''}`;
+}
+function bindDvp() {
+  $('dvpBody').addEventListener('click', e => {
+    const p = e.target.closest('[data-dvppos]'); if (p) { DVP.pos[APP.sport] = p.dataset.dvppos; DVP.sort = null; DVP.dir = -1; return renderDvp(); }
+    const w = e.target.closest('[data-dvpwin]'); if (w) { DVP.win[APP.sport] = w.dataset.dvpwin; return renderDvp(); }
+    const s = e.target.closest('[data-dvpsort]'); if (s) { const k = s.dataset.dvpsort; if (DVP.sort === k) DVP.dir *= -1; else { DVP.sort = k; DVP.dir = k === 'team' ? -1 : -1; } return renderDvp(); }
+  });
+}
+/* =====================================================================
    📋 MATCHUP SHEET (Simulator, NBA) — per game: each team's starters + top bench with season averages
    (MIN/PTS/REB/AST/3PM/USG%), tonight's opponent's last-14-day rank vs his position for each stat,
    the opponent defense's field-goal attempts allowed by zone (last 30 days), pace, lines.
@@ -9629,7 +9718,7 @@ function bindAnalyzer() {
   $('paGame').addEventListener('change', e => { STORE.pa.game = e.target.value; save(); renderAnalyzer(); });
   $('paSort').addEventListener('change', e => { STORE.pa.sort = e.target.value; save(); renderAnalyzer(); });
   $('paSearch').addEventListener('input', e => { STORE.pa.q = e.target.value; save(); renderAnalyzer(); });
-  tsWire(); scWire(); msWire();
+  tsWire(); scWire(); msWire(); bindDvp();
   $('paLoadBtn').addEventListener('click', () => { if (!hasOdds()) { PA.msg = 'Add your Odds API key (Prop outliers) first.'; renderAnalyzer(); return; } openAnalyzer(true); });
   $('paBody').addEventListener('click', e => {
     if (e.target.closest('[data-pareset]')) return;   // (handled at document level)
@@ -10559,6 +10648,7 @@ function bind() {
     if (APP.view === 'first') renderFirst();
     if (APP.view === 'analyzer') { renderAnalyzer(); openAnalyzer(false); }
     if (APP.view === 'testing') openTesting();
+    if (APP.view === 'dvp') openDvp();
     if (APP.view === 'breakdown') openBreakdown();
     if (APP.view === 'recap') { renderRecap(); gradeAll(false).then(renderRecap); }
     if (APP.view === 'tracker') { updateGameCloses(); renderTracker(); renderReport(); gradeAll(false); }
@@ -10570,7 +10660,7 @@ function bind() {
   $('simTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { APP.tab = b.dataset.tab; renderChrome(); if (['props', 'td', 'td30'].includes(b.dataset.tab)) { refreshPlayerViews(); autoFillSoon(); } } });
   $('pfAutoBtn').addEventListener('click', () => autoFillSoon(true));
   // game search (type / to jump to it, Esc to clear)
-  const gsApply = () => { renderTicker(); if (APP.view === 'slate') renderSlate(); if (APP.view === 'testing') renderTesting(); };
+  const gsApply = () => { renderTicker(); if (APP.view === 'slate') renderSlate(); if (APP.view === 'testing') renderTesting(); if (APP.view === 'dvp') openDvp(); };
   let gsT = null;
   $('gameSearch').addEventListener('input', e => { APP.q = e.target.value; clearTimeout(gsT); gsT = setTimeout(gsApply, 120); });
   $('gameSearch').addEventListener('keydown', e => {
