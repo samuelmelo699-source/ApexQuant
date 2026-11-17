@@ -7486,10 +7486,13 @@ function sbAnimateGame(ev, sc, A, H, nPl) {
    close each quarter, the bench plays the middle stretch). Nothing here touches the betting lines or the odds API. */
 const SBN = { speed: 2, paused: false, tok: 0 };
 function sbNbaTeams(ev, s) {
-  let rows = (s.players || []).filter(r => /^nba_(pts|reb|ast|3pm|stl|blk)$/.test(r.market));
+  // steals / blocks live in the projections' derived list (players.derived), not the main rows: without them every
+  // player got the generic 0.6 steals / 0.4 blocks, so Wembanyama blocked shots like a guard
+  const withDer = arr => [...(arr || []), ...(arr?.derived || [])];
+  let rows = withDer(s.players).filter(r => /^nba_(pts|reb|ast|3pm|stl|blk)$/.test(r.market));
   // the Simulator only publishes player rows once the roster check passes; the sample game always wants players,
   // so build them straight from the model's player projections, then from the plain roster, then generic positions
-  if (ev.sport === 'NBA' && new Set(rows.filter(r => r.market === 'nba_pts').map(r => r.team)).size < 2) { try { rows = playerMarkets(ev, s).filter(r => /^nba_(pts|reb|ast|3pm|stl|blk)$/.test(r.market)); } catch { rows = []; } }
+  if (ev.sport === 'NBA' && new Set(rows.filter(r => r.market === 'nba_pts').map(r => r.team)).size < 2) { try { rows = withDer(playerMarkets(ev, s)).filter(r => /^nba_(pts|reb|ast|3pm|stl|blk)$/.test(r.market)); } catch { rows = []; } }
   const synth = side => {
     const tid = side === 'a' ? ev.awayTeamId : ev.homeTeamId, abbr = side === 'a' ? ev.awayAbbr : ev.homeAbbr, teamPts = side === 'a' ? s.avgAway : s.avgHome;
     const SH = [0.21, 0.17, 0.15, 0.13, 0.11, 0.08, 0.07, 0.05, 0.03], POS = ['PG', 'SG', 'SF', 'PF', 'C', '6th', '7th', '8th', '9th'];
