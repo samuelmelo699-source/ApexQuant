@@ -1,5 +1,5 @@
 const g=require('./ext.cjs'), F=process.argv[2];
-const code=['mulberry32','hashStr','clamp','SB_PERIODS','sbSplitUnits','sbNflTeams','sbNflScript','sbNflCredit'].map(n=>g(n)).join('\n');
+const code=['mulberry32','hashStr','clamp','SB_GUIDE','SB_PERIODS','sbSplitUnits','sbNflTeams','sbNflScript','sbNflCredit'].map(n=>g(n)).join('\n');
 const isSoc=()=>false, REG={players:new Map()}, playerKey=()=>'', buildSlots=()=>[];
 eval(code.replace(/const (\w+) *=/g,'var $1 ='));
 const mk=(team,id,name,slot,m)=>Object.entries(m).map(([market,v])=>({team,playerId:id,name,slot,market,mean:v,prob:v,binary:market==='anytime_td'}));

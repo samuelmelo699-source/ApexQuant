@@ -2357,9 +2357,10 @@ function playerMarkets(ev, sim) {
         const env = Math.pow(clamp(pts / teamAvg, 0.6, 1.5), ENV_ALPHA[market] ?? 0.5) * roleOf(s);
         // NBA: the prior is the player's OWN season average (not his lineup slot's generic share — that pulled stars listed
         // at C / S5 like Wembanyama down and guards in S1/S2 up); the slot share is only used when he has no season games
-        const obs = lg.mean * env, prior = sport === 'NBA' && lg.ns >= 5 && lg.sm > 0 ? lg.sm * env : mean > 0 ? mean : obs;
         // NFL role change: a starter whose logs are mostly backup games (way under his role) leans on the role more
-        const promoted = sport === 'NFL' && /^(QB|RB1|WR1|WR2|TE1)$/.test(s.slot) && obs < 0.6 * prior;
+        const promoted = sport === 'NFL' && /^(QB|RB1|WR1|WR2|TE1)$/.test(s.slot) && lg.mean * env < 0.6 * (mean > 0 ? mean : lg.mean * env);
+        // NFL (Nov 2026): same as NBA — the prior is his own season average, unless he just moved into a bigger role
+        const obs = lg.mean * env, prior = (sport === 'NBA' && lg.ns >= 5 || sport === 'NFL' && !promoted && lg.ns >= 4) && lg.sm > 0 ? lg.sm * env : mean > 0 ? mean : obs;
         const k = sport === 'NBA' ? 3 : promoted ? 6 : 2;
         mean = (lg.n * obs + k * prior) / (lg.n + k);
         if (dist === 'normal') { const so = lg.n >= 4 && lg.sd !== null ? lg.sd * env : sd; sd = Math.max(sd * 0.6, Math.sqrt((lg.n * so * so + k * sd * sd) / (lg.n + k))); }
@@ -8097,12 +8098,19 @@ function sbNflScript(ev, A, H, seed, T) {
   // 3. play-by-play for every drive
   const plays = [{ kind: 'toss', side: tossW, recv, t: 0 }], box = {};
   const N = order.length; let start = 25;
-  const runner = sd => pickW(T[sd].rush.concat(T[sd].qb.car > 0.5 ? [T[sd].qb] : []), p => p.car + (p === T[sd].qb ? 0 : 0.2));
-  const target = sd => pickW(T[sd].tgt, p => p.rec + 0.2);
+  // Pace guide (same idea as the NBA engine, SB_GUIDE): carries / catches lean toward players behind their projected
+  // pace so far — touches and yards — so a sample game lands near the projections; the averages don't change.
+  const got = new Map(), gOf = q => got.get(q.id) || (got.set(q.id, { car: 0, ryd: 0, rec: 0, cyd: 0 }), got.get(q.id));
+  let frac = 0;
+  const guide = (q, k) => { const want = (q[k] || 0) * frac, pad = k === 'ryd' || k === 'cyd' ? 15 : 1.5;
+    return Math.pow(clamp((want + pad) / (gOf(q)[k] + pad), 0.3, 3.5), SB_GUIDE); };
+  const runner = sd => pickW(T[sd].rush.concat(T[sd].qb.car > 0.5 ? [T[sd].qb] : []), p => (p.car + (p === T[sd].qb ? 0 : 0.2)) * guide(p, 'car') * Math.sqrt(guide(p, 'ryd')));
+  const target = sd => pickW(T[sd].tgt, p => (p.rec + 0.2) * guide(p, 'rec') * Math.sqrt(guide(p, 'cyd')));
   order.forEach(([sd, o], di) => {
     const t0 = di / N * per.n, t1 = (di + 1) / N * per.n, opp = sd === 'a' ? 'h' : 'a', drive = [];
-    let y = clamp(start, 5, 80);
-    const push = (p, extra = {}) => drive.push({ side: sd, y0: y, ...p, ...extra });
+    let y = clamp(start, 5, 80); frac = (di + 0.5) / N;
+    const push = (p, extra = {}) => { const x = { side: sd, y0: y, ...p, ...extra }; drive.push(x);
+      if (x.kind === 'run' && x.who) { gOf(x.who).car++; gOf(x.who).ryd += x.gain || 0; } else if (x.kind === 'pass' && x.comp && x.to) { gOf(x.to).rec++; gOf(x.to).cyd += x.gain || 0; } };
     // the scorer is decided first so touchdowns go to players by their anytime-TD odds (as expected TDs, λ = −ln(1−p),
     // so a 45% RB isn't squeezed toward a 6% pocket QB)
     const scorer = o.kind === 'td' ? pickW([T[sd].qb, ...T[sd].rush, ...T[sd].tgt].filter((p, i, a) => a.indexOf(p) === i), p => -Math.log(1 - Math.min(0.95, p.td)) + 0.005) : null;
