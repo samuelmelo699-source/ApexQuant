@@ -2080,7 +2080,10 @@ function teamInjuryImpact(sport, teamId) {
     if (sport === 'NBA') {
       const pts = logSeries('NBA', r.playerId, 'nba_pts'), reb = logSeries('NBA', r.playerId, 'nba_reb');
       if (pts) { off = 0.2 * pts.mean; def = (r.group === 'C' || r.group === 'F' ? 0.12 : 0.05) * (reb?.mean ?? 0); }
-      else if (r.depthRank) { const starter = r.depthRank <= (r.group === 'C' ? 1 : 2); off = (starter ? 2.0 : r.depthRank <= 4 ? 0.6 : 0) * est; def = (starter ? 0.5 : 0.15) * est; }
+      else if (r.useScore != null) {   // no log: rank him by real minutes on this team (any position), not by his position's depth chart
+        const rk = 1 + roster.filter(o => o !== r && (o.useScore ?? -1) > r.useScore).length;
+        off = (rk <= 3 ? 2.0 : rk <= 5 ? 1.2 : rk <= 8 ? 0.6 : 0) * est; def = (rk <= 5 ? 0.5 : 0.15) * est;
+      } else if (r.depthRank) { const starter = r.depthRank <= (r.group === 'C' ? 1 : 2); off = (starter ? 2.0 : r.depthRank <= 4 ? 0.6 : 0) * est; def = (starter ? 0.5 : 0.15) * est; }
     } else if (sport === 'NFL') {
       if (!r.depthRank) continue;
       const rule = NFL_INJ.find(([gs]) => gs.includes(r.group));
@@ -2386,7 +2389,24 @@ function playerMarkets(ev, sim) {
         playerId: p.playerId, name: p.playerName, status: effStatus(p), market, label, prob: clamp(prob, 0.005, market === 'anytime_td' ? TD_MAX : 0.95), binary: true });
     };
 
-    for (const s of slots) {
+    // NBA: the lineup slots (S1-S5, B1-B5) are for research/rotation only — they don't decide who the top option is.
+    // The generic shares (used only as a prior for players with few games) go to players in order of their REAL
+    // production this season (own stats; else box-score minutes), separately for points, rebounds and assists.
+    const nbaShare = sport === 'NBA' ? (() => {
+      const own = (sl, mk) => { const lg = logSeries('NBA', sl.player.playerId, mk); return lg ? (lg.sm ?? lg.mean) : null; }, mins = sl => sl.player.useScore ?? -1;
+      const m = new Map(slots.map(sl => [sl, {}]));
+      for (const [k, mk] of [['pts', 'nba_pts'], ['reb', 'nba_reb'], ['ast', 'nba_ast']]) {
+        const known = slots.filter(sl => own(sl, mk) != null), rest = slots.filter(sl => !known.includes(sl));
+        if (known.length < 3 && slots.filter(sl => sl.player.useScore != null).length < 3) { for (const sl of slots) m.get(sl)[k] = sl[k]; continue; }   // nothing real to go on: keep slot order
+        const shares = slots.map(sl => sl[k] || 0).sort((x, y) => y - x);
+        // players with their own stats by those stats; the rest by real minutes (box scores) — never by lineup position
+        const order = known.length >= 3 ? [...known.sort((x, y) => own(y, mk) - own(x, mk)), ...rest.sort((x, y) => mins(y) - mins(x))] : [...slots].sort((x, y) => mins(y) - mins(x));
+        order.forEach((sl, i) => { m.get(sl)[k] = shares[i]; });
+      }
+      return m;
+    })() : null;
+    for (const s0 of slots) {
+      const s = nbaShare ? { ...s0, ...nbaShare.get(s0) } : s0;
       const role = (effStatus(s.player) === 'questionable' ? 0.92 : 1) * s.usage; // books void props if a player sits, so no 25% haircut
       if (sport === 'NFL') {
         const teamTDs = pts * 0.105;
@@ -7475,8 +7495,10 @@ function sbNbaTeams(ev, s) {
     let ro = teamRoster(ev.sport, tid).filter(r => !['out', 'inactive'].includes(effStatus(r)));
     const gi = g => g === 'G' ? 0 : g === 'F' ? 1 : g === 'C' ? 2 : 1; ro = ro.slice(0, 9);
     if (ro.length >= 5) { const st = ro.slice(0, 5).sort((x, y) => gi(x.group) - gi(y.group)); ro = [...st, ...ro.slice(5)]; }
+    // scoring share by real minutes this season (box scores), not by lineup position
+    const rkU = new Map([...ro].filter(Boolean).sort((x, y) => (y.useScore ?? -1) - (x.useScore ?? -1)).map((r, k) => [r, k]));
     return Array.from({ length: 9 }, (_, i) => { const r = ro[i], big = i === 4 || i === 3 || r?.group === 'C', grd = i < 2 || r?.group === 'G';
-      return { id: r ? String(r.playerId) : `${abbr}-${i}`, name: r ? r.playerName : `${abbr} ${POS[i]}`, slot: i < 5 ? `S${i + 1}` : `B${i - 4}`, pts: teamPts * SH[i], reb: (big ? 9 : grd ? 3.5 : 5.5) * (i < 5 ? 1 : 0.5), ast: (grd ? 6 : big ? 2 : 3) * (i < 5 ? 1 : 0.5), tpm: grd ? 2.2 : big ? 0.3 : 1.5, stl: 0.8, blk: big ? 1.2 : 0.4, jersey: r?.jersey || '' }; });
+      return { id: r ? String(r.playerId) : `${abbr}-${i}`, name: r ? r.playerName : `${abbr} ${POS[i]}`, slot: i < 5 ? `S${i + 1}` : `B${i - 4}`, pts: teamPts * SH[r && ro.some(o => o?.useScore != null) ? rkU.get(r) : i], reb: (big ? 9 : grd ? 3.5 : 5.5) * (i < 5 ? 1 : 0.5), ast: (grd ? 6 : big ? 2 : 3) * (i < 5 ? 1 : 0.5), tpm: grd ? 2.2 : big ? 0.3 : 1.5, stl: 0.8, blk: big ? 1.2 : 0.4, jersey: r?.jersey || '' }; });
   };
   const out = {};
   for (const side of ['a', 'h']) {
