@@ -2,7 +2,7 @@
 // Opt-in shared cache: a request that adds `_c=<seconds>` is answered from Netlify Blobs when an identical request
 // (same path + params) was fetched within that many seconds, by any device. Only the Prop Outliers section and its
 // moneyline tool send `_c`; every other caller behaves exactly as before (no `_c` → always a live call).
-import { sameSite, json } from './_shared.mjs';
+import { sameSite, json, logUsage } from './_shared.mjs';
 const MAX_TTL = 3600;   // never serve odds older than 1 hour from the cache (only Sim Breakdown's prop button asks for the full hour)
 const hashKey = async s => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 40); };
 export default async (req) => {
@@ -12,12 +12,19 @@ export default async (req) => {
   if (!key) return json({ error: 'ODDS_API_KEY is not set' }, 500);
   if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
   const path = url.pathname.replace(/^.*\/api\/odds\//, '');
+  if (path === 'usage') {                            // credit log, last 14 days (see logUsage in _shared.mjs)
+    const st = globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({ name: 'apexquant', consistency: 'strong' }), out = {};
+    for (let i = 0; i < 14; i++) { const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(Date.now() - i * 864e5));
+      try { const u = await st.get(`usage/${day}`, { type: 'json' }); if (u) out[day] = { ...u, by: Object.fromEntries(Object.entries(u.by).sort((a, b) => b[1] - a[1])) }; } catch {} }
+    return json(out);
+  }
   if (path === 'sportslist') {                       // list of leagues the feed carries (free: costs no credits)
     const r = await fetch(`https://api.the-odds-api.com/v4/sports/?all=true&apiKey=${key}`);
     return new Response(await r.text(), { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   }
   if (!/^[a-z0-9_]+(\/events(\/[a-z0-9]+\/odds)?|\/odds)?$/i.test(path)) return json({ error: 'bad path' }, 400);
   const qs = new URLSearchParams(url.search); qs.delete('apiKey');
+  const src = (qs.get('_s') || 'app').replace(/[^a-z0-9_-]/gi, '').slice(0, 20) || 'app'; qs.delete('_s');
   const ttl = Math.min(MAX_TTL, Math.max(0, parseInt(qs.get('_c') || '0', 10) || 0)); qs.delete('_c');
   const pub = [...qs.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('&');
   let st = null, ck = null;
@@ -35,6 +42,7 @@ export default async (req) => {
   const r = await fetch(`https://api.the-odds-api.com/v4/sports/${path}?${qs}`);
   const body = await r.text(), rem = r.headers.get('x-requests-remaining') || '';
   if (st && ck && r.ok) { try { await st.setJSON(ck, { t: Date.now(), body, rem }); } catch {} }
+  if (r.ok) await logUsage(path, r.headers.get('x-requests-last'), src);
   return new Response(body, { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-cache': ttl ? 'MISS' : 'OFF', 'x-requests-remaining': rem } });
 };
 export const config = { path: '/api/odds/*' };

@@ -12,12 +12,29 @@ export async function store() {
   return getStore('apexquant');
 }
 export async function getJSON(st, key, fallback = null) { try { const v = await st.get(key, { type: 'json' }); return v ?? fallback; } catch { return fallback; } }
+// Credit log: every paid Odds API call adds its cost (x-requests-last) to Blobs `usage/<Eastern day>`,
+// split by sport, kind (props / game lines / other) and source (the app tab that asked, or "background").
+// Read it at /api/odds/usage. Best-effort: logging trouble never blocks a call.
+const SPORT_OF = Object.fromEntries(Object.entries(SPORTS).map(([k, v]) => [v, k]));
+export async function logUsage(path, cost, src) {
+  cost = +cost || 0; if (!cost) return;
+  try {
+    const st = globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({ name: 'apexquant', consistency: 'strong' });
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+    const sp = SPORT_OF[path.split('/')[0]] || path.split('/')[0], kind = /\/events\/[^/]+\/odds$/.test(path) ? 'props' : /\/odds$/.test(path) ? 'game lines' : 'other';
+    const k = `usage/${day}`, u = (await st.get(k, { type: 'json' })) || { total: 0, calls: 0, by: {} };
+    const b = `${sp} · ${kind} · ${src || 'unknown'}`;
+    u.total += cost; u.calls++; u.by[b] = (u.by[b] || 0) + cost; u.last = Date.now();
+    await st.setJSON(k, u);
+  } catch {}
+}
 export async function odds(path, params = {}) {
   const key = process.env.ODDS_API_KEY;
   if (!key) throw new Error('ODDS_API_KEY is not set in Netlify environment variables');
   const qs = new URLSearchParams({ ...params, apiKey: key });
   const r = await fetch(`https://api.the-odds-api.com/v4/sports/${path}?${qs}`);
   if (!r.ok) throw new Error(`Odds API ${r.status} for ${path}`);
+  await logUsage(path, r.headers.get('x-requests-last'), 'background');
   return { data: await r.json(), remaining: r.headers.get('x-requests-remaining') };
 }
 // only the site itself may use the proxy / write endpoints (blocks other sites from spending your credits)

@@ -4730,7 +4730,11 @@ const OL_MARKETS = {
 const OL_DEFAULTS = { key: '', sports: ['NFL', 'NBA'], alt: true, minHit: 0, sort: 'ev', side: 'all', books: 'sharp', min: -150, max: 1000, minEV: 5, minBooks: 3, ttl: 30, maxAge: 30, hideStale: true, q: '', myBooks: [] };
 STORE.ol = { ...OL_DEFAULTS, ...(STORE.ol || {}) };
 // minutes between automatic prop reloads: NBA 15 (as before), all other sports 240 (4 h). The Refresh buttons always pull fresh.
-const ttlMin = sport => sport === 'NBA' ? 15 : 240;   // props: NBA every 15 min (as before), every other sport every 4 hours (owner's call)
+const ttlMin = sport => sport === 'NBA' ? 60 : 240;   // props: NBA every hour (owner's call, Nov 2026; was 15 min), every other sport every 4 hours
+// per game: NBA games starting within 90 minutes reload every 15 min so lines are fresh near tip-off
+const propTtlMin = (sport, startMs) => sport === 'NBA' && startMs - Date.now() < 90 * 60e3 ? 15 : ttlMin(sport);
+const propCacheS = (sport, startMs) => Math.max(60, Math.min(3600, propTtlMin(sport, startMs) * 60));   // shared server cache (seconds)
+const FORCE_CACHE_S = 600;   // Refresh book lines: a new paid pull at most every 10 min per game (shared by every visitor)
 if ((STORE.ol.ttlV || 1) < 2) { if ((STORE.ol.ttl || 15) < 30) STORE.ol.ttl = 30; STORE.ol.ttlV = 2; }   // credit saver: odds reload every 30 min, not 15
 for (const k of SOC_KEYS) { OL_SPORTS[k] = { key: SPORTS[k].oddsKey, days: 4 }; OL_MARKETS[k] = { main: Object.keys(MKT_META_SOC), alt: [] }; }
 // Prop Outliers + its moneyline tool cover NBA and NFL only (saves Odds API credits). OL_SPORTS itself stays
@@ -4746,7 +4750,10 @@ function olCacheLoad() { try { return JSON.parse(localStorage.getItem(OL_CACHE_K
 function olCacheSave(c) {
   try { localStorage.setItem(OL_CACHE_KEY, JSON.stringify(Object.fromEntries(Object.entries(c).sort((a, b) => b[1].t - a[1].t).slice(0, 60)))); } catch {}
 }
-const olMarketsFor = sport => [...OL_MARKETS[sport].main, ...(STORE.ol.alt ? OL_MARKETS[sport].alt : [])];
+// NBA: Prop Finder (autofill) and Prop Outliers ask for the SAME market list, so one paid pull per game serves both tabs
+const nbaSharedMarkets = () => [...new Set([...OL_MARKETS.NBA.main, ...(STORE.ol.alt ? OL_MARKETS.NBA.alt : []), 'player_points_alternate',
+  ...Object.entries(MODEL_TO_ODDS).filter(([m]) => m.startsWith('nba_')).map(([, k]) => k)])].sort();
+const olMarketsFor = sport => sport === 'NBA' ? nbaSharedMarkets() : [...OL_MARKETS[sport].main, ...(STORE.ol.alt ? OL_MARKETS[sport].alt : [])];
 const bookParams = () => STORE.ol.books === 'sharp' ? { bookmakers: SHARP_SET } : { regions: STORE.ol.books };
 const regionCount = () => STORE.ol.books === 'sharp' ? 1 : STORE.ol.books.split(',').length;
 
@@ -4851,7 +4858,7 @@ async function olOddsGet(path, params, ttl) {
   const job = (async () => {
     let data;
     if (SERVER.proxy) {
-      const res = await fetch(`/api/odds/${path}?${new URLSearchParams({ ...params, _c: String(ttl) })}`, { cache: 'no-store' });
+      const res = await fetch(`/api/odds/${path}?${new URLSearchParams({ ...params, _c: String(ttl), _s: APP.view || '' })}`, { cache: 'no-store' });
       const rem = res.headers.get('x-requests-remaining'), hit = res.headers.get('x-cache') === 'HIT';
       if (rem) OL.credits = +rem;
       const paid = /\/odds$/.test(path);   // the event list is free; only odds requests cost credits
@@ -4871,7 +4878,7 @@ async function olOddsGet(path, params, ttl) {
 async function oddsGet(path, params) {
   if (document.hidden && /\/odds$/.test(path)) throw Object.assign(new Error('paused while the site is in the background (saves credits)'), { hidden: true });
   // server key (Netlify) first: no key needed on this device; otherwise the key saved in this browser
-  const url = SERVER.proxy ? `/api/odds/${path}?${new URLSearchParams(params)}` : `${ODDS_API}${path}?${new URLSearchParams({ ...params, apiKey: STORE.ol.key })}`;
+  const url = SERVER.proxy ? `/api/odds/${path}?${new URLSearchParams({ ...params, _s: APP.view || '' })}` : `${ODDS_API}${path}?${new URLSearchParams({ ...params, apiKey: STORE.ol.key })}`;
   const res = await fetch(url, { cache: 'no-store' });
   const rem = res.headers.get('x-requests-remaining');
   if (rem !== null) OL.credits = +rem;
@@ -5080,11 +5087,11 @@ async function scanOutliers(force = false) {
         const { sport, ev } = queue.shift();
         const mk = olMarketsFor(sport).join(',');
         const c = cache[ev.id];
-        if (!force && c && c.mk === mk && c.bk === bk && now - c.t < ttlMin(sport) * 60e3) {
+        if (!force && c && c.mk === mk && c.bk === bk && now - c.t < propTtlMin(sport, Date.parse(ev.commence_time)) * 60e3) {
           OL.data.set(ev.id, { sport, ev, data: { ...c.data, id: ev.id }, t: c.t, mk: c.mk });
         } else {
           try {
-            const data = await olOddsGet(`${OL_SPORTS[sport].key}/events/${ev.id}/odds`, { ...bookParams(), markets: mk, oddsFormat: 'american' }, force ? 60 : Math.max(60, Math.min(1800, ttlMin(sport) * 60)));
+            const data = await olOddsGet(`${OL_SPORTS[sport].key}/events/${ev.id}/odds`, { ...bookParams(), markets: mk, oddsFormat: 'american' }, force ? FORCE_CACHE_S : propCacheS(sport, Date.parse(ev.commence_time)));
             const t = Date.now();
             OL.data.set(ev.id, { sport, ev, data: { ...data, id: ev.id }, t, mk });
             cache[ev.id] = { t, mk, bk, data };
@@ -5389,13 +5396,14 @@ function renderTracker() {
 }
 
 // stale = the tab's last scan is older than the cache time (or it was never scanned this session)
-const olStale = tab => !OL.scanAt[tab] || Date.now() - OL.scanAt[tab] > Math.max(1, ttlMin(tab)) * 60e3;
+const olStale = tab => { const soon = OL.events.some(x => x.sport === tab && Date.parse(x.ev.commence_time) - Date.now() < 90 * 60e3 && Date.parse(x.ev.commence_time) > Date.now());
+  return !OL.scanAt[tab] || Date.now() - OL.scanAt[tab] > (soon && tab === 'NBA' ? 15 : Math.max(1, ttlMin(tab))) * 60e3; };
 function olAutoRefresh() { if (APP.view === 'outliers' && hasOdds() && !OL.busy && olStale(STORE.ol.tab)) scanOutliers(false); }   // fresh games come from the caches for free
 // one prop opened (Analyze / Chart): re-check just that game's odds when they're older than the cache time
 async function olRefreshEvent(rowId) {
   const r = OL.rows.find(x => x.id === rowId); if (!r || !hasOdds()) return;
   const e = [...OL.data.entries()].find(([, v]) => v.sport === r.sport && (v.data?.id === r.eventId || v.ev?.id === r.eventId));
-  if (!e) return; const [id, v] = e, ttlS = Math.max(60, Math.min(1800, ttlMin(r.sport) * 60));
+  if (!e) return; const [id, v] = e, ttlS = propCacheS(r.sport, Date.parse(v.ev?.commence_time || 0));
   if (Date.now() - v.t < ttlS * 1000) return;
   try {
     const mk = olMarketsFor(v.sport).join(','), data = await olOddsGet(`${OL_SPORTS[v.sport].key}/events/${id}/odds`, { ...bookParams(), markets: mk, oddsFormat: 'american' }, ttlS);
@@ -10602,7 +10610,7 @@ async function autoFillLines(sport, force = false, only = null) {
   const soonMs = sport === 'NBA' ? Infinity : (sport === 'NFL' ? 48 : 12) * 3600e3;   // NBA: whole slate, as before
   const sims = [...APP.simCache.values()].filter(x => x.ev.sport === sport && (!only || x.ev.eventId === only) && x.gate.players && x.players.length && x.ev.state === 'pre' &&
     (force || only || new Date(x.ev.start).getTime() - now < soonMs) &&
-    (force || !AF.evAt[`${sport}:${x.ev.eventId}`] || now - AF.evAt[`${sport}:${x.ev.eventId}`] > ttl));
+    (force || !AF.evAt[`${sport}:${x.ev.eventId}`] || now - AF.evAt[`${sport}:${x.ev.eventId}`] > propTtlMin(sport, Date.parse(x.ev.start)) * 60e3));
   if (!sims.length) return 0;
   AF.busy = true; AF.msg = 'Loading sportsbook lines…'; renderAfStatus();
   let filled = 0, games = 0, errs = 0, notPosted = 0, unmatchedGames = 0, noBoard = 0;
@@ -10610,20 +10618,22 @@ async function autoFillLines(sport, force = false, only = null) {
     const list = await oddsEventList(sport);
     const need = [...new Set(sims.flatMap(x => x.players.map(r => MODEL_TO_ODDS[r.market]).filter(Boolean)))];
     if (sport === 'NBA' && sims.some(x => x.players.some(r => r.market in AF_LADDER))) need.push('player_points_alternate');   // 20+/30+ points = Over 19.5/29.5 on the alternate ladder
+    const reqMk = sport === 'NBA' ? nbaSharedMarkets() : need;   // NBA: same list as Prop Outliers → one shared pull per game
     const cache = olCacheLoad();
     const covers = mk => need.every(m => String(mk || '').split(',').includes(m));
     for (const sim of sims) {
       const oe = matchOddsEvent(sim.ev, list);
       if (!oe) { unmatchedGames++; for (const r of sim.players) AF.miss[r.id] = 'game not on sportsbooks yet'; AF.evAt[`${sport}:${sim.ev.eventId}`] = Date.now(); continue; }
       let entry = OL.data.get(oe.id);
-      if (entry && !(Date.now() - entry.t < ttl && covers(entry.mk || need.join(',')))) entry = null;
+      const gTtl = propTtlMin(sport, Date.parse(sim.ev.start)) * 60e3;
+      if (entry && !(Date.now() - entry.t < gTtl && covers(entry.mk || need.join(',')))) entry = null;
       const c = cache[oe.id];
-      if (!entry && !force && c && covers(c.mk) && Date.now() - c.t < ttl) entry = { data: c.data, t: c.t };
+      if (!entry && !force && c && covers(c.mk) && Date.now() - c.t < gTtl) entry = { data: c.data, t: c.t };
       if (!entry) {
         try {
-          const data = await olOddsGet(`${OL_SPORTS[sport].key}/events/${oe.id}/odds`, { ...bookParams(), markets: need.join(','), oddsFormat: 'american' }, force ? 60 : Math.max(60, Math.min(1800, ttlMin(sport) * 60)));
+          const data = await olOddsGet(`${OL_SPORTS[sport].key}/events/${oe.id}/odds`, { ...bookParams(), markets: reqMk.join(','), oddsFormat: 'american' }, force ? FORCE_CACHE_S : propCacheS(sport, Date.parse(sim.ev.start)));
           entry = { data, t: Date.now() };
-          cache[oe.id] = { t: entry.t, mk: need.join(','), bk: STORE.ol.books, data };
+          cache[oe.id] = { t: entry.t, mk: reqMk.join(','), bk: STORE.ol.books, data };
         } catch (e) { errs++; AF.evAt[`${sport}:${sim.ev.eventId}`] = Date.now(); if (/401|429/.test(e.message)) { AF.msg = e.message; break; } continue; }
       }
       games++;
