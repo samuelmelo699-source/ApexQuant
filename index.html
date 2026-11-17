@@ -6348,6 +6348,42 @@ async function anNflPositions(teams) {
   try { localStorage.setItem(ANPOS_KEY, JSON.stringify({ t: Date.now(), m })); } catch {}
   return (AN.nflPos = m);
 }
+// NBA box scores only say G / F / C: map player id → PG / SG / SF / PF / C from every team's ESPN roster (cached 3 days).
+// Players ESPN lists only as "G" or "F" are split by how they play (assists / rebounds per minute) in dvpNbaPos.
+const ANPOS_NBA_KEY = 'apexquant.nbapos', NBA_POS5 = ['PG', 'SG', 'SF', 'PF', 'C'];
+let ANPOS_NBA_JOB = null;
+function anNbaPositions(teams) {
+  if (AN.nbaPos && Object.keys(AN.nbaPos).length > 200) return Promise.resolve(AN.nbaPos);
+  let c = null; try { c = JSON.parse(localStorage.getItem(ANPOS_NBA_KEY) || 'null'); } catch {}
+  if (c && Date.now() - c.t < 3 * 864e5 && Object.keys(c.m || {}).length > 200) return Promise.resolve(AN.nbaPos = c.m);
+  return ANPOS_NBA_JOB ||= (async () => {
+    const m = {}, q = [...(teams?.length ? teams : anTeams('NBA'))];
+    await Promise.all(Array.from({ length: 6 }, async () => { while (q.length) { const tid = q.shift(); try {
+      const d = await fetchJson(urlFor('NBA', `teams/${tid}/roster`), 12000, 0);
+      for (const e of d.athletes || []) for (const a of (Array.isArray(e.items) ? e.items : [e])) { const p = String(a.position?.abbreviation || '').toUpperCase(); if (a.id && p) m[String(a.id)] = p; }
+    } catch {} } }));
+    for (const r of REG.players.values()) if (r.sport === 'NBA' && r.posAbbr && !m[r.playerId]) m[r.playerId] = String(r.posAbbr).toUpperCase();
+    if (Object.keys(m).length > 200) try { localStorage.setItem(ANPOS_NBA_KEY, JSON.stringify({ t: Date.now(), m })); } catch {}
+    ANPOS_NBA_JOB = null; return (AN.nbaPos = m);
+  })();
+}
+// one NBA player's position (PG/SG/SF/PF/C): ESPN roster position when it's one of the five,
+// else from the G/F/C group + how he plays this season (guards: 5+ assists per 36 = PG; forwards: 8+ rebounds per 36 = PF)
+const DVP_PC = new Map();   // memo per render (cleared in renderDvp)
+function dvpNbaPos(id, abbr, group) {
+  const mk = `${id}|${abbr || ''}|${group || ''}`; if (DVP_PC.has(mk)) return DVP_PC.get(mk);
+  const p = dvpNbaPos0(id, abbr, group); DVP_PC.set(mk, p); return p;
+}
+function dvpNbaPos0(id, abbr, group) {
+  const raw = String(abbr || AN.nbaPos?.[id] || '').toUpperCase();
+  if (NBA_POS5.includes(raw)) return raw;
+  const g = /^C/.test(raw) ? 'C' : /^G/.test(raw) ? 'G' : /^F/.test(raw) ? 'F' : group;
+  if (g === 'C') return 'C';
+  const o = msData().P[id], per36 = k => o?.min > 0 ? o[k] * 36 / o.min : null;
+  if (g === 'G') return (per36('ast') ?? 0) >= 5 ? 'PG' : 'SG';
+  if (g === 'F') { const r = per36('reb'); return r != null && r >= 8 ? 'PF' : 'SF'; }
+  return '';
+}
 function anPosOf(sp, l) {
   if (sp !== 'NFL') return l.pos;
   const m = AN.nflPos || {};
@@ -6370,7 +6406,7 @@ const anTeams = sp => { const ids = new Set(), t0 = AN_SP[sp].start().getTime();
 async function anEnsureLeague(sp, onProgress) {
   await seasonResultEvents(sp);
   const teams = anTeams(sp);
-  const posJob = sp === 'NFL' ? anNflPositions(teams) : null;
+  const posJob = sp === 'NFL' ? anNflPositions(teams) : anNbaPositions(teams).catch(() => null);
   const c = boxCache(), t0 = AN_SP[sp].start().getTime(), want = new Set();
   for (const tid of teams) for (const g of teamGames(sp, tid).filter(g => new Date(g.date).getTime() >= t0).slice(0, 20)) if (!c[`${sp}:${g.id}`]?.pl || (sp === 'NBA' && ((c[`${sp}:${g.id}`].pl[0] && c[`${sp}:${g.id}`].pl[0].length < 16) || c[`${sp}:${g.id}`].zn === undefined))) want.add(g.id);
   const total = want.size, queue = [...want]; let done = 0, n = 0;
@@ -9429,13 +9465,13 @@ function scWire() {
    (msData / msnData, this season's ESPN box scores, loaded once via anEnsureLeague). Free: no Odds API.
    NBA positions are ESPN's G / F / C; window = last 14 days or the season. NFL: QB / RB / WR / TE; last 5 games or season.
    ===================================================================== */
-const DVP = { pos: { NBA: 'G', NFL: 'WR' }, win: { NBA: 'L14', NFL: 'L5' }, sort: null, dir: -1, tonightOnly: false };
-const DVP_POSNAME = { G: 'Guards', F: 'Forwards', C: 'Centers', '': 'All positions', QB: 'Quarterbacks', RB: 'Running backs', WR: 'Wide receivers', TE: 'Tight ends' };
+const DVP = { pos: { NBA: 'PG', NFL: 'WR' }, win: { NBA: 'L14', NFL: 'L5' }, sort: null, dir: -1, tonightOnly: false };
+const DVP_POSNAME = { PG: 'Point guards', SG: 'Shooting guards', SF: 'Small forwards', PF: 'Power forwards', G: 'Guards', F: 'Forwards', C: 'Centers', '': 'All positions', QB: 'Quarterbacks', RB: 'Running backs', WR: 'Wide receivers', TE: 'Tight ends' };
 // the players this defense faces tonight at the position: every healthy player the opponent has there (ordered by
 // playing time / usage), with his season average of the stat being sorted
 function dvpFacing(sp, offTid, pos, statKey) {
   const P = sp === 'NBA' ? msData().P : msnData().P;
-  const ros = teamRoster(sp, offTid).filter(r => (!pos || r.group === pos) && PLAYABLE.has(effStatus(r)));
+  const ros = teamRoster(sp, offTid).filter(r => (!pos || (sp === 'NBA' ? dvpNbaPos(r.playerId, r.posAbbr, r.group) : r.group) === pos) && PLAYABLE.has(effStatus(r)));
   const use = r => { const o = P[r.playerId]; if (!o?.g) return -1; return sp === 'NBA' ? o.min / o.g : (MSN_ROLE[pos]?.vol(o) ?? 0) / o.g; };
   return ros.sort((a, b) => use(b) - use(a)).map(r => { const o = P[r.playerId];
     const v = !o?.g ? null : sp === 'NBA' ? (statKey === 'pra' ? (o.pts + o.reb + o.ast) / o.g : o[statKey] / o.g) : (statKey === 'td' ? o.td : o[statKey]) / o.g;
@@ -9463,7 +9499,7 @@ function dvpAllowed(sp, pos, win, f) {
     let w = sp === 'NBA' ? (win === 'L14' ? gs.filter(g => g.dt >= cut) : gs) : (win === 'L5' ? gs.slice(0, 5) : gs);
     if (sp === 'NBA' && win === 'L14' && w.length < 3) w = gs.slice(0, 3);
     if (w.length < 2) continue;
-    const xs = w.map(g => g.against.filter(l => !pos || l.pos === pos).reduce((a, l) => a + f(l), 0));
+    const xs = w.map(g => g.against.filter(l => !pos || (sp === 'NBA' ? dvpNbaPos(l.id, '', l.pos) : l.pos) === pos).reduce((a, l) => a + f(l), 0));
     out[tid] = { v: anAvg(xs), g: w.length };
   }
   return out;
@@ -9473,6 +9509,7 @@ const dvpRanks = vals => { const xs = Object.values(vals).map(o => o.v).sort((a,
 function openDvp() {
   const sp = APP.sport;
   renderDvp(); if (sp !== 'NBA' && sp !== 'NFL') return;
+  if (sp === 'NBA' && !AN.nbaPos) anNbaPositions().then(() => { if (dvpShown()) renderDvp(); }).catch(() => {});
   if (!TS.ready?.[sp] && !MS.loading) msLoad().then(() => { if (dvpShown()) renderDvp(); });
 }
 const dvpShown = () => APP.view === 'props' && STORE.pf?.sub === 'dvp';
@@ -9481,11 +9518,11 @@ const dvpShown = () => APP.view === 'props' && STORE.pf?.sub === 'dvp';
 // then every healthy player at the position, one per line, with his season average of the chosen stat.
 // Below: the full league table (all defenses), collapsed when there are games tonight.
 function renderDvp() {
-  const sp = APP.sport;
+  const sp = APP.sport; DVP_PC.clear();
   if (sp !== 'NBA' && sp !== 'NFL') { $('dvpBody').innerHTML = '<div class="note">Defense vs Position covers the NBA and NFL. Switch the sport at the top.</div>'; $('dvpMeta').textContent = ''; return; }
   const prog = TS.prog?.[sp], pos = DVP.pos[sp], win = DVP.win[sp];
   const cols = sp === 'NBA' ? DVP_COLS.NBA : DVP_COLS.NFL[pos].map(([k, lab]) => [k, lab, l => msnVal(l, k)]);
-  const posList = sp === 'NBA' ? [['G', 'Guards'], ['F', 'Forwards'], ['C', 'Centers'], ['', 'All']] : [['QB', 'QB'], ['RB', 'RB'], ['WR', 'WR'], ['TE', 'TE']];
+  const posList = sp === 'NBA' ? [['PG', 'PG'], ['SG', 'SG'], ['SF', 'SF'], ['PF', 'PF'], ['C', 'C'], ['', 'All']] : [['QB', 'QB'], ['RB', 'RB'], ['WR', 'WR'], ['TE', 'TE']];
   const wins = sp === 'NBA' ? [['L14', 'Last 14 days'], ['S', 'Season']] : [['L5', 'Last 5 games'], ['S', 'Season']];
   const teams = dvpTeams(sp), data = cols.map(([k, , f]) => { const v = dvpAllowed(sp, pos, win, f); return [k, v, dvpRanks(v)]; });
   const tids = Object.keys(data[0]?.[1] || {}), n = tids.length, heat = r => msHeat(n + 1 - r, n);
