@@ -9465,15 +9465,22 @@ function scWire() {
    (msData / msnData, this season's ESPN box scores, loaded once via anEnsureLeague). Free: no Odds API.
    NBA positions are ESPN's G / F / C; window = last 14 days or the season. NFL: QB / RB / WR / TE; last 5 games or season.
    ===================================================================== */
-const DVP = { pos: { NBA: 'PG', NFL: 'WR' }, win: { NBA: 'L14', NFL: 'L5' }, sort: null, dir: -1, tonightOnly: false };
-const DVP_POSNAME = { PG: 'Point guards', SG: 'Shooting guards', SF: 'Small forwards', PF: 'Power forwards', G: 'Guards', F: 'Forwards', C: 'Centers', '': 'All positions', QB: 'Quarterbacks', RB: 'Running backs', WR: 'Wide receivers', TE: 'Tight ends' };
+const DVP = { pos: { NBA: 'PG', NFL: 'WR1' }, win: { NBA: 'L14', NFL: 'L5' }, sort: null, dir: -1, tonightOnly: false };
+const DVP_POSNAME = { PG: 'point guards', SG: 'shooting guards', SF: 'small forwards', PF: 'power forwards', G: 'guards', F: 'forwards', C: 'centers', '': 'all positions',
+  QB: 'QB', RB1: 'RB1', RB2: 'RB2', WR1: 'WR1', WR2: 'WR2', WR3: 'WR3', TE1: 'TE1', TE2: 'TE2', RB: 'running backs', WR: 'wide receivers', TE: 'tight ends' };
+// NFL depth slots: "WR1" = group WR, slot 1. In each game the offense's players at the group are ordered by their season role
+// (targets / carries+targets / attempts per game), so if the usual WR1 sat, the next man up counts as WR1 that game.
+const dvpSlot = pos => { const m = /^(RB|WR|TE)(\d)$/.exec(pos || ''); return m ? { grp: m[1], n: +m[2] } : { grp: pos, n: 0 }; };
+const dvpRole = (P, l, grp) => { const v = MSN_ROLE[grp]?.vol, o = P[l.id]; return !v ? 0 : o?.g >= 2 ? v(o) / o.g : v(l); };
 // the players this defense faces tonight at the position: every healthy player the opponent has there (ordered by
 // playing time / usage), with his season average of the stat being sorted
 function dvpFacing(sp, offTid, pos, statKey) {
   const P = sp === 'NBA' ? msData().P : msnData().P;
-  const ros = teamRoster(sp, offTid).filter(r => (!pos || (sp === 'NBA' ? dvpNbaPos(r.playerId, r.posAbbr, r.group) : r.group) === pos) && PLAYABLE.has(effStatus(r)));
-  const use = r => { const o = P[r.playerId]; if (!o?.g) return -1; return sp === 'NBA' ? o.min / o.g : (MSN_ROLE[pos]?.vol(o) ?? 0) / o.g; };
-  return ros.sort((a, b) => use(b) - use(a)).map(r => { const o = P[r.playerId];
+  const { grp, n } = sp === 'NFL' ? dvpSlot(pos) : { grp: pos, n: 0 };
+  const ros = teamRoster(sp, offTid).filter(r => (!grp || (sp === 'NBA' ? dvpNbaPos(r.playerId, r.posAbbr, r.group) : r.group) === grp) && PLAYABLE.has(effStatus(r)));
+  const use = r => { const o = P[r.playerId]; if (!o?.g) return -1; return sp === 'NBA' ? o.min / o.g : (MSN_ROLE[grp]?.vol(o) ?? 0) / o.g; };
+  const sorted = ros.sort((a, b) => use(b) - use(a));   // tonight's depth: healthy players by season role
+  return (n ? sorted.slice(n - 1, n) : sorted).map(r => { const o = P[r.playerId];
     const v = !o?.g ? null : sp === 'NBA' ? (statKey === 'pra' ? (o.pts + o.reb + o.ast) / o.g : o[statKey] / o.g) : (statKey === 'td' ? o.td : o[statKey]) / o.g;
     return { name: r.playerName, v, out: false }; });
 }
@@ -9499,7 +9506,10 @@ function dvpAllowed(sp, pos, win, f) {
     let w = sp === 'NBA' ? (win === 'L14' ? gs.filter(g => g.dt >= cut) : gs) : (win === 'L5' ? gs.slice(0, 5) : gs);
     if (sp === 'NBA' && win === 'L14' && w.length < 3) w = gs.slice(0, 3);
     if (w.length < 2) continue;
-    const xs = w.map(g => g.against.filter(l => !pos || (sp === 'NBA' ? dvpNbaPos(l.id, '', l.pos) : l.pos) === pos).reduce((a, l) => a + f(l), 0));
+    const { grp, n } = sp === 'NFL' ? dvpSlot(pos) : { grp: pos, n: 0 }, P = sp === 'NFL' ? msnData().P : null;
+    const xs = w.map(g => { let ls = g.against.filter(l => !grp || (sp === 'NBA' ? dvpNbaPos(l.id, '', l.pos) : l.pos) === grp);
+      if (n) ls = ls.sort((a, b) => dvpRole(P, b, grp) - dvpRole(P, a, grp)).slice(n - 1, n);
+      return ls.reduce((a, l) => a + f(l), 0); });
     out[tid] = { v: anAvg(xs), g: w.length };
   }
   return out;
@@ -9521,8 +9531,8 @@ function renderDvp() {
   const sp = APP.sport; DVP_PC.clear();
   if (sp !== 'NBA' && sp !== 'NFL') { $('dvpBody').innerHTML = '<div class="note">Defense vs Position covers the NBA and NFL. Switch the sport at the top.</div>'; $('dvpMeta').textContent = ''; return; }
   const prog = TS.prog?.[sp], pos = DVP.pos[sp], win = DVP.win[sp];
-  const cols = sp === 'NBA' ? DVP_COLS.NBA : DVP_COLS.NFL[pos].map(([k, lab]) => [k, lab, l => msnVal(l, k)]);
-  const posList = sp === 'NBA' ? [['PG', 'PG'], ['SG', 'SG'], ['SF', 'SF'], ['PF', 'PF'], ['C', 'C'], ['', 'All']] : [['QB', 'QB'], ['RB', 'RB'], ['WR', 'WR'], ['TE', 'TE']];
+  const cols = sp === 'NBA' ? DVP_COLS.NBA : DVP_COLS.NFL[dvpSlot(pos).grp].map(([k, lab]) => [k, lab, l => msnVal(l, k)]);
+  const posList = sp === 'NBA' ? [['PG', 'PG'], ['SG', 'SG'], ['SF', 'SF'], ['PF', 'PF'], ['C', 'C'], ['', 'All']] : [['QB', 'QB'], ['RB1', 'RB1'], ['RB2', 'RB2'], ['WR1', 'WR1'], ['WR2', 'WR2'], ['WR3', 'WR3'], ['TE1', 'TE1'], ['RB', 'All RB'], ['WR', 'All WR'], ['TE', 'All TE']];
   const wins = sp === 'NBA' ? [['L14', 'Last 14 days'], ['S', 'Season']] : [['L5', 'Last 5 games'], ['S', 'Season']];
   const teams = dvpTeams(sp), data = cols.map(([k, , f]) => { const v = dvpAllowed(sp, pos, win, f); return [k, v, dvpRanks(v)]; });
   const tids = Object.keys(data[0]?.[1] || {}), n = tids.length, heat = r => msHeat(n + 1 - r, n);
@@ -9540,7 +9550,7 @@ function renderDvp() {
     return o ? `<div class="dvp-tile ${heat(r)} ${k === statK ? 'sel' : ''}" title="${o.v.toFixed(2)} per game over ${o.g} games · rank ${r} of ${n}"><span>${lab}</span><b>${o.v.toFixed(dec(k))}</b><i>#${r}</i></div>` : `<div class="dvp-tile"><span>${lab}</span><b>—</b></div>`; };
   const side = (offTid, defTid, offAb, defAb) => { const off = { abbr: offAb || teams[offTid]?.abbr || offTid }, def = { abbr: defAb || teams[defTid]?.abbr || defTid };
     const ppl = dvpFacing(sp, offTid, pos, statK).sort((a, b) => (b.v ?? -1) - (a.v ?? -1));   // best at the chosen stat first
-    return `<div class="dvp-side"><div class="dvp-side-h"><b>${esc(off.abbr)}</b> ${esc(DVP_POSNAME[pos].toLowerCase())} <span class="muted">vs</span> <b>${esc(def.abbr)}</b> <span class="muted">defense</span></div>
+    return `<div class="dvp-side"><div class="dvp-side-h"><b>${esc(off.abbr)}</b> ${esc(DVP_POSNAME[pos])} <span class="muted">vs</span> <b>${esc(def.abbr)}</b> <span class="muted">defense</span></div>
       <div class="dvp-tiles" style="grid-template-columns:repeat(${cols.length},minmax(0,1fr))">${cols.map(([k, l]) => tile(k, l, defTid)).join('')}</div>
       ${ppl.length ? `<div class="dvp-list"><div class="dvp-lh"><span>Player</span><span>${esc(statLab)} / game</span></div>${ppl.map(x => `<div class="dvp-li"><span class="dvp-nm">${esc(x.name)}</span><span class="dvp-v">${x.v != null ? x.v.toFixed(dec(statK)) : '—'}</span></div>`).join('')}</div>` : '<div class="note">No healthy players listed at this position.</div>'}</div>`; };
   const evs = [...REG.events.values()].filter(ev => ev.sport === sp && !ev.completed && Date.parse(ev.start) - Date.now() < (sp === 'NFL' ? 8 * 24 : 36) * 3600e3 && Date.parse(ev.start) > Date.now() - 4 * 3600e3)
@@ -9556,7 +9566,7 @@ function renderDvp() {
         ${data.map(([k, v, rk]) => { const o = v[tid]; return o ? `<td class="dvp-stat ${heat(rk[tid])}"><b>${o.v.toFixed(dec(k))}</b><span class="dvp-rk">#${rk[tid]}</span></td>` : '<td class="muted">—</td>'; }).join('')}</tr>`; }).join('')}
   </tbody></table></div>`;
   $('dvpBody').innerHTML = head + (cards ? `<div class="dvp-games">${cards}</div>` : `<div class="note">No ${sp} games ${sp === 'NFL' ? 'this week' : 'tonight'} — the full table is below.</div>`)
-    + `<details class="dvp-all" ${cards ? '' : 'open'}><summary>📋 All ${n} defenses vs ${esc(DVP_POSNAME[pos].toLowerCase())} (league table)</summary>${table}</details>`
+    + `<details class="dvp-all" ${cards ? '' : 'open'}><summary>📋 All ${n} defenses vs ${esc(DVP_POSNAME[pos])} (league table)</summary>${table}</details>`
     + (prog ? `<div class="note">Still loading box scores: ${prog.d}/${prog.t}…</div>` : '');
 }
 function bindDvp() {
