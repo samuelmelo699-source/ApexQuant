@@ -7537,6 +7537,7 @@ function sbNbaFive(T, t) {
   else if (b.length >= 2 && f > 0.18 && f < 0.34) s[0] = b.length > 3 ? b[3] : b[0];   // the point guard gets a breather too (≈40 min, not 48)
   return s;
 }
+const SB_GUIDE = 1.3;
 function sbNbaScript(ev, s, a, h, seed, T) {
   const rng = mulberry32(seed), per = SB_PERIODS(ev.sport);
   const pickW = (arr, w) => { const ws = arr.map(w), tot = ws.reduce((x, y) => x + y, 0); let r = rng() * tot; for (let i = 0; i < arr.length; i++) { r -= ws[i]; if (r <= 0) return arr[i]; } return arr[arr.length - 1]; };
@@ -7578,24 +7579,34 @@ function sbNbaScript(ev, s, a, h, seed, T) {
   // each team's first shot of the sample game goes to a starter in proportion to who really took it in recent games
   const fsCnt = { a: firstShotStats(ev.awayTeamId).cnt, h: firstShotStats(ev.homeTeamId).cnt }, fsDone = { a: false, h: false };
   const firstShooter = (side, off) => pickW(off.filter(q => T[side].starters.includes(q)).length ? off.filter(q => T[side].starters.includes(q)) : off, q => (fsCnt[side][q.id] || 0) + 1);
+  // Pace guide (owner, Nov 2026): a sample game should land near the model's projections, not wander off on pure luck.
+  // Each pick is nudged toward players who are behind their projected pace so far (and away from those ahead of it):
+  // the averages are unchanged, but a 10-rebound projection now usually ends up near 10, not 5. SB_GUIDE = strength (0 = off).
+  const got = new Map(), gOf = q => got.get(q.id) || (got.set(q.id, { pts: 0, reb: 0, ast: 0, tpm: 0 }), got.get(q.id));
+  const projSum = sd => T[sd].all.reduce((x, q) => x + (q.pts || 0), 0) || 1, scl = { a: a / projSum('a'), h: h / projSum('h') };
+  let frac = 0;
+  const guide = (q, k, sd) => { const want = (q[k] || 0) * frac * (k === 'reb' ? 1 : scl[sd]), pad = k === 'pts' ? 4 : 1.5;
+    return Math.pow(clamp((want + pad) / (gOf(q)[k] + pad), 0.3, 3.5), SB_GUIDE); };
   seq.forEach(([side, o], i) => {
+    frac = (i + 1) / N;
     const t = Math.min(per.n - 1e-6, (i + 0.5) / N * per.n), off = sbNbaFive(T[side], t), def = sbNbaFive(T[side === 'a' ? 'h' : 'a'], t), opp = side === 'a' ? 'h' : 'a';
     const p = { ...o, side, t, off, def };
     const pm = q => q.min > 0 ? 36 / Math.max(8, q.min) : 1;   // per-minute: a 40-minute starter isn't also handed a 40-minute share of every shot
     const two = q => pm(q) * Math.max(0.3, q.pts * 0.83 - 3 * q.tpm) / 2;
     const firstFga = !fsDone[side] && (o.kind === 'make' || o.kind === 'miss'); if (firstFga) fsDone[side] = true;
     if (o.kind === 'make') {
-      p.shooter = firstFga ? firstShooter(side, off) : pickW(off, q => o.pts === 3 ? pm(q) * (q.tpm + 0.04) : two(q));
-      if (rng() < (o.pts === 3 ? 0.84 : 0.56)) p.ast = pickW(off.filter(q => q !== p.shooter), q => pm(q) * Math.pow(q.ast + 0.15, 1.3));
+      p.shooter = firstFga ? firstShooter(side, off) : pickW(off, q => (o.pts === 3 ? pm(q) * (q.tpm + 0.04) * guide(q, 'tpm', side) : two(q)) * guide(q, 'pts', side));
+      gOf(p.shooter).pts += o.pts + (o.and1 ? 1 : 0); if (o.pts === 3) gOf(p.shooter).tpm++;
+      if (rng() < (o.pts === 3 ? 0.84 : 0.56)) { p.ast = pickW(off.filter(q => q !== p.shooter), q => pm(q) * Math.pow(q.ast + 0.15, 1.3) * guide(q, 'ast', side)); gOf(p.ast).ast++; }
       if (o.pts === 2 && !firstFga && rng() < 0.08) { p.putback = true; p.ast = null; p.firstMiss = pickW(off.filter(q => q !== p.shooter), q => pm(q) * q.pts); }
     } else if (o.kind === 'ft') {
-      p.shooter = pickW(off, q => pm(q) * (q.pts + 0.5));
-      if (o.pts === 1) p.reb = rng() < 0.8 ? { side: opp, by: pickW(def, q => pm(q) * (q.reb + 0.2)) } : { side, by: pickW(off, q => pm(q) * (q.reb + 0.2)) };
+      p.shooter = pickW(off, q => pm(q) * (q.pts + 0.5) * guide(q, 'pts', side)); gOf(p.shooter).pts += o.pts;
+      if (o.pts === 1) { p.reb = rng() < 0.8 ? { side: opp, by: pickW(def, q => pm(q) * (q.reb + 0.2) * guide(q, 'reb', opp)) } : { side, by: pickW(off, q => pm(q) * (q.reb + 0.2) * guide(q, 'reb', side)) }; gOf(p.reb.by).reb++; }
     } else if (o.kind === 'miss') {
       p.shooter = firstFga ? firstShooter(side, off) : pickW(off, q => pm(q) * (q.pts + 0.5)); p.three = rng() < 0.4;
       if (!p.three && rng() < blkP[side]) p.blk = pickW(def, q => pm(q) * (q.blk + 0.05));
-      if (rng() < 0.22) { p.oreb = pickW(off, q => pm(q) * (q.reb + 0.2)); p.second = pickW(off, q => pm(q) * (q.pts + 0.5)); }
-      p.reb = { side: opp, by: pickW(def, q => pm(q) * (q.reb + 0.2)) };
+      if (rng() < 0.22) { p.oreb = pickW(off, q => pm(q) * (q.reb + 0.2) * guide(q, 'reb', side)); gOf(p.oreb).reb++; p.second = pickW(off, q => pm(q) * (q.pts + 0.5)); }
+      p.reb = { side: opp, by: pickW(def, q => pm(q) * (q.reb + 0.2) * guide(q, 'reb', opp)) }; gOf(p.reb.by).reb++;
     } else if (o.kind === 'to') {
       p.lost = pickW(off, q => pm(q) * (q.ast * 0.6 + q.pts * 0.08 + 0.2));
       if (rng() < stlP[side]) p.stl = pickW(def, q => pm(q) * (q.stl + 0.1));

@@ -1,5 +1,5 @@
 const g=require('./ext.cjs');
-const code=['mulberry32','hashStr','clamp','SB_PERIODS','sbSplitUnits','sbNbaRotation','sbNbaFive','sbNbaScript','sbNbaCredit'].map(n=>g(n)).join('\n');
+const code=['mulberry32','hashStr','clamp','SB_GUIDE','SB_PERIODS','sbSplitUnits','sbNbaRotation','sbNbaFive','sbNbaScript','sbNbaCredit'].map(n=>g(n)).join('\n');
 const isSoc=()=>false, tipFor=()=>null, firstShotStats=()=>({cnt:{}});
 eval(code.replace(/const (\w+) *=/g,'var $1 ='));
 const P=(id,slot,min,pts,reb,ast,tpm,stl,blk)=>({id,name:id,slot,min,pts,reb,ast,tpm,stl,blk});
