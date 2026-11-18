@@ -1746,7 +1746,7 @@ function perGameTable(data) {
 // shrinking small samples toward average: weight = games / (games + shrinkG).
 const RATINGS_KEY = 'apexquant.ratings';
 // bump when the ratings method changes, so saved ratings are rebuilt instead of waiting for tomorrow's refresh
-const RATINGS_VER = 2;   // 2: blowouts keep their total; college basketball prior = last season opponent-adjusted
+const RATINGS_VER = 3;   // 2: blowouts keep their total; college basketball prior = last season opponent-adjusted; 3: college stretch
 function saveRatings() {
   try {
     const out = {};
@@ -1862,6 +1862,17 @@ async function fetchResultsRatings(sport, prior = null) {
     }
     for (const i of ids) { O[i] = 0.5 * O[i] + 0.5 * so[i] / (N[i] + lam); D[i] = 0.5 * D[i] + 0.5 * sd[i] / (N[i] + lam); }
   }
+  // College (Nov 2026): the shrinkage + blowout cap squeeze college ratings — this season's real margins run ~1.5× (CBB)
+  // and ~1.9× (CFB) what the ratings predict, so big favorites were projected 10+ points short. Stretch O/D by part of
+  // that gap, fitted on this season's actual (uncapped) results — never on betting lines. Shown as res.stretch.
+  let stretch = 1;
+  if ((sport === 'CBB' || sport === 'CFB') && games.length >= 200) {
+    let sxy = 0, sxx = 0;
+    for (const g of games) { const h = poolOf(g.h), a = poolOf(g.a), hh = g.neutral ? 0 : cfg.hfa;
+      const pred = (O[h] - D[a]) - (O[a] - D[h]), act = g.hs - g.as - hh; sxy += pred * act; sxx += pred * pred; }
+    if (sxx > 0) stretch = clamp(1 + 0.6 * (sxy / sxx - 1), 1, 1.4);
+    for (const i of ids) { O[i] *= stretch; D[i] *= stretch; }
+  }
   const rows = new Map();
   for (const [id, t] of teams) {
     if (poolOf(id) !== id) continue;
@@ -1869,7 +1880,7 @@ async function fetchResultsRatings(sport, prior = null) {
   }
   // teams with no final yet this season: last season's (half-weight) numbers
   if (prior) for (const [id, p] of prior) if (!rows.has(id) && O[id] !== undefined) rows.set(id, { gp: 0, pf: mu + O[id], pa: mu - D[id], abbr: p.abbr || '', name: p.name || id, rec: '0-0', off: O[id], def: -D[id] });
-  return { rows, lg: mu, games: games.length, prior: Boolean(prior?.size), priorAdj: Boolean(prior?.adjusted) };
+  return { rows, lg: mu, games: games.length, prior: Boolean(prior?.size), priorAdj: Boolean(prior?.adjusted), stretch };
 }
 function storeResultsRatings(sport, res) {
   const k = SPORTS[sport].ptsPerRating;
@@ -2073,7 +2084,7 @@ const NFL_INJ = [ // [groups, starters counted, values by depth rank [off, def]]
 // the team's games he played: half season-long, half the last 8 (recent weighted). Unknown (no log) → 0.6.
 function nbaInjPresence(teamId, pid) {
   const lg = REG.logs[`NBA:${pid}`], gs = teamGames('NBA', teamId).filter(g => new Date(g.date).getTime() < Date.now() - 3 * 3600e3);
-  if (!lg?.games?.length || !gs.length) return 0.6;
+  if (!lg?.games?.length || !gs.length) return 1;   // unknown: count him fully (same as before)
   const played = lg.games.filter(g => (statFrom(g.names, g.stats, ['minutes']) || 0) > 0).map(g => new Date(g.date).getTime());
   const did = g => played.some(d => Math.abs(d - new Date(g.date).getTime()) < 0.75 * 864e5);
   const season = gs.filter(did).length / gs.length;
