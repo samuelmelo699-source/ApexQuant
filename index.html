@@ -4989,14 +4989,18 @@ function devig(o, u) { const a = implied(o), b = implied(u); return a && b ? a /
    Recommended units = Kelly fraction × full Kelly, capped at the max stake, ÷ unit size (1u = STORE.bank.unitPct %),
    rounded to 0.25u. The win % used is the LOWER of the model's % and the books' no-vig %, so units only show when
    both say there's an edge; null when either is missing. */
+// Win % used for sizing (owner, Nov 2026 — softened from "the lower of the two"): the books' no-vig % moved UNIT_LEAN
+// (10%) of the way toward the model when the model is higher; when the model is lower, the model's %. So the market still
+// does most of the work, but a model that clearly likes a side gets a small stake instead of almost always 0u.
+const UNIT_LEAN = 0.1;
 function kellyUnits(pModel, pFair, price) {
   if (pModel == null || pFair == null || price == null || !Number.isFinite(+price)) return null;
-  const p = Math.min(pModel, pFair), b = payout(price), f = (b * p - (1 - p)) / b;
+  const p = pModel > pFair ? pFair + UNIT_LEAN * (pModel - pFair) : pModel, b = payout(price), f = (b * p - (1 - p)) / b;
   if (!(f > 0)) return 0;
   const bankPct = Math.min(STORE.bank.maxPct / 100, STORE.bank.kelly * f) * 100;
   return Math.round(bankPct / Math.max(0.01, STORE.bank.unitPct || 1) * 4) / 4;
 }
-const unitTitle = 'Recommended units: fractional Kelly (bet tracker settings) on the lower of the model\'s % and the books\' no-vig %, capped at the max stake';
+const unitTitle = 'Recommended units: fractional Kelly (bet tracker settings) on the books\' no-vig % nudged 10% toward the model (the model\'s % if lower), capped at the max stake';
 const unitBadge = u => u == null ? '' : `<span class="u-badge ${u > 0 ? '' : 'u0'}" title="${unitTitle}">${u > 0 ? `${u}u` : '0u'}</span>`;
 const unitDollars = u => Math.round(u * (STORE.bank.unitPct || 1) / 100 * STORE.bank.bankroll);
 // Prop Outliers row: model % for the row's side vs the books' no-vig win % (pushes left out)
