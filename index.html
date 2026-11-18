@@ -2068,6 +2068,18 @@ const NFL_INJ = [ // [groups, starters counted, values by depth rank [off, def]]
   [['LB', 'OLB', 'ILB', 'MLB', 'WLB', 'SLB', 'LILB', 'RILB', 'LOLB', 'ROLB'], 3, [[0, 0.4], [0, 0.35], [0, 0.25]]],
   [['CB', 'LCB', 'RCB', 'NB'], 2, [[0, 0.6], [0, 0.4]]], [['S', 'FS', 'SS', 'DB'], 2, [[0, 0.35], [0, 0.3]]], [['K', 'PK'], 1, [[0.3, 0]]]
 ];
+// NBA: how much of an injured player is still inside his team's rating. The ratings come from this season's results, so
+// games he already missed are baked in — a player out for weeks costs (almost) nothing extra tonight. Returns the share of
+// the team's games he played: half season-long, half the last 8 (recent weighted). Unknown (no log) → 0.6.
+function nbaInjPresence(teamId, pid) {
+  const lg = REG.logs[`NBA:${pid}`], gs = teamGames('NBA', teamId).filter(g => new Date(g.date).getTime() < Date.now() - 3 * 3600e3);
+  if (!lg?.games?.length || !gs.length) return 0.6;
+  const played = lg.games.filter(g => (statFrom(g.names, g.stats, ['minutes']) || 0) > 0).map(g => new Date(g.date).getTime());
+  const did = g => played.some(d => Math.abs(d - new Date(g.date).getTime()) < 0.75 * 864e5);
+  const season = gs.filter(did).length / gs.length;
+  let w = 0, p = 0; gs.slice(0, 8).forEach((g, i) => { const wi = Math.pow(0.8, i); w += wi; if (did(g)) p += wi; });
+  return 0.5 * season + 0.5 * (w ? p / w : season);
+}
 function teamInjuryImpact(sport, teamId) {
   const res = { off: 0, def: 0, list: [] };
   if (!SPORTS[sport]?.props) return res;
@@ -2097,6 +2109,7 @@ function teamInjuryImpact(sport, teamId) {
       off *= est; def *= est;
     }
     off *= share; def *= share;
+    if (sport === 'NBA') { const pr = nbaInjPresence(teamId, r.playerId); off *= pr; def *= pr; }   // don't count games already missed twice
     if (off + def >= 0.05) res.list.push({ name: r.playerName, pos: r.group, status: effStatus(r), off, def });
   }
   const cap = { NFL: 8, CFB: 8, NBA: 12, CBB: 10, NHL: 0.6 }[sport] ?? 8;   // ceiling on total injury cost per side
