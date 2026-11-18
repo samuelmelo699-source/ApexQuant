@@ -260,6 +260,9 @@
   .sim-drop-t { font-weight: 800; font-size: .9rem; } .sim-chev { margin-left: auto; color: var(--muted); transition: transform .2s; } .sim-drop[open] .sim-chev { transform: rotate(180deg); }
   .sim-drop[open] > summary { border-bottom: 1px solid var(--line); } .sim-drop-body { padding: .8rem .9rem; }
   .pf-rank { display: block; font-size: .7rem; font-weight: 800; color: #facc15; letter-spacing: .02em; }
+  .pf-rank.dn { color: #f87171; }
+  .pf-strongbar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; font-size: .78rem; color: var(--muted); margin: .5rem 0 .2rem; }
+  .pf-strongbar select { margin: 0 .25rem; } .pf-strongbar .chk { display: inline-flex; gap: .3rem; align-items: center; }
   .u-badge { display: inline-block; margin-left: .35rem; padding: .05rem .4rem; border-radius: 999px; font: 800 .72rem ui-monospace, monospace; color: #04120c; background: linear-gradient(90deg, #34d399, #22d3ee); vertical-align: middle; }
   .u-badge.u0 { background: rgba(148,163,184,.18); color: #94a3b8; }
   .pf-ev span.u-badge { display: block; margin: .25rem 0 0; width: max-content; font: 800 .72rem ui-monospace, monospace; color: #04120c; }
@@ -704,7 +707,10 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         </div>
         <div class="pf-actions"><button type="button" id="pfAutoBtn" class="btn-soft">↻ Refresh book lines</button><button type="button" id="csvBtn" class="btn-soft">⬇ CSV</button></div>
       </div>
-      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">🎯 Props</button><button type="button" role="tab" data-pfsub="dvp">🛡️ Defense vs Position</button></div>
+      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">🎯 Props</button><button type="button" role="tab" data-pfsub="strong">🚀 Strongest</button><button type="button" role="tab" data-pfsub="dvp">🛡️ Defense vs Position</button></div>
+      <div id="pfStrongBar" class="pf-strongbar hidden"><span>🚀 Players the model projects well past tonight's Vegas line, every stat, all games.</span>
+        <label>Projection at least <select id="pfStrongPct"><option value="15">15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option></select> over the line</label>
+        <label class="chk"><input type="checkbox" id="pfStrongUnder"> also unders (that far below)</label></div>
       <div id="dvpWrap" class="hidden"><div class="row between" style="flex-wrap:wrap;gap:.4rem"><span class="xs muted">What each defense allows per game to a position, from this season's ESPN box scores — tonight's games first.</span><span class="xs muted" id="dvpMeta"></span></div><div id="dvpBody"></div></div>
       <div class="pf-main">
       <div class="pf-bar">
@@ -4298,7 +4304,9 @@ function propFinderRows() {
 }
 // Prop Finder sections: 🎯 Props (the list) | 🛡️ Defense vs Position (renderDvp)
 function pfSubPaint() {
-  const sub = STORE.pf?.sub === 'dvp' ? 'dvp' : 'props';
+  const sub = ['dvp', 'strong'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props';
+  $('pfStrongBar').classList.toggle('hidden', sub !== 'strong');
+  for (const id of ['pfBestOnly', 'pfTop10']) $(id)?.closest('label')?.classList.toggle('hidden', sub === 'strong');   // not used on the Strongest tab
   document.querySelectorAll('[data-pfsub]').forEach(b => { b.classList.toggle('on', b.dataset.pfsub === sub); b.setAttribute('aria-selected', String(b.dataset.pfsub === sub)); });
   $('dvpWrap').classList.toggle('hidden', sub !== 'dvp'); document.querySelector('.pf-main').classList.toggle('hidden', sub === 'dvp');
 }
@@ -4342,7 +4350,7 @@ function renderPropFinder() {
   for (const r of all) { const L = lean(r); leanOf.set(r.id, L); if (!eligible(r)) continue; const k = `${r.game}|${r.market}`, cur = bestBy.get(k); if (!cur || L.p > leanOf.get(cur.id).p) bestBy.set(k, r); }
   PF_HL = { best: new Set([...bestBy.values()].map(r => r.id)), lean: leanOf };
   $('pfBestOnly').checked = Boolean(STORE.pf.best);
-  let rows = all.filter(r => (!STORE.pf.best || PF_HL.best.has(r.id)) && (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) &&
+  let rows = all.filter(r => (!STORE.pf.best || STORE.pf.sub === 'strong' || PF_HL.best.has(r.id)) && (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) &&
     (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)) && (!$('pfPriced').checked || propEval(r).priced) &&
     (STORE.pf.side === 'all' || lean(r).side === STORE.pf.side) && pfHitOK(r, lean(r).side) && pfOddsOK(r, lean(r).side) && (!STORE.pf.minUnits || (pfUnits(r, lean(r)) ?? 0) >= STORE.pf.minUnits))
     .map(r => [r, sortVal(r)]).sort((a, b) => (b[1] ?? -9) - (a[1] ?? -9)).map(x => x[0]);
@@ -4350,15 +4358,31 @@ function renderPropFinder() {
   $('pfTop10').checked = Boolean(STORE.pf.top10);
   { const pf = STORE.pf; $('pfHitWin').value = pf.hitWin || 'L10'; $('pfMinHit').value = String(pf.minHit || 0); $('pfMinGames').value = pf.minGames || ''; $('pfMinUnits').value = String(pf.minUnits || 0);
     $('pfMinOdds').value = pf.minOdds ?? ''; $('pfMaxOdds').value = pf.maxOdds ?? ''; $('pfSort').querySelector('option[value="hit"]').textContent = `Sort: hit rate ${olWinLab(pf.hitWin || 'L10')}`; }
+  // 🚀 Strongest tab: projection at least X% past tonight's real book line (default 25%), grouped by stat, biggest gap first.
+  // Tiny lines (under 2, e.g. 0.5 steals) also need a gap of at least 0.75 so a 0.7 projection on 0.5 doesn't count.
+  const strongTab = STORE.pf.sub === 'strong', sPct = (STORE.pf.strongPct ?? 25) / 100;
+  const sGap = r => { if (r.binary) return null; const ln = propEval(r).bk?.line; if (ln == null || !(ln > 0)) return null; return (r.mean - ln) / ln; };
+  const sOK = r => { const g = sGap(r); if (g == null) return false; const ln = propEval(r).bk.line, abs = Math.abs(r.mean - ln);
+    if (ln < 2 && abs < 0.75) return false; return g >= sPct || (STORE.pf.strongUnder && g <= -sPct); };
+  if (strongTab) { $('pfStrongPct').value = String(STORE.pf.strongPct ?? 25); $('pfStrongUnder').checked = Boolean(STORE.pf.strongUnder);
+    rows = rows.filter(sOK).sort((a, b) => Math.abs(sGap(b)) - Math.abs(sGap(a))); }
   let t10 = null;
-  if (STORE.pf.top10) { t10 = new Map(); for (const r of rows) { const a = t10.get(r.market) || []; if (a.length < 10) a.push(r); t10.set(r.market, a); } rows = markets.filter(([k]) => t10.has(k)).flatMap(([k]) => t10.get(k)); }
+  if (STORE.pf.top10 && !strongTab) { t10 = new Map(); for (const r of rows) { const a = t10.get(r.market) || []; if (a.length < 10) a.push(r); t10.set(r.market, a); } rows = markets.filter(([k]) => t10.has(k)).flatMap(([k]) => t10.get(k)); }
   // market chips (drive the hidden market select), view switch, summary
   $('pfChips').innerHTML = `<button type="button" class="pf-chip ${!mk.value ? 'on' : ''}" data-pfmk="">All</button>${markets.map(([k, l]) => `<button type="button" class="pf-chip ${mk.value === k ? 'on' : ''}" data-pfmk="${k}">${esc(l)}</button>`).join('')}`;
   const view = STORE.pf.view || 'cards';
   document.querySelectorAll('[data-pfview]').forEach(b => b.classList.toggle('on', b.dataset.pfview === view));
   const priced = rows.filter(r => propEval(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = propEval(r); return pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k === 'strong'; }).length;
   $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> 🔥 best in game</span>` : '';
+  if (strongTab && all.length) { $('pfBody').innerHTML = pfStrongCards(rows, markets, sGap); return; }
   $('pfBody').innerHTML = !all.length ? '<div class="pf-empty">Open a game with loaded rosters to fill the Prop Finder.</div>' : view === 'table' ? propTable(rows.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(rows.filter(r => r.binary), true)}` : '') : t10 ? propCardsByStat(rows, markets) : propCards(rows);
+}
+// 🚀 Strongest: one group per stat, every player whose projection clears the line by the chosen margin, biggest gap first
+function pfStrongCards(rows, markets, gap) {
+  if (!rows.length) return `<div class="pf-empty">No player is projected ${STORE.pf.strongPct ?? 25}%+ past a Vegas line right now${propFinderRows().some(r => propEval(r).bk?.line != null) ? ' — try a lower % or include unders.' : ' — Vegas prop lines haven\'t loaded yet.'}</div>`;
+  return markets.filter(([k]) => rows.some(r => r.market === k)).map(([k, l]) => { const g = rows.filter(r => r.market === k);
+    return `<div class="pf-game"><div class="pf-gh"><b>🚀 ${esc(l)}</b><span>${g.length} player${g.length === 1 ? '' : 's'} · all games</span></div>${g.map(r => { const v = gap(r);
+      return pfCard(r).replace('<div class="pf-who">', `<div class="pf-who"><span class="pf-rank ${v < 0 ? 'dn' : ''}">${v > 0 ? '+' : ''}${Math.round(v * 100)}% vs line</span>`); }).join('')}</div>`; }).join('');
 }
 // 🏆 Top 10 per stat: one group per category, ranked 1–10
 function propCardsByStat(rows, markets) {
@@ -11117,6 +11141,8 @@ function bind() {
   });
   $('pfBestOnly').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), best: e.target.checked }; save(); renderPropFinder(); });
   $('pfTop10').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), top10: e.target.checked }; save(); renderPropFinder(); });
+  $('pfStrongPct').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), strongPct: +e.target.value }; save(); renderPropFinder(); });
+  $('pfStrongUnder').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), strongUnder: e.target.checked }; save(); renderPropFinder(); });
   document.querySelector('.pf-sub').addEventListener('click', e => { const b = e.target.closest('[data-pfsub]'); if (!b) return; STORE.pf = { ...(STORE.pf || {}), sub: b.dataset.pfsub }; save(); pfSubPaint(); if (b.dataset.pfsub === 'dvp') openDvp(); else renderPropFinder(); });
   $('pfSort').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), sort: e.target.value }; save(); renderPropFinder(); });
   $('pfSide').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), side: e.target.value }; save(); renderPropFinder(); });
