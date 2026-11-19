@@ -261,6 +261,28 @@
   .sim-drop[open] > summary { border-bottom: 1px solid var(--line); } .sim-drop-body { padding: .8rem .9rem; }
   .pf-rank { display: block; font-size: .7rem; font-weight: 800; color: #facc15; letter-spacing: .02em; }
   .pf-rank.dn { color: #f87171; }
+  .pb { display: grid; grid-template-columns: 300px 1fr; gap: 1rem; align-items: start; margin-top: .6rem; }
+  .pb-ctl { display: grid; gap: .65rem; padding: .9rem; border: 1px solid #1f2937; border-radius: 14px; background: #0b1220; }
+  .pb-ctl > label { display: grid; gap: .3rem; font-size: .62rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+  .pb-ctl select, .pb-ctl input { width: 100%; font-size: .85rem; text-transform: none; letter-spacing: 0; }
+  .pb-two { display: grid; grid-template-columns: 1fr auto 1fr; gap: .35rem; align-items: center; } .pb-two span { text-transform: none; font-weight: 600; }
+  .pb-seg { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: #0f172a; border: 1px solid #1f2937; }
+  .pb-seg button { flex: 1; padding: .4rem .3rem; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-weight: 800; font-size: .78rem; cursor: pointer; }
+  .pb-seg button.on { background: #1e293b; color: var(--text); }
+  .pb-sport { font-size: .9rem; color: var(--text); text-transform: none; letter-spacing: 0; font-weight: 800; }
+  .pb-go { width: 100%; padding: .7rem; font-weight: 900; }
+  .pb-ready { display: grid; justify-items: center; gap: .6rem; text-align: center; padding: 4rem 1rem; border: 1px solid #1f2937; border-radius: 14px; color: var(--muted); }
+  .pb-ready b { color: var(--text); font-size: 1rem; } .pb-ready .pb-go { width: auto; padding: .7rem 2rem; }
+  .pb-meta { margin-bottom: .5rem; }
+  .pb-slip { border: 1px solid #1f2937; border-radius: 14px; background: #0b1220; margin-bottom: .7rem; overflow: hidden; }
+  .pb-sh { display: flex; justify-content: space-between; align-items: center; padding: .55rem .85rem; background: rgba(148,163,184,.06); border-bottom: 1px solid #1f2937; }
+  .pb-ev { font-weight: 900; font-family: ui-monospace, monospace; } .pb-ev.up { color: #34d399; } .pb-ev.dn { color: #f87171; }
+  .pb-legs { display: grid; } .pb-leg { display: grid; grid-template-columns: 1fr auto; gap: .1rem .6rem; padding: .45rem .85rem; border-bottom: 1px solid #141c2b; }
+  .pb-ln { font-weight: 800; font-size: .85rem; } .pb-lg { grid-column: 1; font-size: .68rem; color: var(--muted); } .pb-lp { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-weight: 800; }
+  .pb-lp i { font-style: normal; font-size: .62rem; color: var(--muted); display: block; text-align: right; }
+  .pb-foot { display: grid; gap: .3rem; padding: .6rem .85rem; font-size: .78rem; } .pb-foot i { font-style: normal; font-size: .68rem; }
+  .pb-real { display: flex; align-items: center; gap: .4rem; font-size: .72rem; color: var(--muted); } .pb-real input { width: 7rem; }
+  @media (max-width: 860px) { .pb { grid-template-columns: 1fr; } }
   .pf-strongbar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; font-size: .78rem; color: var(--muted); margin: .5rem 0 .2rem; }
   .pf-strongbar select { margin: 0 .25rem; } .pf-strongbar .chk { display: inline-flex; gap: .3rem; align-items: center; }
   .u-badge { display: inline-block; margin-left: .35rem; padding: .05rem .4rem; border-radius: 999px; font: 800 .72rem ui-monospace, monospace; color: #04120c; background: linear-gradient(90deg, #34d399, #22d3ee); vertical-align: middle; }
@@ -707,7 +729,8 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         </div>
         <div class="pf-actions"><button type="button" id="pfAutoBtn" class="btn-soft">↻ Refresh book lines</button><button type="button" id="csvBtn" class="btn-soft">⬇ CSV</button></div>
       </div>
-      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">🎯 Props</button><button type="button" role="tab" data-pfsub="strong">🚀 Strongest</button><button type="button" role="tab" data-pfsub="dvp">🛡️ Defense vs Position</button></div>
+      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">🎯 Props</button><button type="button" role="tab" data-pfsub="strong">🚀 Strongest</button><button type="button" role="tab" data-pfsub="parlay">🧩 Parlay Builder</button><button type="button" role="tab" data-pfsub="dvp">🛡️ Defense vs Position</button></div>
+      <div id="pbWrap" class="hidden"></div>
       <div id="pfStrongBar" class="pf-strongbar hidden"><span>🚀 Players the model projects well past tonight's Vegas line, every stat, all games.</span>
         <label>Projection at least <select id="pfStrongPct"><option value="15">15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option></select> over the line</label>
         <label class="chk"><input type="checkbox" id="pfStrongUnder"> also unders (that far below)</label></div>
@@ -4304,15 +4327,17 @@ function propFinderRows() {
 }
 // Prop Finder sections: 🎯 Props (the list) | 🛡️ Defense vs Position (renderDvp)
 function pfSubPaint() {
-  const sub = ['dvp', 'strong'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props';
+  const sub = ['dvp', 'strong', 'parlay'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props';
+  $('pbWrap').classList.toggle('hidden', sub !== 'parlay');
   $('pfStrongBar').classList.toggle('hidden', sub !== 'strong');
   for (const id of ['pfBestOnly', 'pfTop10']) $(id)?.closest('label')?.classList.toggle('hidden', sub === 'strong');   // not used on the Strongest tab
   document.querySelectorAll('[data-pfsub]').forEach(b => { b.classList.toggle('on', b.dataset.pfsub === sub); b.setAttribute('aria-selected', String(b.dataset.pfsub === sub)); });
-  $('dvpWrap').classList.toggle('hidden', sub !== 'dvp'); document.querySelector('.pf-main').classList.toggle('hidden', sub === 'dvp');
+  $('dvpWrap').classList.toggle('hidden', sub !== 'dvp'); document.querySelector('.pf-main').classList.toggle('hidden', sub === 'dvp' || sub === 'parlay');
 }
 function renderPropFinder() {
   pfSubPaint();
   if (STORE.pf?.sub === 'dvp') return openDvp();
+  if (STORE.pf?.sub === 'parlay') return renderParlay();
   PF_HITC.clear();
   setTimeout(renderAfStatus, 0);
   const all = propFinderRows();
@@ -4376,6 +4401,160 @@ function renderPropFinder() {
   $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> 🔥 best in game</span>` : '';
   if (strongTab && all.length) { $('pfBody').innerHTML = pfStrongCards(rows, markets, sGap); return; }
   $('pfBody').innerHTML = !all.length ? '<div class="pf-empty">Open a game with loaded rosters to fill the Prop Finder.</div>' : view === 'table' ? propTable(rows.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(rows.filter(r => r.binary), true)}` : '') : t10 ? propCardsByStat(rows, markets) : propCards(rows);
+}
+/* =====================================================================
+   🧩 PARLAY BUILDER (Prop Finder sub-tab, Nov 2026)
+   Builds the parlays the model likes best for the chosen book + boost, from player props already loaded (0 Odds API
+   credits). Leg chances = the model's own % at that book's line; same-game legs are tied together through the sims
+   (sgpEval: team score / margin + player links), legs from different games multiply. Price = the book's leg prices
+   multiplied (books price their own SGPs with correlation, so the real SGP price can differ: type it in to re-check).
+   ===================================================================== */
+const PB_BOOKS = [['fanduel', 'FanDuel'], ['draftkings', 'DraftKings'], ['fanatics', 'Fanatics'], ['espnbet', 'ESPN BET'], ['williamhill_us', 'Caesars'],
+  ['betmgm', 'BetMGM'], ['betrivers', 'BetRivers'], ['hardrockbet', 'Hard Rock'], ['ballybet', 'Bally Bet'], ['bovada', 'Bovada'], ['best', 'Best price (any book)']];
+const PB_BOOSTS = [0, 10, 20, 25, 30, 33, 40, 50, 75, 100];
+const PB = { res: null, key: '', busy: false, real: {} };
+const pbOpts = () => (STORE.pb = { book: 'fanduel', boost: 30, type: 'all', game: '', mk: '', pMin: 300, pMax: 150000, lMin: null, lMax: null, legsMin: 3, legsMax: 6, opt: 'ev', ...(STORE.pb || {}) });
+const pbDec = am => 1 + payout(am);
+// Parlays multiply every leg's error, so the slips are ranked on a careful chance: each leg's model % pulled halfway to the
+// book's own no-vig % (PB_TRUST = weight on the model). The pure model % is still shown. Legs where the model and the
+// book are 15+ points apart are skipped (usually news the model hasn't caught).
+const PB_TRUST = 0.5, PB_GAP = 0.15;
+const pbBoosted = (dec, boost) => 1 + (dec - 1) * (1 + boost / 100);
+// the latest raw odds we already have for a game (Prop Finder / Outliers / Sim Breakdown loads), any age
+function pbRaw(ev) {
+  const c = [], cache = olCacheLoad(), oe = AF.evList?.[ev.sport]?.list ? matchOddsEvent(ev, AF.evList[ev.sport].list) : null;
+  for (const v of OL.data.values()) if (v.sport === ev.sport && v.data?.bookmakers) c.push({ data: v.data, t: v.t, id: v.data.id });
+  for (const [id, x] of Object.entries(cache)) if (x.data?.bookmakers) c.push({ data: x.data, t: x.t, id });
+  const mine = c.filter(x => (oe && String(x.id) === String(oe.id)) || (x.data.home_team && glMatch(ev, [x.data]))).sort((a, b) => b.t - a.t);
+  return mine[0] || null;
+}
+// every leg we can price at the chosen book: both sides of each player prop at that book's own main line
+function pbLegs(sim, book) {
+  const raw = pbRaw(sim.ev); if (!raw) return { legs: [], books: [] };
+  const groups = buildGroups(raw.data, sim.ev.sport), rows = (sim.players || []).filter(r => r.status !== 'out' && (!r.binary || r.market === 'anytime_td'));
+  const find = playerIndex(groups, [...new Set(rows.map(r => r.name))]), books = new Set(), legs = [];
+  for (const g of groups.values()) for (const q of g.quotes) books.add(q.book);
+  for (const r of rows) {
+    const base = MODEL_TO_ODDS[r.market]; if (!base) continue;
+    const g = find(r.name, base); if (!g) continue;
+    const qs = g.quotes.filter(q => !q.alt && (book === 'best' || q.book === book));
+    if (r.binary) { const ys = qs.filter(q => /^yes$/i.test(q.side) || q.line == null).sort((a, b) => payout(b.price) - payout(a.price))[0];
+      if (ys) legs.push({ r, ou: 'y', line: null, price: ys.price, book: ys.title || ys.book, p: r.prob }); continue; }
+    // the book's main line = the line it quotes both sides at (most books: one); best price mode uses the consensus line
+    const lines = new Map(); for (const q of qs) { if (q.line == null) continue; const e = lines.get(q.line) || {}; (/^over$/i.test(q.side) ? (e.o ||= []) : (e.u ||= [])).push(q); lines.set(q.line, e); }
+    let line = book === 'best' ? STORE.propBook[r.id]?.line : null;
+    if (line == null || !lines.has(line)) line = [...lines.entries()].filter(([, e]) => e.o && e.u).sort((a, b) => (b[1].o.length + b[1].u.length) - (a[1].o.length + a[1].u.length))[0]?.[0];
+    if (line == null) continue;
+    const e = lines.get(line), pr = probAtLine(r, line), best = arr => arr.slice().sort((a, b) => payout(b.price) - payout(a.price))[0];
+    // the book's own no-vig Over % at this line (consensus median in best-price mode) — used to skip legs where the model
+    // and the books are 25+ points apart (usually news the model hasn't caught: minutes, injury, role)
+    const fO = book === 'best' ? (STORE.propBook[r.id]?.line === line ? STORE.propBook[r.id]?.fairO : null) ?? (e.o && e.u ? devig(best(e.o).price, best(e.u).price) : null) : e.o && e.u ? devig(e.o[0].price, e.u[0].price) : null;
+    for (const [ou, arr, p] of [['o', e.o, pr.over], ['u', e.u, pr.under]]) { if (!arr?.length) continue; const q = best(arr);
+      legs.push({ r, ou, line, price: q.price, book: q.title || q.book, p, fair: fO == null ? null : ou === 'o' ? fO : 1 - fO }); }
+  }
+  return { legs, books: [...books], t: raw.t };
+}
+const pbLegName = l => l.ou === 'y' ? `${l.r.name} ${l.r.label}` : `${l.r.name} ${l.ou === 'o' ? 'Over' : 'Under'} ${l.line} ${l.r.label}`;
+// joint chance of a set of legs: same-game legs through the sims (correlated), different games multiplied
+function pbJoint(legs, n = 4000) {
+  const byGame = new Map(); for (const l of legs) { const k = l.sim.ev.eventId; if (!byGame.has(k)) byGame.set(k, []); byGame.get(k).push(l); }
+  let p = 1;
+  for (const ls of byGame.values()) {
+    if (ls.length === 1) { p *= ls[0].p; continue; }
+    const s = ls[0].sim, m = Math.min(n, s.n), R = sgpEval(s.ev, s, ls.map(l => ({ k: 'pl', id: l.r.id, ou: l.ou, line: l.line })), m);
+    let win = 0; for (let i = 0; i < m; i++) { let ok = true; for (const r of R) if (r[i] !== 1) { ok = false; break; } if (ok) win++; }
+    p *= win / m;
+  }
+  return p;
+}
+function pbGenerate() {
+  const o = pbOpts(), sims = [...APP.simCache.values()].filter(x => x.ev.sport === APP.sport && x.gate.players && x.players?.length && x.ev.state === 'pre' && (!o.game || x.ev.eventId === o.game));
+  let all = [], books = new Set(), t = 0;
+  for (const sim of sims) { const L = pbLegs(sim, o.book); L.books.forEach(b => books.add(b)); t = Math.max(t, L.t || 0); all.push(...L.legs.map(l => ({ ...l, sim }))); }
+  const amOK = am => (o.lMin == null || am >= o.lMin) && (o.lMax == null || am <= o.lMax);
+  let legs = all.filter(l => amOK(l.price) && (!o.mk || l.r.market === o.mk) && l.p >= 0.15 && l.p <= 0.97 && (l.fair == null || Math.abs(l.p - l.fair) <= PB_GAP))
+    .map(l => ({ ...l, q: l.fair == null ? l.p : l.fair + PB_TRUST * (l.p - l.fair) }));
+  // keep the legs the model likes at this price: edge = model chance × payout − 1 (EV mode) or just the chance (hit mode)
+  const legScore = l => o.opt === 'hit' ? l.q : l.q * pbDec(l.price) - 1;
+  legs = legs.filter(l => o.opt === 'hit' ? l.q >= 0.5 : l.q * pbDec(l.price) > 0.97).sort((a, b) => legScore(b) - legScore(a));
+  // one side per prop, and keep the best 70 so the search stays quick
+  const seen = new Set(); legs = legs.filter(l => { const k = l.r.id; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 70);
+  const boostDec = d => pbBoosted(d, o.boost), maxL = Math.max(o.legsMin, o.legsMax), minL = Math.min(o.legsMin, o.legsMax);
+  const sameGameOnly = o.type === 'sgp', multiOnly = o.type === 'multi';
+  const fits = ls => { const d = ls.reduce((a, l) => a * pbDec(l.price), 1), am = decToAm(d); return am != null && am >= o.pMin && am <= o.pMax; };
+  // beam search on the quick (independent) estimate, then re-score the finalists with the correlated sims
+  const score = ls => { const p = ls.reduce((a, l) => a * l.q, 1), d = ls.reduce((a, l) => a * pbDec(l.price), 1); return o.opt === 'hit' ? p : p * boostDec(d) - 1; };
+  const okAdd = (ls, l) => !ls.some(x => x.r.id === l.r.id || (x.r.playerId === l.r.playerId && (x.r.market === l.r.market || ls.filter(y => y.r.playerId === l.r.playerId).length >= 2)))
+    && (!sameGameOnly || !ls.length || ls[0].sim.ev.eventId === l.sim.ev.eventId);
+  let beam = legs.map(l => [l]), fin = [];
+  for (let k = 2; k <= maxL; k++) {
+    const next = new Map();
+    for (const ls of beam) for (const l of legs) { if (!okAdd(ls, l)) continue; const nl = [...ls, l].sort((a, b) => a.r.id < b.r.id ? -1 : 1), key = nl.map(x => x.r.id + x.ou).join('|');
+      if (!next.has(key)) next.set(key, nl); }
+    beam = [...next.values()].map(ls => [ls, score(ls)]).sort((a, b) => b[1] - a[1]).slice(0, 300).map(x => x[0]);
+    if (k >= minL) fin.push(...beam.filter(ls => fits(ls) && (!multiOnly || new Set(ls.map(l => l.sim.ev.eventId)).size > 1) && (!sameGameOnly || new Set(ls.map(l => l.sim.ev.eventId)).size === 1)).slice(0, 150));
+  }
+  // correlated joint chance from the sims (pure model), then the same careful pull toward the books for ranking / EV
+  const slips = fin.map(ls => { const p = pbJoint(ls), dec = ls.reduce((a, l) => a * pbDec(l.price), 1), bd = boostDec(dec), games = new Set(ls.map(l => l.sim.ev.eventId)).size;
+    const indep = ls.reduce((a, l) => a * l.p, 1), pc = Math.min(1, p * ls.reduce((a, l) => a * l.q / l.p, 1));
+    return { legs: ls, p, pc, dec, bd, am: decToAm(dec), bam: decToAm(bd), ev: pc * bd - 1, evModel: p * bd - 1, games, indep }; });
+  slips.sort((a, b) => o.opt === 'hit' ? b.pc - a.pc : b.ev - a.ev);
+  // spread the list out: no leg in more than 4 slips, no duplicate slips
+  const use = new Map(), out = [], keys = new Set();
+  for (const sl of slips) { const key = sl.legs.map(l => l.r.id + l.ou).sort().join('|'); if (keys.has(key)) continue;
+    if (sl.legs.some(l => (use.get(l.r.id) || 0) >= 4)) continue; keys.add(key); sl.legs.forEach(l => use.set(l.r.id, (use.get(l.r.id) || 0) + 1)); out.push(sl); if (out.length >= 12) break; }
+  PB.res = { slips: out, nLegs: all.length, nUsed: legs.length, books: [...books], t, sims: sims.length, at: Date.now() };
+  PB.real = {};
+}
+function renderParlay() {
+  const o = pbOpts(), W = $('pbWrap'); if (!W) return;
+  const sims = [...APP.simCache.values()].filter(x => x.ev.sport === APP.sport && x.gate.players && x.players?.length && x.ev.state === 'pre');
+  const mkList = [...new Map(sims.flatMap(x => x.players).filter(r => MODEL_TO_ODDS[r.market] && (!r.binary || r.market === 'anytime_td')).map(r => [r.market, r.label])).entries()];
+  const sel = (id, opts, cur) => `<select id="${id}">${opts.map(([v, l]) => `<option value="${esc(String(v))}" ${String(v) === String(cur ?? '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  const seg = (name, opts, cur) => `<div class="pb-seg">${opts.map(([v, l]) => `<button type="button" data-pbseg="${name}" data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const num = (id, v, ph) => `<input id="${id}" type="number" inputmode="numeric" placeholder="${ph}" value="${v ?? ''}">`;
+  const R = PB.res, avail = new Set(R?.books || []);
+  const ctl = `<div class="pb-ctl">
+    <label>Book${sel('pbBook', PB_BOOKS.map(([k, l]) => [k, l + (R && k !== 'best' && !avail.has(k) ? ' (no lines loaded)' : '')]), o.book)}</label>
+    <label>Boost${sel('pbBoost', PB_BOOSTS.map(b => [b, b ? `+${b}%` : 'No boost']), o.boost)}</label>
+    <label>Sport<div class="pb-sport">${esc(APP.sport)} <span class="muted xs">· switch at the top</span></div></label>
+    <label>Parlay type${seg('type', [['all', 'All'], ['sgp', 'SGP'], ['multi', 'Multi-game']], o.type)}</label>
+    <label>Game${sel('pbGame', [['', 'All games'], ...sims.sort((a, b) => Date.parse(a.ev.start) - Date.parse(b.ev.start)).map(x => [x.ev.eventId, `${x.ev.awayAbbr} @ ${x.ev.homeAbbr}`])], o.game)}</label>
+    <label>Market${sel('pbMk', [['', 'All markets'], ...mkList], o.mk)}</label>
+    <label>Parlay odds<div class="pb-two">${num('pbPMin', o.pMin, '+300')}<span>to</span>${num('pbPMax', o.pMax, '+150000')}</div></label>
+    <label>Odds per leg<div class="pb-two">${num('pbLMin', o.lMin, 'Any')}<span>to</span>${num('pbLMax', o.lMax, 'Any')}</div></label>
+    <label>Parlay legs<div class="pb-two">${sel('pbLegsMin', [2, 3, 4, 5, 6, 7, 8].map(v => [v, v]), o.legsMin)}<span>to</span>${sel('pbLegsMax', [2, 3, 4, 5, 6, 7, 8].map(v => [v, v]), o.legsMax)}</div></label>
+    <label>Optimize for${seg('opt', [['ev', 'EV'], ['hit', 'Hit chance']], o.opt)}</label>
+    <button type="button" class="btn pb-go" id="pbGo">⚡ Generate slips</button>
+    <span class="xs muted">Uses prop lines already loaded (0 credits). Refresh book lines in 🎯 Props for fresher prices.</span></div>`;
+  let body;
+  if (!sims.length) body = `<div class="pf-empty">No ${esc(APP.sport)} games with player projections yet. Open the Simulator or Props first.</div>`;
+  else if (!R) body = `<div class="pb-ready"><b>Ready when you are</b><span>Pick your book, boost and filters, then build a set of parlays priced at that book from the model's projections.</span><button type="button" class="btn pb-go" data-pbgo="1">⚡ Generate slips</button></div>`;
+  else if (!R.slips.length) body = `<div class="pf-empty">${!R.nLegs ? `No prop prices loaded for ${esc(PB_BOOKS.find(b => b[0] === o.book)?.[1] || o.book)} yet — refresh book lines in 🎯 Props, or pick another book.` : `No parlay fits these filters (${R.nUsed} legs the model likes at this book). Widen the odds range or legs, or turn the boost up.`}</div>`;
+  else body = `<div class="pb-meta xs muted">${R.slips.length} slips from ${R.nUsed} legs the model likes${R.t ? ` · prices from ${new Date(R.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''} · ${o.boost ? `+${o.boost}% boost` : 'no boost'}</div>` + R.slips.map((sl, i) => {
+    const real = PB.real[i], rdec = real ? pbDec(real) : null, rbd = rdec ? pbBoosted(rdec, o.boost) : null, rev = rbd ? sl.pc * rbd - 1 : null, ev = rev ?? sl.ev;
+    const lift = sl.indep > 0 ? sl.p / sl.indep : 1;
+    return `<div class="pb-slip"><div class="pb-sh"><b>#${i + 1} · ${sl.legs.length} legs${sl.games === 1 ? ' · SGP' : ` · ${sl.games} games`}</b>
+      <span class="pb-ev ${ev > 0 ? 'up' : 'dn'}" title="EV on the careful chance (each leg halfway between the model and the book)">${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}% EV</span></div>
+      <div class="pb-legs">${sl.legs.map(l => `<div class="pb-leg"><span class="pb-ln">${esc(pbLegName(l))}</span><span class="pb-lg">${esc(l.sim.ev.awayAbbr)}@${esc(l.sim.ev.homeAbbr)} · model ${pct(l.p, 0)}${l.fair != null ? ` · book ${pct(l.fair, 0)}` : ''}</span><span class="pb-lp mono">${fmtOdds(l.price)}${o.book === 'best' ? ` <i>${esc(l.book)}</i>` : ''}</span></div>`).join('')}</div>
+      <div class="pb-foot"><span>Price <b class="mono">${fmtOdds(sl.am)}</b>${o.boost ? ` → boosted <b class="mono">${fmtOdds(sl.bam)}</b>` : ''} <i class="muted">(legs multiplied${sl.games === 1 ? '; the book\'s SGP price may differ' : ''})</i></span>
+        <span>Hits <b>${pct(sl.pc, 1)}</b> <i class="muted">(model alone ${pct(sl.p, 1)})</i> · fair <b class="mono">${fmtOdds(toAmerican(sl.pc))}</b>${sl.games === 1 && Math.abs(lift - 1) > 0.05 ? ` <i class="muted">(legs ${lift > 1 ? 'help' : 'hurt'} each other ×${lift.toFixed(2)})</i>` : ''}</span>
+        <label class="pb-real">Book's actual price <input type="number" data-pbreal="${i}" placeholder="${fmtOdds(sl.am)}" value="${real ?? ''}">${rev != null ? ` → <b class="${rev > 0 ? 'green' : 'red'}">${rev > 0 ? '+' : ''}${(rev * 100).toFixed(1)}% EV</b>` : ''}</label></div></div>`; }).join('');
+  W.innerHTML = `<div class="pb"><div class="pb-left">${ctl}</div><div class="pb-right">${body}</div></div>`;
+}
+function pbClick(e) {
+  const s = e.target.closest('[data-pbseg]'); if (s) { pbOpts()[s.dataset.pbseg] = s.dataset.v; save(); return renderParlay(); }
+  if (e.target.closest('#pbGo, [data-pbgo]')) { const b = e.target.closest('button'); b.disabled = true; b.textContent = 'Building…';
+    setTimeout(() => { try { pbGenerate(); } catch (err) { console.error(err); } renderParlay(); }, 20); }
+}
+function pbChange(e) {
+  const o = pbOpts(), t = e.target, v = t.value, numOrNull = x => x === '' ? null : +x;
+  if (t.dataset.pbreal !== undefined) { PB.real[+t.dataset.pbreal] = v === '' ? null : +v; return setTimeout(renderParlay, 0); }
+  const map = { pbBook: ['book', v], pbBoost: ['boost', +v], pbGame: ['game', v], pbMk: ['mk', v], pbPMin: ['pMin', numOrNull(v) ?? 100], pbPMax: ['pMax', numOrNull(v) ?? 1e7],
+    pbLMin: ['lMin', numOrNull(v)], pbLMax: ['lMax', numOrNull(v)], pbLegsMin: ['legsMin', +v], pbLegsMax: ['legsMax', +v] }[t.id];
+  if (!map) return; o[map[0]] = map[1]; save();
+  if (PB.res && ['book', 'boost', 'game', 'mk'].includes(map[0]) === false) return;   // number fields: wait for Generate
+  setTimeout(renderParlay, 0);
 }
 // 🚀 Strongest: one group per stat, every player whose projection clears the line by the chosen margin, biggest gap first
 function pfStrongCards(rows, markets, gap) {
@@ -11148,6 +11327,7 @@ function bind() {
   $('pfStrongPct').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), strongPct: +e.target.value }; save(); renderPropFinder(); });
   $('pfStrongUnder').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), strongUnder: e.target.checked }; save(); renderPropFinder(); });
   document.querySelector('.pf-sub').addEventListener('click', e => { const b = e.target.closest('[data-pfsub]'); if (!b) return; STORE.pf = { ...(STORE.pf || {}), sub: b.dataset.pfsub }; save(); pfSubPaint(); if (b.dataset.pfsub === 'dvp') openDvp(); else renderPropFinder(); });
+  $('pbWrap').addEventListener('click', pbClick); $('pbWrap').addEventListener('change', pbChange);
   $('pfSort').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), sort: e.target.value }; save(); renderPropFinder(); });
   $('pfSide').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), side: e.target.value }; save(); renderPropFinder(); });
   const pfSet = (k, v) => { STORE.pf = { ...(STORE.pf || {}), [k]: v }; save(); renderPropFinder(); };
