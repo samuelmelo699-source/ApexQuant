@@ -9540,7 +9540,7 @@ function clipScript(ev, s, idx, tgt = null) {
       if (tgt && (A !== s.simA[idx] || H !== s.simH[idx])) { const base = sbNflScript(ev, s.simA[idx], s.simH[idx], seed, T), box = {};
         for (const p of base.plays) if (p.kind !== 'toss') sbNflCredit(box, p); fix = new Map(Object.entries(box)); }
       const sc = sbNflScript(ev, A, H, seed, T, fix); out.per = sc.per; out.line = sc.line;
-      out.nfl = clipNflBox(ev, T, sc);
+      out.nfl = clipNflBox(ev, T, sc); try { out.hype = clipHypeNfl(ev, sc); } catch {}
       const sideOf = p => p.kind === 'safetypts' ? p.side : p.side;
       for (const p of sc.plays) { const big = p.td || p.kind === 'fg' || p.kind === 'int' || p.kind === 'fum' || p.kind === 'downs' || p.kind === 'safetypts' || ((p.kind === 'pass' || p.kind === 'run') && p.gain >= 20);
         if (!big && !p.pts) continue;
@@ -9553,15 +9553,121 @@ function clipScript(ev, s, idx, tgt = null) {
         for (const x of base.plays) if (x.kind !== 'tip') sbNbaCredit(box, x); fix = new Map(Object.entries(box)); }
       const sc = sbNbaScript(ev, s, A, H, seed, T, fix); out.per = sc.per; out.line = sc.line;
       for (const x of sc.plays) { if (x.kind !== 'make' && x.kind !== 'ft') continue; out.items.push({ t: x.t / sc.per.n, side: x.side, pts: x.pts + (x.and1 ? 1 : 0), text: clipStrip(sbNbaText(x, ev, sc.per)), banner: null }); }
-      out.nba = clipNbaBox(ev, T, sc); } }
+      out.nba = clipNbaBox(ev, T, sc); try { out.hype = clipHypeNba(ev, sc); } catch {} } }
   } catch {}
-  { let a = 0, h = 0; for (const it of out.items) { if (it.side === 'a') a += it.pts; else h += it.pts; } if (a !== A || h !== H) { out.items = []; out.nba = null; out.nfl = null; } }   // the clip must land exactly on the sim's final score
+  { let a = 0, h = 0; for (const it of out.items) { if (it.side === 'a') a += it.pts; else h += it.pts; } if (a !== A || h !== H) { out.items = []; out.nba = null; out.nfl = null; out.hype = null; } }   // the clip must land exactly on the sim's final score
   if (!out.items.length) {
     const sc = sbGameScript(ev, A, H, seed); out.per = sc.per; out.line = sc.line;
     const word = ev.sport === 'NHL' || isSoc(ev.sport) ? 'GOAL' : ev.sport === 'MLB' ? (v => v > 1 ? `${v} RUNS SCORE` : 'RUN SCORES') : 'SCORE';
     for (const p of sc.plays) out.items.push({ t: p.t / sc.per.n, side: p.side, pts: p.v, text: `${ab(p.side)} ${typeof word === 'function' ? word(p.v).toLowerCase() : word.toLowerCase()}`, banner: ev.sport === 'NHL' || isSoc(ev.sport) ? 'GOAL' : null });
   }
   return out;
+}
+// 🔥 Hype moments (owner, Nov 2026): the biggest plays of the clip get a big slam-in callout ("BRUNSON, BANG!",
+// "TO THE HOUSE!") with a flash, a shake and a short slow-motion around them. Picked from the game script itself, so they
+// always match the score on screen: clutch threes, late go-ahead buckets, buzzer-beaters, runs, 30/40-point nights;
+// NFL touchdowns (long ones louder), late go-ahead scores, takeaways and big gains. At most CLIP_HYPE_MAX per clip.
+const CLIP_HYPE_MAX = 6, CLIP_HYPE_LEN = 1.6;   // seconds on screen (video time)
+const clipLast = p => String(p?.name || p?.short || '').replace(/\s+(Jr\.?|Sr\.?|II|III|IV|V)$/i, '').trim().split(/\s+/).pop().toUpperCase() || '';
+function clipHypePick(c) {
+  const out = []; c.sort((x, y) => y.pr - x.pr || y.t - x.t);
+  // fillers (priority ≤ 4: and-ones, putbacks, splashes, big gains) at most once each and 3 in all, so the big moments stand out
+  let fill = 0; const kinds = new Set();
+  for (const x of c) { if (out.length >= CLIP_HYPE_MAX) break; if (out.some(o => Math.abs(o.t - x.t) < 0.05)) continue;
+    if (x.pr <= 4) { if (fill >= 3 || kinds.has(x.big)) continue; fill++; kinds.add(x.big); } out.push(x); }
+  return out.sort((x, y) => x.t - y.t);
+}
+function clipHypeNba(ev, sc) {
+  const per = sc.per, reg = SB_PERIODS(ev.sport).n, len = per.len || 12, ab = sd => sd === 'a' ? ev.awayAbbr : ev.homeAbbr, c = [];
+  let a = 0, h = 0, run = { sd: null, pts: 0, from: 0, shown: false }; const pts = {}, threes = {}, final = sc.plays.filter(x => x.kind === 'make' || x.kind === 'ft').pop();
+  for (const x of sc.plays) {
+    if (x.kind !== 'make' && x.kind !== 'ft') continue;
+    const v = x.pts + (x.and1 ? 1 : 0); if (!v) continue;
+    const me = x.side === 'a' ? a : h, op = x.side === 'a' ? h : a, m = me - op;
+    const left = x.t < reg ? (reg - x.t) * len : (Math.floor(x.t) + 1 - x.t) * 5, f = x.t / per.n, nm = clipLast(x.shooter), sd = x.side;
+    if (x.side === 'a') a += v; else h += v;
+    if (run.sd === sd) run.pts += v; else run = { sd, pts: v, from: op, shown: false };
+    if (x.kind === 'make') {
+      const p0 = pts[x.shooter.id] || 0, p1 = p0 + v; pts[x.shooter.id] = p1 + 0;
+      const inPer = x.t - Math.floor(x.t), last = x === final && x.t >= reg - 0.01;
+      if (last && m <= 0 && m + v > 0) c.push({ t: f, sd, pr: 11, sub: nm, big: 'GAME WINNER!' });
+      else if (inPer > 0.992 || (x.t >= reg && x.t - Math.floor(x.t) > 0.99)) c.push({ t: f, sd, pr: 7, sub: nm, big: 'AT THE BUZZER!' });
+      else if (x.pts === 3 && left <= 4 && Math.abs(m) <= 6) c.push({ t: f, sd, pr: 9 + (m <= 0 && m + v > 0 ? 1 : 0), sub: `${nm},`, big: 'BANG!' });
+      else if (left <= 2.5 && m <= 0 && m + v > 0) c.push({ t: f, sd, pr: 9, sub: `${nm} PUTS ${ab(sd)} UP`, big: 'CLUTCH!' });
+      else if (left <= 2.5 && m < 0 && m + v === 0) c.push({ t: f, sd, pr: 7, sub: nm, big: 'TIED UP!' });
+      else if (left <= 2.5 && m >= 1 && m <= 5 && m + v >= 4) c.push({ t: f, sd, pr: 7, sub: nm, big: 'DAGGER!' });
+      else if (x.and1) c.push({ t: f, sd, pr: 4, sub: nm, big: 'AND ONE!' });
+      else if (x.putback) c.push({ t: f, sd, pr: 3, sub: nm, big: 'PUTBACK SLAM!' });
+      else if (x.pts === 3) c.push({ t: f, sd, pr: 2, sub: `${nm},`, big: 'SPLASH!' });
+      if (x.pts === 3) { const k = `${x.shooter.id}|${Math.floor(x.t)}`; threes[k] = (threes[k] || 0) + 1; if (threes[k] === 3) c.push({ t: f + 0.0001, sd, pr: 5, sub: `${nm} IS HEATING UP`, big: 'ON FIRE!' }); }
+      for (const ms of [40, 30]) if (p0 < ms && p1 >= ms) { c.push({ t: f + 0.0001, sd, pr: ms === 40 ? 8 : 6, sub: nm, big: `${ms} PIECE!` }); break; }
+    }
+    if (!run.shown && run.pts >= 8 && op === run.from) { run.shown = true; c.push({ t: f + 0.0002, sd, pr: 5, sub: `${ab(sd)} ON A`, big: `${run.pts}-0 RUN!` }); }
+  }
+  return clipHypePick(c);
+}
+function clipHypeNfl(ev, sc) {
+  const per = sc.per, reg = SB_PERIODS(ev.sport).n, len = per.len || 15, ab = sd => sd === 'a' ? ev.awayAbbr : ev.homeAbbr, c = [];
+  let a = 0, h = 0; const scoring = sc.plays.filter(p => p.pts), lastScore = scoring[scoring.length - 1];
+  for (const p of sc.plays) {
+    if (p.kind === 'toss') continue;
+    const sd = p.side, me = sd === 'a' ? a : h, op = sd === 'a' ? h : a, m = me - op, left = p.t < reg ? (reg - p.t) * len : 5, f = p.t / per.n, late = left <= 5;
+    if (p.pts) { if (sd === 'a') a += p.pts; else h += p.pts; }
+    const takesLead = p.pts && m <= 0 && m + p.pts > 0, other = ab(sd === 'a' ? 'h' : 'a');
+    if (p.td) {
+      const who = clipLast(p.kind === 'pass' ? p.to : p.who);
+      if (late && takesLead) c.push({ t: f, sd, pr: 10, sub: `${who} PUTS ${ab(sd)} AHEAD`, big: 'GO-AHEAD TD!' });
+      else if (p.gain >= 40) c.push({ t: f, sd, pr: 8, sub: `${who} · ${p.gain} YARDS`, big: 'TO THE HOUSE!' });
+      else c.push({ t: f, sd, pr: 5, sub: p.kind === 'pass' ? `${clipLast(p.qb)} → ${who}` : `${who} PUNCHES IT IN`, big: 'TOUCHDOWN!' });
+    } else if (p.kind === 'fg' && late && (takesLead || m + p.pts === 0)) c.push({ t: f, sd, pr: p === lastScore && takesLead && left < 1 ? 11 : 9, sub: takesLead ? `${ab(sd)} TAKES THE LEAD` : `${ab(sd)} TIES IT`, big: "IT'S GOOD!" });
+    else if (p.kind === 'int') c.push({ t: f, sd, pr: late ? 8 : 6, sd: sd === 'a' ? 'h' : 'a', sub: `${other} D COMES UP BIG`, big: 'PICKED OFF!' });
+    else if (p.kind === 'fum') c.push({ t: f, sd, pr: late ? 8 : 6, sd: sd === 'a' ? 'h' : 'a', sub: `${clipLast(p.who)} COUGHS IT UP`, big: 'FUMBLE!' });
+    else if (p.kind === 'downs' && late) c.push({ t: f, sd, pr: 7, sd: sd === 'a' ? 'h' : 'a', sub: `${other} HOLDS`, big: 'STONEWALLED!' });
+    else if (p.kind === 'safetypts') c.push({ t: f, sd, pr: 7, sub: `${ab(sd)} D`, big: 'SAFETY!' });
+    else if ((p.kind === 'pass' || p.kind === 'run') && p.gain >= 30) c.push({ t: f, sd, pr: 4, sub: `${clipLast(p.kind === 'pass' ? p.to : p.who)} +${p.gain}`, big: 'BIG PLAY!' });
+  }
+  return clipHypePick(c);
+}
+// slow motion around the hype moments: game time runs ~3× slower for a few seconds of game clock around each one
+// (the clip keeps its length; the quiet stretches go a little faster)
+function clipWarp(hype) {
+  if (!hype?.length) return null;
+  const N = 1500, C = new Float64Array(N + 1); let acc = 0;
+  for (let i = 1; i <= N; i++) { const x = i / N; let w = 1; for (const hp of hype) { const d = (x - hp.t + 0.004) / 0.009; w += 2.2 * Math.exp(-d * d); } acc += w / N; C[i] = acc; }
+  for (let i = 0; i <= N; i++) C[i] /= acc;
+  return C;
+}
+const clipWarpInv = (C, u) => { if (!C) return u; let lo = 0, hi = C.length - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (C[mid] < u) lo = mid; else hi = mid; }
+  const span = C[hi] - C[lo] || 1; return (lo + (u - C[lo]) / span) / (C.length - 1); };
+const clipWarpFwd = (C, x) => { if (!C) return x; const N = C.length - 1, i = Math.min(N - 1, Math.max(0, Math.floor(x * N))), r = x * N - i; return C[i] + (C[i + 1] - C[i]) * r; };
+// drawn on top of every game layout
+function clipHypeDraw(X, D, t) {
+  const hy = D.sc.hype; if (!hy?.length) return;
+  const TT = D.times || CLIP_T, T2 = TT.hook + TT.model + TT.dist, T3 = T2 + TT.game; if (t < T2 || t >= T3) return;
+  let it = null, age = 0;
+  for (const hp of hy) { const vs = T2 + clipWarpFwd(D.warp, hp.t) / 1.03 * TT.game; if (t >= vs && t < vs + CLIP_HYPE_LEN) { it = hp; age = t - vs; } }
+  if (!it) return;
+  const W = CLIP_W, F = CLIP_FONT, col = it.sd === 'a' ? D.colA : D.colH, cy = 860, big = it.pr >= 8;
+  const lerp = (p, q, u) => p + (q - p) * Math.max(0, Math.min(1, u));
+  const sc = age < 0.14 ? lerp(2.4, 0.92, age / 0.14) : age < 0.26 ? lerp(0.92, 1, (age - 0.14) / 0.12) : 1 + 0.035 * (age - 0.26);
+  const fade = age > CLIP_HYPE_LEN - 0.3 ? Math.max(0, (CLIP_HYPE_LEN - age) / 0.3) : 1, shake = age < 0.4 ? (1 - age / 0.4) * (big ? 20 : 12) : 0;
+  X.save();
+  // flash
+  if (age < 0.22) { X.globalAlpha = (1 - age / 0.22) * (big ? 0.55 : 0.35); X.fillStyle = '#fff'; X.fillRect(0, 0, W, CLIP_H); }
+  X.globalAlpha = fade; X.translate(W / 2 + Math.sin(age * 95) * shake, cy + Math.cos(age * 77) * shake * 0.6);
+  // light rays for the biggest moments
+  if (big) { X.save(); X.rotate(age * 0.6); for (let i = 0; i < 16; i++) { X.rotate(Math.PI / 8); X.beginPath(); X.moveTo(0, 0); X.lineTo(900, -55); X.lineTo(900, 55); X.closePath();
+    X.fillStyle = i % 2 ? col + '30' : 'rgba(255,255,255,.07)'; X.fill(); } X.restore(); }
+  X.scale(sc, sc); X.rotate(-0.07);
+  // slanted band in the team color
+  X.beginPath(); X.moveTo(-620, -120); X.lineTo(620, -150); X.lineTo(620, 130); X.lineTo(-620, 160); X.closePath();
+  const gb = X.createLinearGradient(-600, 0, 600, 0); gb.addColorStop(0, col + '00'); gb.addColorStop(0.18, col + 'ee'); gb.addColorStop(0.82, col + 'ee'); gb.addColorStop(1, col + '00'); X.fillStyle = gb; X.fill();
+  const fit = (s, size, max) => { let z = size; X.font = `italic 900 ${z}px ${F}`; while (z > 30 && X.measureText(s).width > max) { z -= 4; X.font = `italic 900 ${z}px ${F}`; } return z; };
+  X.textAlign = 'center'; X.lineJoin = 'round';
+  if (it.sub) { fit(it.sub, 64, 900); X.lineWidth = 10; X.strokeStyle = 'rgba(2,6,23,.85)'; X.strokeText(it.sub, 0, -50); X.fillStyle = '#fff'; X.fillText(it.sub, 0, -50); }
+  const z = fit(it.big, big ? 168 : 140, 980); X.shadowColor = col; X.shadowBlur = 40; X.lineWidth = 16; X.strokeStyle = '#020617'; X.strokeText(it.big, 0, 40 + z * 0.32);
+  X.shadowBlur = 0; const gt = X.createLinearGradient(0, 40 - z * 0.4, 0, 40 + z * 0.4); gt.addColorStop(0, '#fff'); gt.addColorStop(1, big ? '#fde68a' : '#e2e8f0'); X.fillStyle = gt; X.fillText(it.big, 0, 40 + z * 0.32);
+  X.restore(); X.textAlign = 'left';
 }
 function clipData(ev, s) {
   // the game on screen (typical, or the one you rolled) blended with the 20k-sim average → the exported game
@@ -9577,7 +9683,7 @@ function clipData(ev, s) {
     else if (ev.sport === 'NBA' || ev.sport === 'CBB') { const r = (s.players || []).filter(x => x.market === 'nba_pts' && x.status !== 'out').sort((a, b) => b.mean - a.mean).slice(0, 3); if (r.length) stars = { title: 'TOP PROJECTED SCORERS', rows: r.map(x => [x.name, x.team, `${x.mean.toFixed(1)} pts`]) }; }
   } catch {}
   const times = { ...CLIP_T, ...(sc.nba || sc.nfl ? { game: 18, final: 5, box: 8 } : { box: 0 }) };   // NBA/NFL: longer game (live box / field) + a box-score page
-  return { ev, s, idx, sc, V, colA, colH, mar, stars, times, blend, label };
+  return { ev, s, idx, sc, V, colA, colH, mar, stars, times, blend, label, warp: clipWarp(sc.hype) };
 }
 function clipDraw(X, D, t) {
   const { ev, s, sc } = D, W = CLIP_W, H = CLIP_H, F = CLIP_FONT, A = ev.awayAbbr, Hm = ev.homeAbbr, cA = D.colA, cH = D.colH;
@@ -9646,9 +9752,10 @@ function clipDraw(X, D, t) {
     X.globalAlpha = 1; return;
   }
   // ---- the most typical sim, played out
-  const per = sc.per, items = sc.items, gu = clamp01((t - T2) / TT.game), tg = Math.min(1, gu * 1.03);
+  const per = sc.per, items = sc.items, gu = clamp01((t - T2) / TT.game), tg = Math.min(1, clipWarpInv(D.warp, Math.min(1, gu * 1.03)));   // slow motion around hype moments
   let a = 0, h = 0, last = [], bannerIt = null; const worm = [[0, 0]];
   for (const it of items) { if (it.t > tg) break; if (it.side === 'a') a += it.pts; else h += it.pts; worm.push([it.t, h - a]); last.push(it); if (it.banner && (tg - it.t) * TT.game < 1.4) bannerIt = it; }
+  if (bannerIt && sc.hype?.some(x => Math.abs(x.t - bannerIt.t) < 0.003)) bannerIt = null;   // the big hype callout covers this play
   if (t >= T3) { a = sc.A; h = sc.H; }
   const q = Math.min(per.n, Math.floor(tg * per.n) + 1), done = t >= T3, NB = sc.nba, NF = sc.nfl;
   // NBA box-score table: the 5 on the floor during the game, everyone who played on the box-score page
@@ -10011,7 +10118,7 @@ function clipOpen() {
     <div class="clip-out" id="clipOut"></div></div>`;
   document.body.appendChild(box);
   const cv = box.querySelector('#clipCv'), X = cv.getContext('2d');
-  const paint = t => { clipDraw(X, D, t); const pr = box.querySelector('#clipProg'); if (pr) pr.style.width = `${Math.min(100, t / total * 100).toFixed(1)}%`; };
+  const paint = t => { clipDraw(X, D, t); clipHypeDraw(X, D, t); const pr = box.querySelector('#clipProg'); if (pr) pr.style.width = `${Math.min(100, t / total * 100).toFixed(1)}%`; };
   const stop = () => { cancelAnimationFrame(CLIP.raf); CLIP.raf = 0; };
   const play = onEnd => { stop(); const t0 = performance.now(); const step = () => { const t = (performance.now() - t0) / 1000; paint(Math.min(t, total)); if (t < total) CLIP.raf = requestAnimationFrame(step); else { CLIP.raf = 0; onEnd?.(); } }; step(); };
   (document.fonts?.ready || Promise.resolve()).then(() => paint(1.8));
