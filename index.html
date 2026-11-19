@@ -3016,7 +3016,7 @@ function renderChrome() {
   const props = SPORTS[APP.sport].props;
   document.querySelectorAll('[data-needs-props]').forEach(b => b.classList.toggle('hidden', !props));
   $('tdTabBtn').textContent = { NBA: '20+ points', NHL: 'Anytime goal',}[APP.sport] || 'Anytime TD';
-  $('tickerCard').classList.toggle('hidden', ['outliers', 'first', 'recap', 'tracker', 'ratings', 'testing', 'breakdown', 'slate'].includes(APP.view));
+  $('tickerCard').classList.toggle('hidden', APP.view !== 'sim');   // the game strip belongs to the Simulator only (owner, Nov 2026)
   for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'tracker', 'audit']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
   $('td30TabBtn').classList.toggle('hidden', APP.sport !== 'NBA');
   if (APP.tab === 'td30' && APP.sport !== 'NBA') APP.tab = 'summary';
@@ -4484,10 +4484,11 @@ function pbLegs(sim, book, alts = false) {
     for (const [ou, arr, p] of [['o', e.o, pr.over], ['u', e.u, pr.under]]) { if (!arr?.length) continue; const q = best(arr);
       legs.push({ r, ou, line, price: q.price, book: q.title || q.book, p, fair: fO == null ? null : ou === 'o' ? fO : 1 - fO, cons: pbCons(g.quotes, line, ou),
         gap: line > 0 ? (ou === 'o' ? r.mean - line : line - r.mean) / line : null }); }
-    // 🧨 Outliers also looks at plus-money alternate lines (like Prop Outliers): this book's price vs the median price of
-    // every book at that same line and side (vig taken off, ~4.5%); the model's % at that line must agree
+    // alternate lines (every tab; owner, Nov 2026): this book's price vs the median price of every book at that same line
+    // and side (vig taken off, ~4.5%); the model's % at that line must agree. Each prop keeps only its best line per tab.
+    // Costs nothing: NBA alt markets are already in the shared pull (nbaSharedMarkets); other sports use what's cached.
     if (alts) for (const q of g.quotes) {
-      if (!q.alt || q.line == null || q.price < 100 || (book !== 'best' && q.book !== book) || !/^(over|under)$/i.test(q.side)) continue;
+      if (!q.alt || q.line == null || q.price < -400 || (book !== 'best' && q.book !== book) || !/^(over|under)$/i.test(q.side)) continue;
       const ou = /^over$/i.test(q.side) ? 'o' : 'u', same = g.quotes.filter(z => z.line === q.line && z.side === q.side).map(z => 1 / pbDec(z.price));
       if (same.length < 3) continue;
       const cons = median(same) * 0.955, pr = probAtLine(r, q.line), p = ou === 'o' ? pr.over : pr.under;
@@ -4541,7 +4542,7 @@ function pbGenerate() {
   if (mode === 'corr') return pbCorrelate();
   const sims = pbSims().filter(x => !o.game || x.ev.eventId === o.game);
   let all = [], books = new Set(), t = 0;
-  for (const sim of sims) { const L = pbLegs(sim, o.book, mode === 'out'); L.books.forEach(b => books.add(b)); t = Math.max(t, L.t || 0); all.push(...L.legs.map(l => ({ ...l, sim }))); }
+  for (const sim of sims) { const L = pbLegs(sim, o.book, true); L.books.forEach(b => books.add(b)); t = Math.max(t, L.t || 0); all.push(...L.legs.map(l => ({ ...l, sim }))); }
   const amOK = am => (o.lMin == null || am >= o.lMin) && (o.lMax == null || am <= o.lMax);
   let legs = all.filter(l => amOK(l.price) && (!o.mk || l.r.market === o.mk) && l.p >= 0.15 && l.p <= 0.97 && (l.fair == null || Math.abs(l.p - l.fair) <= PB_GAP))
     .map(l => ({ ...l, q: l.fair == null ? l.p : l.fair + PB_TRUST * (l.p - l.fair) }));
@@ -4591,7 +4592,7 @@ function pbGenerate() {
     const nextPool = pool.filter(l => !tooMuch(l)); if (!took && nextPool.length === pool.length) break;
     pool = nextPool; if (pool.length < minL) break; ranked = search(pool);
   }
-  PB.res = { mode, slips: out, nLegs: all.length, nUsed: legs.length, books: [...books], t, sims: sims.length, at: Date.now() };
+  PB.res = { mode, slips: out, nLegs: all.length, nUsed: legs.length, books: [...books], t, sims: sims.length, priced: new Set(all.map(l => l.sim.ev.eventId)).size, at: Date.now() };
   PB.real = {};
 }
 // both legs hit in the same past games (shared game logs, matched by date): "when A hit, B hit x/y"
@@ -4608,7 +4609,7 @@ function pbCorrelate() {
   const o = pbOpts(), anchors = pbAnchors(), a = anchors.find(x => x.key === o.anchor) || anchors[0];
   PB.real = {};
   if (!a) { PB.res = { mode: 'corr', slips: [], noAnchor: true }; return; }
-  const L = pbLegs(a.sim, o.book).legs.map(l => ({ ...l, sim: a.sim })).filter(l => l.r.id !== a.r.id && !(l.r.playerId === a.r.playerId && l.r.market === a.r.market) && l.p >= 0.2 && l.p <= 0.95 && (l.fair == null || Math.abs(l.p - l.fair) <= PB_GAP) && (!o.mk || l.r.market === o.mk));
+  const L = pbLegs(a.sim, o.book, true).legs.map(l => ({ ...l, sim: a.sim })).filter(l => l.r.id !== a.r.id && !(l.r.playerId === a.r.playerId && l.r.market === a.r.market) && l.p >= 0.2 && l.p <= 0.95 && (l.fair == null || Math.abs(l.p - l.fair) <= PB_GAP) && (!o.mk || l.r.market === o.mk));
   const n = Math.min(6000, a.sim.n), pA = a.p;
   // P(A and B) for every candidate in one pass of the sims
   const R = sgpEval(a.sim.ev, a.sim, [{ k: 'pl', id: a.r.id, ou: a.ou, line: a.line }, ...L.map(l => ({ k: 'pl', id: l.r.id, ou: l.ou, line: l.line }))], n);
@@ -4680,7 +4681,7 @@ function renderParlay() {
     return `<div class="pb-slip"><div class="pb-sh"><b>#${i + 1} · ${sl.legs.length} legs${sl.games === 1 ? ' · SGP' : ` · ${sl.games} games`}</b>
       <span class="pb-ev ${mode === 'proj' || mode === 'hit' ? 'up' : ev > 0 ? 'up' : 'dn'}" title="${mode === 'proj' || mode === 'hit' ? '' : 'EV on the careful chance (each leg halfway between the model and the book)'}">${tag}</span></div>
       <div class="pb-legs">${sl.legs.map((l, j) => { const c = corr && j > 0 ? sl.add?.[j - 1] : null, h = corr && j > 0 ? sl.hist?.[j - 1] : null;
-        return `<div class="pb-leg ${isA(l) ? 'pb-anchor' : ''}"><span class="pb-ln">${isA(l) ? '⚓ ' : ''}${esc(pbLegName(l))}</span><span class="pb-lg">${esc(l.sim.ev.awayAbbr)}@${esc(l.sim.ev.homeAbbr)} · model ${pct(l.p, 0)}${l.fair != null ? ` · book ${pct(l.fair, 0)}` : ''}${mode === 'proj' && l.gap != null ? ` · proj ${l.r.mean.toFixed(1)} (${l.gap > 0 ? '+' : ''}${Math.round(l.gap * 100)}%)` : ''}${mode === 'out' && l.cons != null ? ` · ${l.alt ? 'alt line · ' : ''}market ${pct(l.cons, 0)} vs this price ${pct(1 / pbDec(l.price), 0)}` : ''}${c ? ` · <b class="green">with the anchor ${pct(c.cond, 0)}</b> (alone ${pct(c.alone, 0)})` : ''}${h ? ` · history: hit ${h.both}/${h.n} when the anchor hit` : ''}</span><span class="pb-lp mono">${fmtOdds(l.price)}${o.book === 'best' ? ` <i>${esc(l.book)}</i>` : ''}</span></div>`; }).join('')}</div>
+        return `<div class="pb-leg ${isA(l) ? 'pb-anchor' : ''}"><span class="pb-ln">${isA(l) ? '⚓ ' : ''}${esc(pbLegName(l))}</span><span class="pb-lg">${esc(l.sim.ev.awayAbbr)}@${esc(l.sim.ev.homeAbbr)} · model ${pct(l.p, 0)}${l.fair != null ? ` · book ${pct(l.fair, 0)}` : ''}${mode === 'proj' && l.gap != null ? ` · proj ${l.r.mean.toFixed(1)} (${l.gap > 0 ? '+' : ''}${Math.round(l.gap * 100)}%)` : ''}${l.alt && mode !== 'out' ? ' · alt line' : ''}${mode === 'out' && l.cons != null ? ` · ${l.alt ? 'alt line · ' : ''}market ${pct(l.cons, 0)} vs this price ${pct(1 / pbDec(l.price), 0)}` : ''}${c ? ` · <b class="green">with the anchor ${pct(c.cond, 0)}</b> (alone ${pct(c.alone, 0)})` : ''}${h ? ` · history: hit ${h.both}/${h.n} when the anchor hit` : ''}</span><span class="pb-lp mono">${fmtOdds(l.price)}${o.book === 'best' ? ` <i>${esc(l.book)}</i>` : ''}</span></div>`; }).join('')}</div>
       <div class="pb-foot"><span>Price <b class="mono">${fmtOdds(sl.am)}</b>${o.boost ? ` → boosted <b class="mono">${fmtOdds(sl.bam)}</b>` : ''} <i class="muted">(legs multiplied${sl.games === 1 ? '; the book\'s SGP price may differ' : ''})</i></span>
         <span>Hits <b>${pct(pc, 1)}</b>${sl.pc != null && Math.abs(sl.pc - sl.p) > 0.001 ? ` <i class="muted">(model alone ${pct(sl.p, 1)})</i>` : ''} · fair <b class="mono">${fmtOdds(toAmerican(pc))}</b>${mode !== 'ev' ? ` · EV <b class="${ev > 0 ? 'green' : 'red'}">${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%</b>` : ''}${sl.games === 1 && Math.abs(lift - 1) > 0.05 ? ` <i class="muted">(legs ${lift > 1 ? 'help' : 'hurt'} each other ×${lift.toFixed(2)})</i>` : ''}</span>
         <label class="pb-real">Book's actual price <input type="number" data-pbreal="${i}" placeholder="${fmtOdds(sl.am)}" value="${real ?? ''}">${rev != null ? ` → <b class="${rev > 0 ? 'green' : 'red'}">${rev > 0 ? '+' : ''}${(rev * 100).toFixed(1)}% EV</b>` : ''}</label></div></div>`; };
@@ -4690,7 +4691,7 @@ function renderParlay() {
   else if (R.noAnchor) body = `<div class="pf-empty">No anchor leg yet: load book lines, or add a prop with ＋ Parlay in Prop Finder / Prop Outliers.</div>`;
   else if (!R.slips.length) body = `<div class="pf-empty">${!R.nLegs ? `No prop prices loaded for ${esc(PB_BOOKS.find(b => b[0] === o.book)?.[1] || o.book)} yet — press ↻ Load book lines, or pick another book.` : corr ? 'No leg in this game moves with the anchor enough to suggest (all lifts under 3%).' : `No parlay fits these filters (${R.nUsed} legs fit this tab at this book). Widen the odds range or legs, or turn the boost up.`}</div>`;
   else body = (corr ? `<div class="pb-meta xs"><b>⚓ ${esc(pbLegName(R.anchor))}</b> · model ${pct(R.pA, 0)} · ${R.nUsed} same-game legs move with it. "With the anchor" = how often that leg hits in the sims where the anchor hits.</div>`
-      : `<div class="pb-meta xs muted">${R.slips.length} slips from ${R.nUsed} legs${R.t ? ` · prices from ${new Date(R.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''} · ${o.boost ? `+${o.boost}% boost` : 'no boost'}</div>`)
+      : `<div class="pb-meta xs muted">${R.slips.length} slips from ${R.nUsed} legs · ${R.priced} of ${R.sims} games priced${R.priced < R.sims ? ' (↻ Load book lines for the rest)' : ''}${R.t ? ` · prices from ${new Date(R.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''} · ${o.boost ? `+${o.boost}% boost` : 'no boost'}</div>`)
     + R.slips.map((sl, i) => (corr && i === R.slips.findIndex(s => s.three) ? '<div class="pb-meta xs muted">3-leg versions: the anchor + the two legs that ride with it best</div>' : '') + slipCard(sl, i)).join('');
   W.innerHTML = `${tabs}<div class="pb"><div class="pb-left">${ctl}</div><div class="pb-right">${mySlip}${body}</div></div>`;
 }
@@ -5162,12 +5163,12 @@ const OL_MARKETS = {
 };
 const OL_DEFAULTS = { key: '', sports: ['NFL', 'NBA'], alt: true, minHit: 0, sort: 'ev', side: 'all', books: 'sharp', min: -150, max: 1000, minEV: 5, minBooks: 3, ttl: 30, maxAge: 30, hideStale: true, q: '', myBooks: [] };
 STORE.ol = { ...OL_DEFAULTS, ...(STORE.ol || {}) };
-// minutes between automatic prop reloads: NBA 15 (as before), all other sports 240 (4 h). The Refresh buttons always pull fresh.
-const ttlMin = sport => sport === 'NBA' ? 60 : 240;   // props: NBA every hour (owner's call, Nov 2026; was 15 min), every other sport every 4 hours
-// per game: NBA games starting within 90 minutes reload every 15 min so lines are fresh near tip-off
-const propTtlMin = (sport, startMs) => sport === 'NBA' && startMs - Date.now() < 90 * 60e3 ? 15 : ttlMin(sport);
-const propCacheS = (sport, startMs) => Math.max(60, Math.min(3600, propTtlMin(sport, startMs) * 60));   // shared server cache (seconds)
-const FORCE_CACHE_S = 600;   // Refresh book lines: a new paid pull at most every 10 min per game (shared by every visitor)
+// minutes between automatic prop reloads: NBA 120 (2 h), all other sports 240 (4 h); the shared server cache serves every visitor in between
+const ttlMin = sport => sport === 'NBA' ? 120 : 240;   // NBA every 2 h (owner, Nov 19 2026; was 60)
+// per game: same timer for every game (the 15-min reloads near NBA tip-off were dropped Nov 19 2026 to save credits)
+const propTtlMin = (sport, startMs) => ttlMin(sport);   // no faster reloads near tip-off any more (owner: credits)
+const propCacheS = (sport, startMs) => Math.max(60, Math.min(7200, propTtlMin(sport, startMs) * 60));   // every visitor reads the same pull for the whole window   // shared server cache (seconds)
+const FORCE_CACHE_S = 1800;   // Refresh book lines: a new paid pull at most every 10 min per game (shared by every visitor)
 if ((STORE.ol.ttlV || 1) < 2) { if ((STORE.ol.ttl || 15) < 30) STORE.ol.ttl = 30; STORE.ol.ttlV = 2; }   // credit saver: odds reload every 30 min, not 15
 for (const k of SOC_KEYS) { OL_SPORTS[k] = { key: SPORTS[k].oddsKey, days: 4 }; OL_MARKETS[k] = { main: Object.keys(MKT_META_SOC), alt: [] }; }
 // Prop Outliers + its moneyline tool cover NBA and NFL only (saves Odds API credits). OL_SPORTS itself stays
@@ -5179,9 +5180,17 @@ STORE.bank = { bankroll: 1000, kelly: 0.25, maxPct: 2, unitPct: 1, ...(STORE.ban
 STORE.bets = Array.isArray(STORE.bets) ? STORE.bets : [];
 const OL = { events: [], data: new Map(), rows: [], credits: null, busy: false, errors: [], scanAt: {}, nEvents: {} };
 const OL_CACHE_KEY = 'apexquant.oddscache';
-function olCacheLoad() { try { return JSON.parse(localStorage.getItem(OL_CACHE_KEY) || '{}'); } catch { return {}; } }
+// a copy is kept in memory too: an NBA game's full board is ~0.3–0.5 MB, so phones (≈5 MB of browser storage) can't
+// always save the whole slate. Games that started 6+ h ago are dropped; if it still doesn't fit, the oldest go first.
+let OLC_MEM = null;
+function olCacheLoad() { if (OLC_MEM) return OLC_MEM; try { OLC_MEM = JSON.parse(localStorage.getItem(OL_CACHE_KEY) || '{}'); } catch { OLC_MEM = {}; } return OLC_MEM; }
 function olCacheSave(c) {
-  try { localStorage.setItem(OL_CACHE_KEY, JSON.stringify(Object.fromEntries(Object.entries(c).sort((a, b) => b[1].t - a[1].t).slice(0, 60)))); } catch {}
+  const old = Date.now() - 6 * 3600e3;
+  for (const [k, v] of Object.entries(c)) if (v?.data?.commence_time && Date.parse(v.data.commence_time) < old) delete c[k];
+  OLC_MEM = c;
+  let ents = Object.entries(c).sort((a, b) => b[1].t - a[1].t).slice(0, 60);
+  while (ents.length) { try { localStorage.setItem(OL_CACHE_KEY, JSON.stringify(Object.fromEntries(ents))); return; } catch { ents = ents.slice(0, Math.floor(ents.length * 0.7)); } }
+  try { localStorage.removeItem(OL_CACHE_KEY); } catch {}
 }
 // NBA: Prop Finder (autofill) and Prop Outliers ask for the SAME market list, so one paid pull per game serves both tabs
 const nbaSharedMarkets = () => [...new Set([...OL_MARKETS.NBA.main, ...(STORE.ol.alt ? OL_MARKETS.NBA.alt : []), 'player_points_alternate',
@@ -5834,7 +5843,7 @@ function renderTracker() {
 
 // stale = the tab's last scan is older than the cache time (or it was never scanned this session)
 const olStale = tab => { const soon = OL.events.some(x => x.sport === tab && Date.parse(x.ev.commence_time) - Date.now() < 90 * 60e3 && Date.parse(x.ev.commence_time) > Date.now());
-  return !OL.scanAt[tab] || Date.now() - OL.scanAt[tab] > (soon && tab === 'NBA' ? 15 : Math.max(1, ttlMin(tab))) * 60e3; };
+  return !OL.scanAt[tab] || Date.now() - OL.scanAt[tab] > Math.max(1, ttlMin(tab)) * 60e3; };
 function olAutoRefresh() { if (APP.view === 'outliers' && hasOdds() && !OL.busy && olStale(STORE.ol.tab)) scanOutliers(false); }   // fresh games come from the caches for free
 // one prop opened (Analyze / Chart): re-check just that game's odds when they're older than the cache time
 async function olRefreshEvent(rowId) {
@@ -8957,7 +8966,7 @@ function sbCardsHtml(ev, s) {
 /* Vegas prop lines for Sim Breakdown.
    1) free: reuse any odds this browser already holds for the game (Prop Outliers / Simulator caches);
    2) on request only: one per-event call through the shared server cache (a cache HIT costs 0 credits). */
-const SB_PROP_TTL = 3600;   // loaded prop lines are kept and reused for 1 hour (also the server-cache window)
+const SB_PROP_TTL = 7200;   // loaded prop lines are kept and reused for 2 hours (also the server-cache window)
 const sbPropAge = ev => { const t = STORE.sbPropAt?.[`${ev.sport}:${ev.eventId}`]; return t ? (Date.now() - t) / 1000 : null; };
 function sbPropMarkets(s) { const m = [...new Set((s.players || []).filter(r => !r.binary).map(r => MODEL_TO_ODDS[r.market]).filter(Boolean))]; if ((s.players || []).some(r => r.market === 'anytime_td')) m.push('player_anytime_td', 'player_1st_td'); return m; }
 // Vegas TD scorer odds (yes/no markets): no-vig chance per player, averaged over books, and the best Yes price

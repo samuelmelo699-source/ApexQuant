@@ -3,7 +3,7 @@
 // (same path + params) was fetched within that many seconds, by any device. Only the Prop Outliers section and its
 // moneyline tool send `_c`; every other caller behaves exactly as before (no `_c` → always a live call).
 import { sameSite, json, logUsage } from './_shared.mjs';
-const MAX_TTL = 3600;   // never serve odds older than 1 hour from the cache (only Sim Breakdown's prop button asks for the full hour)
+const MAX_TTL = 7200;   // never serve odds older than 2 hours from the shared cache (NBA props reload every 2 h, owner Nov 2026)
 const PAID_PER_HOUR = +(process.env.ODDS_PAID_PER_HOUR || 150);
 async function underLimit(req) {
   try {
