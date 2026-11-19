@@ -261,6 +261,9 @@
   .sim-drop[open] > summary { border-bottom: 1px solid var(--line); } .sim-drop-body { padding: .8rem .9rem; }
   .pf-rank { display: block; font-size: .7rem; font-weight: 800; color: #facc15; letter-spacing: .02em; }
   .pf-rank.dn { color: #f87171; }
+  .ts-range { flex: 1 1 100%; width: 100%; accent-color: #10b981; margin-top: .2rem; order: 9; }
+  .ts-ladder tbody tr { cursor: pointer; } .ts-ladder tbody tr:hover { background: rgba(148,163,184,.08); }
+  .ts-ladder tbody tr.on { background: rgba(16,185,129,.12); outline: 1px solid rgba(16,185,129,.4); } .ts-ladder td, .ts-ladder th { text-align: center; }
   .pb { display: grid; grid-template-columns: 300px 1fr; gap: 1rem; align-items: start; margin-top: .6rem; }
   .pb-ctl { display: grid; gap: .65rem; padding: .9rem; border: 1px solid #1f2937; border-radius: 14px; background: #0b1220; }
   .pb-ctl > label { display: grid; gap: .3rem; font-size: .62rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
@@ -356,7 +359,7 @@
     .ts-hero { grid-template-columns: auto 1fr; } .ts-ctl { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
     .ts-sum { grid-template-columns: auto 1fr; gap: .6rem; padding: .7rem; } .ts-stats { grid-template-columns: repeat(2, 1fr); gap: .4rem; }
     .ts-stat { padding: .4rem .5rem; } .ts-stat b { font-size: 1rem; } .ts-ring svg { width: 82px; height: 82px; }
-    .ts-ctl { flex-wrap: nowrap; gap: .5rem; } .ts-seg button { padding: .42rem .75rem; } .ts-step input { width: 4.2rem; }
+    .ts-ctl { flex-wrap: nowrap; gap: .5rem; } .ts-seg button { padding: .42rem .75rem; } .ts-step input { width: 4.2rem; } .ts-ctl:has(.ts-range) { flex-wrap: wrap; }
     .ts-head { width: 54px; height: 54px; } .ts-name { font-size: 1.12rem; }
   }
   .seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: .5rem; overflow: hidden; } .seg button { border: 0; border-radius: 0; background: transparent; } .seg button.on { background: #1e3a5f; color: #fff; }
@@ -581,7 +584,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <span class="nav-sep" aria-hidden="true"></span>
       <button type="button" data-view="props" data-needs-props>🎯 Prop Finder</button>
       <button type="button" data-view="outliers">🔥 Prop Outliers</button>
-      <button type="button" data-view="analyzer">📈 Prop Analyzer</button>
+      <button type="button" data-view="analyzer">🧩 Parlay Builder</button>
       <button type="button" data-view="testing">🧪 Player Lab</button>
       <span class="nav-sep" aria-hidden="true"></span>
       <button type="button" data-view="breakdown">🔬 Sim Breakdown</button>
@@ -729,8 +732,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         </div>
         <div class="pf-actions"><button type="button" id="pfAutoBtn" class="btn-soft">↻ Refresh book lines</button><button type="button" id="csvBtn" class="btn-soft">⬇ CSV</button></div>
       </div>
-      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">🎯 Props</button><button type="button" role="tab" data-pfsub="strong">🚀 Strongest</button><button type="button" role="tab" data-pfsub="parlay">🧩 Parlay Builder</button><button type="button" role="tab" data-pfsub="dvp">🛡️ Defense vs Position</button></div>
-      <div id="pbWrap" class="hidden"></div>
+      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">🎯 Props</button><button type="button" role="tab" data-pfsub="strong">🚀 Strongest</button><button type="button" role="tab" data-pfsub="dvp">🛡️ Defense vs Position</button></div>
       <div id="pfStrongBar" class="pf-strongbar hidden"><span>🚀 Players the model projects well past tonight's Vegas line, every stat, all games.</span>
         <label>Projection at least <select id="pfStrongPct"><option value="15">15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option></select> over the line</label>
         <label class="chk"><input type="checkbox" id="pfStrongUnder"> also unders (that far below)</label></div>
@@ -893,6 +895,12 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   <!-- ===================== FIRST SCORER ===================== -->
   <section id="view-analyzer" class="stack hidden">
     <div class="card stack">
+      <div><h2 class="sm xb">🧩 Parlay Builder</h2>
+        <p class="note" style="margin:0">The parlays the model likes best at your book, with your boost: player props already loaded (0 credits), same-game legs tied together through the sims. Sport = the one picked at the top.</p></div>
+      <div id="pbWrap"></div>
+    </div>
+    <!-- old Prop Analyzer (Nov 2026: replaced by the Parlay Builder; kept hidden so its code still has its elements) -->
+    <div class="card stack hidden" id="paOld">
       <div class="row between" style="flex-wrap:wrap;gap:.5rem">
         <div>
           <h2 class="sm xb">📈 Prop Analyzer <span class="seg ts-seg sm2" id="paSport" style="margin-left:.4rem;vertical-align:middle"><button type="button" data-pasp="NBA">🏀 NBA</button><button type="button" data-pasp="NFL">🏈 NFL</button></span></h2>
@@ -4327,17 +4335,15 @@ function propFinderRows() {
 }
 // Prop Finder sections: 🎯 Props (the list) | 🛡️ Defense vs Position (renderDvp)
 function pfSubPaint() {
-  const sub = ['dvp', 'strong', 'parlay'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props';
-  $('pbWrap').classList.toggle('hidden', sub !== 'parlay');
+  const sub = ['dvp', 'strong'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props';
   $('pfStrongBar').classList.toggle('hidden', sub !== 'strong');
   for (const id of ['pfBestOnly', 'pfTop10']) $(id)?.closest('label')?.classList.toggle('hidden', sub === 'strong');   // not used on the Strongest tab
   document.querySelectorAll('[data-pfsub]').forEach(b => { b.classList.toggle('on', b.dataset.pfsub === sub); b.setAttribute('aria-selected', String(b.dataset.pfsub === sub)); });
-  $('dvpWrap').classList.toggle('hidden', sub !== 'dvp'); document.querySelector('.pf-main').classList.toggle('hidden', sub === 'dvp' || sub === 'parlay');
+  $('dvpWrap').classList.toggle('hidden', sub !== 'dvp'); document.querySelector('.pf-main').classList.toggle('hidden', sub === 'dvp');
 }
 function renderPropFinder() {
   pfSubPaint();
   if (STORE.pf?.sub === 'dvp') return openDvp();
-  if (STORE.pf?.sub === 'parlay') return renderParlay();
   PF_HITC.clear();
   setTimeout(renderAfStatus, 0);
   const all = propFinderRows();
@@ -4526,7 +4532,8 @@ function renderParlay() {
     <label>Parlay legs<div class="pb-two">${sel('pbLegsMin', [2, 3, 4, 5, 6, 7, 8].map(v => [v, v]), o.legsMin)}<span>to</span>${sel('pbLegsMax', [2, 3, 4, 5, 6, 7, 8].map(v => [v, v]), o.legsMax)}</div></label>
     <label>Optimize for${seg('opt', [['ev', 'EV'], ['hit', 'Hit chance']], o.opt)}</label>
     <button type="button" class="btn pb-go" id="pbGo">⚡ Generate slips</button>
-    <span class="xs muted">Uses prop lines already loaded (0 credits). Refresh book lines in 🎯 Props for fresher prices.</span></div>`;
+    <button type="button" class="btn-soft" id="pbLines">↻ Load book lines</button>
+    <span class="xs muted">Builds from prop lines already loaded (0 credits). "Load book lines" uses the same loader and timers as Prop Finder, so it only spends credits when those lines are due a refresh.</span></div>`;
   let body;
   if (!sims.length) body = `<div class="pf-empty">No ${esc(APP.sport)} games with player projections yet. Open the Simulator or Props first.</div>`;
   else if (!R) body = `<div class="pb-ready"><b>Ready when you are</b><span>Pick your book, boost and filters, then build a set of parlays priced at that book from the model's projections.</span><button type="button" class="btn pb-go" data-pbgo="1">⚡ Generate slips</button></div>`;
@@ -4542,7 +4549,21 @@ function renderParlay() {
         <label class="pb-real">Book's actual price <input type="number" data-pbreal="${i}" placeholder="${fmtOdds(sl.am)}" value="${real ?? ''}">${rev != null ? ` → <b class="${rev > 0 ? 'green' : 'red'}">${rev > 0 ? '+' : ''}${(rev * 100).toFixed(1)}% EV</b>` : ''}</label></div></div>`; }).join('');
   W.innerHTML = `<div class="pb"><div class="pb-left">${ctl}</div><div class="pb-right">${body}</div></div>`;
 }
+// opening the tab straight away: make sure today's games are simulated (free ESPN data), then draw
+async function openParlay() {
+  renderParlay();
+  if ([...APP.simCache.values()].some(x => x.ev.sport === APP.sport && x.gate.players)) return;
+  try { await preloadSlate(); refreshAllSims(); } catch {}
+  if (APP.view === 'analyzer') renderParlay();
+}
+async function pbLoadLines(btn) {
+  if (!hasOdds()) return;
+  btn.disabled = true; btn.textContent = 'Loading lines…';
+  try { await autoFillLines(APP.sport, false); } catch {}   // same loader + timers as Prop Finder (shared cache, no forced refresh)
+  PB.res = null; renderParlay();
+}
 function pbClick(e) {
+  if (e.target.closest('#pbLines')) return pbLoadLines(e.target.closest('#pbLines'));
   const s = e.target.closest('[data-pbseg]'); if (s) { pbOpts()[s.dataset.pbseg] = s.dataset.v; save(); return renderParlay(); }
   if (e.target.closest('#pbGo, [data-pbgo]')) { const b = e.target.closest('button'); b.disabled = true; b.textContent = 'Building…';
     setTimeout(() => { try { pbGenerate(); } catch (err) { console.error(err); } renderParlay(); }, 20); }
@@ -6551,7 +6572,7 @@ async function openAnalyzer(loadLines = false) {
 // rotate / resize: redraw an open chart at the new width
 let paResizeT = null;
 window.addEventListener('resize', () => { clearTimeout(paResizeT); paResizeT = setTimeout(() => {
-  if (APP.view === 'analyzer' && PA.open) renderAnalyzer();
+  if (APP.view === 'analyzer') renderParlay();
   if (APP.view === 'outliers' && OL.chart) renderOutliers();
   if (APP.view === 'testing') renderTesting();
 }, 250); });
@@ -7202,6 +7223,17 @@ function renderTesting() {
       if (A && !A.err) matchup = `<div ${tsAcc('matchup')}><button type="button" class="ts-acc-h" data-tsacc="matchup" aria-expanded="${TS.acc.has('matchup')}"><span>🔍 Full matchup analysis vs ${esc(X.oppAbbr)} (defense, position, score)</span><span class="ts-acc-i" aria-hidden="true">+</span></button><div class="ts-acc-b">${anHtml(A).replace(/<button type="button" class="xs" data-olanclose>Close ✕<\/button>/, '')}</div></div>`;
     }
   }
+  // 📶 line ladder: hit rates at lines around the current one (L5 / L10 / L20 / season / with your filters) + the model's %
+  const lad = (() => { const c = line, step = bin ? 1 : c >= 60 ? 5 : c >= 20 ? 1 : 0.5, lo = Math.max(0.5, Math.round((c - 8 * step) * 2) / 2), hi = c + 8 * step;
+    return { step, lo, hi, lines: bin ? [] : Array.from({ length: 9 }, (_, i) => c + (i - 4) * step).filter(x => x >= 0) }; })();
+  const ladder = bin ? '' : (() => {
+    const cell = (xs, L) => { const q = tsStats(xs.map(g => g.v), L, side, bin), r2 = q.gn ? q.h / q.gn : null;
+      return `<td class="mono ${r2 === null ? 'muted' : r2 >= 0.6 ? 'green' : r2 <= 0.4 ? 'rose' : 'amber'}" title="${q.h}/${q.gn}">${r2 === null ? '—' : Math.round(r2 * 100) + '%'}</td>`; };
+    const modelP = L => { if (!(X.row?.mean > 0)) return null; try { const p = probAtLine(X.row, L), d = Math.max(1e-9, p.over + p.under); return side === 'U' ? p.under / d : p.over / d; } catch { return null; } };
+    return `<div class="ts-panel"><div class="ts-h" style="margin-bottom:.4rem">📶 Line ladder <span class="muted">· ${side === 'U' ? 'Under' : 'Over'} at each line — tap a row to use it</span></div>
+      <div class="table-wrap"><table class="xs ts-tbl ts-ladder"><thead><tr><th>Line</th><th>L5</th><th>L10</th><th>L20</th><th>${seasons.length > 1 ? 'All' : 'Season'}</th>${nActive ? '<th>Filtered</th>' : ''}<th>Model</th></tr></thead><tbody>
+      ${lad.lines.map(L => { const mp = modelP(L); return `<tr class="${L === line ? 'on' : ''}" data-tsladder="${L}"><td class="mono"><b>${fmtN(L)}</b>${L === bookLine ? ' <span class="sb-vtag">BOOK</span>' : ''}</td>${cell(base.slice(0, 5), L)}${cell(base.slice(0, 10), L)}${cell(base.slice(0, 20), L)}${cell(base, L)}${nActive ? cell(gs, L) : ''}<td class="mono ${mp == null ? 'muted' : mp >= 0.55 ? 'green' : mp <= 0.45 ? 'rose' : ''}">${mp == null ? '—' : Math.round(mp * 100) + '%'}</td></tr>`; }).join('')}
+      </tbody></table></div></div>`; })();
   // quick hit-rate strip (same seasons, before the other filters)
   const strip = [['L5', base.slice(0, 5)], ['L10', base.slice(0, 10)], ['L20', base.slice(0, 20)], [seasons.length > 1 ? 'All' : 'Season', base], ['H2H 3 yrs', G.filter(g => g.oppId === X.oppId)]].map(([lab, xs]) => {
     const q = tsStats(xs.map(g => g.v), line, side, bin), r2 = q.gn ? q.h / q.gn : null;
@@ -7223,6 +7255,7 @@ function renderTesting() {
       </div>
       ${bin ? '' : `<div class="ts-ctl"><span class="seg ts-seg"><button type="button" class="${side === 'O' ? 'on' : ''}" data-tsside="O">Over</button><button type="button" class="${side === 'U' ? 'on' : ''}" data-tsside="U">Under</button></span>
         <div class="ts-step"><button type="button" data-tsstep="-1" aria-label="Lower line">−</button><input id="tsLine" type="number" step="0.5" value="${line}" aria-label="Line"><button type="button" data-tsstep="1" aria-label="Raise line">+</button></div>
+        <input type="range" id="tsLineR" class="ts-range" min="${lad.lo}" max="${lad.hi}" step="${lad.step}" value="${line}" aria-label="Drag the line">
         ${S.line !== null && bookLine !== null ? '<button type="button" class="xs ts-link" data-tsreset>↺ Book line</button>' : ''}</div>`}
     </div>
     <div class="ts-sum">
@@ -7230,6 +7263,7 @@ function renderTesting() {
       <div class="ts-stats">${stat(bin ? 'Rate' : S.mode === 'med' ? 'Median' : 'Average', mid === null ? '—' : bin ? pct(mid) : anF(mid))}${bin ? stat('Hits', `${st.h}/${st.gn}`) : stat('Avg diff', st.diff === null ? '—' : (st.diff > 0 ? '+' : '') + anF(st.diff), dcls(st.diff)) + stat('Avg diff %', st.diffP === null ? '—' : (st.diffP > 0 ? '+' : '') + anF(st.diffP * 100, 0) + '%', dcls(st.diffP))}${stat('Avg ' + WK.lab, anF(anAvg(gs.map(g => g.wk))))}</div>
     </div>
     <div class="ts-strip">${strip}</div>
+    ${ladder}
     <div class="ts-panel"><div class="row between" style="flex-wrap:wrap;gap:.4rem;margin-bottom:.4rem"><div class="ts-h">Game log <span class="muted">· ${st.n} game${st.n === 1 ? '' : 's'}</span></div><div class="ts-legend"><i style="background:var(--green)"></i>hit <i style="background:var(--rose)"></i>miss ${bin ? '' : '<i class="dash" style="border-color:var(--amber)"></i>line <i class="dash dot" style="border-color:var(--sky)"></i>avg'}</div></div>${tsChart(gs, line, side, bin)}</div>
     <div class="ts-panel stack" style="gap:.6rem">
       <div class="row between" style="gap:.4rem;flex-wrap:wrap"><span class="seg ts-seg"><button type="button" class="${S.ft === 'sug' ? 'on' : ''}" data-tsft="sug">Suggested</button><button type="button" class="${S.ft === 'all' ? 'on' : ''}" data-tsft="all">All Filters</button></span>
@@ -7278,6 +7312,7 @@ function tsWire() {
   $('tsPlayer').addEventListener('change', e => { S.pid = e.target.value; TS.page = 0; rer(); });
   $('tsLoadBtn').addEventListener('click', async () => { if (!hasOdds()) { TS.msg = 'Add your Odds API key (Prop outliers) first.'; renderTesting(); return; } TS.msg = 'Loading sportsbook lines…'; TS.busy = true; renderTesting(); try { await autoFillLines(tsSp(), false); refreshAllSims(); TS.msg = ''; } catch (e) { TS.msg = e.message; } TS.busy = false; renderTesting(); });
   $('tsBody').addEventListener('click', e => {
+    const lr = e.target.closest('[data-tsladder]'); if (lr) { S.line = +lr.dataset.tsladder; rer(); return; }
     const t = e.target.closest('button'); if (!t) return; const d = t.dataset, f = S.f;
     if (d.tsacc) { const box = t.closest('.ts-acc'), on = !TS.acc.has(d.tsacc); on ? TS.acc.add(d.tsacc) : TS.acc.delete(d.tsacc); box.classList.toggle('open', on); t.setAttribute('aria-expanded', on); return; }
     if (d.tsside) { S.side = d.tsside; rer(); return; }
@@ -7296,9 +7331,11 @@ function tsWire() {
     else f[key] = !f[key];
     TS.page = 0; rer();
   });
+  // dragging the line slider: show the number live, re-render when let go (change)
+  $('tsBody').addEventListener('input', e => { if (e.target.id === 'tsLineR') { const n = $('tsLine'); if (n) n.value = e.target.value; } });
   $('tsBody').addEventListener('change', e => {
     // re-render after the event finishes (a blur-triggered change must not replace the node mid-event)
-    if (e.target.id === 'tsLine') { const v = num(e.target.value); S.line = v === null ? null : v; setTimeout(rer, 0); }
+    if (e.target.id === 'tsLine' || e.target.id === 'tsLineR') { const v = num(e.target.value); S.line = v === null ? null : v; setTimeout(rer, 0); }
     const k = e.target.dataset?.tsnum; if (k) { const v = num(e.target.value); S.f[k] = v > 0 ? v : null; setTimeout(rer, 0); }
   });
 }
@@ -11189,7 +11226,7 @@ function bind() {
     if (APP.view === 'audit') renderAudit();
     if (APP.view === 'outliers') { renderOutliers(); olAutoRefresh(); }
     if (APP.view === 'first') renderFirst();
-    if (APP.view === 'analyzer') { renderAnalyzer(); openAnalyzer(false); }
+    if (APP.view === 'analyzer') openParlay();
     if (APP.view === 'testing') openTesting();
     if (APP.view === 'breakdown') openBreakdown();
     if (APP.view === 'recap') { renderRecap(); gradeAll(false).then(renderRecap); }
