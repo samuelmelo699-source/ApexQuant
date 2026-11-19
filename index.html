@@ -264,6 +264,12 @@
   .ts-range { flex: 1 1 100%; width: 100%; accent-color: #10b981; margin-top: .2rem; order: 9; }
   .ts-ladder tbody tr { cursor: pointer; } .ts-ladder tbody tr:hover { background: rgba(148,163,184,.08); }
   .ts-ladder tbody tr.on { background: rgba(16,185,129,.12); outline: 1px solid rgba(16,185,129,.4); } .ts-ladder td, .ts-ladder th { text-align: center; }
+  .pb-tabs { display: flex; gap: .2rem; overflow-x: auto; border-bottom: 1px solid #1f2937; margin-top: .3rem; scrollbar-width: none; }
+  .pb-tabs button { flex: 0 0 auto; padding: .55rem .8rem; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-weight: 800; font-size: .84rem; cursor: pointer; }
+  .pb-tabs button.on { color: var(--text); border-bottom-color: #38bdf8; }
+  .pb-mdesc { margin: .45rem 0 0; }
+  .pb-my { border-color: rgba(250,204,21,.45); } .pb-anchor { background: rgba(56,189,248,.07); }
+  .pb-x { margin-left: .3rem; padding: 0 .35rem; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: .8rem; }
   .pb { display: grid; grid-template-columns: 300px 1fr; gap: 1rem; align-items: start; margin-top: .6rem; }
   .pb-ctl { display: grid; gap: .65rem; padding: .9rem; border: 1px solid #1f2937; border-radius: 14px; background: #0b1220; }
   .pb-ctl > label { display: grid; gap: .3rem; font-size: .62rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
@@ -4418,8 +4424,15 @@ function renderPropFinder() {
 const PB_BOOKS = [['fanduel', 'FanDuel'], ['draftkings', 'DraftKings'], ['fanatics', 'Fanatics'], ['espnbet', 'ESPN BET'], ['williamhill_us', 'Caesars'],
   ['betmgm', 'BetMGM'], ['betrivers', 'BetRivers'], ['hardrockbet', 'Hard Rock'], ['ballybet', 'Bally Bet'], ['bovada', 'Bovada'], ['best', 'Best price (any book)']];
 const PB_BOOSTS = [0, 10, 20, 25, 30, 33, 40, 50, 75, 100];
-const PB = { res: null, key: '', busy: false, real: {} };
-const pbOpts = () => (STORE.pb = { book: 'fanduel', boost: 30, type: 'all', game: '', mk: '', pMin: 300, pMax: 150000, lMin: null, lMax: null, legsMin: 3, legsMax: 6, opt: 'ev', ...(STORE.pb || {}) });
+// the builder's tabs: what a "best" slip means
+const PB_MODES = [['ev', '💰 +EV', 'The most expected value at your book, with your boost.'],
+  ['proj', '📈 Highest projections', 'Legs where the model\'s projection clears the line by the most (like 🚀 Strongest), stacked.'],
+  ['hit', '🎯 Hit chance', 'The slips most likely to cash in your odds range.'],
+  ['out', '🧨 Outliers', 'Plus-money legs (alternate lines too) where this book pays more than the other books\' consensus, like Prop Outliers, and the model agrees — for bigger payouts.'],
+  ['corr', '🔗 Correlation', 'Pick a leg (or add one from Prop Finder / Outliers): the 1–2 legs in the same game most likely to hit with it, from the sims and the players\' shared game logs.']];
+const PB = { res: null, key: '', busy: false, real: {}, corr: null };
+const pbOpts = () => { const o = (STORE.pb = { book: 'fanduel', boost: 30, type: 'all', game: '', mk: '', pMin: 300, pMax: 150000, lMin: null, lMax: null, legsMin: 3, legsMax: 6, mode: 'ev', ...(STORE.pb || {}) });
+  if (o.opt) { if (o.opt === 'hit') o.mode = 'hit'; delete o.opt; } return o; };
 const pbDec = am => 1 + payout(am);
 // Parlays multiply every leg's error, so the slips are ranked on a careful chance: each leg's model % pulled halfway to the
 // book's own no-vig % (PB_TRUST = weight on the model). The pure model % is still shown. Legs where the model and the
@@ -4434,31 +4447,53 @@ function pbRaw(ev) {
   const mine = c.filter(x => (oe && String(x.id) === String(oe.id)) || (x.data.home_team && glMatch(ev, [x.data]))).sort((a, b) => b.t - a.t);
   return mine[0] || null;
 }
+const PB_GRP = new Map();   // memo: groups + name finder per raw snapshot
+function pbGroups(sim) {
+  const raw = pbRaw(sim.ev); if (!raw) return null;
+  const key = `${sim.ev.eventId}|${raw.t}`; if (PB_GRP.has(key)) return PB_GRP.get(key);
+  const groups = buildGroups(raw.data, sim.ev.sport), rows = (sim.players || []);
+  const out = { raw, groups, find: playerIndex(groups, [...new Set(rows.map(r => r.name))]) }; PB_GRP.set(key, out); return out;
+}
+// the books' consensus no-vig chance for a side at a line: median of each book's own de-vigged pair there
+function pbCons(quotes, line, ou) {
+  const per = new Map(); for (const q of quotes) { if (q.alt || q.line !== line) continue; const e = per.get(q.book) || {}; if (/^over$/i.test(q.side)) e.o = q.price; else if (/^under$/i.test(q.side)) e.u = q.price; per.set(q.book, e); }
+  const fs = [...per.values()].filter(e => e.o && e.u).map(e => devig(e.o, e.u)); if (!fs.length) return null;
+  const m = median(fs); return ou === 'o' ? m : 1 - m;
+}
 // every leg we can price at the chosen book: both sides of each player prop at that book's own main line
-function pbLegs(sim, book) {
-  const raw = pbRaw(sim.ev); if (!raw) return { legs: [], books: [] };
-  const groups = buildGroups(raw.data, sim.ev.sport), rows = (sim.players || []).filter(r => r.status !== 'out' && (!r.binary || r.market === 'anytime_td'));
-  const find = playerIndex(groups, [...new Set(rows.map(r => r.name))]), books = new Set(), legs = [];
-  for (const g of groups.values()) for (const q of g.quotes) books.add(q.book);
+function pbLegs(sim, book, alts = false) {
+  const G = pbGroups(sim); if (!G) return { legs: [], books: [] };
+  const rows = (sim.players || []).filter(r => r.status !== 'out' && (!r.binary || r.market === 'anytime_td')), books = new Set(), legs = [];
+  for (const g of G.groups.values()) for (const q of g.quotes) books.add(q.book);
   for (const r of rows) {
     const base = MODEL_TO_ODDS[r.market]; if (!base) continue;
-    const g = find(r.name, base); if (!g) continue;
+    const g = G.find(r.name, base); if (!g) continue;
     const qs = g.quotes.filter(q => !q.alt && (book === 'best' || q.book === book));
     if (r.binary) { const ys = qs.filter(q => /^yes$/i.test(q.side) || q.line == null).sort((a, b) => payout(b.price) - payout(a.price))[0];
-      if (ys) legs.push({ r, ou: 'y', line: null, price: ys.price, book: ys.title || ys.book, p: r.prob }); continue; }
+      if (ys) legs.push({ r, ou: 'y', line: null, price: ys.price, book: ys.title || ys.book, p: r.prob, gap: null }); continue; }
     // the book's main line = the line it quotes both sides at (most books: one); best price mode uses the consensus line
     const lines = new Map(); for (const q of qs) { if (q.line == null) continue; const e = lines.get(q.line) || {}; (/^over$/i.test(q.side) ? (e.o ||= []) : (e.u ||= [])).push(q); lines.set(q.line, e); }
     let line = book === 'best' ? STORE.propBook[r.id]?.line : null;
     if (line == null || !lines.has(line)) line = [...lines.entries()].filter(([, e]) => e.o && e.u).sort((a, b) => (b[1].o.length + b[1].u.length) - (a[1].o.length + a[1].u.length))[0]?.[0];
     if (line == null) continue;
     const e = lines.get(line), pr = probAtLine(r, line), best = arr => arr.slice().sort((a, b) => payout(b.price) - payout(a.price))[0];
-    // the book's own no-vig Over % at this line (consensus median in best-price mode) — used to skip legs where the model
-    // and the books are 25+ points apart (usually news the model hasn't caught: minutes, injury, role)
-    const fO = book === 'best' ? (STORE.propBook[r.id]?.line === line ? STORE.propBook[r.id]?.fairO : null) ?? (e.o && e.u ? devig(best(e.o).price, best(e.u).price) : null) : e.o && e.u ? devig(e.o[0].price, e.u[0].price) : null;
+    // this book's own no-vig % (consensus in best-price mode) and the whole market's consensus at this line
+    const fO = book === 'best' ? pbCons(g.quotes, line, 'o') : e.o && e.u ? devig(e.o[0].price, e.u[0].price) : null;
     for (const [ou, arr, p] of [['o', e.o, pr.over], ['u', e.u, pr.under]]) { if (!arr?.length) continue; const q = best(arr);
-      legs.push({ r, ou, line, price: q.price, book: q.title || q.book, p, fair: fO == null ? null : ou === 'o' ? fO : 1 - fO }); }
+      legs.push({ r, ou, line, price: q.price, book: q.title || q.book, p, fair: fO == null ? null : ou === 'o' ? fO : 1 - fO, cons: pbCons(g.quotes, line, ou),
+        gap: line > 0 ? (ou === 'o' ? r.mean - line : line - r.mean) / line : null }); }
+    // 🧨 Outliers also looks at plus-money alternate lines (like Prop Outliers): this book's price vs the median price of
+    // every book at that same line and side (vig taken off, ~4.5%); the model's % at that line must agree
+    if (alts) for (const q of g.quotes) {
+      if (!q.alt || q.line == null || q.price < 100 || (book !== 'best' && q.book !== book) || !/^(over|under)$/i.test(q.side)) continue;
+      const ou = /^over$/i.test(q.side) ? 'o' : 'u', same = g.quotes.filter(z => z.line === q.line && z.side === q.side).map(z => 1 / pbDec(z.price));
+      if (same.length < 3) continue;
+      const cons = median(same) * 0.955, pr = probAtLine(r, q.line), p = ou === 'o' ? pr.over : pr.under;
+      legs.push({ r, ou, line: q.line, price: q.price, book: q.title || q.book, p, fair: cons, cons, alt: true,
+        gap: q.line > 0 ? (ou === 'o' ? r.mean - q.line : q.line - r.mean) / q.line : null });
+    }
   }
-  return { legs, books: [...books], t: raw.t };
+  return { legs, books: [...books], t: G.raw.t };
 }
 const pbLegName = l => l.ou === 'y' ? `${l.r.name} ${l.r.label}` : `${l.r.name} ${l.ou === 'o' ? 'Over' : 'Under'} ${l.line} ${l.r.label}`;
 // joint chance of a set of legs: same-game legs through the sims (correlated), different games multiplied
@@ -4473,23 +4508,56 @@ function pbJoint(legs, n = 4000) {
   }
   return p;
 }
+const pbSims = () => [...APP.simCache.values()].filter(x => x.ev.sport === APP.sport && x.gate.players && x.players?.length && x.ev.state === 'pre');
+/* ---------- My slip: legs added from Prop Finder / Prop Outliers ---------- */
+const pbMy = () => (STORE.pbMy ||= []);
+function pbAddLeg(leg, btn) {
+  const my = pbMy(), k = `${leg.sport}|${leg.mm}|${normName(leg.name)}|${leg.ou}|${leg.line}`;
+  if (!my.some(x => `${x.sport}|${x.mm}|${normName(x.name)}|${x.ou}|${x.line}` === k)) my.push(leg);
+  save(); if (btn) { btn.textContent = '✓ In parlay'; btn.classList.add('on'); }
+}
+// a saved leg → today's model row + the chosen book's price at that exact line (alt lines too), else the price it was added at
+function pbResolve(x, book) {
+  for (const sim of APP.simCache.values()) {
+    if (sim.ev.sport !== x.sport || !sim.players) continue;
+    const r = sim.players.find(y => y.market === x.mm && normName(y.name) === normName(x.name)); if (!r) continue;
+    const p = x.ou === 'y' ? r.prob : (() => { const pr = probAtLine(r, x.line); return x.ou === 'o' ? pr.over : pr.under; })();
+    let price = null, bk = null; const G = pbGroups(sim), g = G && MODEL_TO_ODDS[r.market] ? G.find(r.name, MODEL_TO_ODDS[r.market]) : null;
+    if (g) { const qs = g.quotes.filter(q => (book === 'best' || q.book === book) && (x.ou === 'y' ? /^yes$/i.test(q.side) || q.line == null : q.line === x.line && new RegExp(`^${x.ou === 'o' ? 'over' : 'under'}$`, 'i').test(q.side)))
+      .sort((a, b) => payout(b.price) - payout(a.price)); if (qs[0]) { price = qs[0].price; bk = qs[0].title || qs[0].book; } }
+    return { r, sim, ou: x.ou, line: x.line, p, price: price ?? x.price ?? null, book: bk ?? (x.book ? `${x.book} (when added)` : null), cons: g && x.ou !== 'y' ? pbCons(g.quotes, x.line, x.ou) : null };
+  }
+  return null;
+}
+function pbSlipStats(legs, boost) {
+  const p = pbJoint(legs), dec = legs.reduce((a, l) => a * (l.price != null ? pbDec(l.price) : 1), 1), bd = pbBoosted(dec, boost);
+  return { p, dec, bd, am: decToAm(dec), bam: decToAm(bd), ev: p * bd - 1, games: new Set(legs.map(l => l.sim.ev.eventId)).size, indep: legs.reduce((a, l) => a * l.p, 1) };
+}
+/* ---------- the search ---------- */
 function pbGenerate() {
-  const o = pbOpts(), sims = [...APP.simCache.values()].filter(x => x.ev.sport === APP.sport && x.gate.players && x.players?.length && x.ev.state === 'pre' && (!o.game || x.ev.eventId === o.game));
+  const o = pbOpts(), mode = o.mode || 'ev';
+  if (mode === 'corr') return pbCorrelate();
+  const sims = pbSims().filter(x => !o.game || x.ev.eventId === o.game);
   let all = [], books = new Set(), t = 0;
-  for (const sim of sims) { const L = pbLegs(sim, o.book); L.books.forEach(b => books.add(b)); t = Math.max(t, L.t || 0); all.push(...L.legs.map(l => ({ ...l, sim }))); }
+  for (const sim of sims) { const L = pbLegs(sim, o.book, mode === 'out'); L.books.forEach(b => books.add(b)); t = Math.max(t, L.t || 0); all.push(...L.legs.map(l => ({ ...l, sim }))); }
   const amOK = am => (o.lMin == null || am >= o.lMin) && (o.lMax == null || am <= o.lMax);
   let legs = all.filter(l => amOK(l.price) && (!o.mk || l.r.market === o.mk) && l.p >= 0.15 && l.p <= 0.97 && (l.fair == null || Math.abs(l.p - l.fair) <= PB_GAP))
     .map(l => ({ ...l, q: l.fair == null ? l.p : l.fair + PB_TRUST * (l.p - l.fair) }));
-  // keep the legs the model likes at this price: edge = model chance × payout − 1 (EV mode) or just the chance (hit mode)
-  const legScore = l => o.opt === 'hit' ? l.q : l.q * pbDec(l.price) - 1;
-  legs = legs.filter(l => o.opt === 'hit' ? l.q >= 0.5 : l.q * pbDec(l.price) > 0.97).sort((a, b) => legScore(b) - legScore(a));
+  // each tab's idea of a good leg
+  // 🧨: plus money up to +400 (longer alt lines are where the model's tails are least trustworthy), the model at least 30%
+  // and 2–12 points above the market, and this price better than the market's
+  if (mode === 'out') legs = legs.filter(l => l.price >= 100 && l.price <= 400 && l.p >= 0.3 && l.cons != null && l.cons * pbDec(l.price) > 1.01 && l.p >= l.cons + 0.02 && l.p <= l.cons + 0.12)
+    .map(l => ({ ...l, q: l.cons + PB_TRUST * Math.max(0, l.p - l.cons) }));
+  const legScore = { ev: l => l.q * pbDec(l.price) - 1, hit: l => l.q, proj: l => l.gap ?? -9, out: l => l.cons * pbDec(l.price) - 1 }[mode];
+  legs = legs.filter({ ev: l => l.q * pbDec(l.price) > 0.97, hit: l => l.q >= 0.5, proj: l => (l.gap ?? 0) >= 0.05 && l.q >= 0.45, out: () => true }[mode]).sort((a, b) => legScore(b) - legScore(a));
   // one side per prop, and keep the best 70 so the search stays quick
   const seen = new Set(); legs = legs.filter(l => { const k = l.r.id; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 70);
   const boostDec = d => pbBoosted(d, o.boost), maxL = Math.max(o.legsMin, o.legsMax), minL = Math.min(o.legsMin, o.legsMax);
   const sameGameOnly = o.type === 'sgp', multiOnly = o.type === 'multi';
   const fits = ls => { const d = ls.reduce((a, l) => a * pbDec(l.price), 1), am = decToAm(d); return am != null && am >= o.pMin && am <= o.pMax; };
   // beam search on the quick (independent) estimate, then re-score the finalists with the correlated sims
-  const score = ls => { const p = ls.reduce((a, l) => a * l.q, 1), d = ls.reduce((a, l) => a * pbDec(l.price), 1); return o.opt === 'hit' ? p : p * boostDec(d) - 1; };
+  const score = ls => { const p = ls.reduce((a, l) => a * l.q, 1), d = ls.reduce((a, l) => a * pbDec(l.price), 1);
+    return mode === 'hit' ? p : mode === 'proj' ? ls.reduce((a, l) => a + l.gap, 0) / ls.length + 0.001 * (p * boostDec(d)) : mode === 'out' ? Math.pow(p * boostDec(d), 1 / ls.length) : p * boostDec(d) - 1; };
   const okAdd = (ls, l) => !ls.some(x => x.r.id === l.r.id || (x.r.playerId === l.r.playerId && (x.r.market === l.r.market || ls.filter(y => y.r.playerId === l.r.playerId).length >= 2)))
     && (!sameGameOnly || !ls.length || ls[0].sim.ev.eventId === l.sim.ev.eventId);
   let beam = legs.map(l => [l]), fin = [];
@@ -4500,59 +4568,123 @@ function pbGenerate() {
     beam = [...next.values()].map(ls => [ls, score(ls)]).sort((a, b) => b[1] - a[1]).slice(0, 300).map(x => x[0]);
     if (k >= minL) fin.push(...beam.filter(ls => fits(ls) && (!multiOnly || new Set(ls.map(l => l.sim.ev.eventId)).size > 1) && (!sameGameOnly || new Set(ls.map(l => l.sim.ev.eventId)).size === 1)).slice(0, 150));
   }
-  // correlated joint chance from the sims (pure model), then the same careful pull toward the books for ranking / EV
-  const slips = fin.map(ls => { const p = pbJoint(ls), dec = ls.reduce((a, l) => a * pbDec(l.price), 1), bd = boostDec(dec), games = new Set(ls.map(l => l.sim.ev.eventId)).size;
-    const indep = ls.reduce((a, l) => a * l.p, 1), pc = Math.min(1, p * ls.reduce((a, l) => a * l.q / l.p, 1));
-    return { legs: ls, p, pc, dec, bd, am: decToAm(dec), bam: decToAm(bd), ev: pc * bd - 1, evModel: p * bd - 1, games, indep }; });
-  slips.sort((a, b) => o.opt === 'hit' ? b.pc - a.pc : b.ev - a.ev);
+  // correlated joint chance from the sims (pure model), then the same careful pull for ranking / EV
+  const slips = fin.map(ls => { const st = pbSlipStats(ls, o.boost), pc = Math.min(1, st.p * ls.reduce((a, l) => a * l.q / l.p, 1));
+    return { legs: ls, ...st, pc, ev: pc * st.bd - 1, evModel: st.ev, gapAvg: ls.reduce((a, l) => a + (l.gap ?? 0), 0) / ls.length }; });
+  // 🧨 ranks by edge per leg, so a 3-leg +1500 can beat a 5-leg +100000 that only wins on volume of legs
+  const perLeg = sl => Math.pow(1 + sl.ev, 1 / sl.legs.length);
+  slips.sort((a, b) => mode === 'hit' ? b.pc - a.pc : mode === 'proj' ? b.gapAvg - a.gapAvg : mode === 'out' ? perLeg(b) - perLeg(a) : b.ev - a.ev);
   // spread the list out: no leg in more than 4 slips, no duplicate slips
   const use = new Map(), out = [], keys = new Set();
   for (const sl of slips) { const key = sl.legs.map(l => l.r.id + l.ou).sort().join('|'); if (keys.has(key)) continue;
     if (sl.legs.some(l => (use.get(l.r.id) || 0) >= 4)) continue; keys.add(key); sl.legs.forEach(l => use.set(l.r.id, (use.get(l.r.id) || 0) + 1)); out.push(sl); if (out.length >= 12) break; }
-  PB.res = { slips: out, nLegs: all.length, nUsed: legs.length, books: [...books], t, sims: sims.length, at: Date.now() };
+  PB.res = { mode, slips: out, nLegs: all.length, nUsed: legs.length, books: [...books], t, sims: sims.length, at: Date.now() };
   PB.real = {};
 }
+// both legs hit in the same past games (shared game logs, matched by date): "when A hit, B hit x/y"
+function pbHistory(a, b) {
+  if (a.ou === 'y' || b.ou === 'y') return null;
+  const la = logAll(a.sim.ev.sport, a.r.playerId, a.r.market), lb = logAll(b.sim.ev.sport, b.r.playerId, b.r.market); if (!la || !lb) return null;
+  const hit = (l, v) => l.ou === 'o' ? v > l.line : v < l.line, byDate = new Map(lb.map(g => [String(g.date).slice(0, 10), g.v]));
+  let n = 0, both = 0; for (const g of la) { const vb = byDate.get(String(g.date).slice(0, 10)); if (vb == null || !hit(a, g.v)) continue; n++; if (hit(b, vb)) both++; }
+  return n >= 3 ? { n, both } : null;
+}
+// 🔗 Correlation: for the chosen anchor leg, the same-game legs most likely to hit WITH it (P(B | A) from the sims),
+// then the best 3-leg add-ons (A + B + C); history line from the players' shared game logs.
+function pbCorrelate() {
+  const o = pbOpts(), anchors = pbAnchors(), a = anchors.find(x => x.key === o.anchor) || anchors[0];
+  PB.real = {};
+  if (!a) { PB.res = { mode: 'corr', slips: [], noAnchor: true }; return; }
+  const L = pbLegs(a.sim, o.book).legs.map(l => ({ ...l, sim: a.sim })).filter(l => l.r.id !== a.r.id && !(l.r.playerId === a.r.playerId && l.r.market === a.r.market) && l.p >= 0.2 && l.p <= 0.95 && (l.fair == null || Math.abs(l.p - l.fair) <= PB_GAP) && (!o.mk || l.r.market === o.mk));
+  const n = Math.min(6000, a.sim.n), pA = a.p;
+  // P(A and B) for every candidate in one pass of the sims
+  const R = sgpEval(a.sim.ev, a.sim, [{ k: 'pl', id: a.r.id, ou: a.ou, line: a.line }, ...L.map(l => ({ k: 'pl', id: l.r.id, ou: l.ou, line: l.line }))], n);
+  const hitA = R[0]; let nA = 0; for (let i = 0; i < n; i++) if (hitA[i] === 1) nA++;
+  const pAm = Math.max(1e-6, nA / n), cand = L.map((l, j) => { let both = 0, b = 0; const rb = R[j + 1]; for (let i = 0; i < n; i++) { if (rb[i] === 1) { b++; if (hitA[i] === 1) both++; } }
+    const pAB = both / n, cond = pAB / pAm;
+    return { l, pAB, cond, alone: b / n, lift: cond / Math.max(1e-6, b / n) }; })
+    .filter(c => c.lift >= 1.03 && c.cond >= 0.35).sort((x, y) => y.cond * Math.min(1.6, y.lift) - x.cond * Math.min(1.6, x.lift));
+  const top = cand.slice(0, 8), slips = [];
+  for (const c of top.slice(0, 5)) { const legs = [a, c.l], st = pbSlipStats(legs, o.boost); slips.push({ legs, ...st, pc: st.p, add: [c], hist: [pbHistory(a, c.l)] }); }
+  for (let x = 0; x < top.length; x++) for (let y = x + 1; y < top.length; y++) {
+    const B = top[x], C = top[y]; if (B.l.r.playerId === C.l.r.playerId && B.l.r.market === C.l.r.market) continue;
+    const legs = [a, B.l, C.l], st = pbSlipStats(legs, o.boost); slips.push({ legs, ...st, pc: st.p, add: [B, C], hist: [pbHistory(a, B.l), pbHistory(a, C.l)], three: true }); }
+  const two = slips.filter(s => !s.three), three = slips.filter(s => s.three).sort((p, q) => q.p / pA - p.p / pA).slice(0, 5);
+  PB.res = { mode: 'corr', anchor: a, pA, slips: [...two, ...three], nLegs: L.length, nUsed: cand.length, at: Date.now() };
+}
+// anchors for 🔗: My slip legs first, then the model's favourite legs at this book
+function pbAnchors() {
+  const o = pbOpts(), out = [];
+  for (const x of pbMy()) { if (x.sport !== APP.sport) continue; const z = pbResolve(x, o.book); if (z) out.push({ ...z, key: `my|${x.mm}|${normName(x.name)}|${x.ou}|${x.line}`, mine: true }); }
+  const sims = pbSims().filter(x => !o.game || x.ev.eventId === o.game);
+  const legs = sims.flatMap(sim => pbLegs(sim, o.book).legs.map(l => ({ ...l, sim }))).filter(l => l.p >= 0.5 && l.price > -250 && (l.fair == null || Math.abs(l.p - l.fair) <= PB_GAP))
+    .map(l => ({ l, v: (l.fair == null ? l.p : (l.p + l.fair) / 2) * pbDec(l.price) })).sort((a, b) => b.v - a.v).map(x => x.l)
+    .filter((l, i, arr) => arr.findIndex(y => y.r.id === l.r.id) === i).slice(0, 40);
+  for (const l of legs) out.push({ ...l, key: `lg|${l.r.id}|${l.ou}` });
+  return out;
+}
+/* ---------- drawing ---------- */
 function renderParlay() {
   const o = pbOpts(), W = $('pbWrap'); if (!W) return;
-  const sims = [...APP.simCache.values()].filter(x => x.ev.sport === APP.sport && x.gate.players && x.players?.length && x.ev.state === 'pre');
+  const mode = o.mode || 'ev', sims = pbSims();
   const mkList = [...new Map(sims.flatMap(x => x.players).filter(r => MODEL_TO_ODDS[r.market] && (!r.binary || r.market === 'anytime_td')).map(r => [r.market, r.label])).entries()];
   const sel = (id, opts, cur) => `<select id="${id}">${opts.map(([v, l]) => `<option value="${esc(String(v))}" ${String(v) === String(cur ?? '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   const seg = (name, opts, cur) => `<div class="pb-seg">${opts.map(([v, l]) => `<button type="button" data-pbseg="${name}" data-v="${v}" class="${String(v) === String(cur) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   const num = (id, v, ph) => `<input id="${id}" type="number" inputmode="numeric" placeholder="${ph}" value="${v ?? ''}">`;
-  const R = PB.res, avail = new Set(R?.books || []);
+  const R = PB.res && PB.res.mode === mode ? PB.res : null, avail = new Set(R?.books || []);
+  const tabs = `<div class="pb-tabs" role="tablist">${PB_MODES.map(([k, l]) => `<button type="button" role="tab" data-pbmode="${k}" class="${k === mode ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="xs muted pb-mdesc">${esc(PB_MODES.find(m => m[0] === mode)[2])}</div>`;
+  const corr = mode === 'corr', anchors = corr ? pbAnchors() : [];
   const ctl = `<div class="pb-ctl">
-    <label>Book${sel('pbBook', PB_BOOKS.map(([k, l]) => [k, l + (R && k !== 'best' && !avail.has(k) ? ' (no lines loaded)' : '')]), o.book)}</label>
+    <label>Book${sel('pbBook', PB_BOOKS.map(([k, l]) => [k, l + (R?.books && k !== 'best' && !avail.has(k) ? ' (no lines loaded)' : '')]), o.book)}</label>
     <label>Boost${sel('pbBoost', PB_BOOSTS.map(b => [b, b ? `+${b}%` : 'No boost']), o.boost)}</label>
     <label>Sport<div class="pb-sport">${esc(APP.sport)} <span class="muted xs">· switch at the top</span></div></label>
-    <label>Parlay type${seg('type', [['all', 'All'], ['sgp', 'SGP'], ['multi', 'Multi-game']], o.type)}</label>
+    ${corr ? `<label>Anchor leg${anchors.length ? sel('pbAnchor', anchors.map(x => [x.key, `${x.mine ? '⭐ ' : ''}${pbLegName(x)} (${x.sim.ev.awayAbbr}@${x.sim.ev.homeAbbr})`]), o.anchor || anchors[0].key) : '<div class="xs muted" style="text-transform:none">No legs yet — load book lines or add one from Prop Finder / Outliers.</div>'}</label>` : `
+    <label>Parlay type${seg('type', [['all', 'All'], ['sgp', 'SGP'], ['multi', 'Multi-game']], o.type)}</label>`}
     <label>Game${sel('pbGame', [['', 'All games'], ...sims.sort((a, b) => Date.parse(a.ev.start) - Date.parse(b.ev.start)).map(x => [x.ev.eventId, `${x.ev.awayAbbr} @ ${x.ev.homeAbbr}`])], o.game)}</label>
     <label>Market${sel('pbMk', [['', 'All markets'], ...mkList], o.mk)}</label>
-    <label>Parlay odds<div class="pb-two">${num('pbPMin', o.pMin, '+300')}<span>to</span>${num('pbPMax', o.pMax, '+150000')}</div></label>
+    ${corr ? '' : `<label>Parlay odds<div class="pb-two">${num('pbPMin', o.pMin, '+300')}<span>to</span>${num('pbPMax', o.pMax, '+150000')}</div></label>
     <label>Odds per leg<div class="pb-two">${num('pbLMin', o.lMin, 'Any')}<span>to</span>${num('pbLMax', o.lMax, 'Any')}</div></label>
-    <label>Parlay legs<div class="pb-two">${sel('pbLegsMin', [2, 3, 4, 5, 6, 7, 8].map(v => [v, v]), o.legsMin)}<span>to</span>${sel('pbLegsMax', [2, 3, 4, 5, 6, 7, 8].map(v => [v, v]), o.legsMax)}</div></label>
-    <label>Optimize for${seg('opt', [['ev', 'EV'], ['hit', 'Hit chance']], o.opt)}</label>
-    <button type="button" class="btn pb-go" id="pbGo">⚡ Generate slips</button>
+    <label>Parlay legs<div class="pb-two">${sel('pbLegsMin', [2, 3, 4, 5, 6, 7, 8].map(v => [v, v]), o.legsMin)}<span>to</span>${sel('pbLegsMax', [2, 3, 4, 5, 6, 7, 8].map(v => [v, v]), o.legsMax)}</div></label>`}
+    <button type="button" class="btn pb-go" id="pbGo">⚡ ${corr ? 'Find correlated legs' : 'Generate slips'}</button>
     <button type="button" class="btn-soft" id="pbLines">↻ Load book lines</button>
     <span class="xs muted">Builds from prop lines already loaded (0 credits). "Load book lines" uses the same loader and timers as Prop Finder, so it only spends credits when those lines are due a refresh.</span></div>`;
-  let body;
-  if (!sims.length) body = `<div class="pf-empty">No ${esc(APP.sport)} games with player projections yet. Open the Simulator or Props first.</div>`;
-  else if (!R) body = `<div class="pb-ready"><b>Ready when you are</b><span>Pick your book, boost and filters, then build a set of parlays priced at that book from the model's projections.</span><button type="button" class="btn pb-go" data-pbgo="1">⚡ Generate slips</button></div>`;
-  else if (!R.slips.length) body = `<div class="pf-empty">${!R.nLegs ? `No prop prices loaded for ${esc(PB_BOOKS.find(b => b[0] === o.book)?.[1] || o.book)} yet — refresh book lines in 🎯 Props, or pick another book.` : `No parlay fits these filters (${R.nUsed} legs the model likes at this book). Widen the odds range or legs, or turn the boost up.`}</div>`;
-  else body = `<div class="pb-meta xs muted">${R.slips.length} slips from ${R.nUsed} legs the model likes${R.t ? ` · prices from ${new Date(R.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''} · ${o.boost ? `+${o.boost}% boost` : 'no boost'}</div>` + R.slips.map((sl, i) => {
-    const real = PB.real[i], rdec = real ? pbDec(real) : null, rbd = rdec ? pbBoosted(rdec, o.boost) : null, rev = rbd ? sl.pc * rbd - 1 : null, ev = rev ?? sl.ev;
-    const lift = sl.indep > 0 ? sl.p / sl.indep : 1;
+  // ⭐ My slip
+  const my = pbMy().filter(x => x.sport === APP.sport), myR = my.map(x => [x, pbResolve(x, o.book)]);
+  const myOk = myR.filter(([, z]) => z), myStats = myOk.length ? (() => { const ls = myOk.map(([, z]) => z), st = pbSlipStats(ls, o.boost);
+    // same careful chance as the generated slips: each leg halfway between the model and the books' consensus
+    const pc = Math.min(1, st.p * ls.reduce((a, l) => a * (l.cons == null || !l.p ? 1 : (l.cons + PB_TRUST * (l.p - l.cons)) / l.p), 1));
+    return { ...st, pc, ev: pc * st.bd - 1 }; })() : null;
+  const mySlip = !my.length ? '' : `<div class="pb-slip pb-my"><div class="pb-sh"><b>⭐ My slip · ${my.length} leg${my.length === 1 ? '' : 's'}</b><span class="row" style="gap:.4rem"><button type="button" class="xs" data-pbcorr="1">🔗 Correlate</button><button type="button" class="xs" data-pbclear="1">Clear</button></span></div>
+    <div class="pb-legs">${myR.map(([x, z], i) => `<div class="pb-leg"><span class="pb-ln">${esc(z ? pbLegName(z) : `${x.name} ${x.ou === 'y' ? '' : (x.ou === 'o' ? 'Over ' : 'Under ') + x.line} ${x.label || x.mm}`)}</span><span class="pb-lg">${z ? `${esc(z.sim.ev.awayAbbr)}@${esc(z.sim.ev.homeAbbr)} · model ${pct(z.p, 0)}${z.cons != null ? ` · books ${pct(z.cons, 0)}` : ''}` : '<span class="amber">not in today\'s model (game started or not simulated)</span>'}</span>
+      <span class="pb-lp mono">${z?.price != null ? fmtOdds(z.price) : '—'}${z?.book ? ` <i>${esc(z.book)}</i>` : ''} <button type="button" class="pb-x" data-pbrm="${i}" aria-label="Remove">✕</button></span></div>`).join('')}</div>
+    ${myStats ? `<div class="pb-foot"><span>Price <b class="mono">${fmtOdds(myStats.am)}</b>${o.boost ? ` → boosted <b class="mono">${fmtOdds(myStats.bam)}</b>` : ''} <i class="muted">(legs multiplied)</i></span>
+      <span>Hits <b>${pct(myStats.pc, 1)}</b>${Math.abs(myStats.pc - myStats.p) > 0.001 ? ` <i class="muted">(model alone ${pct(myStats.p, 1)})</i>` : ''} · fair <b class="mono">${fmtOdds(toAmerican(myStats.pc))}</b> · EV <b class="${myStats.ev > 0 ? 'green' : 'red'}">${myStats.ev > 0 ? '+' : ''}${(myStats.ev * 100).toFixed(1)}%</b>${myStats.games === 1 && myOk.length > 1 && Math.abs(myStats.p / myStats.indep - 1) > 0.05 ? ` <i class="muted">(legs ${myStats.p > myStats.indep ? 'help' : 'hurt'} each other ×${(myStats.p / myStats.indep).toFixed(2)})</i>` : ''}</span></div>` : ''}</div>`;
+  const slipCard = (sl, i) => {
+    const real = PB.real[i], rdec = real ? pbDec(real) : null, rbd = rdec ? pbBoosted(rdec, o.boost) : null, pc = sl.pc ?? sl.p, rev = rbd ? pc * rbd - 1 : null, ev = rev ?? sl.ev;
+    const lift = sl.indep > 0 ? sl.p / sl.indep : 1, isA = l => corr && R?.anchor && l.r.id === R.anchor.r.id && l.ou === R.anchor.ou;
+    const tag = mode === 'proj' ? `+${Math.round((sl.gapAvg || 0) * 100)}% avg vs line` : mode === 'hit' ? `${pct(pc, 1)} to hit` : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}% EV`;
     return `<div class="pb-slip"><div class="pb-sh"><b>#${i + 1} · ${sl.legs.length} legs${sl.games === 1 ? ' · SGP' : ` · ${sl.games} games`}</b>
-      <span class="pb-ev ${ev > 0 ? 'up' : 'dn'}" title="EV on the careful chance (each leg halfway between the model and the book)">${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}% EV</span></div>
-      <div class="pb-legs">${sl.legs.map(l => `<div class="pb-leg"><span class="pb-ln">${esc(pbLegName(l))}</span><span class="pb-lg">${esc(l.sim.ev.awayAbbr)}@${esc(l.sim.ev.homeAbbr)} · model ${pct(l.p, 0)}${l.fair != null ? ` · book ${pct(l.fair, 0)}` : ''}</span><span class="pb-lp mono">${fmtOdds(l.price)}${o.book === 'best' ? ` <i>${esc(l.book)}</i>` : ''}</span></div>`).join('')}</div>
+      <span class="pb-ev ${mode === 'proj' || mode === 'hit' ? 'up' : ev > 0 ? 'up' : 'dn'}" title="${mode === 'proj' || mode === 'hit' ? '' : 'EV on the careful chance (each leg halfway between the model and the book)'}">${tag}</span></div>
+      <div class="pb-legs">${sl.legs.map((l, j) => { const c = corr && j > 0 ? sl.add?.[j - 1] : null, h = corr && j > 0 ? sl.hist?.[j - 1] : null;
+        return `<div class="pb-leg ${isA(l) ? 'pb-anchor' : ''}"><span class="pb-ln">${isA(l) ? '⚓ ' : ''}${esc(pbLegName(l))}</span><span class="pb-lg">${esc(l.sim.ev.awayAbbr)}@${esc(l.sim.ev.homeAbbr)} · model ${pct(l.p, 0)}${l.fair != null ? ` · book ${pct(l.fair, 0)}` : ''}${mode === 'proj' && l.gap != null ? ` · proj ${l.r.mean.toFixed(1)} (${l.gap > 0 ? '+' : ''}${Math.round(l.gap * 100)}%)` : ''}${mode === 'out' && l.cons != null ? ` · ${l.alt ? 'alt line · ' : ''}market ${pct(l.cons, 0)} vs this price ${pct(1 / pbDec(l.price), 0)}` : ''}${c ? ` · <b class="green">with the anchor ${pct(c.cond, 0)}</b> (alone ${pct(c.alone, 0)})` : ''}${h ? ` · history: hit ${h.both}/${h.n} when the anchor hit` : ''}</span><span class="pb-lp mono">${fmtOdds(l.price)}${o.book === 'best' ? ` <i>${esc(l.book)}</i>` : ''}</span></div>`; }).join('')}</div>
       <div class="pb-foot"><span>Price <b class="mono">${fmtOdds(sl.am)}</b>${o.boost ? ` → boosted <b class="mono">${fmtOdds(sl.bam)}</b>` : ''} <i class="muted">(legs multiplied${sl.games === 1 ? '; the book\'s SGP price may differ' : ''})</i></span>
-        <span>Hits <b>${pct(sl.pc, 1)}</b> <i class="muted">(model alone ${pct(sl.p, 1)})</i> · fair <b class="mono">${fmtOdds(toAmerican(sl.pc))}</b>${sl.games === 1 && Math.abs(lift - 1) > 0.05 ? ` <i class="muted">(legs ${lift > 1 ? 'help' : 'hurt'} each other ×${lift.toFixed(2)})</i>` : ''}</span>
-        <label class="pb-real">Book's actual price <input type="number" data-pbreal="${i}" placeholder="${fmtOdds(sl.am)}" value="${real ?? ''}">${rev != null ? ` → <b class="${rev > 0 ? 'green' : 'red'}">${rev > 0 ? '+' : ''}${(rev * 100).toFixed(1)}% EV</b>` : ''}</label></div></div>`; }).join('');
-  W.innerHTML = `<div class="pb"><div class="pb-left">${ctl}</div><div class="pb-right">${body}</div></div>`;
+        <span>Hits <b>${pct(pc, 1)}</b>${sl.pc != null && Math.abs(sl.pc - sl.p) > 0.001 ? ` <i class="muted">(model alone ${pct(sl.p, 1)})</i>` : ''} · fair <b class="mono">${fmtOdds(toAmerican(pc))}</b>${mode !== 'ev' ? ` · EV <b class="${ev > 0 ? 'green' : 'red'}">${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%</b>` : ''}${sl.games === 1 && Math.abs(lift - 1) > 0.05 ? ` <i class="muted">(legs ${lift > 1 ? 'help' : 'hurt'} each other ×${lift.toFixed(2)})</i>` : ''}</span>
+        <label class="pb-real">Book's actual price <input type="number" data-pbreal="${i}" placeholder="${fmtOdds(sl.am)}" value="${real ?? ''}">${rev != null ? ` → <b class="${rev > 0 ? 'green' : 'red'}">${rev > 0 ? '+' : ''}${(rev * 100).toFixed(1)}% EV</b>` : ''}</label></div></div>`; };
+  let body;
+  if (!sims.length) body = `<div class="pf-empty">No ${esc(APP.sport)} games with player projections yet — loading today's games…</div>`;
+  else if (!R) body = `<div class="pb-ready"><b>Ready when you are</b><span>${corr ? 'Pick an anchor leg (add your own from Prop Finder or Prop Outliers with ＋ Parlay), then find the legs most likely to hit with it.' : 'Pick your book, boost and filters, then build a set of parlays priced at that book from the model\'s projections.'}</span><button type="button" class="btn pb-go" data-pbgo="1">⚡ ${corr ? 'Find correlated legs' : 'Generate slips'}</button></div>`;
+  else if (R.noAnchor) body = `<div class="pf-empty">No anchor leg yet: load book lines, or add a prop with ＋ Parlay in Prop Finder / Prop Outliers.</div>`;
+  else if (!R.slips.length) body = `<div class="pf-empty">${!R.nLegs ? `No prop prices loaded for ${esc(PB_BOOKS.find(b => b[0] === o.book)?.[1] || o.book)} yet — press ↻ Load book lines, or pick another book.` : corr ? 'No leg in this game moves with the anchor enough to suggest (all lifts under 3%).' : `No parlay fits these filters (${R.nUsed} legs fit this tab at this book). Widen the odds range or legs, or turn the boost up.`}</div>`;
+  else body = (corr ? `<div class="pb-meta xs"><b>⚓ ${esc(pbLegName(R.anchor))}</b> · model ${pct(R.pA, 0)} · ${R.nUsed} same-game legs move with it. "With the anchor" = how often that leg hits in the sims where the anchor hits.</div>`
+      : `<div class="pb-meta xs muted">${R.slips.length} slips from ${R.nUsed} legs${R.t ? ` · prices from ${new Date(R.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''} · ${o.boost ? `+${o.boost}% boost` : 'no boost'}</div>`)
+    + R.slips.map((sl, i) => (corr && i === R.slips.findIndex(s => s.three) ? '<div class="pb-meta xs muted">3-leg versions: the anchor + the two legs that ride with it best</div>' : '') + slipCard(sl, i)).join('');
+  W.innerHTML = `${tabs}<div class="pb"><div class="pb-left">${ctl}</div><div class="pb-right">${mySlip}${body}</div></div>`;
 }
 // opening the tab straight away: make sure today's games are simulated (free ESPN data), then draw
 async function openParlay() {
   renderParlay();
-  if ([...APP.simCache.values()].some(x => x.ev.sport === APP.sport && x.gate.players)) return;
+  if (pbSims().length) return;
   try { await preloadSlate(); refreshAllSims(); } catch {}
   if (APP.view === 'analyzer') renderParlay();
 }
@@ -4560,17 +4692,22 @@ async function pbLoadLines(btn) {
   if (!hasOdds()) return;
   btn.disabled = true; btn.textContent = 'Loading lines…';
   try { await autoFillLines(APP.sport, false); } catch {}   // same loader + timers as Prop Finder (shared cache, no forced refresh)
-  PB.res = null; renderParlay();
+  PB.res = null; PB_GRP.clear(); renderParlay();
 }
+function pbRun() { try { pbGenerate(); } catch (err) { console.error(err); } renderParlay(); }
 function pbClick(e) {
   if (e.target.closest('#pbLines')) return pbLoadLines(e.target.closest('#pbLines'));
+  const md = e.target.closest('[data-pbmode]'); if (md) { pbOpts().mode = md.dataset.pbmode; save(); return renderParlay(); }
   const s = e.target.closest('[data-pbseg]'); if (s) { pbOpts()[s.dataset.pbseg] = s.dataset.v; save(); return renderParlay(); }
-  if (e.target.closest('#pbGo, [data-pbgo]')) { const b = e.target.closest('button'); b.disabled = true; b.textContent = 'Building…';
-    setTimeout(() => { try { pbGenerate(); } catch (err) { console.error(err); } renderParlay(); }, 20); }
+  const rm = e.target.closest('[data-pbrm]'); if (rm) { const mine = pbMy().filter(x => x.sport === APP.sport)[+rm.dataset.pbrm]; STORE.pbMy = pbMy().filter(x => x !== mine); save(); return renderParlay(); }
+  if (e.target.closest('[data-pbclear]')) { STORE.pbMy = pbMy().filter(x => x.sport !== APP.sport); save(); return renderParlay(); }
+  if (e.target.closest('[data-pbcorr]')) { const o = pbOpts(); o.mode = 'corr'; o.anchor = pbAnchors().find(x => x.mine)?.key || ''; save(); renderParlay(); return setTimeout(pbRun, 20); }
+  if (e.target.closest('#pbGo, [data-pbgo]')) { const b = e.target.closest('button'); b.disabled = true; b.textContent = 'Building…'; setTimeout(pbRun, 20); }
 }
 function pbChange(e) {
   const o = pbOpts(), t = e.target, v = t.value, numOrNull = x => x === '' ? null : +x;
   if (t.dataset.pbreal !== undefined) { PB.real[+t.dataset.pbreal] = v === '' ? null : +v; return setTimeout(renderParlay, 0); }
+  if (t.id === 'pbAnchor') { o.anchor = v; save(); return setTimeout(pbRun, 0); }
   const map = { pbBook: ['book', v], pbBoost: ['boost', +v], pbGame: ['game', v], pbMk: ['mk', v], pbPMin: ['pMin', numOrNull(v) ?? 100], pbPMax: ['pMax', numOrNull(v) ?? 1e7],
     pbLMin: ['lMin', numOrNull(v)], pbLMax: ['lMax', numOrNull(v)], pbLegsMin: ['legsMin', +v], pbLegsMax: ['legsMax', +v] }[t.id];
   if (!map) return; o[map[0]] = map[1]; save();
@@ -4621,7 +4758,7 @@ function pfCard(r) {
     <div class="pf-price">${price ? `<b class="mono">${fmtOdds(price)}</b><span>${esc(book || 'book')}</span>` : '<span class="muted">no price yet</span>'}${bookSide != null ? `<span>Books ${pct(bookSide, 0)}</span>` : ''}</div>
     <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span>${unitBadge(pfUnits(r))}</div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>L10 ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
-    <div class="pf-btns"><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own line / prices">✎</button></div>
+    <div class="pf-btns"><button type="button" class="pf-ib" data-pfadd="${esc(r.id)}" title="Add this prop to My slip in the Parlay Builder">＋ Parlay</button><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own line / prices">✎</button></div>
     ${(st => st ? `<div class="pf-hitrow"><span>🎯 ${L.side === 'O' ? 'Over' : 'Under'} ${line ?? ''} hit rate</span>${st}</div>` : '')(pfHitStrip(r, L.side))}
     ${edit ? `<div class="pf-edit"><label>Line<input type="number" step="0.5" class="mono" data-pb="${esc(r.id)}" data-f="line" value="${bk?.line ?? ''}" placeholder="${r.fair.toFixed(1)}"></label><label>Over<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="over" value="${bk?.over ?? ''}" placeholder="−110"></label><label>Under<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="under" value="${bk?.under ?? ''}" placeholder="−110"></label><span class="xs muted">Model fair line ${r.fair.toFixed(1)} · fair odds O ${fmtOdds(toAmerican(x.p.over / Math.max(1e-9, x.p.over + x.p.under)))} / U ${fmtOdds(toAmerican(x.p.under / Math.max(1e-9, x.p.over + x.p.under)))}</span></div>` : ''}
     ${open ? `<div class="pf-whybox">${whyHtml(r.id)}</div>` : ''}
@@ -4643,7 +4780,7 @@ function pfCardTd(r) {
     <div class="pf-price">${o ? `<b class="mono">${fmtOdds(o)}</b><span>${esc(x.bk.book || 'your price')}${x.bk.nBooks ? ` · best of ${x.bk.nBooks}` : ''}</span>` : '<span class="muted">no price yet</span>'}${pB != null ? `<span>Books ${pct(pB, 0)}</span>` : ''}</div>
     <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span>${unitBadge(pfUnits(r))}</div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>TD in ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
-    <div class="pf-btns"><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own price">✎</button></div>
+    <div class="pf-btns"><button type="button" class="pf-ib" data-pfadd="${esc(r.id)}" title="Add this prop to My slip in the Parlay Builder">＋ Parlay</button><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own price">✎</button></div>
     ${edit ? `<div class="pf-edit"><label>Yes price<input type="number" step="5" class="mono" data-td="${esc(r.id)}" value="${o ?? ''}" placeholder="+150"></label><span class="xs muted">Model fair price ${fmtOdds(toAmerican(r.prob))}${o ? ` · edge ${((r.prob - implied(o)) * 100).toFixed(1)} pts` : ''}</span></div>` : ''}
     ${open ? `<div class="pf-whybox">${whyHtml(r.id)}</div>` : ''}
   </div>`;
@@ -5525,7 +5662,7 @@ function renderOutliers() {
       <div class="xs" style="margin-top:.4rem">📗 <b>${esc(r.book)}</b> · fair ${fmtOdds(r.fairOdds)} (${pct(r.pWin)}) · ${r.nBooks} books${age}</div>
       <div class="row between xs" style="margin-top:.4rem">
         <span>${r.modelP !== null ? `<span class="sky">Model ${pct(r.modelP)}</span> · ` : ''}${(u => u == null ? `Stake <b class="mono">$${r.stake}</b>` : `${unitBadge(u)}${u > 0 ? ` <span class="muted">$${unitDollars(u)}</span>` : ''}`)(olUnits(r))}</span>
-        <span class="row" style="gap:.35rem">${r.mm && (r.side !== 'Yes' || r.mm === 'nba_dd') ? `<button type="button" class="xs ${OL.chart === r.id ? 'on' : ''}" data-olchart="${esc(r.id)}">📈 Chart</button>` : ''}${anOK(r) ? `<button type="button" class="xs ${AN.open === r.id ? 'on' : ''}" data-olan="${esc(r.id)}">🔍 Analyze</button>` : ''}</span>
+        <span class="row" style="gap:.35rem">${r.mm ? `<button type="button" class="xs" data-oladd="${esc(r.id)}" title="Add to My slip in the Parlay Builder">＋ Parlay</button>` : ''}${r.mm && (r.side !== 'Yes' || r.mm === 'nba_dd') ? `<button type="button" class="xs ${OL.chart === r.id ? 'on' : ''}" data-olchart="${esc(r.id)}">📈 Chart</button>` : ''}${anOK(r) ? `<button type="button" class="xs ${AN.open === r.id ? 'on' : ''}" data-olan="${esc(r.id)}">🔍 Analyze</button>` : ''}</span>
       </div>
       ${r.stale ? `<div class="xs amber" style="margin-top:.3rem">⚠ Possibly stale: ${r.lagMin !== null && r.lagMin > 10 ? `this book updated ${Math.round(r.lagMin)} min before the others` : `price is ${Math.round(r.ageMin)} min old`}.</div>` : ''}
       ${sus ? '<div class="xs amber" style="margin-top:.3rem">Unusually large edge: often a stale or wrong line that books limit or void.</div>' : ''}
@@ -5730,6 +5867,9 @@ function bindOutliers() {
     if (e.target.closest('[data-olchartclose]')) { OL.chart = null; renderOutliers(); return; }
     if (e.target.closest('[data-olanclose]')) { AN.open = null; renderOutliers(); return; }
     const an = e.target.closest('[data-olan]'); if (an) { olRefreshEvent(an.dataset.olan); if (AN.open === an.dataset.olan) { AN.open = null; renderOutliers(); } else anOpen(an.dataset.olan); return; }
+    const oa = e.target.closest('[data-oladd]');
+    if (oa) { const r = OL.rows.find(x => x.id === oa.dataset.oladd); if (!r) return;
+      pbAddLeg({ sport: r.sport, mm: r.mm, name: r.player, label: r.mLabel, ou: r.side === 'Yes' ? 'y' : r.side === 'U' || /^under$/i.test(r.side) ? 'u' : 'o', line: r.side === 'Yes' ? null : r.line, price: r.price, book: r.book }, oa); return; }
     const c = e.target.closest('[data-olchart]'); if (c) { olRefreshEvent(c.dataset.olchart); OL.chart = OL.chart === c.dataset.olchart ? null : c.dataset.olchart; renderOutliers(); if (OL.chart) $('olBody').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
   });
 
@@ -11353,6 +11493,15 @@ function bind() {
   $('pfChips').addEventListener('click', e => { const c = e.target.closest('[data-pfmk]'); if (!c) return; $('pfMarket').value = c.dataset.pfmk; renderPropFinder(); });
   document.querySelectorAll('[data-pfview]').forEach(b => b.addEventListener('click', () => { STORE.pf = { ...(STORE.pf || {}), view: b.dataset.pfview }; save(); renderPropFinder(); }));
   $('pfBody').addEventListener('click', e => {
+    // ＋ Parlay: the model's side at the book line (or the anytime-TD "yes") goes to My slip in the Parlay Builder
+    const ad = e.target.closest('[data-pfadd]');
+    if (ad) { const r = propFinderRows().find(x => x.id === ad.dataset.pfadd); if (!r) return; const L = PF_HL?.lean.get(r.id) || { side: 'O' }, x = r.binary ? null : propEval(r), bk = STORE.propBook[r.id];
+      pbAddLeg({ sport: APP.sport, mm: r.market, name: r.name, label: r.label, ou: r.binary ? 'y' : L.side === 'O' ? 'o' : 'u', line: r.binary ? null : x.line,
+        price: r.binary ? STORE.tdBook[r.id] ?? null : (L.side === 'O' ? bk?.over : bk?.under) ?? null, book: r.binary ? null : (L.side === 'O' ? bk?.overBook : bk?.underBook) ?? null }, ad); return; }
+    // tapping an open card (anywhere but its controls or the Why box) folds the Why back up
+    const card = e.target.closest('[data-pfrow]');
+    if (card && !e.target.closest('button, input, select, a, label, .pf-whybox, .pf-edit') && APP.whyOpen.has(card.dataset.pfrow)) {
+      const id = card.dataset.pfrow, r = propFinderRows().find(x => x.id === id); APP.whyOpen.delete(id); if (r) card.outerHTML = pfCard(r); return; }
     const w = e.target.closest('[data-pfwhy]'), ed = e.target.closest('[data-pfedit]'); if (!w && !ed) return;
     const id = (w || ed).dataset[w ? 'pfwhy' : 'pfedit'], set = w ? APP.whyOpen : PF_EDIT;
     set.has(id) ? set.delete(id) : set.add(id);
