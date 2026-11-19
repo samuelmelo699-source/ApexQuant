@@ -4438,6 +4438,8 @@ const pbDec = am => 1 + payout(am);
 // book's own no-vig % (PB_TRUST = weight on the model). The pure model % is still shown. Legs where the model and the
 // book are 15+ points apart are skipped (usually news the model hasn't caught).
 const PB_TRUST = 0.5, PB_GAP = 0.15;
+// how many slips a run gives, and how many of them one leg may appear in (owner: 3–4 different slips)
+const PB_SLIPS = 4, PB_REUSE = 2;
 const pbBoosted = (dec, boost) => 1 + (dec - 1) * (1 + boost / 100);
 // the latest raw odds we already have for a game (Prop Finder / Outliers / Sim Breakdown loads), any age
 function pbRaw(ev) {
@@ -4554,30 +4556,41 @@ function pbGenerate() {
   const seen = new Set(); legs = legs.filter(l => { const k = l.r.id; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 70);
   const boostDec = d => pbBoosted(d, o.boost), maxL = Math.max(o.legsMin, o.legsMax), minL = Math.min(o.legsMin, o.legsMax);
   const sameGameOnly = o.type === 'sgp', multiOnly = o.type === 'multi';
-  const fits = ls => { const d = ls.reduce((a, l) => a * pbDec(l.price), 1), am = decToAm(d); return am != null && am >= o.pMin && am <= o.pMax; };
+  const fits = ls => { const d = ls.reduce((a, l) => a * pbDec(l.price), 1), am = decToAm(d); return am != null && am >= o.pMin; };   // minimum only, no ceiling (owner, Nov 2026)
   // beam search on the quick (independent) estimate, then re-score the finalists with the correlated sims
   const score = ls => { const p = ls.reduce((a, l) => a * l.q, 1), d = ls.reduce((a, l) => a * pbDec(l.price), 1);
     return mode === 'hit' ? p : mode === 'proj' ? ls.reduce((a, l) => a + l.gap, 0) / ls.length + 0.001 * (p * boostDec(d)) : mode === 'out' ? Math.pow(p * boostDec(d), 1 / ls.length) : p * boostDec(d) - 1; };
   const okAdd = (ls, l) => !ls.some(x => x.r.id === l.r.id || (x.r.playerId === l.r.playerId && (x.r.market === l.r.market || ls.filter(y => y.r.playerId === l.r.playerId).length >= 2)))
     && (!sameGameOnly || !ls.length || ls[0].sim.ev.eventId === l.sim.ev.eventId);
-  let beam = legs.map(l => [l]), fin = [];
-  for (let k = 2; k <= maxL; k++) {
-    const next = new Map();
-    for (const ls of beam) for (const l of legs) { if (!okAdd(ls, l)) continue; const nl = [...ls, l].sort((a, b) => a.r.id < b.r.id ? -1 : 1), key = nl.map(x => x.r.id + x.ou).join('|');
-      if (!next.has(key)) next.set(key, nl); }
-    beam = [...next.values()].map(ls => [ls, score(ls)]).sort((a, b) => b[1] - a[1]).slice(0, 300).map(x => x[0]);
-    if (k >= minL) fin.push(...beam.filter(ls => fits(ls) && (!multiOnly || new Set(ls.map(l => l.sim.ev.eventId)).size > 1) && (!sameGameOnly || new Set(ls.map(l => l.sim.ev.eventId)).size === 1)).slice(0, 150));
-  }
-  // correlated joint chance from the sims (pure model), then the same careful pull for ranking / EV
-  const slips = fin.map(ls => { const st = pbSlipStats(ls, o.boost), pc = Math.min(1, st.p * ls.reduce((a, l) => a * l.q / l.p, 1));
-    return { legs: ls, ...st, pc, ev: pc * st.bd - 1, evModel: st.ev, gapAvg: ls.reduce((a, l) => a + (l.gap ?? 0), 0) / ls.length }; });
-  // 🧨 ranks by edge per leg, so a 3-leg +1500 can beat a 5-leg +100000 that only wins on volume of legs
+  // one beam search over a pool of legs → ranked slips
   const perLeg = sl => Math.pow(1 + sl.ev, 1 / sl.legs.length);
-  slips.sort((a, b) => mode === 'hit' ? b.pc - a.pc : mode === 'proj' ? b.gapAvg - a.gapAvg : mode === 'out' ? perLeg(b) - perLeg(a) : b.ev - a.ev);
-  // spread the list out: no leg in more than 4 slips, no duplicate slips
-  const use = new Map(), out = [], keys = new Set();
-  for (const sl of slips) { const key = sl.legs.map(l => l.r.id + l.ou).sort().join('|'); if (keys.has(key)) continue;
-    if (sl.legs.some(l => (use.get(l.r.id) || 0) >= 4)) continue; keys.add(key); sl.legs.forEach(l => use.set(l.r.id, (use.get(l.r.id) || 0) + 1)); out.push(sl); if (out.length >= 12) break; }
+  const search = pool => {
+    let beam = pool.map(l => [l]), fin = [];
+    for (let k = 2; k <= maxL; k++) {
+      const next = new Map();
+      for (const ls of beam) for (const l of pool) { if (!okAdd(ls, l)) continue; const nl = [...ls, l].sort((a, b) => a.r.id < b.r.id ? -1 : 1), key = nl.map(x => x.r.id + x.ou).join('|');
+        if (!next.has(key)) next.set(key, nl); }
+      beam = [...next.values()].map(ls => [ls, score(ls)]).sort((a, b) => b[1] - a[1]).slice(0, 300).map(x => x[0]);
+      if (k >= minL) fin.push(...beam.filter(ls => fits(ls) && (!multiOnly || new Set(ls.map(l => l.sim.ev.eventId)).size > 1) && (!sameGameOnly || new Set(ls.map(l => l.sim.ev.eventId)).size === 1)).slice(0, 60));
+    }
+    // correlated joint chance from the sims (pure model), then the same careful pull for ranking / EV
+    const slips = fin.map(ls => { const st = pbSlipStats(ls, o.boost), pc = Math.min(1, st.p * ls.reduce((a, l) => a * l.q / l.p, 1));
+      return { legs: ls, ...st, pc, ev: pc * st.bd - 1, evModel: st.ev, gapAvg: ls.reduce((a, l) => a + (l.gap ?? 0), 0) / ls.length }; });
+    // 🧨 ranks by edge per leg, so a 3-leg +1500 can beat a 5-leg +100000 that only wins on volume of legs
+    return slips.sort((a, b) => mode === 'hit' ? b.pc - a.pc : mode === 'proj' ? b.gapAvg - a.gapAvg : mode === 'out' ? perLeg(b) - perLeg(a) : b.ev - a.ev);
+  };
+  // PB_SLIPS different slips: take the best one that keeps every leg in ≤ PB_REUSE slips; when none is left, search
+  // again without the legs that are used up (so slip 3 and 4 are new combinations, not the same legs reshuffled)
+  const use = new Map(), out = [], keys = new Set(), tooMuch = l => (use.get(l.r.id) || 0) >= PB_REUSE;
+  let pool = legs, ranked = search(pool);
+  for (let round = 0; out.length < PB_SLIPS && round < PB_SLIPS + 2; round++) {
+    let took = false;
+    for (const sl of ranked) { const key = sl.legs.map(l => l.r.id + l.ou).sort().join('|'); if (keys.has(key) || sl.legs.some(tooMuch)) continue;
+      keys.add(key); sl.legs.forEach(l => use.set(l.r.id, (use.get(l.r.id) || 0) + 1)); out.push(sl); took = true; if (out.length >= PB_SLIPS) break; }
+    if (out.length >= PB_SLIPS) break;
+    const nextPool = pool.filter(l => !tooMuch(l)); if (!took && nextPool.length === pool.length) break;
+    pool = nextPool; if (pool.length < minL) break; ranked = search(pool);
+  }
   PB.res = { mode, slips: out, nLegs: all.length, nUsed: legs.length, books: [...books], t, sims: sims.length, at: Date.now() };
   PB.real = {};
 }
@@ -4605,11 +4618,11 @@ function pbCorrelate() {
     return { l, pAB, cond, alone: b / n, lift: cond / Math.max(1e-6, b / n) }; })
     .filter(c => c.lift >= 1.03 && c.cond >= 0.35).sort((x, y) => y.cond * Math.min(1.6, y.lift) - x.cond * Math.min(1.6, x.lift));
   const top = cand.slice(0, 8), slips = [];
-  for (const c of top.slice(0, 5)) { const legs = [a, c.l], st = pbSlipStats(legs, o.boost); slips.push({ legs, ...st, pc: st.p, add: [c], hist: [pbHistory(a, c.l)] }); }
+  for (const c of top.slice(0, 2)) { const legs = [a, c.l], st = pbSlipStats(legs, o.boost); slips.push({ legs, ...st, pc: st.p, add: [c], hist: [pbHistory(a, c.l)] }); }
   for (let x = 0; x < top.length; x++) for (let y = x + 1; y < top.length; y++) {
     const B = top[x], C = top[y]; if (B.l.r.playerId === C.l.r.playerId && B.l.r.market === C.l.r.market) continue;
     const legs = [a, B.l, C.l], st = pbSlipStats(legs, o.boost); slips.push({ legs, ...st, pc: st.p, add: [B, C], hist: [pbHistory(a, B.l), pbHistory(a, C.l)], three: true }); }
-  const two = slips.filter(s => !s.three), three = slips.filter(s => s.three).sort((p, q) => q.p / pA - p.p / pA).slice(0, 5);
+  const two = slips.filter(s => !s.three), three = slips.filter(s => s.three).sort((p, q) => q.p / pA - p.p / pA).filter((s, i, arr) => !arr.slice(0, i).some(t => t.add.some(c => s.add.includes(c)))).slice(0, 2);
   PB.res = { mode: 'corr', anchor: a, pA, slips: [...two, ...three], nLegs: L.length, nUsed: cand.length, at: Date.now() };
 }
 // anchors for 🔗: My slip legs first, then the model's favourite legs at this book
@@ -4643,7 +4656,7 @@ function renderParlay() {
     <label>Parlay type${seg('type', [['all', 'All'], ['sgp', 'SGP'], ['multi', 'Multi-game']], o.type)}</label>`}
     <label>Game${sel('pbGame', [['', 'All games'], ...sims.sort((a, b) => Date.parse(a.ev.start) - Date.parse(b.ev.start)).map(x => [x.ev.eventId, `${x.ev.awayAbbr} @ ${x.ev.homeAbbr}`])], o.game)}</label>
     <label>Market${sel('pbMk', [['', 'All markets'], ...mkList], o.mk)}</label>
-    ${corr ? '' : `<label>Parlay odds<div class="pb-two">${num('pbPMin', o.pMin, '+300')}<span>to</span>${num('pbPMax', o.pMax, '+150000')}</div></label>
+    ${corr ? '' : `<label>Min parlay odds${num('pbPMin', o.pMin, '+300')}</label>
     <label>Odds per leg<div class="pb-two">${num('pbLMin', o.lMin, 'Any')}<span>to</span>${num('pbLMax', o.lMax, 'Any')}</div></label>
     <label>Parlay legs<div class="pb-two">${sel('pbLegsMin', [2, 3, 4, 5, 6, 7, 8].map(v => [v, v]), o.legsMin)}<span>to</span>${sel('pbLegsMax', [2, 3, 4, 5, 6, 7, 8].map(v => [v, v]), o.legsMax)}</div></label>`}
     <button type="button" class="btn pb-go" id="pbGo">⚡ ${corr ? 'Find correlated legs' : 'Generate slips'}</button>
