@@ -5165,8 +5165,8 @@ const OL_DEFAULTS = { key: '', sports: ['NFL', 'NBA'], alt: true, minHit: 0, sor
 STORE.ol = { ...OL_DEFAULTS, ...(STORE.ol || {}) };
 // minutes between automatic prop reloads: NBA 120 (2 h), all other sports 240 (4 h); the shared server cache serves every visitor in between
 const ttlMin = sport => sport === 'NBA' ? 120 : 240;   // NBA every 2 h (owner, Nov 19 2026; was 60)
-// per game: same timer for every game (the 15-min reloads near NBA tip-off were dropped Nov 19 2026 to save credits)
-const propTtlMin = (sport, startMs) => ttlMin(sport);   // no faster reloads near tip-off any more (owner: credits)
+// per game: NBA games starting within 90 minutes reload every 15 min so lines are fresh near tip-off (owner kept this, Nov 19 2026)
+const propTtlMin = (sport, startMs) => sport === 'NBA' && startMs - Date.now() < 90 * 60e3 ? 15 : ttlMin(sport);
 const propCacheS = (sport, startMs) => Math.max(60, Math.min(7200, propTtlMin(sport, startMs) * 60));   // every visitor reads the same pull for the whole window   // shared server cache (seconds)
 const FORCE_CACHE_S = 1800;   // Refresh book lines: a new paid pull at most every 10 min per game (shared by every visitor)
 if ((STORE.ol.ttlV || 1) < 2) { if ((STORE.ol.ttl || 15) < 30) STORE.ol.ttl = 30; STORE.ol.ttlV = 2; }   // credit saver: odds reload every 30 min, not 15
@@ -5843,7 +5843,7 @@ function renderTracker() {
 
 // stale = the tab's last scan is older than the cache time (or it was never scanned this session)
 const olStale = tab => { const soon = OL.events.some(x => x.sport === tab && Date.parse(x.ev.commence_time) - Date.now() < 90 * 60e3 && Date.parse(x.ev.commence_time) > Date.now());
-  return !OL.scanAt[tab] || Date.now() - OL.scanAt[tab] > Math.max(1, ttlMin(tab)) * 60e3; };
+  return !OL.scanAt[tab] || Date.now() - OL.scanAt[tab] > (soon && tab === 'NBA' ? 15 : Math.max(1, ttlMin(tab))) * 60e3; };
 function olAutoRefresh() { if (APP.view === 'outliers' && hasOdds() && !OL.busy && olStale(STORE.ol.tab)) scanOutliers(false); }   // fresh games come from the caches for free
 // one prop opened (Analyze / Chart): re-check just that game's odds when they're older than the cache time
 async function olRefreshEvent(rowId) {
