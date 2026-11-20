@@ -3872,7 +3872,10 @@ function schemeGet(sport) {
   if (sport !== 'NBA' && sport !== 'NFL') return null;
   if (!SCH.d[sport]) { try { const c = JSON.parse(localStorage.getItem(`${SCH_KEY}.${sport}`) || 'null'); if (c) SCH.d[sport] = c; } catch {} }
   const c = SCH.d[sport];
-  if ((!c || Date.now() - c.t > 12 * 3600e3) && !SCH.p[sport] && Date.now() - (SCH.fail[sport] || 0) > 10 * 60e3)
+  // kept 12 h, but an NBA copy without the PC's play-type upload is re-checked every 20 min (free endpoint), so a new
+  // upload shows up the same day instead of after the old copy expires
+  const ttl = sport === 'NBA' && c && !c.v?.pt ? 20 * 60e3 : 12 * 3600e3;
+  if ((!c || Date.now() - c.t > ttl) && !SCH.p[sport] && Date.now() - (SCH.fail[sport] || 0) > 10 * 60e3)
     SCH.p[sport] = schemeLoad(sport).catch(() => {}).finally(() => { SCH.p[sport] = null; });
   return c?.v || null;
 }
