@@ -72,6 +72,9 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 - NFL pace guide (`sbNflScript`, same `SB_GUIDE`): runner / target picks lean toward players behind their projected carries+rush yards / catches+receiving yards so far (`guide`); averages unchanged, spread tighter (WR1 within ±20 yds of a 70-yd projection 65% vs 50%). NFL projections with logs: prior = own season average (`lg.sm`) unless the player was just promoted into a bigger role.
 - NBA: team threes follow the players' projected 3PM; steals and blocks are calibrated to the defense's projected totals; rebounds beyond the team's projected total are team rebounds (`x.reb.tm`, not credited); ~25% of empty possessions are turnovers.
 
+## Full NBA prop board (Nov 2026)
+- `playerMarkets` moves **Pts + Reb (`nba_pr`), Pts + Ast (`nba_pa`), Reb + Ast (`nba_ra`), Steals (`nba_stl`), Blocks (`nba_blk`)** from `players.derived` into the main rows, so Prop Finder, the Simulator's props tab, units, hit rates (`LOG_SUMS`) and ＋ Parlay cover them. 0 extra credits: their odds keys (`MODEL_TO_ODDS`) were already in `nbaSharedMarkets`. Double-double stays derived (binary).
+
 ## 🚀 Strongest (Prop Finder sub-tab, Nov 2026)
 - `.pf-sub` button `strong` (`STORE.pf.sub = 'strong'`): same Prop Finder filters, but only props whose model projection is at least `STORE.pf.strongPct`% (default 25; 15/20/25/35/50) past tonight's real book line (`propEval(r).bk.line`), optional unders the same distance below (`STORE.pf.strongUnder`); lines under 2 also need a 0.75 gap. Grouped by stat (`pfStrongCards`), biggest gap first, each card tagged "+34% vs line". Best per game / Top 10 toggles are hidden there. 0 credits.
 

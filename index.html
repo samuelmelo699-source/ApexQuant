@@ -2545,7 +2545,13 @@ function playerMarkets(ev, sim) {
   if (sport === 'NBA') { const dv = new Map(out.derived.map(r => [`${r.playerId}|${r.market}`, r]));
     for (const st of out.derived.filter(r => r.market === 'nba_stl')) { const bl = dv.get(`${st.playerId}|nba_blk`); if (!bl) continue;
       const row = { ...st, id: st.id.replace(/:[^:]+$/, ':nba_sb'), market: 'nba_sb', label: 'Stl + Blk', mean: st.mean + bl.mean, dist: 'poisson', binary: false, derived: false, basis: 'steals + blocks projections' };
-      row.fair = fairLine(row); out.push(row); } }
+      row.fair = fairLine(row); out.push(row); }
+    // the full NBA board in Prop Finder (owner, Nov 2026): Pts + Reb, Pts + Ast, Reb + Ast, Steals and Blocks move from the
+    // derived list into the main rows, so their book lines load and they get cards, hit rates, units and ＋ Parlay like
+    // any other prop. 0 extra credits: these markets are already in the one shared NBA pull (nbaSharedMarkets).
+    const FULL = ['nba_pr', 'nba_pa', 'nba_ra', 'nba_stl', 'nba_blk'];
+    for (const r of out.derived.filter(r => FULL.includes(r.market))) { r.derived = false; out.push(r); }
+    out.derived = out.derived.filter(r => !FULL.includes(r.market)); }
   return out;
 }
 // A team can't score more TDs than the sims say it does: if its players' expected TDs add up to more than the
