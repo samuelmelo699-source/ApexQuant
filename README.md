@@ -137,3 +137,6 @@ requests in flight share one call, answers are reused in memory, and the server 
 (Netlify Blobs) when the request carries `_c=<seconds>`: props reuse an answer up to your cache time (default
 15 min; Refresh accepts ≤ 60 s), game lines 10 min, the free event list 10 min. Other sections never send `_c`,
 so they behave exactly as before. The status line shows paid vs cached requests for each scan.
+
+## 🔔 Phone alerts & app
+Under **More → 🔔 Phone alerts & app**: install the site as an app (iPhone: Safari → Share → Add to Home Screen) and turn on push alerts for totals in the betting zone (optionally spread/moneyline edges), with sports, quiet hours and a daily cap. An open copy of the app (e.g. a laptop tab) checks every 20 minutes with free data and the server's saved lines, so it uses no Odds API credits. Alerts only: it never places bets.

@@ -6,6 +6,11 @@
 <title>ModelCitizenApp — Multi-Sport Simulator</title>
 <link rel="icon" type="image/png" href="img/favicon-64.png">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ModelCitizen">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#070b14">
 <style>
   *, *::before, *::after { box-sizing: border-box; }
@@ -18,6 +23,14 @@
     font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; line-height: 1.45; min-height: 100vh; }
   .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
   .hidden { display: none !important; }
+  .alr h2 { margin: 0; font-size: 1.05rem; }
+  .alr-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .alr-chk { display: inline-flex; gap: 5px; align-items: center; }
+  .alr-ok { color: var(--green); font-weight: 700; }
+  .alr-err { color: var(--rose); }
+  .alr-steps { margin: 0; padding-left: 20px; line-height: 1.7; }
+  .alr-item { border-left: 3px solid var(--green); padding: 4px 10px; background: rgba(52,211,153,.06); border-radius: 6px; }
+  .alr-item .muted { font-size: .85rem; overflow-wrap: anywhere; }
   .wrap { max-width: 84rem; margin: 0 auto; padding: .75rem 1rem; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
   .between { justify-content: space-between; }
@@ -693,6 +706,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <button type="button" class="nav-more-btn" id="navMoreBtn" aria-haspopup="true" aria-expanded="false"><span id="navMoreLabel">More</span> ▾</button>
       <div class="nav-menu hidden" id="navMenu" role="menu">
         <div class="nav-menu-sep nav-menu-first"><span>Leagues without ESPN data</span></div>
+        <button type="button" data-view="alerts" role="menuitem">🔔 Phone alerts &amp; app<small>zone totals pushed to your phone</small></button>
         <button type="button" data-view="intl" role="menuitem">🌏 B.League · KBL · NBL<small>model % from this season's scores</small></button>
         <div class="nav-menu-sep"><span>Data &amp; model checks</span></div>
         <button type="button" data-view="recap" role="menuitem">📰 Daily Recap</button>
@@ -1137,6 +1151,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   </section>
 
   <section id="view-coach" class="stack hidden"><div id="coachWrap" class="stack"></div></section>
+  <section id="view-alerts" class="stack hidden"><div id="alrWrap" class="stack"></div></section>
 
   <section id="view-intl" class="stack hidden">
     <div class="card stack">
@@ -3157,7 +3172,7 @@ function renderChrome() {
   document.querySelectorAll('[data-needs-props]').forEach(b => b.classList.toggle('hidden', !props));
   $('tdTabBtn').textContent = { NBA: '20+ points', NHL: 'Anytime goal',}[APP.sport] || 'Anytime TD';
   $('tickerCard').classList.toggle('hidden', APP.view !== 'sim');   // the game strip belongs to the Simulator only (owner, Nov 2026)
-  for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'tracker', 'audit', 'intl', 'coach']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
+  for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'tracker', 'audit', 'intl', 'coach', 'alerts']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
   $('td30TabBtn').classList.toggle('hidden', APP.sport !== 'NBA');
   if (APP.tab === 'td30' && APP.sport !== 'NBA') APP.tab = 'summary';
   for (const t of ['summary', 'props', 'td', 'td30', 'roster']) $(`tab-${t}`).classList.toggle('hidden', t !== APP.tab);
@@ -4461,6 +4476,151 @@ function zoneBadge() {
   let s = b.querySelector('.zone-dot'); if (!n) { s?.remove(); return; }
   if (!s) { s = document.createElement('span'); s.className = 'zone-dot'; b.appendChild(s); }
   s.textContent = n; s.title = `${n} total${n === 1 ? '' : 's'} in the betting zone`;
+}
+// ───────────── 🔔 Phone alerts + installable app (ALR) ─────────────
+// The model runs in the browser, so an open copy of the site (the installed app, or a laptop tab) finds the zone
+// totals / strong sides and posts them to /api/push/alert; the server sends each one once a day to every subscribed
+// phone (Web Push), respecting each phone's sports, quiet hours and daily cap. 0 Odds API credits: the watcher uses
+// free ESPN data and the background job's server line snapshots only (applyBookGameLines serverOnly).
+const ALR = { sw: null, sub: null, busy: false, last: null, lastN: 0, msg: '', scanning: false, found: [], err: '', prompt: null };
+const ALR_SPORTS = ['NBA', 'NFL', 'CBB', 'CFB', 'NHL'];
+const ALR_SCAN_MS = 20 * 60e3;
+const ALR_SIDE = { pLo: .55, pHi: .75, edge: .05 };
+const alrSt = () => (STORE.alerts ||= { sports: ['NBA', 'NFL'], sides: false, quietFrom: 1, quietTo: 8, cap: 8, watch: true });
+const alrSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const alrStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const alrIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+async function alrApi(path, body) {
+  const r = await fetch(`/api/push/${path}`, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`); return j;
+}
+async function alrInitSW() {
+  if (!('serviceWorker' in navigator)) return;
+  try { ALR.sw = await navigator.serviceWorker.register('sw.js'); ALR.sub = (await ALR.sw.pushManager?.getSubscription()) || null; } catch {}
+}
+// stake: quarter-Kelly on the careful % (halfway from the book's no-vig to the model, like the Bankroll Coach), max-stake cap
+const alrUnits = (p, fair, price) => { const pc = coachCareful(p, fair); return pc == null || price == null ? null : kellyUnits(pc, pc, price); };
+const alrPrefs = () => { const a = alrSt(); return { sports: a.sports, sides: a.sides, quietFrom: a.quietFrom, quietTo: a.quietTo, cap: a.cap }; };
+async function alrEnable() {
+  if (!alrSupported()) throw new Error(alrIOS() && !alrStandalone() ? 'On iPhone, add the app to your Home Screen first, then open it from there' : 'This browser can\'t get push alerts');
+  if (await Notification.requestPermission() !== 'granted') throw new Error('Notifications were blocked. Allow them in your phone\'s settings for this app.');
+  if (!ALR.sw) await alrInitSW(); if (!ALR.sw) throw new Error('Couldn\'t start the app\'s background worker');
+  await navigator.serviceWorker.ready;
+  const { key } = await alrApi('key');
+  ALR.sub = (await ALR.sw.pushManager.getSubscription()) || await ALR.sw.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) });
+  await alrApi('sub', { sub: ALR.sub.toJSON(), prefs: alrPrefs() });
+}
+async function alrDisable() { if (!ALR.sub) return; const ep = ALR.sub.endpoint; try { await ALR.sub.unsubscribe(); } catch {} ALR.sub = null; await alrApi('unsub', { endpoint: ep }).catch(() => {}); }
+const alrSavePrefs = () => { save(); if (ALR.sub) alrApi('sub', { sub: ALR.sub.toJSON(), prefs: alrPrefs() }).catch(() => {}); };
+function alrItems(sims) {
+  const a = alrSt(), out = [], day = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  const tm = ev => new Date(ev.start).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
+  for (const z of totalsZone(sims)) {
+    const u = alrUnits(z.p, z.fair, z.odds), up = /^Over/.test(z.pick);
+    out.push({ id: `${day}:${z.ev.sport}:${z.ev.eventId}:${up ? 'o' : 'u'}`, sport: z.ev.sport, kind: 'total',
+      title: `🎯 ${up ? '⬆ OVER' : '⬇ UNDER'} zone · ${z.ev.awayAbbr} @ ${z.ev.homeAbbr}`,
+      body: `${z.pick} ${fmtOdds(z.odds)}${z.book ? ' (' + z.book + ')' : ''} · model ${Math.round(z.p * 100)}% vs book ${Math.round(z.fair * 100)}% (+${(z.edge * 100).toFixed(1)}%) · model total ${z.mt.toFixed(1)} · ${u ? u + 'u ($' + Math.round(u * coachUnit()) + ')' : 'skip it: too thin for a stake'} · ${tm(z.ev)} ET`,
+      url: `/?view=slate&sport=${z.ev.sport}` });
+  }
+  if (a.sides) for (const sim of sims) {
+    const ev = sim.ev; if (ev.state !== 'pre') continue;
+    for (const r of gameMarketRows(sim)) {
+      if (r.sideKey !== 'away' && r.sideKey !== 'home') continue;
+      const p = r.pNoPush ?? (r.p / Math.max(1e-9, 1 - (r.push || 0))), fair = r.nv ?? (r.odds != null ? amImp(r.odds) : null);
+      if (p == null || fair == null || p < ALR_SIDE.pLo || p > ALR_SIDE.pHi || p - fair < ALR_SIDE.edge) continue;
+      const u = alrUnits(p, fair, r.odds);
+      out.push({ id: `${day}:${ev.sport}:${ev.eventId}:${r.mkt}:${r.sideKey}`, sport: ev.sport, kind: 'side',
+        title: `📈 ${r.mkt} edge · ${ev.awayAbbr} @ ${ev.homeAbbr}`,
+        body: `${r.pick} ${fmtOdds(r.odds)}${r.book ? ' (' + r.book + ')' : ''} · model ${Math.round(p * 100)}% vs book ${Math.round(fair * 100)}% (+${((p - fair) * 100).toFixed(1)}%) · ${u ? u + 'u ($' + Math.round(u * coachUnit()) + ')' : 'skip it: too thin for a stake'} · ${tm(ev)} ET`,
+        url: `/?view=slate&sport=${ev.sport}` });
+    }
+  }
+  return out;
+}
+// one pass over the chosen sports: free ESPN schedule + ratings, server line snapshots, 10k sims per pre-game
+async function alrScan(force = false) {
+  const a = alrSt(); if (ALR.scanning || (!force && !a.watch) || !a.sports.length) return;
+  if (!force && ALR.last && Date.now() - ALR.last < ALR_SCAN_MS - 5e3) return;
+  ALR.scanning = true; let all = [];
+  try {
+    for (const sp of a.sports) {
+      if (!SPORTS[sp]) continue;
+      try {
+        if (!(sp === APP.sport && eventsForSport().length)) await fetchSchedule(sp);
+        await ensureDailyRatings([sp]).catch(() => {});
+        await applyBookGameLines(sp, false, true).catch(() => 0);
+        const soon = Date.now() + 18 * 3600e3;
+        const evs = [...REG.events.values()].filter(e => e.sport === sp && e.state === 'pre' && new Date(e.start) < soon);
+        all = all.concat(alrItems(evs.map(ev => { const sim = simulate(ev, paramsFor(ev, 10000)); APP.simCache.set(`${sp}:${ev.eventId}`, sim); return sim; })));
+      } catch (e) { logReq('alerts', 'error', `${sp}: ${e.message}`); }
+    }
+    all = [...new Map(all.map(x => [x.id, x])).values()];
+    ALR.last = Date.now(); ALR.lastN = all.length; ALR.found = all;
+    if (all.length) { const r = await alrApi('alert', { items: all }); ALR.msg = r.pushed ? `sent ${r.pushed} alert${r.pushed === 1 ? '' : 's'}` : (r.items ? 'new picks, but no phone wanted them (sports / quiet hours / daily cap)' : 'already sent today'); }
+    else ALR.msg = 'nothing in the zone right now';
+  } catch (e) { ALR.msg = `couldn't send: ${e.message}`; }
+  finally { ALR.scanning = false; if (APP.view === 'alerts') renderAlerts(); }
+}
+function renderAlerts() {
+  const a = alrSt(), on = Boolean(ALR.sub), hrs = [...Array(24).keys()];
+  const hl = h => h === 0 ? '12 AM' : h < 12 ? `${h} AM` : h === 12 ? '12 PM' : `${h - 12} PM`;
+  const hsel = (id, v) => `<select id="${id}" class="mono"><option value="">off</option>${hrs.map(h => `<option value="${h}"${v === h ? ' selected' : ''}>${hl(h)}</option>`).join('')}</select>`;
+  const inst = alrStandalone() ? '<div class="alr-ok">✅ Running as the installed app</div>'
+    : alrIOS() ? '<ol class="alr-steps"><li>Open this site in <b>Safari</b></li><li>Tap <b>Share</b> (the square with the arrow)</li><li>Tap <b>Add to Home Screen</b> → Add</li><li>Open <b>ModelCitizen</b> from your Home Screen and come back here to turn alerts on</li></ol>'
+    : `<div>${ALR.prompt ? '<button type="button" class="btn" id="alrInstall">📲 Install the app</button>' : 'In Chrome or Edge: menu ⋮ → <b>Install app</b> (phone: <b>Add to Home screen</b>).'}</div>`;
+  $('alrWrap').innerHTML = `
+  <div class="card stack alr">
+    <h2>📲 Get the app</h2>${inst}
+    <p class="muted">Same site with its own icon, full screen, and it can receive alerts. Updates show up by themselves.</p>
+  </div>
+  <div class="card stack alr">
+    <h2>🔔 Phone alerts</h2>
+    <p class="muted">A ping when a game total lands in the <b>betting zone</b> (model 58–75%, at least +3% over the book's no-vig %, model total far enough from the line), with the bet, price, model %, edge and units. Alerts only: nothing is bet for you.</p>
+    <div class="alr-row"><b>This device:</b> ${on ? '<span class="alr-ok">ON</span>' : '<span class="muted">off</span>'}
+      <button type="button" class="btn" id="alrToggle"${ALR.busy ? ' disabled' : ''}>${on ? 'Turn off' : '🔔 Turn on alerts'}</button>
+      ${on ? '<button type="button" class="btn ghost" id="alrTest">Send a test</button>' : ''}</div>
+    <div class="alr-row"><b>Sports:</b> ${ALR_SPORTS.map(sp => `<label class="alr-chk"><input type="checkbox" data-alrsp="${sp}"${a.sports.includes(sp) ? ' checked' : ''}> ${spLabel(sp)}</label>`).join('')}</div>
+    <div class="alr-row"><label class="alr-chk"><input type="checkbox" id="alrSides"${a.sides ? ' checked' : ''}> Also spread / moneyline edges (model 55–75%, +5% over the book)</label></div>
+    <div class="alr-row"><b>Quiet hours (ET):</b> ${hsel('alrQf', a.quietFrom)} to ${hsel('alrQt', a.quietTo)}</div>
+    <div class="alr-row"><b>Max alerts a day:</b> <select id="alrCap" class="mono">${[3, 5, 8, 12, 20].map(n => `<option${a.cap === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+    ${ALR.err ? `<div class="alr-err">${esc(ALR.err)}</div>` : ''}
+  </div>
+  <div class="card stack alr">
+    <h2>👀 Watcher</h2>
+    <p class="muted">The model runs on your device, so <b>one copy of the app has to stay open</b> to find the bets (a laptop tab left open overnight, or the app on a tablet on the charger). It checks the sports above every 20 min with free data and the server's saved lines: <b>0 Odds API credits</b>. Each pick goes out once a day to every device with alerts on.</p>
+    <div class="alr-row"><label class="alr-chk"><input type="checkbox" id="alrWatch"${a.watch ? ' checked' : ''}> Watch for picks while this page is open</label>
+      <button type="button" class="btn ghost" id="alrScan"${ALR.scanning ? ' disabled' : ''}>${ALR.scanning ? 'Checking…' : 'Check now'}</button></div>
+    <div class="muted">${ALR.last ? `Last check ${new Date(ALR.last).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${ALR.lastN} pick${ALR.lastN === 1 ? '' : 's'} · ${esc(ALR.msg)}` : 'Not checked yet'}</div>
+    ${ALR.found.map(x => `<div class="alr-item"><b>${esc(x.title)}</b><div class="muted">${esc(x.body)}</div></div>`).join('')}
+  </div>`;
+}
+function alrInit() {
+  alrInitSW().then(() => { if (APP.view === 'alerts') renderAlerts(); if (ALR.sub) alrApi('sub', { sub: ALR.sub.toJSON(), prefs: alrPrefs() }).catch(() => {}); });
+  addEventListener('beforeinstallprompt', e => { e.preventDefault(); ALR.prompt = e; if (APP.view === 'alerts') renderAlerts(); });
+  const w = $('alrWrap');
+  w.addEventListener('click', async e => {
+    const t = e.target;
+    if (t.closest('#alrInstall')) { ALR.prompt?.prompt(); ALR.prompt = null; return; }
+    if (t.closest('#alrScan')) { alrScan(true); renderAlerts(); return; }
+    if (t.closest('#alrTest')) { try { const r = await alrApi('test', { endpoint: ALR.sub.endpoint }); ALR.err = r.ok ? '' : 'The test didn\'t go through. Turn alerts off and on again.'; } catch (x) { ALR.err = x.message; } renderAlerts(); return; }
+    if (t.closest('#alrToggle')) { ALR.busy = true; ALR.err = ''; renderAlerts(); try { ALR.sub ? await alrDisable() : await alrEnable(); } catch (x) { ALR.err = x.message; } ALR.busy = false; renderAlerts(); }
+  });
+  w.addEventListener('change', e => {
+    const a = alrSt(), t = e.target;
+    if (t.dataset.alrsp) a.sports = ALR_SPORTS.filter(sp => sp === t.dataset.alrsp ? t.checked : a.sports.includes(sp));
+    else if (t.id === 'alrSides') a.sides = t.checked;
+    else if (t.id === 'alrWatch') a.watch = t.checked;
+    else if (t.id === 'alrQf' || t.id === 'alrQt') a[t.id === 'alrQf' ? 'quietFrom' : 'quietTo'] = t.value === '' ? null : +t.value;
+    else if (t.id === 'alrCap') a.cap = +t.value;
+    else return;
+    alrSavePrefs(); renderAlerts();
+  });
+  setTimeout(() => alrScan(), 45e3); setInterval(() => alrScan(), 60e3);
+  // a tapped alert opens /?view=slate&sport=NBA
+  const q = new URLSearchParams(location.search), qv = q.get('view'), qs = q.get('sport');
+  if (qs && SPORTS[qs] && qs !== APP.sport) setTimeout(() => document.querySelector(`#sportPills [data-sport="${qs}"]`)?.click(), 1200);
+  if (qv) setTimeout(() => document.querySelector(`#viewNav [data-view="${qv}"]`)?.click(), 1500);
 }
 function renderSlate() {
   const etDay = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'America/New_York' });
@@ -6797,7 +6957,7 @@ function glConsensus(sport, oe, swap) {
   out.provider = `${out.nBooks} books`;
   return out;
 }
-async function applyBookGameLines(sport, force = false) {
+async function applyBookGameLines(sport, force = false, serverOnly = false) {   // serverOnly: the alert watcher (never a paid pull)
   if ((!hasOdds() && !SERVER.on) || STORE.ol.gameLines === false || !GL_KEYS[sport]) return 0;
   let c = GL.data[sport];
   if (!c) { try { c = JSON.parse(localStorage.getItem(GL_CACHE_KEY) || '{}')[sport] || null; if (c) GL.data[sport] = c; } catch {} }
@@ -6806,7 +6966,7 @@ async function applyBookGameLines(sport, force = false) {
     const last = sv[sv.length - 1];
     if (!c || last.t > c.t) { c = GL.data[sport] = { t: last.t, list: last.list, server: true }; try { const all = JSON.parse(localStorage.getItem(GL_CACHE_KEY) || '{}'); all[sport] = c; localStorage.setItem(GL_CACHE_KEY, JSON.stringify(all)); } catch {} }
   }
-  if (hasOdds() && (force || !c || Date.now() - c.t > glTtl(sport))) {
+  if (!serverOnly && hasOdds() && (force || !c || Date.now() - c.t > glTtl(sport))) {
     try {
       const list = await olOddsGet(`${GL_KEYS[sport]}/odds`, { bookmakers: SHARP_SET, markets: isSoc(sport) ? 'h2h,totals' : 'h2h,spreads,totals', oddsFormat: 'american' }, 1800);   // shared: one device's pull serves the others for 30 min
       c = GL.data[sport] = { t: Date.now(), list };   // (newer than any server snapshot)
@@ -12290,10 +12450,12 @@ function bind() {
     if (APP.view === 'ratings') openRatings();
     if (APP.view === 'intl') openIntl();
     if (APP.view === 'coach') renderCoach();
+    if (APP.view === 'alerts') renderAlerts();
   });
   sbInit();
   intlInit();
   coachInit();
+  alrInit();
   try { calcTotCal(); } catch {}
   setInterval(() => { try { zoneBadge(); } catch {} }, 30e3);
   $('ttBody')?.addEventListener('click', e => { if (e.target.closest('#ttRun')) ttStart(); });

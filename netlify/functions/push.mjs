@@ -1,0 +1,69 @@
+// /api/push/* : phone alerts (Web Push). No env vars needed: the VAPID key pair is made on first use and kept in Blobs.
+//   GET  key      → public key for subscribing
+//   POST sub      { sub, prefs }  save/update a phone (prefs: sports[], sides, quietFrom, quietTo (ET hours), cap per day)
+//   POST unsub    { endpoint }
+//   POST test     { endpoint }    send a test alert to that phone
+//   POST alert    { items: [{ id, sport, kind: 'total'|'side', title, body, url }] }  sent by an open copy of the site
+//                 (the model runs in the browser); each id goes out once per day, filtered by every phone's prefs.
+import webpush from 'web-push';
+import { store, getJSON, sameSite, json } from './_shared.mjs';
+const MAX_ITEMS = 20;
+const etDay = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t);
+const etHour = t => +new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(t) % 24;
+const quiet = (p, h) => { const a = p?.quietFrom, b = p?.quietTo; if (!Number.isInteger(a) || !Number.isInteger(b) || a === b) return false; return a < b ? h >= a && h < b : h >= a || h < b; };
+async function keys(st) {
+  let k = await getJSON(st, 'push/vapid', null);
+  if (!k?.publicKey) { k = webpush.generateVAPIDKeys(); await st.setJSON('push/vapid', k); }
+  webpush.setVapidDetails('https://modelcitizenapp.netlify.app', k.publicKey, k.privateKey);
+  return k;
+}
+async function send(sub, payload) {
+  try { await webpush.sendNotification(sub, JSON.stringify(payload), { TTL: 3 * 3600 }); return 'ok'; }
+  catch (e) { return e.statusCode === 404 || e.statusCode === 410 ? 'gone' : 'err'; }
+}
+export default async (req) => {
+  const url = new URL(req.url), what = url.pathname.replace(/^.*\/api\/push\//, '');
+  if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
+  const st = await store(), k = await keys(st);
+  if (what === 'key') return json({ key: k.publicKey });
+  if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
+  const body = await req.json().catch(() => ({}));
+  const subs = await getJSON(st, 'push/subs', {});
+  if (what === 'sub') {
+    const s = body.sub; if (!s?.endpoint || !s?.keys?.p256dh) return json({ error: 'bad subscription' }, 400);
+    const p = body.prefs || {};
+    subs[s.endpoint] = { sub: s, t: Date.now(), prefs: { sports: Array.isArray(p.sports) ? p.sports.slice(0, 12).map(String) : ['NBA', 'NFL'], sides: Boolean(p.sides),
+      quietFrom: Number.isInteger(p.quietFrom) ? p.quietFrom : null, quietTo: Number.isInteger(p.quietTo) ? p.quietTo : null, cap: Math.max(1, Math.min(30, +p.cap || 8)) } };
+    if (Object.keys(subs).length > 200) return json({ error: 'too many phones' }, 400);
+    await st.setJSON('push/subs', subs); return json({ ok: true, phones: Object.keys(subs).length });
+  }
+  if (what === 'unsub') { delete subs[body.endpoint]; await st.setJSON('push/subs', subs); return json({ ok: true }); }
+  if (what === 'test') {
+    const s = subs[body.endpoint]; if (!s) return json({ error: 'this phone isn\'t subscribed' }, 404);
+    const r = await send(s.sub, { title: '🔔 ModelCitizenApp alerts are on', body: 'You\'ll get a ping when a bet hits the betting zone.', url: '/?view=slate' });
+    return json({ ok: r === 'ok', result: r });
+  }
+  if (what === 'alert') {
+    const now = Date.now(), day = etDay(now), h = etHour(now);
+    const items = (Array.isArray(body.items) ? body.items : []).slice(0, MAX_ITEMS).filter(x => x && x.id && x.title);
+    const sent = await getJSON(st, `push/sent/${day}`, { ids: {}, per: {} });
+    const fresh = items.filter(x => !sent.ids[x.id]);
+    let n = 0, gone = 0;
+    for (const x of fresh) {
+      sent.ids[x.id] = now;
+      for (const [ep, s] of Object.entries(subs)) {
+        const p = s.prefs || {};
+        if (p.sports?.length && !p.sports.includes(x.sport)) continue;
+        if (x.kind === 'side' && !p.sides) continue;
+        if (quiet(p, h)) continue;
+        const used = sent.per[ep] || 0; if (used >= (p.cap || 8)) continue;
+        const r = await send(s.sub, { title: String(x.title).slice(0, 90), body: String(x.body || '').slice(0, 220), url: x.url || '/?view=slate', tag: String(x.id).slice(0, 60) });
+        if (r === 'ok') { sent.per[ep] = used + 1; n++; } else if (r === 'gone') { delete subs[ep]; gone++; }
+      }
+    }
+    await st.setJSON(`push/sent/${day}`, sent); if (gone) await st.setJSON('push/subs', subs);
+    return json({ ok: true, items: fresh.length, pushed: n });
+  }
+  return json({ error: 'bad path' }, 400);
+};
+export const config = { path: '/api/push/*' };
