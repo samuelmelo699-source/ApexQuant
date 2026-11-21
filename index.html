@@ -528,6 +528,17 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 .sb-tbl td{padding:.3rem .4rem;border-bottom:1px solid var(--line);white-space:nowrap}.sb-tbl tr.miss td{background:rgba(251,113,133,.06)}
 @media (max-width:620px){.sb-sts{grid-template-columns:1fr}.sb-jb{top:24%;font-size:.78rem}.sb-tv{aspect-ratio:1/1;max-height:none}.sb-stage{top:20%;left:-8%;right:-8%;bottom:9%}.sb-slip{max-width:52%}.sb-lab span{display:none}.sb-v span{font-size:.68rem}.sb-dotwrap{grid-template-columns:1fr}.sb-dots{max-width:230px}.sb-r{grid-template-columns:1fr 84px 1fr}.sb-bug{font-size:.75rem}.sb-tick{display:none}.sb-slip{font-size:.68rem;padding:.3rem .5rem}.sb-mini{font-size:.66rem}}
 @media (prefers-reduced-motion:reduce){.sb-dot{animation:none;opacity:1}.sb-v i{transition:none}}
+  /* 🌏 international basketball */
+  .intl-glist { display: grid; gap: .4rem; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+  .intl-g { display: flex; flex-direction: column; align-items: flex-start; gap: .15rem; text-align: left; }
+  .intl-g.on { border-color: var(--green-d); background: rgba(16,185,129,.1); }
+  .intl-score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .5rem; }
+  .intl-big { font-size: 1.6rem; font-weight: 800; }
+  .intl-lines { display: grid; grid-template-columns: auto auto auto 1fr; gap: .35rem .5rem; align-items: center; margin-top: .45rem; }
+  .intl-tbl { width: 100%; border-collapse: collapse; } .intl-tbl th, .intl-tbl td { padding: .3rem .35rem; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .intl-tbl th { color: var(--muted); font-weight: 600; }
+  #view-intl .intl-tblwrap { overflow-x: auto; }
+  @media (max-width: 480px) { .intl-lines { grid-template-columns: auto 1fr; } .intl-big { font-size: 1.3rem; } }
 </style>
 </head>
 <body>
@@ -599,7 +610,9 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
     <div class="nav-more" id="navMore">
       <button type="button" class="nav-more-btn" id="navMoreBtn" aria-haspopup="true" aria-expanded="false"><span id="navMoreLabel">More</span> ▾</button>
       <div class="nav-menu hidden" id="navMenu" role="menu">
-        <div class="nav-menu-sep nav-menu-first"><span>Data &amp; model checks</span></div>
+        <div class="nav-menu-sep nav-menu-first"><span>Leagues without ESPN data</span></div>
+        <button type="button" data-view="intl" role="menuitem">🌏 B.League · KBL · NBL<small>model % from this season's scores</small></button>
+        <div class="nav-menu-sep"><span>Data &amp; model checks</span></div>
         <button type="button" data-view="recap" role="menuitem">📰 Daily Recap</button>
         <button type="button" data-view="tracker" role="menuitem">📐 Model Report</button>
         <button type="button" data-view="audit" role="menuitem">🛡️ Roster Audit</button>
@@ -1038,6 +1051,22 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <div id="auditBody"></div>
       <details class="inset"><summary class="b sm">ESPN request log</summary><div id="netLog" style="margin-top:.5rem"></div></details>
     </div>
+  </section>
+
+  <section id="view-intl" class="stack hidden">
+    <div class="card stack">
+      <div class="row between" style="gap:.5rem">
+        <h2 class="sm xb">🌏 International basketball</h2>
+        <div class="row" id="intlLgs" style="gap:.35rem">
+          <button type="button" data-lg="JPN">🇯🇵 B.League</button><button type="button" data-lg="KBL">🇰🇷 KBL</button><button type="button" data-lg="NBL">🇦🇺 NBL</button>
+        </div>
+      </div>
+      <p class="xs muted" style="margin:0">ESPN doesn't carry these leagues, so the model rates every team from this season's final scores (API-Sports, cached 6 h: about one request per league every 6 hours). It never uses the betting lines: type your book's lines to price them. No Odds API credits.</p>
+      <div class="row between xs"><span id="intlStatus" class="muted"></span><button type="button" id="intlRefresh">↻ Refresh scores</button></div>
+      <div id="intlGames"></div>
+    </div>
+    <div class="card stack" id="intlMatch"></div>
+    <div class="card"><details><summary class="b sm">📊 Team ratings</summary><div id="intlRatings" class="intl-tblwrap" style="margin-top:.5rem"></div></details></div>
   </section>
 
   <p class="note center">Model output only. Not betting advice. Lines and injuries come from ESPN's public API and can lag the books.</p>
@@ -3023,7 +3052,7 @@ function renderChrome() {
   document.querySelectorAll('[data-needs-props]').forEach(b => b.classList.toggle('hidden', !props));
   $('tdTabBtn').textContent = { NBA: '20+ points', NHL: 'Anytime goal',}[APP.sport] || 'Anytime TD';
   $('tickerCard').classList.toggle('hidden', APP.view !== 'sim');   // the game strip belongs to the Simulator only (owner, Nov 2026)
-  for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'tracker', 'audit']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
+  for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'tracker', 'audit', 'intl']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
   $('td30TabBtn').classList.toggle('hidden', APP.sport !== 'NBA');
   if (APP.tab === 'td30' && APP.sport !== 'NBA') APP.tab = 'summary';
   for (const t of ['summary', 'props', 'td', 'td30', 'roster']) $(`tab-${t}`).classList.toggle('hidden', t !== APP.tab);
@@ -6039,6 +6068,224 @@ async function apsOne(lg, fresh = false) {
   dbg.withLines = list.length;
   dbg.nextGame = [...games.values()].map(g => Date.parse(g.date)).filter(t => t > now).sort((a, b) => a - b)[0] || null;
   return { list, season, name: lg.name, dbg: { ...dbg, betNames: [...dbg.betNames].slice(0, 8), books: [...dbg.books].slice(0, 8) } };
+}
+/* =====================================================================
+   INTERNATIONAL BASKETBALL (🌏 page: B.League, KBL, NBL). ESPN doesn't cover these leagues, so the ratings come
+   from this season's final scores in API-Sports' games feed (through /api/apisports, cached 6 h on the server and
+   3 h in the browser: about 1 request per league per 6 h, plus a league lookup once a week). No odds requests and
+   no Odds API credits: the book's lines are typed in (or copied from a screenshot) and only used to price the bets.
+   Ratings: offense/defense per team, adjusted for every opponent and home court, pulled toward league average
+   (INTL_LAM games' worth) so a few early games can't make a team look elite. Blowouts are capped at INTL_CAP points
+   of margin without changing the game total. Live games: score so far + the pre-game scoring rate for the time left.
+   ===================================================================== */
+const INTL_LEAGUES = { JPN: { label: '🇯🇵 B.League', mins: 40 }, KBL: { label: '🇰🇷 KBL', mins: 40 }, NBL: { label: '🇦🇺 NBL', mins: 40 } };
+const INTL_KEY = 'apexquant.intl', INTL_TTL = 3 * 3600e3, INTL_LAM = 6, INTL_CAP = 30, INTL_SIMS = 20000;
+const INTL = { data: (() => { try { return JSON.parse(localStorage.getItem(INTL_KEY) || '{}'); } catch { return {}; } })(), busy: false, err: '', sel: null, R: {} };
+function intlSaveCache() { try { localStorage.setItem(INTL_KEY, JSON.stringify(INTL.data)); } catch {} }
+const intlSt = () => (STORE.intl ||= { lg: 'JPN', lines: {} });
+const intlFinal = g => (g.st === 'FT' || g.st === 'AOT') && Number.isFinite(g.hs) && Number.isFinite(g.as);
+
+// the league + this season's id in API-Sports (looked up once a week)
+async function intlLeague(sp) {
+  const c = INTL.data[sp];
+  if (c?.league && Date.now() - (c.leagueT || 0) < 7 * 864e5) return c.league;
+  const cfg = BOOKS_ONLY[sp].aps;
+  const lj = cfg.search ? await apsGet('leagues', { search: cfg.search }) : await apsGet('leagues', { country: cfg.country });
+  let ls = lj.response || [];
+  if (cfg.search) ls = ls.filter(l => (l.country?.name || '').toLowerCase() === cfg.country.toLowerCase());
+  ls = ls.filter(l => cfg.match.test(l.name || '') && !(cfg.skip && cfg.skip.test(l.name || '')));
+  const today = new Date().toISOString().slice(0, 10), cur = l => (l.seasons || []).find(x => x.start && x.end && x.start <= today && today <= x.end);
+  const lg = ls.find(cur) || ls[0];
+  if (!lg) throw new Error(`API-Sports doesn't list the ${BOOKS_ONLY[sp].name}.`);
+  const ss = (lg.seasons || []).slice().sort((a, b) => String(a.season).localeCompare(String(b.season)));
+  const league = { id: lg.id, name: lg.name, season: String((cur(lg) || ss[ss.length - 1] || {}).season || '') };
+  INTL.data[sp] = { ...(c || {}), league, leagueT: Date.now() };
+  return league;
+}
+async function intlFetch(sp, force = false) {
+  const c = INTL.data[sp];
+  if (!force && c?.games && Date.now() - c.t < INTL_TTL) return c;
+  const league = await intlLeague(sp);
+  const gj = await apsGet('games', { league: league.id, season: league.season, timezone: 'UTC' });
+  const games = (gj.response || []).map(g => ({ id: g.id, t: Date.parse(g.date), st: String(g.status?.short || ''),
+    h: g.teams?.home?.name, a: g.teams?.away?.name, hs: g.scores?.home?.total ?? null, as: g.scores?.away?.total ?? null })).filter(g => g.h && g.a && g.h !== g.a);
+  INTL.data[sp] = { ...INTL.data[sp], t: Date.now(), games };
+  intlSaveCache();
+  return INTL.data[sp];
+}
+
+// opponent- and home-adjusted ratings (ridge, alternating updates)
+function intlRatings(games) {
+  const fin = games.filter(intlFinal);
+  const teams = [...new Set(games.flatMap(g => [g.h, g.a]))].sort();
+  const O = {}, D = {}, n = {}, W = {}, L = {}, PF = {}, PA = {};
+  for (const t of teams) { O[t] = 0; D[t] = 0; n[t] = 0; W[t] = 0; L[t] = 0; PF[t] = 0; PA[t] = 0; }
+  for (const g of fin) {
+    n[g.h]++; n[g.a]++; PF[g.h] += g.hs; PA[g.h] += g.as; PF[g.a] += g.as; PA[g.a] += g.hs;
+    if (g.hs > g.as) { W[g.h]++; L[g.a]++; } else { W[g.a]++; L[g.h]++; }
+  }
+  if (fin.length < 8) return null;
+  const G = fin.map(g => { const tot = g.hs + g.as, m = clamp(g.hs - g.as, -INTL_CAP, INTL_CAP); return { h: g.h, a: g.a, hs: (tot + m) / 2, as: (tot - m) / 2 }; });
+  const mu = G.reduce((s, g) => s + g.hs + g.as, 0) / (2 * G.length);
+  let hca = 2.5;
+  for (let it = 0; it < 80; it++) {
+    const so = {}, sd = {};
+    for (const t of teams) { so[t] = 0; sd[t] = 0; }
+    for (const g of G) { so[g.h] += g.hs - mu - hca / 2 - D[g.a]; so[g.a] += g.as - mu + hca / 2 - D[g.h]; }
+    for (const t of teams) O[t] = so[t] / (n[t] + INTL_LAM);
+    for (const g of G) { sd[g.a] += g.hs - mu - hca / 2 - O[g.h]; sd[g.h] += g.as - mu + hca / 2 - O[g.a]; }
+    for (const t of teams) D[t] = sd[t] / (n[t] + INTL_LAM);
+    let r = 0; for (const g of G) r += (g.hs - g.as) - (O[g.h] + D[g.a] - O[g.a] - D[g.h]);
+    hca = (r + 2.5 * 20) / (G.length + 20);      // home edge from the data, pulled toward 2.5 (20 games' worth)
+  }
+  // spread of real results around the projections (real scores, not capped), with a floor
+  let em = 0, et = 0;
+  for (const g of fin) {
+    const pm = hca + O[g.h] + D[g.a] - O[g.a] - D[g.h], pt = 2 * mu + O[g.h] + D[g.a] + O[g.a] + D[g.h];
+    em += (g.hs - g.as - pm) ** 2; et += (g.hs + g.as - pt) ** 2;
+  }
+  const sdM = Math.max(10, 1.08 * Math.sqrt(em / fin.length)), sdT = Math.max(11, 1.08 * Math.sqrt(et / fin.length));
+  const rows = teams.map(t => ({ t, gp: n[t], w: W[t], l: L[t], ppg: n[t] ? PF[t] / n[t] : null, opp: n[t] ? PA[t] / n[t] : null, off: O[t], def: D[t], net: O[t] - D[t] }))
+    .sort((a, b) => b.net - a.net);
+  return { mu, hca, O, D, sdM, sdT, rows, n: fin.length };
+}
+const intlProj = (R, a, h) => ({ A: R.mu - R.hca / 2 + R.O[a] + R.D[h], H: R.mu + R.hca / 2 + R.O[h] + R.D[a] });
+
+// Monte Carlo (seeded per game + live state, so the same inputs always give the same numbers)
+function intlSim(key, P, R, live) {
+  let mA = P.A, mH = P.H, sM = R.sdM, sT = R.sdT;
+  if (live) { mA = live.as + P.A * live.f; mH = live.hs + P.H * live.f; sM *= Math.sqrt(live.f); sT *= Math.sqrt(live.f); }
+  const rng = mulberry32(hashStr(key)), gauss = () => { let u = 0; while (!u) u = rng(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng()); };
+  const m0 = mH - mA, t0 = mH + mA, otEdge = (P.H - P.A) / 8, simA = new Int16Array(INTL_SIMS), simH = new Int16Array(INTL_SIMS);
+  for (let i = 0; i < INTL_SIMS; i++) {
+    const m = m0 + sM * gauss(), t = t0 + sT * gauss();
+    let h = Math.round((t + m) / 2), a = Math.round((t - m) / 2);
+    if (live) { h = Math.max(h, live.hs); a = Math.max(a, live.as); }
+    if (h === a) {                                  // overtime: 5 more minutes, tilted a little to the better team
+      const base = Math.round((P.H + P.A) / 16); h += base; a += base;
+      const otm = Math.max(1, Math.round(Math.abs(otEdge + 4 * gauss()))) || 1;
+      if (rng() < normCdf(otEdge / 4)) h += otm; else a += otm;
+    }
+    simA[i] = a; simH[i] = h;
+  }
+  let hw = 0, sa = 0, sh = 0; for (let i = 0; i < INTL_SIMS; i++) { if (simH[i] > simA[i]) hw++; sa += simA[i]; sh += simH[i]; }
+  return { simA, simH, homeWin: hw / INTL_SIMS, mA: sa / INTL_SIMS, mH: sh / INTL_SIMS };
+}
+// win / push / lose counts for one bet off the sims
+function intlBet(S, test) { let w = 0, p = 0; for (let i = 0; i < INTL_SIMS; i++) { const r = test(S.simA[i], S.simH[i]); if (r > 0) w++; else if (r === 0) p++; } return { w: w / INTL_SIMS, p: p / INTL_SIMS, l: 1 - (w + p) / INTL_SIMS }; }
+const amImp = o => o > 0 ? 100 / (o + 100) : -o / (-o + 100), amDec = o => o > 0 ? 1 + o / 100 : 1 + 100 / -o;
+
+function intlTeamsOf(sp) { const d = INTL.data[sp]; return d?.games ? [...new Set(d.games.flatMap(g => [g.h, g.a]))].sort() : []; }
+async function openIntl(force = false) {
+  const sp = intlSt().lg;
+  renderIntl();
+  if (INTL.busy) return;
+  const d = INTL.data[sp];
+  if (!force && d?.games && Date.now() - d.t < INTL_TTL) return;
+  INTL.busy = true; INTL.err = ''; renderIntl();
+  try { await intlFetch(sp, force); }
+  catch (e) { INTL.err = /HTTP 500/.test(e.message) ? 'The server has no API-Sports key (APISPORTS_KEY in Netlify), so these leagues can\'t load.' : /HTTP/.test(e.message) && !SERVER.on ? 'This page needs the site\'s server (API-Sports), so it only works on the live site.' : e.message; }
+  INTL.busy = false; renderIntl();
+}
+function renderIntl() {
+  const st = intlSt(), sp = st.lg, d = INTL.data[sp];
+  document.querySelectorAll('#intlLgs [data-lg]').forEach(b => b.classList.toggle('pill-on', b.dataset.lg === sp));
+  const R = d?.games ? (INTL.R[sp] && INTL.R[sp].t === d.t ? INTL.R[sp].R : (INTL.R[sp] = { t: d.t, R: intlRatings(d.games) }).R) : null;
+  const fin = d?.games ? d.games.filter(intlFinal).length : 0;
+  $('intlStatus').innerHTML = INTL.busy ? 'Loading this season\'s scores…' : INTL.err ? `<span class="rose">${esc(INTL.err)}</span>`
+    : d?.games ? `${esc(d.league?.name || '')} ${esc(d.league?.season || '')} · ${fin} final scores · updated ${timeStr(new Date(d.t).toISOString())}${R ? ` · home edge ${R.hca.toFixed(1)} pts · league avg ${R.mu.toFixed(1)} per team` : ''}` : '';
+  $('intlRefresh').disabled = INTL.busy;
+  if (!d?.games) { $('intlGames').innerHTML = ''; $('intlMatch').innerHTML = ''; $('intlRatings').innerHTML = ''; return; }
+  if (!R) { $('intlGames').innerHTML = `<span class="muted xs">Not enough final scores yet (${fin}; needs 8) to rate the teams.</span>`; $('intlMatch').innerHTML = ''; $('intlRatings').innerHTML = ''; return; }
+  // games: live / today / next 36 h
+  const now = Date.now(), live = g => !intlFinal(g) && g.st !== 'NS' && g.t < now && now - g.t < 4 * 3600e3;
+  const list = d.games.filter(g => live(g) || (g.st === 'NS' && g.t > now - 3 * 3600e3 && g.t - now < 36 * 3600e3)).sort((a, b) => a.t - b.t).slice(0, 16);
+  $('intlGames').innerHTML = list.length ? `<div class="intl-glist">${list.map(g => { const P = intlProj(R, g.a, g.h);
+      return `<button type="button" class="intl-g${INTL.sel?.id === g.id ? ' on' : ''}" data-ig="${g.id}"><span><b>${esc(g.a)}</b> @ <b>${esc(g.h)}</b></span><span class="xs muted">${new Date(g.t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })} · model ${esc(P.H >= P.A ? g.h : g.a)} by ${Math.abs(P.H - P.A).toFixed(1)} · total ${(P.H + P.A).toFixed(1)}</span></button>`; }).join('')}</div>`
+    : '<span class="muted xs">No games in the next 36 hours. Pick any two teams below.</span>';
+  renderIntlMatch(sp, R);
+  $('intlRatings').innerHTML = `<table class="intl-tbl mono xs"><thead><tr><th>#</th><th style="text-align:left">Team</th><th>W-L</th><th>PPG</th><th>Opp</th><th title="points per game better than an average team on offense, after opponents">Off</th><th title="points per game allowed vs an average team (lower is better), after opponents">Def</th><th>Net</th></tr></thead><tbody>${R.rows.map((r, i) =>
+    `<tr><td>${i + 1}</td><td style="text-align:left">${esc(r.t)}</td><td>${r.w}-${r.l}</td><td>${r.ppg?.toFixed(1) ?? '—'}</td><td>${r.opp?.toFixed(1) ?? '—'}</td><td>${signed(r.off)}</td><td>${signed(r.def)}</td><td class="${r.net >= 0 ? 'green' : 'rose'}">${signed(r.net)}</td></tr>`).join('')}</tbody></table>
+    <p class="xs muted">Off/Def: points per game above or below an average team after adjusting for opponents and home court, pulled toward average by ${INTL_LAM} games' worth. Spread of results the sims use: margin ±${R.sdM.toFixed(1)}, total ±${R.sdT.toFixed(1)}.</p>`;
+}
+function renderIntlMatch(sp, R) {
+  const teams = intlTeamsOf(sp);
+  if (!INTL.sel || INTL.sel.sp !== sp || !teams.includes(INTL.sel.a) || !teams.includes(INTL.sel.h)) INTL.sel = { sp, id: null, a: teams[0], h: teams[1] };
+  const s = INTL.sel, key = s.id ? `g${s.id}` : `${s.a}@${s.h}`, Ls = (intlSt().lines[key] ||= {});
+  const opt = cur => teams.map(t => `<option${t === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
+  const P = intlProj(R, s.a, s.h);
+  const inp = (k, ph, w = 4.6) => `<input type="text" inputmode="decimal" data-il="${k}" value="${esc(Ls[k] ?? '')}" placeholder="${ph}" style="width:${w}rem">`;
+  // live state
+  const q = Ls.q || '', mins = INTL_LEAGUES[sp].mins, qLen = mins / 4;
+  let live = null, liveNote = '';
+  const las = num(Ls.as), lhs = num(Ls.hs);
+  if (q && las !== null && lhs !== null) {
+    const clk = String(Ls.clk || '').match(/^(\d{1,2})(?::(\d{1,2}))?$/), left = clk ? (+clk[1]) + (+(clk[2] || 0)) / 60 : (q === 'HT' ? 0 : null);
+    const rem = q === 'HT' ? mins / 2 : left === null ? null : Math.max(0, (4 - +q) * qLen + Math.min(left, qLen));
+    if (rem !== null) { live = { as: las, hs: lhs, f: rem / mins }; liveNote = `${rem.toFixed(1)} min left`; }
+  }
+  const S = intlSim(`${key}|${live ? `${live.as}-${live.hs}-${live.f.toFixed(4)}` : 'pre'}`, P, R, live);
+  const L = { sp: num(Ls.sp), spA: num(Ls.spA), spH: num(Ls.spH), tot: num(Ls.tot), o: num(Ls.o), u: num(Ls.u), mlA: num(Ls.mlA), mlH: num(Ls.mlH) };
+  const rows = [];
+  const add = (mkt, pick, r, price, other) => {
+    if (price === null || !(Math.abs(price) >= 100)) return;
+    const nonPush = r.w + r.l, pm = nonPush ? r.w / nonPush : 0, be = amImp(price);
+    const fair = other !== null && Math.abs(other) >= 100 ? be / (be + amImp(other)) : be;
+    rows.push({ mkt, pick, pm, push: r.p, price, fair, edge: pm - fair, ev: r.w * (amDec(price) - 1) - r.l });
+  };
+  if (L.sp !== null) {   // home spread as typed (e.g. -7.5)
+    add('Spread', `${s.a} ${signed(-L.sp)}`, intlBet(S, (a, h) => Math.sign(a - L.sp - h)), L.spA, L.spH);
+    add('Spread', `${s.h} ${signed(L.sp)}`, intlBet(S, (a, h) => Math.sign(h + L.sp - a)), L.spH, L.spA);
+  }
+  if (L.tot !== null) {
+    add('Total', `Over ${L.tot}`, intlBet(S, (a, h) => Math.sign(a + h - L.tot)), L.o, L.u);
+    add('Total', `Under ${L.tot}`, intlBet(S, (a, h) => Math.sign(L.tot - a - h)), L.u, L.o);
+  }
+  add('Moneyline', `${s.a} ML`, { w: 1 - S.homeWin, p: 0, l: S.homeWin }, L.mlA, L.mlH);
+  add('Moneyline', `${s.h} ML`, { w: S.homeWin, p: 0, l: 1 - S.homeWin }, L.mlH, L.mlA);
+  rows.sort((x, y) => y.edge - x.edge);
+  const mErr = Math.sqrt(0.25 / INTL_SIMS);
+  const mm = S.mH - S.mA, warn = [];
+  if (L.sp !== null && Math.abs(mm + L.sp) > 6) warn.push(`model margin ${s.h} ${signed(mm)} vs the book's ${signed(-L.sp)}`);
+  if (L.tot !== null && Math.abs(S.mH + S.mA - L.tot) > 10) warn.push(`model total ${(S.mH + S.mA).toFixed(1)} vs the book's ${L.tot}`);
+  $('intlMatch').innerHTML = `
+    <div class="row" style="gap:.4rem"><label class="xs muted">Away <select data-is="a">${opt(s.a)}</select></label><span class="muted">@</span><label class="xs muted">Home <select data-is="h">${opt(s.h)}</select></label></div>
+    <div class="intl-score">
+      <div><div class="xs muted">${esc(s.a)}</div><div class="intl-big">${S.mA.toFixed(1)}</div><div class="xs">Win ${pct(1 - S.homeWin)}</div></div>
+      <div class="center xs muted">${live ? `<span class="amber b">LIVE</span> ${las}–${lhs} · ${liveNote}<br>` : 'Pre-game<br>'}${esc(s.h)} ${signed(mm)} · total ${(S.mH + S.mA).toFixed(1)}</div>
+      <div style="text-align:right"><div class="xs muted">${esc(s.h)}</div><div class="intl-big">${S.mH.toFixed(1)}</div><div class="xs">Win ${pct(S.homeWin)}</div></div>
+    </div>
+    <details class="inset" id="intlLive"${live || Ls.q || Ls.as || Ls.hs || INTL.liveOpen ? ' open' : ''}><summary class="b sm">⏱ Game in progress</summary>
+      <div class="row" style="margin-top:.5rem;gap:.4rem"><span class="xs muted">Score</span>${inp('as', s.a.slice(0, 10), 4)}<span class="muted">–</span>${inp('hs', s.h.slice(0, 10), 4)}
+        <select data-il="q"><option value="">Not started</option>${['1', '2', '3', '4'].map(x => `<option value="${x}"${q === x ? ' selected' : ''}>Q${x}</option>`).join('')}<option value="HT"${q === 'HT' ? ' selected' : ''}>Halftime</option></select>
+        ${inp('clk', 'clock 5:18', 5.2)}</div>
+      <p class="xs muted" style="margin:.4rem 0 0">Type the clock as shown on your book (time left in the quarter). The model adds the pre-game scoring rate for the time left; it doesn't chase the pace so far.</p>
+    </details>
+    <div class="inset"><div class="b sm">Your book's lines <span class="xs muted">(only used to price the bets)</span></div>
+      <div class="intl-lines">
+        <span class="xs muted">${esc(s.h)} spread</span>${inp('sp', '-7.5')}<span class="xs muted">price ${esc(s.a)}/${esc(s.h)}</span><span>${inp('spA', '-115')} ${inp('spH', '-115')}</span>
+        <span class="xs muted">Total</span>${inp('tot', '172.5')}<span class="xs muted">price over/under</span><span>${inp('o', '-117')} ${inp('u', '-117')}</span>
+        <span class="xs muted">Moneyline</span><span></span><span class="xs muted">${esc(s.a)}/${esc(s.h)}</span><span>${inp('mlA', '+250')} ${inp('mlH', '-345')}</span>
+      </div></div>
+    ${warn.length ? `<div class="banner warn xs">Big gap: ${esc(warn.join('; '))}. The model never uses the lines, so a gap like this usually means the ratings are missing something (injuries, roster changes, early-season data), not that the book is wrong.</div>` : ''}
+    ${rows.length ? `<table class="intl-tbl mono xs"><thead><tr><th style="text-align:left">Bet</th><th>Model</th><th>Price</th><th title="the book's no-vig % (both prices typed) or break-even %">Book</th><th>Edge</th><th>EV / $1</th></tr></thead><tbody>${rows.map(r =>
+      `<tr><td style="text-align:left">${esc(r.pick)}</td><td>${pct(r.pm)}${r.push > 0.001 ? ` <span class="muted">push ${pct(r.push)}</span>` : ''}</td><td>${fmtOdds(r.price)}</td><td>${pct(r.fair)}</td><td class="${r.edge > mErr ? 'green' : r.edge < -mErr ? 'rose' : 'muted'}">${signed(r.edge * 100)}%${Math.abs(r.edge) <= 2 * mErr ? ' ~noise' : ''}</td><td class="${r.ev > 0 ? 'green' : 'rose'}">$${r.ev.toFixed(3)}</td></tr>`).join('')}</tbody></table>
+      <p class="xs muted">Model % leaves out pushes. Edge = model % minus the book's no-vig % (or break-even % when only one price is typed). ±${(mErr * 100).toFixed(1)}% is Monte Carlo error. ${INTL_SIMS.toLocaleString()} sims.</p>`
+      : '<p class="xs muted">Type the lines from your book to see model % against each price.</p>'}`;
+}
+function intlInit() {
+  $('intlLgs').addEventListener('click', e => { const b = e.target.closest('[data-lg]'); if (!b) return; intlSt().lg = b.dataset.lg; INTL.sel = null; save(); openIntl(); });
+  $('intlRefresh').addEventListener('click', () => openIntl(true));
+  $('intlMatch').addEventListener('toggle', e => { if (e.target.id === 'intlLive') INTL.liveOpen = e.target.open; }, true);
+  $('intlGames').addEventListener('click', e => { const b = e.target.closest('[data-ig]'); if (!b) return; const g = INTL.data[intlSt().lg]?.games.find(x => String(x.id) === b.dataset.ig); if (!g) return;
+    INTL.sel = { sp: intlSt().lg, id: g.id, a: g.a, h: g.h }; renderIntl(); $('intlMatch').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $('intlMatch').addEventListener('change', e => {
+    const t = e.target;
+    if (t.dataset.is) { INTL.sel = { ...INTL.sel, id: null, [t.dataset.is]: t.value }; renderIntl(); return; }
+    if (t.dataset.il) { const s = INTL.sel, key = s.id ? `g${s.id}` : `${s.a}@${s.h}`; const o = (intlSt().lines[key] ||= {}); o[t.dataset.il] = t.value.trim(); o._t = Date.now(); save(); renderIntl(); }
+  });
+  // old saved lines (over a week) are dropped
+  const ln = intlSt().lines; for (const k of Object.keys(ln)) if (ln[k]?._t && Date.now() - ln[k]._t > 7 * 864e5) delete ln[k];
 }
 async function booksOnlyKey(sp) {
   const c = STORE.boKeys?.[sp];
@@ -11510,8 +11757,10 @@ function bind() {
     if (APP.view === 'recap') { renderRecap(); gradeAll(false).then(renderRecap); }
     if (APP.view === 'tracker') { updateGameCloses(); renderTracker(); renderReport(); gradeAll(false); }
     if (APP.view === 'ratings') openRatings();
+    if (APP.view === 'intl') openIntl();
   });
   sbInit();
+  intlInit();
   $('viewSelect').addEventListener('change', e => document.querySelector(`#viewNav [data-view="${e.target.value}"]`)?.click());
   $('tabSelect').addEventListener('change', e => document.querySelector(`#simTabs [data-tab="${e.target.value}"]`)?.click());
   $('simTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { APP.tab = b.dataset.tab; renderChrome(); if (['props', 'td', 'td30'].includes(b.dataset.tab)) { refreshPlayerViews(); autoFillSoon(); } } });

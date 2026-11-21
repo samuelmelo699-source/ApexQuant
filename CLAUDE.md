@@ -40,7 +40,7 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 7. **Commits:** authored by whoever is doing the work. Don't put anyone's email address in files.
 
 ## How the code is organized (`index.html`)
-- Module prefixes: `SB` (Sim Breakdown), `SBN` (its NBA game engine), `AN` (Analyze), `TS` (Player Lab), `SC` (Schedules), `MS`/`MSN` (Matchup Sheet), `OL` (Prop Outliers), `OLQ` (`olOddsGet` dedupe), `PA` (Prop Analyzer), `GL`/`GLO` (moneyline outliers, switched off with `GLO_OFF`), `PRED` (prediction log), `GR` (finals/grading), `FS` (First Basket). `SGP` (Sim Breakdown same-game parlay), `SPL` (Why panel splits), `CLIP` (Sim Breakdown video export).
+- Module prefixes: `INTL` (🌏 B.League · KBL · NBL page, under More), `SB` (Sim Breakdown), `SBN` (its NBA game engine), `AN` (Analyze), `TS` (Player Lab), `SC` (Schedules), `MS`/`MSN` (Matchup Sheet), `OL` (Prop Outliers), `OLQ` (`olOddsGet` dedupe), `PA` (Prop Analyzer), `GL`/`GLO` (moneyline outliers, switched off with `GLO_OFF`), `PRED` (prediction log), `GR` (finals/grading), `FS` (First Basket). `SGP` (Sim Breakdown same-game parlay), `SPL` (Why panel splits), `CLIP` (Sim Breakdown video export).
 - `simulate(ev, P)` is seeded (`mulberry32(hashStr(eventId))`) and returns win %, medians, projections, and every sim's score (`simA` / `simH`).
 - `playerMarkets(ev, sim)` gives per-player projections (`nba_pts`, `nba_reb`, `nba_ast`, `nba_3pm`, `nba_stl`, `nba_blk`, …).
 - Views are listed in arrays like `for (const v of ['sim','slate',…,'breakdown',…])`. A new tab needs its section, a nav button, an entry in those arrays, the ticker-hidden list if relevant, and a viewNav handler.
@@ -48,6 +48,11 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 
 ## 🧪 Player Lab line tools (Nov 2026)
 - Line stepper (−/+ and typed) plus a slider (`#tsLineR`, re-renders on release) and a **📶 Line ladder** (`ladder` in `renderTesting`): 9 lines around the current one (step 0.5, or 1 for lines ≥ 20, 5 for ≥ 60) with L5 / L10 / L20 / Season (and Filtered when filters are on) hit rates for the chosen side, plus the model's % at that line (`probAtLine`); tap a row (`data-tsladder`) to use that line. The book's line is tagged.
+
+## 🌏 International basketball (B.League, KBL, NBL) — Nov 2026
+- Under **More → 🌏 B.League · KBL · NBL** (`view-intl`, `openIntl`, `renderIntl`). ESPN doesn't carry these leagues, so ratings come from this season's final scores in API-Sports' `games` feed via `/api/apisports` (server cache 6 h, browser cache 3 h in `apexquant.intl`; league lookup once a week): about 1 API-Sports request per league per 6 h. **No odds requests and no Odds API credits**: the user types the book's lines (saved per game in `STORE.intl.lines`).
+- `intlRatings`: offense/defense per team, opponent- and home-adjusted (ridge, `INTL_LAM` = 6 games pulled toward average), home edge fitted and pulled toward 2.5, blowouts capped at 30 without changing the total; result spread (`sdM`/`sdT`) from real residuals ×1.08 with floors 10/11. Needs 8+ final scores.
+- `intlSim`: 20,000 seeded sims; live games = score so far + pre-game rate × time left (quarter + clock typed in), spread scaled by √(time left). Model % never uses the lines; edge = model % − no-vig book %. A "Big gap" warning shows when the model is 6+ pts off the spread or 10+ off the total.
 
 ## Same-game parlay, splits, export clip (Nov 2026)
 - **🧩 Same-game parlay** (Sim Breakdown): game legs are read off each sim's score; player legs keep the model's own % (`probAtLine`) and are tied to the sim through a Gaussian copula (`SGP_LOAD` = lean on team score / margin, `sgpRho` = links: same player, QB→receivers, shared touches). Book price is typed by the user; 0 Odds API calls. "Combos the sims like" = 2-leg pairs with the biggest lift (same-player pairs skipped).
