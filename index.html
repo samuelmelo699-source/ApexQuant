@@ -6547,10 +6547,10 @@ function renderCoach() {
       <div class="ck-explain">
         <div class="b sm">What this means</div>
         <ul>
-          <li>You're risking <b>${stake !== null ? `${usd(stake)} (${stakeU.toFixed(2)} units)` : 'your stake'}</b>${win !== null ? ` to win <b>${usd(win)}</b>` : ''}. Every leg has to win.</li>
-          <li>At these odds it should hit about <b>${Math.round(P.bookP * 100)} times in 100</b>${P.n > 1 ? `, and miss ${Math.round((1 - P.bookP) * 100)}` : ''}. Losing 10 in a row happens ${pct(lose10, 0)} of the time, so size it so that's OK.</li>
+          <li>You're risking <b>${stake !== null ? `${usd(stake)} (${stakeU.toFixed(2)} units)` : 'your stake'}</b>${win !== null ? ` to win <b>${usd(win)}</b>` : ''}.${P.n > 1 ? ' Every leg has to win.' : ''}</li>
+          <li>At these odds it should hit about <b>${Math.round(P.bookP * 100)} times in 100</b>${P.n > 1 ? `, and miss ${Math.round((1 - P.bookP) * 100)}` : ''}. Losing 10 in a row happens ${lose10 < 0.01 ? 'less than 1%' : pct(lose10, 0)} of the time, so size it so that's OK.</li>
           <li>The book keeps about <b>${Math.max(0, -P.noEdgeEV * 100).toFixed(1)}¢ of every $1</b> on this ${P.n > 1 ? 'parlay' : 'bet'} if you have no edge${P.n > 1 ? `: each leg's ~4.5% cut multiplies (1 leg ≈ 4.5¢, ${P.n} legs ≈ ${Math.max(0, -P.noEdgeEV * 100).toFixed(0)}¢)` : ''}.</li>
-          ${P.myP !== null ? `<li>With <b>your</b> chances, all ${P.n} hit ${pct(P.myP, 1)} of the time → <b class="${P.myEV >= 0 ? 'green' : 'rose'}">${P.myEV >= 0 ? '+' : '−'}${(Math.abs(P.myEV) * 100).toFixed(1)}¢ per $1</b> (${P.myEV >= 0 ? 'positive: a real edge if your % are honest' : 'negative: the price is worse than your own read'}). Legs from the same game move together, so this is only a rough number for same-game parlays.</li>`
+          ${P.myP !== null ? `<li>With <b>your</b> chances, ${P.n > 1 ? `all ${P.n} hit` : 'it hits'} ${pct(P.myP, 1)} of the time → <b class="${P.myEV >= 0 ? 'green' : 'rose'}">${P.myEV >= 0 ? '+' : '−'}${(Math.abs(P.myEV) * 100).toFixed(1)}¢ per $1</b> (${P.myEV >= 0 ? 'positive: a real edge if your % are honest' : 'negative: the price is worse than your own read'}).${P.n > 1 ? ' Legs from the same game move together, so this is only a rough number for same-game parlays.' : ''}</li>`
             : `<li>Add <b>your win %</b> for every leg (from the model, e.g. 66 for Under 191.5) to see if the price is actually good.</li>`}
         </ul>
       </div>
