@@ -610,6 +610,11 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .ck-learn p { font-size: .82rem; color: #cbd5e1; margin: .4rem 0 0; line-height: 1.45; }
   .ck-help { border: 1px solid var(--line-2); border-radius: .65rem; padding: .55rem .65rem; color: #cbd5e1; }
   @media (max-width: 480px) { .ck-bank { grid-template-columns: 1fr 1fr; } .ck-bank label:first-child { grid-column: 1 / -1; } .ck-big b { font-size: 1.05rem; } .ck-leg, .ck-lh { grid-template-columns: 1fr 4.2rem 3.6rem 1.8rem; } }
+  .tt-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; } .tt-tiles > div, .tt-b > div { background: #111a2b; border: 1px solid var(--line); border-radius: .6rem; padding: .45rem; display: flex; flex-direction: column; gap: .1rem; }
+  .tt-tiles b { font-size: 1.15rem; } .tt-b { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+  .tt-v { margin: 0; padding-left: 1.1rem; font-size: .82rem; color: #cbd5e1; } .tt-v li + li { margin-top: .25rem; }
+  .tt-p { display: flex; flex-wrap: wrap; gap: .3rem .8rem; font-size: .78rem; }
+  @media (max-width: 480px) { .tt-tiles { grid-template-columns: 1fr 1fr; } }
 </style>
 </head>
 <body>
@@ -1111,6 +1116,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <div class="xs" id="rcStatus"></div>
       <div id="rcBody" class="stack"></div>
     </div>
+      <div class="card stack" id="ttCard"><h2 class="sm xb">🎯 Totals check (NBA · NFL)</h2><div id="ttBody" class="stack"></div></div>
   </section>
 
   <!-- ===================== AUDIT ===================== -->
@@ -11528,7 +11534,7 @@ function logPredictions(sims = APP.simCache.values()) {
     const spH = byKey('sp', 'home'), spA = byKey('sp', 'away');
     if (spH && spA && spH.line !== null && spH.line !== undefined) { const pr = real && spH.odds && spA.odds; up({ k: `${ev.sport}:${ev.eventId}:sp`, kind: 'game', mkt: 'sp', lab: MARKET_NAMES[ev.sport][0], sideKey: 'home', line: spH.line, p: spH.pNoPush, pm: pr ? spH.nv ?? devig(spH.odds, spA.odds) : null, oA: pr ? spH.odds : null, oB: pr ? spA.odds : null }); }
     const ov = byKey('tot', 'over'), un = byKey('tot', 'under');
-    if (ov && un && ov.line !== null && ov.line !== undefined) { const pr = real && ov.odds && un.odds; up({ k: `${ev.sport}:${ev.eventId}:tot`, kind: 'game', mkt: 'tot', lab: MARKET_NAMES[ev.sport][1], sideKey: 'over', line: ov.line, p: ov.pNoPush, pm: pr ? ov.nv ?? devig(ov.odds, un.odds) : null, oA: pr ? ov.odds : null, oB: pr ? un.odds : null }); }
+    if (ov && un && ov.line !== null && ov.line !== undefined) { const pr = real && ov.odds && un.odds; up({ k: `${ev.sport}:${ev.eventId}:tot`, kind: 'game', mkt: 'tot', lab: MARKET_NAMES[ev.sport][1], sideKey: 'over', line: ov.line, p: ov.pNoPush, mt: +(sim.avgAway + sim.avgHome).toFixed(1), pm: pr ? ov.nv ?? devig(ov.odds, un.odds) : null, oA: pr ? ov.odds : null, oB: pr ? un.odds : null }); }
     for (const r of sim.players || []) {
       const market = r.market;
       if (r.binary) {
@@ -11596,6 +11602,124 @@ function edgeBet(r, thr) {
   const best = cand.sort((a, b) => b.ev - a.ev)[0];
   if (!best || best.ev * 100 < thr) return null;
   return { ...best, profit: r.y === best.win ? payout(best.odds) : -1 };
+}
+/* =====================================================================
+   🎯 TOTALS CHECK (Model Report, NFL + NBA, owner Nov 2026: sides look good, totals don't).
+   Part 1 replays this season day by day: before each game day, rate every team from the finals before it (same ridge
+   method as fetchResultsRatings, no prior, no injuries/pace) and compare the ratings' total with the real final.
+   Part 2 reads the prediction log (what the full model said before each game, graded): which side of the total it
+   leaned, how that went, and (from Nov 2026 on) its own projected total vs the final. Never uses betting lines.
+   ===================================================================== */
+const TT = { res: {}, busy: false };
+function ttFit(games, sport, mu) {
+  const cfg = SPORTS[sport], cap = { NFL: 28, NBA: 30 }[sport], lam = cfg.shrinkG;
+  const G = games.map(g => { let { hs, as } = g; if (Math.abs(hs - as) > cap) { const T = hs + as, m = Math.sign(hs - as) * cap; hs = (T + m) / 2; as = (T - m) / 2; }
+    return { h: g.h, a: g.a, hs, as, hh: g.neutral ? 0 : cfg.hfa / 2 }; });
+  const ids = [...new Set(G.flatMap(g => [g.h, g.a]))], O = {}, D = {}, N = {};
+  for (const i of ids) { O[i] = 0; D[i] = 0; N[i] = 0; }
+  for (const g of G) { N[g.h]++; N[g.a]++; }
+  for (let it = 0; it < 60; it++) {
+    const so = {}, sd = {}; for (const i of ids) { so[i] = 0; sd[i] = 0; }
+    for (const g of G) { so[g.h] += g.hs - mu - g.hh + D[g.a]; so[g.a] += g.as - mu + g.hh + D[g.h]; sd[g.a] += mu + O[g.h] + g.hh - g.hs; sd[g.h] += mu + O[g.a] - g.hh - g.as; }
+    for (const i of ids) { O[i] = 0.5 * O[i] + 0.5 * so[i] / (N[i] + lam); D[i] = 0.5 * D[i] + 0.5 * sd[i] / (N[i] + lam); }
+  }
+  return { O, D };
+}
+async function ttRun(sport) {
+  const evs = await seasonResultEvents(sport), games = [];
+  for (const ev of evs) {
+    if (ev.season?.type === 1) continue;
+    const comp = ev.competitions?.[0]; if (!comp || !(ev.status?.type?.completed || ev.status?.type?.state === 'post')) continue;
+    const h = comp.competitors?.find(c => c.homeAway === 'home'), a = comp.competitors?.find(c => c.homeAway === 'away');
+    const hs = num(h?.score?.value ?? h?.score), as = num(a?.score?.value ?? a?.score);
+    if (!h?.team?.id || !a?.team?.id || hs === null || as === null) continue;
+    games.push({ t: Date.parse(ev.date), day: etDayOf(new Date(ev.date)), h: String(h.team.id), a: String(a.team.id), ha: h.team.abbreviation, aa: a.team.abbreviation, hs, as, neutral: Boolean(comp.neutralSite), ot: (comp.status?.period ?? ev.status?.period ?? 0) > (sport === 'NFL' ? 4 : 4) });
+  }
+  games.sort((x, y) => x.t - y.t);
+  const days = [...new Set(games.map(g => sport === 'NFL' ? `${Math.floor((g.t - games[0].t + 2 * 864e5) / (7 * 864e5))}` : g.day))];
+  const keyOf = g => sport === 'NFL' ? `${Math.floor((g.t - games[0].t + 2 * 864e5) / (7 * 864e5))}` : g.day;
+  const minPrior = sport === 'NFL' ? 48 : 120;   // start once each team has ~3 NFL / ~8 NBA games
+  const rows = [];
+  for (const d of days) {
+    const before = games.filter(g => keyOf(g) < d && keyOf(g) !== d && g.t < games.find(x => keyOf(x) === d).t), today = games.filter(g => keyOf(g) === d);
+    if (before.length < minPrior) continue;
+    const mu = before.reduce((s, g) => s + g.hs + g.as, 0) / (2 * before.length), { O, D } = ttFit(before, sport, mu);
+    for (const g of today) {
+      if (O[g.h] === undefined || O[g.a] === undefined) continue;
+      const pred = 2 * mu + O[g.h] + O[g.a] - D[g.h] - D[g.a];
+      rows.push({ ...g, pred, mu2: 2 * mu, act: g.hs + g.as });
+    }
+  }
+  const n = rows.length; if (!n) return { sport, n: 0, games: games.length };
+  const mean = f => rows.reduce((s, r) => s + f(r), 0) / n;
+  const bias = mean(r => r.pred - r.act), mae = mean(r => Math.abs(r.pred - r.act)), maeLg = mean(r => Math.abs(r.mu2 - r.act));
+  const px = mean(r => r.pred), ay = mean(r => r.act);
+  let sxy = 0, sxx = 0; for (const r of rows) { sxy += (r.pred - px) * (r.act - ay); sxx += (r.pred - px) ** 2; }
+  const slope = sxx ? sxy / sxx : null, over = rows.filter(r => r.act > r.pred).length / n;
+  // by size of the predicted total (low / mid / high thirds) and by month / week
+  const srt = rows.slice().sort((a, b) => a.pred - b.pred), third = k => srt.slice(Math.floor(k * n / 3), Math.floor((k + 1) * n / 3));
+  const grp = arr => arr.length ? { n: arr.length, pred: arr.reduce((s, r) => s + r.pred, 0) / arr.length, act: arr.reduce((s, r) => s + r.act, 0) / arr.length } : null;
+  const buckets = [0, 1, 2].map(k => grp(third(k)));
+  const byPer = new Map(); for (const r of rows) { const k = sport === 'NFL' ? `Week ${+keyOf(r) + 1}` : new Date(r.t).toLocaleDateString('en-US', { month: 'short', timeZone: 'America/New_York' }) + (new Date(r.t).getDate() <= 15 ? ' 1–15' : ' 16–31'); if (!byPer.has(k)) byPer.set(k, []); byPer.get(k).push(r); }
+  const periods = [...byPer].map(([k, a]) => ({ k, ...grp(a) }));
+  const otShare = rows.filter(r => r.ot).length / n;
+  return { sport, n, games: games.length, bias, mae, maeLg, slope, over, buckets, periods, otShare, at: Date.now() };
+}
+// what the full model said before each game (prediction log), graded
+function ttLog(sport) {
+  const L = PRED.list.filter(r => r.sport === sport && r.mkt === 'tot' && (r.y === 0 || r.y === 1));
+  if (!L.length) return null;
+  const lean = L.map(r => ({ over: r.p >= 0.5, hit: (r.p >= 0.5) === (r.y === 1), p: r.p, mt: r.mt, line: r.line, fin: num(r.act), strong: Math.abs(r.p - 0.5) >= 0.1 }));
+  const o = lean.filter(x => x.over), u = lean.filter(x => !x.over), s = lean.filter(x => x.strong);
+  const withT = lean.filter(x => Number.isFinite(x.mt) && Number.isFinite(x.fin));
+  return { n: L.length, overShare: o.length / L.length, overHit: o.length ? o.filter(x => x.hit).length / o.length : null, nO: o.length,
+    underHit: u.length ? u.filter(x => x.hit).length / u.length : null, nU: u.length, strongHit: s.length ? s.filter(x => x.hit).length / s.length : null, nS: s.length,
+    avgP: L.reduce((a, r) => a + Math.max(r.p, 1 - r.p), 0) / L.length, hit: lean.filter(x => x.hit).length / L.length,
+    nT: withT.length, biasT: withT.length ? withT.reduce((a, x) => a + x.mt - x.fin, 0) / withT.length : null,
+    sides: ['ml', 'sp'].map(m => { const A = PRED.list.filter(r => r.sport === sport && r.mkt === m && (r.y === 0 || r.y === 1)); return { m, n: A.length, hit: A.length ? A.filter(r => (r.p >= 0.5) === (r.y === 1)).length / A.length : null }; }) };
+}
+async function ttStart() {
+  if (TT.busy) return; TT.busy = true; renderTT();
+  for (const sp of ['NBA', 'NFL']) { try { TT.res[sp] = await ttRun(sp); } catch (e) { TT.res[sp] = { sport: sp, err: e.message }; } renderTT(); }
+  TT.busy = false; renderTT();
+}
+function renderTT() {
+  const el = $('ttBody'); if (!el) return;
+  const f1 = x => x == null ? '—' : x.toFixed(1), sg = x => x == null ? '—' : `${x >= 0 ? '+' : ''}${x.toFixed(1)}`;
+  const verdict = R => {
+    const out = [];
+    if (Math.abs(R.bias) >= 2) out.push(`Totals run <b>${R.bias > 0 ? 'high' : 'low'} by ${Math.abs(R.bias).toFixed(1)} pts</b> on average → the model leans ${R.bias > 0 ? 'over' : 'under'} too often.`);
+    else out.push(`No real bias (${sg(R.bias)} pts): it isn't stuck leaning one way.`);
+    if (R.slope != null && R.slope < 0.75) out.push(`Slope ${R.slope.toFixed(2)}: the ratings' total differences are <b>too wide</b>. When it calls a high- or low-scoring game, reality lands closer to average, so big total edges are mostly noise.`);
+    else if (R.slope != null && R.slope > 1.25) out.push(`Slope ${R.slope.toFixed(2)}: total differences are <b>too narrow</b>: real high/low games are more extreme than it predicts (pace).`);
+    else if (R.slope != null) out.push(`Slope ${R.slope.toFixed(2)}: the spread of totals is about right.`);
+    if (R.mae >= R.maeLg - 0.2) out.push(`It misses by ${f1(R.mae)} pts per game vs ${f1(R.maeLg)} for "just guess the league average": the ratings <b>add almost nothing</b> on totals yet. Need bigger edges before betting them.`);
+    else out.push(`It beats "league average" (${f1(R.mae)} vs ${f1(R.maeLg)} pts off per game), so the ratings do help.`);
+    return out;
+  };
+  const card = sp => { const R = TT.res[sp], Lg = ttLog(sp);
+    if (!R) return `<div class="inset"><b>${sp}</b> <span class="muted xs">${TT.busy ? 'loading this season\'s finals…' : 'press Run'}</span></div>`;
+    if (R.err) return `<div class="inset"><b>${sp}</b> <span class="rose xs">${esc(R.err)}</span></div>`;
+    if (!R.n) return `<div class="inset"><b>${sp}</b> <span class="muted xs">Not enough games yet (${R.games} finals).</span></div>`;
+    return `<div class="inset stack">
+      <div class="row between"><b>${sp}</b><span class="xs muted">${R.n} games replayed of ${R.games} finals</span></div>
+      <div class="tt-tiles">
+        <div><span class="xs muted">Bias (model − real)</span><b class="${Math.abs(R.bias) >= 2 ? 'amber' : 'green'}">${sg(R.bias)}</b></div>
+        <div><span class="xs muted">Miss per game</span><b>${f1(R.mae)}</b><span class="xs muted">league avg: ${f1(R.maeLg)}</span></div>
+        <div><span class="xs muted">Slope</span><b class="${R.slope < 0.75 || R.slope > 1.25 ? 'amber' : 'green'}">${R.slope?.toFixed(2) ?? '—'}</b><span class="xs muted">1.00 = perfect</span></div>
+        <div><span class="xs muted">Went over the model</span><b>${pct(R.over, 0)}</b><span class="xs muted">50% = balanced</span></div>
+      </div>
+      <ul class="tt-v">${verdict(R).map(v => `<li>${v}</li>`).join('')}</ul>
+      <div class="xs"><b>By size of the model's total</b> (model avg → real avg)</div>
+      <div class="tt-b">${['Lowest third', 'Middle', 'Highest third'].map((lb, i) => R.buckets[i] ? `<div><span class="xs muted">${lb} · ${R.buckets[i].n}</span><b>${f1(R.buckets[i].pred)} → ${f1(R.buckets[i].act)}</b><span class="xs ${Math.abs(R.buckets[i].pred - R.buckets[i].act) >= 2 ? 'amber' : 'muted'}">${sg(R.buckets[i].pred - R.buckets[i].act)}</span></div>` : '').join('')}</div>
+      <div class="xs"><b>Over time</b></div>
+      <div class="tt-p">${R.periods.map(p => `<span>${esc(p.k)} <b class="${Math.abs(p.pred - p.act) >= 3 ? 'amber' : ''}">${sg(p.pred - p.act)}</b> <i class="muted">(${p.n})</i></span>`).join('')}</div>
+      ${Lg ? `<div class="xs"><b>What the full model picked before games</b> (your prediction log, ${Lg.n} graded totals)</div>
+      <div class="tt-p"><span>Leaned over <b>${pct(Lg.overShare, 0)}</b></span><span>Over leans hit <b>${Lg.overHit == null ? '—' : pct(Lg.overHit, 0)}</b> <i class="muted">(${Lg.nO})</i></span><span>Under leans hit <b>${Lg.underHit == null ? '—' : pct(Lg.underHit, 0)}</b> <i class="muted">(${Lg.nU})</i></span><span>Strong leans (60%+) hit <b>${Lg.strongHit == null ? '—' : pct(Lg.strongHit, 0)}</b> <i class="muted">(${Lg.nS})</i></span><span>Avg confidence <b>${pct(Lg.avgP, 0)}</b> vs hit <b>${pct(Lg.hit, 0)}</b></span>${Lg.sides.filter(x => x.n).map(x => `<span>${x.m === 'ml' ? 'Moneyline' : 'Spread'} leans hit <b>${pct(x.hit, 0)}</b> <i class="muted">(${x.n})</i></span>`).join('')}${Lg.nT ? `<span>Model total − final <b>${sg(Lg.biasT)}</b> <i class="muted">(${Lg.nT})</i></span>` : ''}</div>` : `<div class="xs muted">Your prediction log has no graded ${sp} totals in this browser yet.</div>`}
+    </div>`; };
+  el.innerHTML = `<div class="row between"><span class="xs muted">Replays this season with only the games before each day, then compares with the real final. ${TT.res.NBA?.at ? `Run ${timeStr(new Date(TT.res.NBA.at).toISOString())}.` : ''}</span><button type="button" id="ttRun" ${TT.busy ? 'disabled' : ''}>${TT.busy ? 'Running…' : TT.res.NBA ? '↻ Run again' : '▶ Run the check'}</button></div>
+    ${card('NBA')}${card('NFL')}
+    <p class="xs muted">Part 1 uses the ratings only (no injuries, pace or rest), the core of every model total. "League avg" = guessing every game at the league's average total. No betting lines are used, and it costs no credits (free ESPN scores, cached).</p>`;
 }
 function renderReport() {
   if (!$('rcBody')) return;
@@ -12089,7 +12213,7 @@ function bind() {
     if (APP.view === 'testing') openTesting();
     if (APP.view === 'breakdown') openBreakdown();
     if (APP.view === 'recap') { renderRecap(); gradeAll(false).then(renderRecap); }
-    if (APP.view === 'tracker') { updateGameCloses(); renderTracker(); renderReport(); gradeAll(false); }
+    if (APP.view === 'tracker') { updateGameCloses(); renderTracker(); renderReport(); renderTT(); gradeAll(false); }
     if (APP.view === 'ratings') openRatings();
     if (APP.view === 'intl') openIntl();
     if (APP.view === 'coach') renderCoach();
@@ -12097,6 +12221,7 @@ function bind() {
   sbInit();
   intlInit();
   coachInit();
+  $('ttBody')?.addEventListener('click', e => { if (e.target.closest('#ttRun')) ttStart(); });
   $('viewSelect').addEventListener('change', e => document.querySelector(`#viewNav [data-view="${e.target.value}"]`)?.click());
   $('tabSelect').addEventListener('change', e => document.querySelector(`#simTabs [data-tab="${e.target.value}"]`)?.click());
   $('simTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { APP.tab = b.dataset.tab; renderChrome(); if (['props', 'td', 'td30'].includes(b.dataset.tab)) { refreshPlayerViews(); autoFillSoon(); } } });
