@@ -618,6 +618,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .zone-card { border: 1px solid rgba(52,211,153,.45); background: rgba(16,185,129,.07); border-radius: .8rem; padding: .6rem .7rem; margin-bottom: .6rem; }
   .zone-row { display: flex; justify-content: space-between; align-items: center; gap: .5rem; width: 100%; text-align: left; margin-top: .4rem; background: #0b1220; }
   .zone-row em { display: block; font-style: normal; font-size: .72rem; color: var(--muted); } .zone-n { display: flex; flex-direction: column; align-items: flex-end; font-size: .75rem; color: var(--muted); }
+  .zone-tag { font-size: .62rem; font-weight: 800; padding: .05rem .35rem; border-radius: .3rem; margin-right: .35rem; letter-spacing: .03em; } .zone-tag.ov { background: rgba(52,211,153,.18); color: #6ee7b7; } .zone-tag.un { background: rgba(56,189,248,.18); color: #7dd3fc; }
   .zone-dot { margin-left: .35rem; background: var(--green-d); color: #04130d; border-radius: 999px; padding: 0 .4rem; font-size: .68rem; font-weight: 800; }
 </style>
 </head>
@@ -4485,8 +4486,8 @@ function renderSlate() {
   { const nm = APP.sport === 'CBB' ? 'NCAAB' : isSoc(APP.sport) ? (SOCCER_LEAGUES.find(x => x[0] === APP.sport)?.[3] || 'Soccer') : APP.sport;
     $('slateTitle').textContent = `${nm} Slate${evs[0] ? ` · ${new Date(evs[0].start).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'America/New_York' })}` : ''}`; }
   const Z = totalsZone(games.map(g => g.sim)), zTrust = (() => { const L = PRED.list.filter(r => r.sport === APP.sport && r.mkt === 'tot' && (r.y === 0 || r.y === 1) && Math.abs(r.p - 0.5) >= 0.1); return L.length ? { n: L.length, hit: L.filter(r => (r.p >= 0.5) === (r.y === 1)).length / L.length } : null; })();
-  const zoneHtml = `<div class="zone-card"><div class="row between"><b>🎯 Totals in the betting zone</b><span class="xs muted">${Z.length ? `${Z.length} game${Z.length === 1 ? '' : 's'}` : 'none right now'}</span></div>
-    ${Z.length ? Z.map(z => `<button type="button" class="zone-row" data-open="${esc(z.ev.eventId)}"><span><b>${esc(z.pick)}</b> ${fmtOdds(z.odds)}${z.book ? ` <i class="muted">${esc(z.book)}</i>` : ''}<em>${esc(z.ev.awayAbbr)} @ ${esc(z.ev.homeAbbr)} · ${when(z.ev)}</em></span>
+  const zoneHtml = `<div class="zone-card"><div class="row between"><b>🎯 Totals in the betting zone</b><span class="xs muted">${Z.length ? `⬆ ${Z.filter(z => /^over/i.test(z.pick)).length} over · ⬇ ${Z.filter(z => /^under/i.test(z.pick)).length} under` : 'none right now'}</span></div>
+    ${Z.length ? Z.map(z => `<button type="button" class="zone-row" data-open="${esc(z.ev.eventId)}"><span><span class="zone-tag ${/^over/i.test(z.pick) ? 'ov' : 'un'}">${/^over/i.test(z.pick) ? '⬆ OVER' : '⬇ UNDER'}</span><b>${esc(z.pick)}</b> ${fmtOdds(z.odds)}${z.book ? ` <i class="muted">${esc(z.book)}</i>` : ''}<em>${esc(z.ev.awayAbbr)} @ ${esc(z.ev.homeAbbr)} · ${when(z.ev)}</em></span>
       <span class="zone-n"><span>model ${z.mt.toFixed(1)} vs ${z.line}</span><b class="green">${pct(z.p, 0)} · +${(z.edge * 100).toFixed(1)}%</b></span></button>`).join('')
       : '<div class="xs muted">No total where the model and the book disagree by the right amount. That\'s normal: most nights the book is right.</div>'}
     <div class="xs muted" style="margin-top:.35rem">Zone = model ${Math.round(ZONE.pLo * 100)}–${Math.round(ZONE.pHi * 100)}% on one side, at least +${ZONE.edge * 100}% over the book, and a gap big enough to beat the juice but not so big the model is likely missing news.${zTrust ? ` Track record: the model's strong total leans hit <b class="${zTrust.hit >= 0.55 ? 'green' : zTrust.hit < 0.5 ? 'rose' : ''}">${pct(zTrust.hit, 0)}</b> (${zTrust.n} graded${zTrust.n < 30 ? ', still a small sample' : ''}).` : ''} Size these at 1 unit or less.</div></div>`;
@@ -6435,7 +6436,7 @@ function renderIntlMatch(sp, R) {
     if (price === null || !(Math.abs(price) >= 100)) return;
     const nonPush = r.w + r.l, pm = nonPush ? r.w / nonPush : 0, be = amImp(price);
     const fair = other !== null && Math.abs(other) >= 100 ? be / (be + amImp(other)) : be;
-    rows.push({ pick, pm, price, fair, edge: pm - fair, ev: r.w * (amDec(price) - 1) - r.l });
+    rows.push({ pick, pm, price, fair, edge: pm - fair, ev: r.w * (amDec(price) - 1) - r.l, tot: /^(over|under) /i.test(pick) });
   };
   if (L.sp !== null) {   // stored as the home spread; the away row is typed (+8.5 → home -8.5)
     add(`${s.a} ${signed(-L.sp)}`, intlBet(S, (a, h) => Math.sign(a - L.sp - h)), L.spA, L.spH);
@@ -6448,6 +6449,12 @@ function renderIntlMatch(sp, R) {
   add(`${s.a} ML`, { w: 1 - S.homeWin, p: 0, l: S.homeWin }, L.mlA, L.mlH);
   add(`${s.h} ML`, { w: S.homeWin, p: 0, l: 1 - S.homeWin }, L.mlH, L.mlA);
   rows.sort((x, y) => y.edge - x.edge);
+  // 🎯 totals zone (same rule as Slate & Edges): model side 58–75%, +3% over the book, gap 0.25–0.6 × the total's spread
+  // (scaled by √time left for live games)
+  { const sdT = R.sdT * (live ? Math.sqrt(live.f) : 1), gap = S.mH + S.mA - (L.tot ?? 0);
+    for (const r of rows) if (r.tot && L.tot !== null) { const g = /^over/i.test(r.pick) ? gap : -gap;
+      r.zone = r.pm >= ZONE.pLo && r.pm <= ZONE.pHi && r.edge >= ZONE.edge && g >= ZONE.gLo * sdT && g <= ZONE.gHi * sdT; } }
+  const zr = rows.find(r => r.zone);
   const mErr = Math.sqrt(0.25 / INTL_SIMS), mm = S.mH - S.mA, pA = 1 - S.homeWin;
   const warn = [];
   if (L.sp !== null && Math.abs(mm + L.sp) > 6) warn.push(`spread (model ${esc(mm >= 0 ? s.h : s.a)} by ${Math.abs(mm).toFixed(1)}, book ${esc(L.sp <= 0 ? s.h : s.a)} by ${Math.abs(L.sp)})`);
@@ -6458,7 +6465,7 @@ function renderIntlMatch(sp, R) {
     : `<span class="ib-chip">${feedG ? esc(new Date(feedG.t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })) : 'Pre-game'}</span>`;
   const best = rows.find(r => r.edge > 2 * mErr && r.ev > 0);
   INTL.rows = rows.map(r => ({ d: `${r.pick} (${s.a} @ ${s.h})`, o: r.price, p: coachCareful(r.pm, r.fair) }));
-  const row = (r, i) => `<div class="ib-row${r.edge > 2 * mErr && r.ev > 0 ? ' good' : ''}"><div><button type="button" class="ib-add" data-icoach="${i}" title="Add to the 💵 Bankroll Coach">＋</button><b>${esc(r.pick)}</b> <span class="muted">${fmtOdds(r.price)}</span></div>
+  const row = (r, i) => `<div class="ib-row${r.edge > 2 * mErr && r.ev > 0 ? ' good' : ''}"><div><button type="button" class="ib-add" data-icoach="${i}" title="Add to the 💵 Bankroll Coach">＋</button>${r.zone ? `<span class="zone-tag ${/^over/i.test(r.pick) ? 'ov' : 'un'}">🎯 ${/^over/i.test(r.pick) ? 'OVER' : 'UNDER'} ZONE</span>` : ''}<b>${esc(r.pick)}</b> <span class="muted">${fmtOdds(r.price)}</span></div>
       <div class="ib-nums"><span title="model %">${pct(r.pm, 0)}</span><span class="muted" title="book % (no-vig)">${pct(r.fair, 0)}</span><span class="ib-edge ${r.edge > 2 * mErr ? 'pos' : r.edge < -2 * mErr ? 'neg' : ''}">${signed(r.edge * 100, 1)}</span></div></div>`;
   $('intlMatch').innerHTML = `
     <div class="ib-head">
@@ -6482,6 +6489,7 @@ function renderIntlMatch(sp, R) {
       <div class="ib-bf xs muted"><span>Type them like your book shows them (e.g. -115, +310). The home spread and the under fill in.</span>${Object.keys(Ls).some(k => ['sp', 'spA', 'spH', 'tot', 'o', 'u', 'mlA', 'mlH'].includes(k) && Ls[k]) ? '<button type="button" class="xs" data-iclear>Clear</button>' : ''}</div>
     </div>
 
+    ${zr ? `<div class="zone-card"><b>🎯 ${/^over/i.test(zr.pick) ? '⬆ Over' : '⬇ Under'} is in the betting zone: ${esc(zr.pick)} ${fmtOdds(zr.price)}</b><div class="xs muted">Model ${pct(zr.pm, 0)} vs book ${pct(zr.fair, 0)} (+${(zr.edge * 100).toFixed(1)}%), model total ${(S.mH + S.mA).toFixed(1)} vs ${L.tot}: big enough to beat the juice, not so big the model is likely missing news. Size it at 1 unit or less.</div></div>` : ''}
     ${rows.length ? `<div class="ib-res">
       ${best ? `<div class="ib-best"><b>✅ Best bet: ${esc(best.pick)} ${fmtOdds(best.price)}</b><span class="xs">model ${pct(best.pm, 1)} vs book ${pct(best.fair, 1)} · edge ${signed(best.edge * 100)}% · EV ${best.ev >= 0 ? '+' : '−'}$${Math.abs(best.ev).toFixed(2)} per $1</span><button type="button" class="btn-soft xs" data-icoach="${rows.indexOf(best)}" data-igo="1" style="align-self:flex-start;margin-top:.3rem">💵 How much should I bet?</button></div>`
         : `<div class="ib-best none">No edge at these prices: the model agrees with the book (or it's within the juice). Pass.</div>`}
