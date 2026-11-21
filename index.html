@@ -2280,6 +2280,28 @@ function teamInjuryImpact(sport, teamId) {
 const injSummary = (inj, sport) => !inj.list.length ? 'none listed'
   : `${inj.list.slice(0, 4).map(x => `${x.name} (${x.status === 'questionable' ? 'Q' : 'Out'})`).join(', ')}${inj.list.length > 4 ? ` +${inj.list.length - 4}` : ''} → −${inj.off.toFixed(sport === 'NHL' ? 2 : 1)} off, +${inj.def.toFixed(sport === 'NHL' ? 2 : 1)} to opponent`;
 
+/* ---------- totals calibration (owner, Nov 2026): NBA model totals ran low (Model Report: 38% average over-chance vs 55%
+   real overs on 42 graded games). Measured from the model's OWN projected total vs the REAL final score in the prediction
+   log — never from the betting lines. Records logged before the model total was saved (no `mt`) get it back from the
+   model's own over-% at that number (total = number + invNorm(p) × totalSD), so only the model's output is used.
+   Applied to the game total in projection(); player props are unaffected (playerMarkets takes it back out). ---------- */
+const TOTCAL_ON = { NBA: true }, TOTCAL_SINCE = { NBA: Date.parse('2026-11-18T00:00:00-05:00') }, TOTCAL_K = 15, TOTCAL_CAP = 8, TOTCAL_DAYS = 30;
+const TOTCAL = {};
+function calcTotCal() {
+  for (const sp of Object.keys(TOTCAL_ON)) {
+    const cfg = SPORTS[sp], cut = Math.max(TOTCAL_SINCE[sp] || 0, Date.now() - TOTCAL_DAYS * 864e5);
+    const xs = [];
+    for (const r of (typeof PRED !== 'undefined' ? PRED.list : [])) {
+      if (r.sport !== sp || r.mkt !== 'tot' || !(Date.parse(r.start) >= cut)) continue;
+      const fin = num(r.act); if (fin === null) continue;
+      let raw = Number.isFinite(r.mt) ? r.mt - (r.tc || 0) : (r.line != null && r.p > 0.001 && r.p < 0.999 ? r.line + invNorm(r.p) * cfg.totalSD : null);
+      if (raw === null) continue;
+      xs.push(raw - fin);
+    }
+    const n = xs.length, bias = n ? xs.reduce((a, b) => a + b, 0) / n : 0;
+    TOTCAL[sp] = { n, bias, adj: clamp(-bias * n / (n + TOTCAL_K), -TOTCAL_CAP, TOTCAL_CAP), at: Date.now() };
+  }
+}
 function projection(ev, P) {
   const cfg = SPORTS[ev.sport];
   const ra = P.ratings.away, rh = P.ratings.home;
@@ -2313,9 +2335,11 @@ function projection(ev, P) {
     muTotal = (REG.leagueTotal[ev.sport] ?? cfg.calibTotal) * paceMult + adjH + adjA;
     basis = market ? 'ratings' : 'ratings (no market line)';
   }
+  const totCal = TOTCAL_ON[ev.sport] && TOTCAL[ev.sport]?.n ? TOTCAL[ev.sport].adj : 0;
+  muTotal += totCal;
   muTotal = Math.max(countSport ? cfg.calibTotal * 0.3 : cfg.calibTotal * 0.5, muTotal);
   muMargin = clamp(muMargin, -muTotal * 0.9, muTotal * 0.9);
-  return { muMargin, muTotal, muHome: (muTotal + muMargin) / 2, muAway: (muTotal - muMargin) / 2, edgesAway: ea, edgesHome: eh, paceMult, basis, injA, injH };
+  return { totCal, muMargin, muTotal, muHome: (muTotal + muMargin) / 2, muAway: (muTotal - muMargin) / 2, edgesAway: ea, edgesHome: eh, paceMult, basis, injA, injH };
 }
 
 function simulate(ev, P) {
@@ -2353,7 +2377,7 @@ function simulate(ev, P) {
   totals.sort();
   const res = {
     ev, P, pr, n,
-    avgAway: sA / n, avgHome: sH / n, medTotal: totals[Math.floor(n / 2)],
+    avgAway: sA / n, avgHome: sH / n, totCal: pr.totCal || 0, medTotal: totals[Math.floor(n / 2)],
     pHome: homeW / n, pAway: cfg.draws ? awayW / n : 1 - homeW / n, pDraw: cfg.draws ? 1 - (homeW + awayW) / n : 0,
     pHomeCover: hCov / n, pAwayCover: aCov / n, pSpreadPush: hasSpread ? 1 - (hCov + aCov) / n : 0,
     pOver: over / n, pUnder: under / n, pTotalPush: hasTotal ? 1 - (over + under) / n : 0,
@@ -2972,7 +2996,7 @@ function applyMatchupLayer(ev, sim, rows) {
     const D = defenseProfile(sport, oppId);
     const mine = rows.filter(r => r.team === abbr);
     if (sport === 'NBA') {
-      const teamAvg = REG.auto[teamKey('NBA', teamId)]?.pf ?? 114, pts = side === 'away' ? sim.avgAway : sim.avgHome;
+      const teamAvg = REG.auto[teamKey('NBA', teamId)]?.pf ?? 114, pts = (side === 'away' ? sim.avgAway : sim.avgHome) - (sim.totCal || 0) / 2;   // props: without the game-total calibration
       const env = s => Math.pow(clamp(pts / teamAvg, 0.7, 1.35), { pts: 0.6, reb: 0.3, ast: 0.5, tpm: 0.6 }[s]);
       const { plan } = nbaMinutesPlan(ev, teamId, sim);
       const byPlayer = new Map(); for (const r of mine) { if (!byPlayer.has(r.playerId)) byPlayer.set(r.playerId, []); byPlayer.get(r.playerId).push(r); }
@@ -5140,7 +5164,7 @@ function renderRatings() {
       ${!SPORTS[sp].props ? '' : (() => { const a = teamInjuryImpact(sp, ev.awayTeamId), h = teamInjuryImpact(sp, ev.homeTeamId);
         const loaded = teamRoster(sp, ev.awayTeamId).length && teamRoster(sp, ev.homeTeamId).length;
         return `<div class="xs ${a.list.length || h.list.length ? 'amber' : 'muted'}" style="margin-top:.4rem">${!loaded ? 'Injury report loading…' : `Injuries: <b>${esc(ev.awayAbbr)}</b> ${esc(injSummary(a, sp))} · <b>${esc(ev.homeAbbr)}</b> ${esc(injSummary(h, sp))}`}${STORE.autoInj === false ? ' (auto-apply off)' : ''}</div>`; })()}
-      <div class="xs" style="margin-top:.4rem">Stats model: <b class="mono">${esc(ev.awayAbbr)} ${pr.muAway.toFixed(dp)} – ${esc(ev.homeAbbr)} ${pr.muHome.toFixed(dp)}</b> · <span class="sky mono">${esc(ev.homeAbbr)} ${signed(-pr.muMargin, dp)}, total ${pr.muTotal.toFixed(dp)}</span></div>
+      <div class="xs" style="margin-top:.4rem">Stats model: <b class="mono">${esc(ev.awayAbbr)} ${pr.muAway.toFixed(dp)} – ${esc(ev.homeAbbr)} ${pr.muHome.toFixed(dp)}</b> · <span class="sky mono">${esc(ev.homeAbbr)} ${signed(-pr.muMargin, dp)}, total ${pr.muTotal.toFixed(dp)}</span>${pr.totCal ? ` <span class="xs muted" title="Model totals have run ${pr.totCal > 0 ? 'low' : 'high'} vs real final scores lately (${TOTCAL[ev.sport]?.n} graded games); never uses the lines">(totals calibration ${signed(pr.totCal)})</span>` : ''}</div>
       <div class="xs muted">Market: ${L.spread === null ? '—' : `${esc(ev.homeAbbr)} ${signed(L.spread)}`} · total ${L.total ?? '—'}</div>
     </div>`;
   }).join('')}</div>`;
@@ -11300,6 +11324,7 @@ const GR = { finals: {}, busy: false, msg: '', last: null };
 const PRED = { list: [], byK: new Map(), dirty: false };
 try { GR.finals = JSON.parse(localStorage.getItem(FINALS_KEY) || '{}'); } catch {}
 try { PRED.list = JSON.parse(localStorage.getItem(PRED_KEY) || '[]').filter(r => r.sport !== 'UFC'); PRED.list.forEach(r => PRED.byK.set(r.k, r)); } catch {}
+try { calcTotCal(); } catch {}
 try { localStorage.removeItem('apexquant.ufc'); localStorage.removeItem('apexquant.ufcodds'); } catch {}   // UFC was removed
 function saveFinals() {
   if (RESTORING) return;
@@ -11534,7 +11559,7 @@ function logPredictions(sims = APP.simCache.values()) {
     const spH = byKey('sp', 'home'), spA = byKey('sp', 'away');
     if (spH && spA && spH.line !== null && spH.line !== undefined) { const pr = real && spH.odds && spA.odds; up({ k: `${ev.sport}:${ev.eventId}:sp`, kind: 'game', mkt: 'sp', lab: MARKET_NAMES[ev.sport][0], sideKey: 'home', line: spH.line, p: spH.pNoPush, pm: pr ? spH.nv ?? devig(spH.odds, spA.odds) : null, oA: pr ? spH.odds : null, oB: pr ? spA.odds : null }); }
     const ov = byKey('tot', 'over'), un = byKey('tot', 'under');
-    if (ov && un && ov.line !== null && ov.line !== undefined) { const pr = real && ov.odds && un.odds; up({ k: `${ev.sport}:${ev.eventId}:tot`, kind: 'game', mkt: 'tot', lab: MARKET_NAMES[ev.sport][1], sideKey: 'over', line: ov.line, p: ov.pNoPush, mt: +(sim.avgAway + sim.avgHome).toFixed(1), pm: pr ? ov.nv ?? devig(ov.odds, un.odds) : null, oA: pr ? ov.odds : null, oB: pr ? un.odds : null }); }
+    if (ov && un && ov.line !== null && ov.line !== undefined) { const pr = real && ov.odds && un.odds; up({ k: `${ev.sport}:${ev.eventId}:tot`, kind: 'game', mkt: 'tot', lab: MARKET_NAMES[ev.sport][1], sideKey: 'over', line: ov.line, p: ov.pNoPush, mt: +(sim.avgAway + sim.avgHome).toFixed(1), tc: +(sim.totCal || 0).toFixed(2), pm: pr ? ov.nv ?? devig(ov.odds, un.odds) : null, oA: pr ? ov.odds : null, oB: pr ? un.odds : null }); }
     for (const r of sim.players || []) {
       const market = r.market;
       if (r.binary) {
@@ -11579,7 +11604,7 @@ async function gradeAll(force = false) {
       r.y = g.status === 'won' ? 1 : g.status === 'lost' ? 0 : null; r.act = g.actual; r.res = g.status; PRED.dirty = true; predsDone++;
     }
     savePreds(); if (betsDone) save();
-    if (predsDone) { try { fitTune(); } catch {} }
+    if (predsDone) { try { fitTune(); } catch {} try { calcTotCal(); } catch {} }
     GR.last = Date.now();
     const tm = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     if (!betsDone && !predsDone) GR.msg = `No new final results · checked ${tm}${manual ? ` · ${manual} bet${manual === 1 ? '' : 's'} need a manual check (see the Result column)` : ''}`;
@@ -11703,6 +11728,7 @@ function renderTT() {
     if (!R.n) return `<div class="inset"><b>${sp}</b> <span class="muted xs">Not enough games yet (${R.games} finals).</span></div>`;
     return `<div class="inset stack">
       <div class="row between"><b>${sp}</b><span class="xs muted">${R.n} games replayed of ${R.games} finals</span></div>
+      ${TOTCAL[sp] ? `<div class="xs ${TOTCAL[sp].n ? 'green' : 'muted'}">Totals calibration now: <b>${signed(TOTCAL[sp].adj)} pts</b> added to every ${sp} game total (model totals were ${signed(TOTCAL[sp].bias)} vs real finals over ${TOTCAL[sp].n} graded games since Nov 18; pulled toward 0 by ${TOTCAL_K} games' worth, max ±${TOTCAL_CAP}).</div>` : ''}
       <div class="tt-tiles">
         <div><span class="xs muted">Bias (model − real)</span><b class="${Math.abs(R.bias) >= 2 ? 'amber' : 'green'}">${sg(R.bias)}</b></div>
         <div><span class="xs muted">Miss per game</span><b>${f1(R.mae)}</b><span class="xs muted">league avg: ${f1(R.maeLg)}</span></div>
@@ -12221,6 +12247,7 @@ function bind() {
   sbInit();
   intlInit();
   coachInit();
+  try { calcTotCal(); } catch {}
   $('ttBody')?.addEventListener('click', e => { if (e.target.closest('#ttRun')) ttStart(); });
   $('viewSelect').addEventListener('change', e => document.querySelector(`#viewNav [data-view="${e.target.value}"]`)?.click());
   $('tabSelect').addEventListener('change', e => document.querySelector(`#simTabs [data-tab="${e.target.value}"]`)?.click());
