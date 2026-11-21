@@ -4603,7 +4603,7 @@ function alrInit() {
     const t = e.target;
     if (t.closest('#alrInstall')) { ALR.prompt?.prompt(); ALR.prompt = null; return; }
     if (t.closest('#alrScan')) { alrScan(true); renderAlerts(); return; }
-    if (t.closest('#alrTest')) { try { const r = await alrApi('test', { endpoint: ALR.sub.endpoint }); ALR.err = r.ok ? '' : 'The test didn\'t go through. Turn alerts off and on again.'; } catch (x) { ALR.err = x.message; } renderAlerts(); return; }
+    if (t.closest('#alrTest')) { try { const r = await alrApi('test', { endpoint: ALR.sub.endpoint }).catch(async x => { if (!/subscribed/.test(x.message)) throw x; await alrApi('sub', { sub: ALR.sub.toJSON(), prefs: alrPrefs() }); return alrApi('test', { endpoint: ALR.sub.endpoint }); }); ALR.err = r.ok ? '' : 'The test didn\'t go through. Turn alerts off and on again.'; } catch (x) { ALR.err = x.message; } renderAlerts(); return; }
     if (t.closest('#alrToggle')) { ALR.busy = true; ALR.err = ''; renderAlerts(); try { ALR.sub ? await alrDisable() : await alrEnable(); } catch (x) { ALR.err = x.message; } ALR.busy = false; renderAlerts(); }
   });
   w.addEventListener('change', e => {
