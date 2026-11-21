@@ -6108,10 +6108,56 @@ async function intlFetch(sp, force = false) {
   const league = await intlLeague(sp);
   const gj = await apsGet('games', { league: league.id, season: league.season, timezone: 'UTC' });
   const games = (gj.response || []).map(g => ({ id: g.id, t: Date.parse(g.date), st: String(g.status?.short || ''),
-    h: g.teams?.home?.name, a: g.teams?.away?.name, hs: g.scores?.home?.total ?? null, as: g.scores?.away?.total ?? null })).filter(g => g.h && g.a && g.h !== g.a);
+    h: g.teams?.home?.name, a: g.teams?.away?.name, hs: g.scores?.home?.total ?? null, as: g.scores?.away?.total ?? null, tm: g.status?.timer ?? null })).filter(g => g.h && g.a && g.h !== g.a);
   INTL.data[sp] = { ...INTL.data[sp], t: Date.now(), games };
   intlSaveCache();
   return INTL.data[sp];
+}
+
+// ---- automatic live scores: while the page is open and visible and a game of this league is on (or due), pull that
+// day's games every INTL_LIVE_MS (server keeps each pull ~100 s for everyone; it pauses itself near the plan's daily limit)
+const INTL_LIVE_MS = 120e3, INTL_LIVE_ST = /^(Q[1-4]|OT|BT|HT)$/;
+const intlIsLive = g => INTL_LIVE_ST.test(g.st);
+const intlDue = (g, now = Date.now()) => !intlFinal(g) && !/^(POST|CANC|ABD|AWD|WO)$/.test(g.st) && g.t - now < 5 * 60e3 && now - g.t < 3.5 * 3600e3;
+async function intlLivePoll(force = false) {
+  if (APP.view !== 'intl' || document.hidden || INTL.busy || INTL.livePolling) return;
+  const sp = intlSt().lg, d = INTL.data[sp];
+  if (!d?.games || !d.league) return;
+  const now = Date.now(), due = d.games.filter(g => intlDue(g, now));
+  if (!due.length) { if (INTL.liveErr) { INTL.liveErr = ''; renderIntl(); } return; }
+  if (!force && now - (d.liveT || 0) < INTL_LIVE_MS) return;
+  INTL.livePolling = true;
+  try {
+    const dates = [...new Set(due.map(g => new Date(g.t).toISOString().slice(0, 10)))].slice(0, 2);
+    for (const date of dates) {
+      const gj = await apsGet('games', { league: d.league.id, season: d.league.season, date, timezone: 'UTC' });
+      const byId = new Map(d.games.map(g => [g.id, g]));
+      for (const x of gj.response || []) {
+        const g = byId.get(x.id); if (!g) continue;
+        g.st = String(x.status?.short || g.st); g.tm = x.status?.timer ?? null;
+        g.hs = x.scores?.home?.total ?? g.hs; g.as = x.scores?.away?.total ?? g.as;
+        if (/^Q[1-4]$/.test(g.st)) g.lq = +g.st[1];
+      }
+    }
+    d.liveT = Date.now(); INTL.liveErr = ''; intlSaveCache();
+  } catch (e) { INTL.liveErr = e.message; d.liveT = Date.now(); }
+  INTL.livePolling = false;
+  // don't redraw under someone typing a line
+  if (!document.activeElement?.closest?.('#intlMatch')) renderIntl(); else INTL.redrawPending = true;
+}
+// minutes left from the feed: quarter + the feed's timer (minutes played in the quarter), or mid-quarter without one
+function intlFeedLive(g, mins) {
+  if (!g || !intlIsLive(g) || !Number.isFinite(g.hs) || !Number.isFinite(g.as)) return null;
+  const qLen = mins / 4; let rem, label;
+  if (g.st === 'HT') { rem = mins / 2; label = 'Halftime'; }
+  else if (g.st === 'BT') { const q = g.lq || 1; rem = Math.max(0, (4 - q) * qLen); label = `End of Q${q}`; }
+  else if (g.st === 'OT') { rem = 2.5; label = 'Overtime'; }
+  else {
+    const q = +g.st[1], t = String(g.tm ?? '').match(/^(\d{1,2})(?::(\d{1,2}))?/), played = t ? clamp(+t[1] + (+(t[2] || 0)) / 60, 0, qLen) : null;
+    rem = (4 - q) * qLen + (played === null ? qLen / 2 : qLen - played);
+    label = `Q${q}${played === null ? '' : ` · ${Math.round(played)}' played`}`;
+  }
+  return { as: g.as, hs: g.hs, f: rem / mins, rem, label };
 }
 
 // opponent- and home-adjusted ratings (ridge, alternating updates)
@@ -6181,27 +6227,28 @@ async function openIntl(force = false) {
   renderIntl();
   if (INTL.busy) return;
   const d = INTL.data[sp];
-  if (!force && d?.games && Date.now() - d.t < INTL_TTL) return;
+  if (!force && d?.games && Date.now() - d.t < INTL_TTL) { intlLivePoll(); return; }
   INTL.busy = true; INTL.err = ''; renderIntl();
-  try { await intlFetch(sp, force); }
+  try { await intlFetch(sp, force); setTimeout(() => intlLivePoll(), 0); }
   catch (e) { INTL.err = /HTTP 500/.test(e.message) ? 'The server has no API-Sports key (APISPORTS_KEY in Netlify), so these leagues can\'t load.' : /HTTP/.test(e.message) && !SERVER.on ? 'This page needs the site\'s server (API-Sports), so it only works on the live site.' : e.message; }
   INTL.busy = false; renderIntl();
 }
 function renderIntl() {
   const st = intlSt(), sp = st.lg, d = INTL.data[sp];
   document.querySelectorAll('#intlLgs [data-lg]').forEach(b => b.classList.toggle('pill-on', b.dataset.lg === sp));
-  const R = d?.games ? (INTL.R[sp] && INTL.R[sp].t === d.t ? INTL.R[sp].R : (INTL.R[sp] = { t: d.t, R: intlRatings(d.games) }).R) : null;
-  const fin = d?.games ? d.games.filter(intlFinal).length : 0;
+  const fin = d?.games ? d.games.filter(intlFinal).length : 0, rk = `${d?.t}:${fin}`;
+  const R = d?.games ? (INTL.R[sp] && INTL.R[sp].t === rk ? INTL.R[sp].R : (INTL.R[sp] = { t: rk, R: intlRatings(d.games) }).R) : null;
+  INTL.redrawPending = false;
   $('intlStatus').innerHTML = INTL.busy ? 'Loading this season\'s scores…' : INTL.err ? `<span class="rose">${esc(INTL.err)}</span>`
-    : d?.games ? `${esc(d.league?.name || '')} ${esc(d.league?.season || '')} · ${fin} final scores · updated ${timeStr(new Date(d.t).toISOString())}${R ? ` · home edge ${R.hca.toFixed(1)} pts · league avg ${R.mu.toFixed(1)} per team` : ''}` : '';
+    : d?.games ? `${esc(d.league?.name || '')} ${esc(d.league?.season || '')} · ${fin} final scores · updated ${timeStr(new Date(d.t).toISOString())}${R ? ` · home edge ${R.hca.toFixed(1)} pts · league avg ${R.mu.toFixed(1)} per team` : ''}${d.games.some(g => intlDue(g)) ? ` · <span class="${INTL.liveErr ? 'amber' : 'green'}">🔴 live scores ${INTL.liveErr ? `paused: ${esc(INTL.liveErr)}` : `auto-update every 2 min${d.liveT ? ` (last ${timeStr(new Date(d.liveT).toISOString())})` : ''}`}</span>` : ''}` : '';
   $('intlRefresh').disabled = INTL.busy;
   if (!d?.games) { $('intlGames').innerHTML = ''; $('intlMatch').innerHTML = ''; $('intlRatings').innerHTML = ''; return; }
   if (!R) { $('intlGames').innerHTML = `<span class="muted xs">Not enough final scores yet (${fin}; needs 8) to rate the teams.</span>`; $('intlMatch').innerHTML = ''; $('intlRatings').innerHTML = ''; return; }
   // games: live / today / next 36 h
-  const now = Date.now(), live = g => !intlFinal(g) && g.st !== 'NS' && g.t < now && now - g.t < 4 * 3600e3;
+  const now = Date.now(), live = g => intlIsLive(g) || (!intlFinal(g) && g.st !== 'NS' && g.t < now && now - g.t < 4 * 3600e3);
   const list = d.games.filter(g => live(g) || (g.st === 'NS' && g.t > now - 3 * 3600e3 && g.t - now < 36 * 3600e3)).sort((a, b) => a.t - b.t).slice(0, 16);
   $('intlGames').innerHTML = list.length ? `<div class="intl-glist">${list.map(g => { const P = intlProj(R, g.a, g.h);
-      return `<button type="button" class="intl-g${INTL.sel?.id === g.id ? ' on' : ''}" data-ig="${g.id}"><span><b>${esc(g.a)}</b> @ <b>${esc(g.h)}</b></span><span class="xs muted">${new Date(g.t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })} · model ${esc(P.H >= P.A ? g.h : g.a)} by ${Math.abs(P.H - P.A).toFixed(1)} · total ${(P.H + P.A).toFixed(1)}</span></button>`; }).join('')}</div>`
+      return `<button type="button" class="intl-g${INTL.sel?.id === g.id ? ' on' : ''}" data-ig="${g.id}"><span><b>${esc(g.a)}</b> @ <b>${esc(g.h)}</b></span><span class="xs muted">${intlIsLive(g) ? `<span class="rose b">🔴 ${esc(intlFeedLive(g, INTL_LEAGUES[sp].mins)?.label || g.st)} · ${g.as}–${g.hs}</span>` : new Date(g.t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })} · model ${esc(P.H >= P.A ? g.h : g.a)} by ${Math.abs(P.H - P.A).toFixed(1)} · total ${(P.H + P.A).toFixed(1)}</span></button>`; }).join('')}</div>`
     : '<span class="muted xs">No games in the next 36 hours. Pick any two teams below.</span>';
   renderIntlMatch(sp, R);
   $('intlRatings').innerHTML = `<table class="intl-tbl mono xs"><thead><tr><th>#</th><th style="text-align:left">Team</th><th>W-L</th><th>PPG</th><th>Opp</th><th title="points per game better than an average team on offense, after opponents">Off</th><th title="points per game allowed vs an average team (lower is better), after opponents">Def</th><th>Net</th></tr></thead><tbody>${R.rows.map((r, i) =>
@@ -6219,7 +6266,9 @@ function renderIntlMatch(sp, R) {
   const q = Ls.q || '', mins = INTL_LEAGUES[sp].mins, qLen = mins / 4;
   let live = null, liveNote = '';
   const las = num(Ls.as), lhs = num(Ls.hs);
-  if (q && las !== null && lhs !== null) {
+  const feedG = s.id ? INTL.data[sp]?.games.find(x => x.id === s.id) : null, auto = !q ? intlFeedLive(feedG, mins) : null;
+  if (auto) { live = { as: auto.as, hs: auto.hs, f: auto.f }; liveNote = `${auto.label} · ${auto.rem.toFixed(1)} min left · auto`; }
+  else if (q && las !== null && lhs !== null) {
     const clk = String(Ls.clk || '').match(/^(\d{1,2})(?::(\d{1,2}))?$/), left = clk ? (+clk[1]) + (+(clk[2] || 0)) / 60 : (q === 'HT' ? 0 : null);
     const rem = q === 'HT' ? mins / 2 : left === null ? null : Math.max(0, (4 - +q) * qLen + Math.min(left, qLen));
     if (rem !== null) { live = { as: las, hs: lhs, f: rem / mins }; liveNote = `${rem.toFixed(1)} min left`; }
@@ -6252,14 +6301,14 @@ function renderIntlMatch(sp, R) {
     <div class="row" style="gap:.4rem"><label class="xs muted">Away <select data-is="a">${opt(s.a)}</select></label><span class="muted">@</span><label class="xs muted">Home <select data-is="h">${opt(s.h)}</select></label></div>
     <div class="intl-score">
       <div><div class="xs muted">${esc(s.a)}</div><div class="intl-big">${S.mA.toFixed(1)}</div><div class="xs">Win ${pct(1 - S.homeWin)}</div></div>
-      <div class="center xs muted">${live ? `<span class="amber b">LIVE</span> ${las}–${lhs} · ${liveNote}<br>` : 'Pre-game<br>'}${esc(s.h)} ${signed(mm)} · total ${(S.mH + S.mA).toFixed(1)}</div>
+      <div class="center xs muted">${live ? `<span class="amber b">LIVE</span> ${live.as}–${live.hs} · ${liveNote}<br>` : feedG && intlFinal(feedG) ? `<span class="b">FINAL</span> ${feedG.as}–${feedG.hs}<br>` : 'Pre-game<br>'}${esc(s.h)} ${signed(mm)} · total ${(S.mH + S.mA).toFixed(1)}</div>
       <div style="text-align:right"><div class="xs muted">${esc(s.h)}</div><div class="intl-big">${S.mH.toFixed(1)}</div><div class="xs">Win ${pct(S.homeWin)}</div></div>
     </div>
-    <details class="inset" id="intlLive"${live || Ls.q || Ls.as || Ls.hs || INTL.liveOpen ? ' open' : ''}><summary class="b sm">⏱ Game in progress</summary>
+    <details class="inset" id="intlLive"${(live && !auto) || Ls.q || Ls.as || Ls.hs || INTL.liveOpen ? ' open' : ''}><summary class="b sm">⏱ Game in progress${auto ? ' <span class="xs green">· score & clock filled automatically</span>' : q && feedG && intlIsLive(feedG) ? ' <span class="xs amber">· using your typed score</span> <button type="button" class="xs" data-iauto>Use live feed</button>' : ''}</summary>
       <div class="row" style="margin-top:.5rem;gap:.4rem"><span class="xs muted">Score</span>${inp('as', s.a.slice(0, 10), 4)}<span class="muted">–</span>${inp('hs', s.h.slice(0, 10), 4)}
         <select data-il="q"><option value="">Not started</option>${['1', '2', '3', '4'].map(x => `<option value="${x}"${q === x ? ' selected' : ''}>Q${x}</option>`).join('')}<option value="HT"${q === 'HT' ? ' selected' : ''}>Halftime</option></select>
         ${inp('clk', 'clock 5:18', 5.2)}</div>
-      <p class="xs muted" style="margin:.4rem 0 0">Type the clock as shown on your book (time left in the quarter). The model adds the pre-game scoring rate for the time left; it doesn't chase the pace so far.</p>
+      <p class="xs muted" style="margin:.4rem 0 0">${auto ? 'Live games fill in by themselves every 2 minutes. Pick a quarter and type a score/clock only to override the feed (e.g. if your book is ahead of it). ' : ''}Clock = time left in the quarter, as your book shows it. The model adds the pre-game scoring rate for the time left; it doesn't chase the pace so far.</p>
     </details>
     <div class="inset"><div class="b sm">Your book's lines <span class="xs muted">(only used to price the bets)</span></div>
       <div class="intl-lines">
@@ -6277,6 +6326,11 @@ function intlInit() {
   $('intlLgs').addEventListener('click', e => { const b = e.target.closest('[data-lg]'); if (!b) return; intlSt().lg = b.dataset.lg; INTL.sel = null; save(); openIntl(); });
   $('intlRefresh').addEventListener('click', () => openIntl(true));
   $('intlMatch').addEventListener('toggle', e => { if (e.target.id === 'intlLive') INTL.liveOpen = e.target.open; }, true);
+  $('intlMatch').addEventListener('click', e => { if (!e.target.closest('[data-iauto]')) return; e.preventDefault();
+    const s = INTL.sel, key = s.id ? `g${s.id}` : `${s.a}@${s.h}`, o = intlSt().lines[key] || {}; for (const k of ['q', 'clk', 'as', 'hs']) delete o[k]; save(); renderIntl(); });
+  $('intlMatch').addEventListener('focusout', () => setTimeout(() => { if (INTL.redrawPending && !document.activeElement?.closest?.('#intlMatch')) renderIntl(); }, 0));
+  setInterval(() => intlLivePoll(), 20e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && APP.view === 'intl') intlLivePoll(); });
   $('intlGames').addEventListener('click', e => { const b = e.target.closest('[data-ig]'); if (!b) return; const g = INTL.data[intlSt().lg]?.games.find(x => String(x.id) === b.dataset.ig); if (!g) return;
     INTL.sel = { sp: intlSt().lg, id: g.id, a: g.a, h: g.h }; renderIntl(); $('intlMatch').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
   $('intlMatch').addEventListener('change', e => {
