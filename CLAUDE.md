@@ -40,7 +40,7 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 7. **Commits:** authored by whoever is doing the work. Don't put anyone's email address in files.
 
 ## How the code is organized (`index.html`)
-- Module prefixes: `INTL` (🌏 B.League · KBL · NBL page, under More), `SB` (Sim Breakdown), `SBN` (its NBA game engine), `AN` (Analyze), `TS` (Player Lab), `SC` (Schedules), `MS`/`MSN` (Matchup Sheet), `OL` (Prop Outliers), `OLQ` (`olOddsGet` dedupe), `PA` (Prop Analyzer), `GL`/`GLO` (moneyline outliers, switched off with `GLO_OFF`), `PRED` (prediction log), `GR` (finals/grading), `FS` (First Basket). `SGP` (Sim Breakdown same-game parlay), `SPL` (Why panel splits), `CLIP` (Sim Breakdown video export).
+- Module prefixes: `COACH` (💵 Bankroll Coach tab), `INTL` (🌏 B.League · KBL · NBL page, under More), `SB` (Sim Breakdown), `SBN` (its NBA game engine), `AN` (Analyze), `TS` (Player Lab), `SC` (Schedules), `MS`/`MSN` (Matchup Sheet), `OL` (Prop Outliers), `OLQ` (`olOddsGet` dedupe), `PA` (Prop Analyzer), `GL`/`GLO` (moneyline outliers, switched off with `GLO_OFF`), `PRED` (prediction log), `GR` (finals/grading), `FS` (First Basket). `SGP` (Sim Breakdown same-game parlay), `SPL` (Why panel splits), `CLIP` (Sim Breakdown video export).
 - `simulate(ev, P)` is seeded (`mulberry32(hashStr(eventId))`) and returns win %, medians, projections, and every sim's score (`simA` / `simH`).
 - `playerMarkets(ev, sim)` gives per-player projections (`nba_pts`, `nba_reb`, `nba_ast`, `nba_3pm`, `nba_stl`, `nba_blk`, …).
 - Views are listed in arrays like `for (const v of ['sim','slate',…,'breakdown',…])`. A new tab needs its section, a nav button, an entry in those arrays, the ticker-hidden list if relevant, and a viewNav handler.
@@ -48,6 +48,10 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 
 ## 🧪 Player Lab line tools (Nov 2026)
 - Line stepper (−/+ and typed) plus a slider (`#tsLineR`, re-renders on release) and a **📶 Line ladder** (`ladder` in `renderTesting`): 9 lines around the current one (step 0.5, or 1 for lines ≥ 20, 5 for ≥ 60) with L5 / L10 / L20 / Season (and Filtered when filters are on) hit rates for the chosen side, plus the model's % at that line (`probAtLine`); tap a row (`data-tsladder`) to use that line. The book's line is tagged.
+
+## 💵 Bankroll Coach (its own tab, after Parlay Builder, Nov 2026)
+- `view-coach` → `#coachWrap`, `renderCoach` / `coachInit`, state `STORE.coach` (legs `{d, o, p}`, stake, `stopU` daily stop-loss in units, `log` of placed bets with Won/Lost). Bankroll and unit size **are `STORE.bank`** (unit $ ↔ `unitPct`), so Prop Finder / Prop Outliers units and the bet tracker stay in sync.
+- The user types each parlay leg from the book (what, American odds, optional own/model win %). Shows parlay odds, payout, the book's break-even chance ("1 in N"), what the book keeps per $1 with no edge (each leg de-vigged by `COACH_VIG` 4.76%, so the cut compounds), and EV with the user's %. `coachSuggest`: with win % → quarter-Kelly (`STORE.bank.kelly`), capped at `maxPct` and at 1u single / ½u 2–3 legs / ¼u 4+; without → 1u / ½u / ¼u; negative EV → pass. Warnings: stake far above the suggestion, chasing (bigger stake right after a logged loss), daily stop-loss hit. Lessons + 1-800-GAMBLER at the bottom. No API calls.
 
 ## 🌏 International basketball (B.League, KBL, NBL) — Nov 2026
 - Under **More → 🌏 B.League · KBL · NBL** (`view-intl`, `openIntl`, `renderIntl`). ESPN doesn't carry these leagues, so ratings come from this season's final scores in API-Sports' `games` feed via `/api/apisports` (server cache 6 h, browser cache 3 h in `apexquant.intl`; league lookup once a week): about 1 API-Sports request per league per 6 h. **No odds requests and no Odds API credits**: the user types the book's lines (saved per game in `STORE.intl.lines`).
