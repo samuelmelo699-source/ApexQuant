@@ -1586,16 +1586,21 @@ async function fetchDepthChart(sport, teamId, season) {
   return null;
 }
 
-// Who actually plays: starts + minutes (NBA) / time on ice (NHL) over the team's last 3 completed games,
-// read from ESPN box scores. More accurate than a depth chart for rotation sports.
+// Who actually plays: starts + minutes (NBA) / time on ice (NHL), read from ESPN box scores. More accurate than a depth
+// chart for rotation sports. Each player is judged on HIS last 3 appearances among the team's last 8 games (owner, Nov
+// 2026): a starter back from a few missed games walks straight back into the five (before, only the team's last 3 games
+// counted, so a player who missed all 3 looked like a bench guy — Avdija). Missed games don't count; a "DNP – coach's
+// decision" does (0 minutes, not a start), so a player dropped from the rotation doesn't come back on old minutes.
+// The latest appearance weighs most (4 · 2 · 1): a starter moved to the bench last game drops below his replacement.
 async function fetchRecentUsage(sport, teamId) {
   const sched = await fetchJson(urlFor(sport, `teams/${teamId}/schedule`), 10000, 0);
+  const deep = sport === 'NBA' || sport === 'NHL';
   const done = (sched.events || []).filter(e => { const st = e.competitions?.[0]?.status?.type || e.status?.type; return st?.completed || st?.state === 'post'; })
-    .sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 3);
+    .sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, deep ? 8 : 3);
   if (!done.length) return null;
-  const use = new Map();
-  for (const e of done) {
-    let d; try { d = await fetchJson(urlFor(sport, `summary?event=${e.id}`), 10000, 0); } catch { continue; }
+  const REC_W = [4, 2, 1], per = new Map(), pName = new Map();
+  const boxes = await Promise.all(done.map(e => fetchJson(urlFor(sport, `summary?event=${e.id}`), 10000, 0).catch(() => null)));
+  for (const [gi, d] of boxes.entries()) { if (!d) continue;
     const blocks = [...(d.boxscore?.players || []), ...((d.boxscore?.teams || []).flatMap(t => (t.players || []).map(p => ({ team: t.team, ...p }))))];
     for (const b of blocks) {
       if (String(b.team?.id) !== String(teamId)) continue;
@@ -1609,22 +1614,34 @@ async function fetchRecentUsage(sport, teamId) {
         const bx = sport === 'NBA' ? { nba_pts: col(['PTS', 'POINTS']), nba_reb: col(['REB', 'TOTALREBOUNDS', 'REBOUNDS']), nba_ast: col(['AST', 'ASSISTS']), nba_3pm: col(['3PT', '3PM', 'THREEPOINTFIELDGOALSMADE-THREEPOINTFIELDGOALSATTEMPTED']) } : {};
         for (const a of st.athletes || []) {
           const id = String(a.athlete?.id || ''); if (!id) continue;
-          const u = use.get(id) || { min: 0, starts: 0, games: 0, name: a.athlete.displayName };
-          if (!a.didNotPlay) {
+          const L = per.get(id) || []; per.set(id, L); pName.set(id, a.athlete.displayName);
+          if (a.didNotPlay) { if (/coach/i.test(a.reason || '')) L.push({ gi, cd: true }); continue; }   // benched by the coach ≠ out hurt
+          if (L.some(x => x.gi === gi)) continue;
+          {
             const raw = mi >= 0 ? String(a.stats?.[mi] ?? '') : vi >= 0 ? String(a.stats?.[vi] ?? '') : '';
-            u.min += mi >= 0 ? (raw.includes(':') ? (+raw.split(':')[0] || 0) + (+raw.split(':')[1] || 0) / 60 : (num(raw) ?? 0))
-              : isAtt ? (num(raw.split('/')[1]) ?? 0) : (num(raw) ?? 0);
-            u.games += 1; if (a.starter) u.starts += 1;
-            for (const [m, i] of Object.entries(bx)) if (i >= 0) { const v = num(String(a.stats?.[i] ?? '').split('-')[0]); if (v !== null) { (u.stat ||= {})[m] = (u.stat[m] || 0) + v; (u.statN ||= {})[m] = (u.statN[m] || 0) + 1; } }
+            const g = { gi, played: true, starter: !!a.starter, stat: {}, min: mi >= 0 ? (raw.includes(':') ? (+raw.split(':')[0] || 0) + (+raw.split(':')[1] || 0) / 60 : (num(raw) ?? 0))
+              : isAtt ? (num(raw.split('/')[1]) ?? 0) : (num(raw) ?? 0) }; L.push(g);
+            for (const [m, i] of Object.entries(bx)) if (i >= 0) { const v = num(String(a.stats?.[i] ?? '').split('-')[0]); if (v !== null) { g.stat[m] = v; } }
           }
-          use.set(id, u);
         }
       }
     }
   }
+  // each player's own last 3 appearances (football: the team's last 3 games, as before)
+  const use = new Map();
+  for (const [id, L] of per) {
+    const apps = L.sort((a, b) => a.gi - b.gi).filter(x => deep ? true : x.gi < 3).slice(0, 3); if (!apps.length) continue;
+    const u = { min: 0, starts: 0, games: 0, name: pName.get(id), pw: 0, sw: 0, napp: apps.length };
+    apps.forEach((x, k) => { const w = REC_W[k] || 1; u.pw += w; if (!x.played) return;
+      u.min += x.min; u.games += 1; if (x.starter) { u.starts += 1; u.sw += w; }
+      for (const [m, v] of Object.entries(x.stat)) { (u.stat ||= {})[m] = (u.stat[m] || 0) + v; (u.statN ||= {})[m] = (u.statN[m] || 0) + 1; } });
+    if (!u.games) continue;
+    use.set(id, u);
+  }
   if (!use.size) return null;
-  for (const u of use.values()) u.score = u.starts * 1000 + u.min / done.length;   // starters first, then minutes
-  return { use, n: done.length };
+  const n = Math.min(3, done.length);
+  for (const u of use.values()) u.score = (u.pw ? u.sw / u.pw : 0) * 3000 + u.min / (deep ? u.napp : n);
+  return { use, n };
 }
 
 // Fallback ranking when there's no depth chart: the team's season stat leaders (yards, points, goals…).
@@ -1770,9 +1787,14 @@ const isFresh = (sport, teamId) => {
   const iso = REG.rosterSync[teamKey(sport, teamId)];
   if (!iso) return false;
   const age = Date.now() - new Date(iso).getTime();
+  // a new ET day always rebuilds: last night's box scores decide today's starters and rotation
+  if (new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }) !== ovToday()) return false;
   return age >= 0 && age <= REG.maxAgeH * 3600e3;
 };
-const effStatus = r => STORE.statusOv[playerKey(r.sport, r.teamId, r.playerId)] || r.status;
+// manual status / lineup edits from the lineup panel count for the day they were made only (ET): before Nov 2026 they
+// stuck to the team for good and quietly overrode ESPN in every later game
+const ovToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+const effStatus = r => { const k = playerKey(r.sport, r.teamId, r.playerId), ov = STORE.statusOv[k]; return ov && STORE.statusOvDay?.[k] === ovToday() ? ov : r.status; };
 const teamRoster = (sport, teamId) => [...REG.players.values()].filter(r => r.sport === sport && r.teamId === teamId);
 
 function buildSlots(sport, teamId, ev = null) {
@@ -1790,7 +1812,7 @@ function buildSlots(sport, teamId, ev = null) {
 
   // 1) Manual picks win (e.g. a late scratch the feed hasn't caught yet).
   for (const s of out) {
-    const id = picks[s.slot]?.playerId;
+    const id = picks[s.slot]?.day === ovToday() ? picks[s.slot]?.playerId : null;
     const p = id && playable.find(r => r.playerId === id && (s.group === '*' || r.group === s.group));
     if (p && !used.has(p.playerId)) { s.player = p; s.source = 'pick'; used.add(p.playerId); }
   }
@@ -3085,11 +3107,33 @@ function applyMatchupLayer(ev, sim, rows) {
   }
   return rows;
 }
+/* ---------- ESPN's league injury report (one free call per sport), every 10 min: players ruled out / back since the
+   rosters loaded get their status updated, so lineups, minutes and projections move without a page reload ---------- */
+const INJ_SYNC = {};
+async function refreshInjuries(sport, force = false) {
+  if (!['NBA', 'NFL', 'NHL'].includes(sport)) return 0;
+  if (!force && Date.now() - (INJ_SYNC[sport] || 0) < 5 * 60e3) return 0;
+  INJ_SYNC[sport] = Date.now();
+  const d = await fetchJson(urlFor(sport, 'injuries'), 12000, 0), teams = d.injuries || [];
+  if (teams.length < 5) return 0;   // a partial / empty report: don't clear anyone
+  const rep = new Map();             // `${teamId}|${normName}` -> injury
+  for (const t of teams) for (const i of t.injuries || []) { const nm = i.athlete?.displayName || i.athlete?.fullName; if (nm) rep.set(`${t.id}|${normName(nm)}`, i); }
+  let n = 0;
+  for (const r of REG.players.values()) {
+    if (r.sport !== sport) continue;
+    const i = rep.get(`${r.teamId}|${normName(r.playerName)}`);
+    const st = i ? mapStatus(i.status || i.type?.description, true) : r.injuryNote ? 'verified' : r.status;
+    const note = i ? `${i.status || 'Note'}: ${i.shortComment || i.longComment || i.details?.type || 'reported'}` : (r.injuryNote ? null : r.injuryNote);
+    if (st !== r.status) { r.status = st; r.injuryNote = note; n++; }
+  }
+  return n;
+}
 /* ---------- pre-game info from ESPN's game page: weather, officials, confirmed starters ---------- */
 REG.pregame ||= {};
 async function ensurePregame(events, force = false) {
   const now = Date.now(), list = events.filter(ev => ev.state === 'pre' && new Date(ev.start).getTime() - now < 36 * 3600e3);
-  const due = list.filter(ev => { const p = REG.pregame[`${ev.sport}:${ev.eventId}`]; return force || !p || now - p.t > 30 * 60e3; });
+  const due = list.filter(ev => { const p = REG.pregame[`${ev.sport}:${ev.eventId}`], left = new Date(ev.start).getTime() - now;
+    return force || !p || now - p.t > (left < 90 * 60e3 ? 5 : left < 3 * 3600e3 ? 10 : 30) * 60e3; });
   if (!due.length) return 0;
   let n = 0; const queue = [...due];
   await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) { const ev = queue.shift(); try {
@@ -3098,10 +3142,11 @@ async function ensurePregame(events, force = false) {
     const starters = {};
     for (const blk of d.boxscore?.players || []) { const ids = []; for (const st of blk.statistics || []) for (const a of st.athletes || []) if (a.starter && a.athlete?.id) ids.push(String(a.athlete.id)); if (ids.length >= 5) starters[String(blk.team?.id)] = [...new Set(ids)]; }
     for (const ro of d.rosters || []) { const ids = (ro.roster || []).filter(x => x.starter).map(x => String(x.athlete?.id || '')).filter(Boolean); if (ids.length >= 5) starters[String(ro.team?.id)] = ids; }
+    const prev = REG.pregame[`${ev.sport}:${ev.eventId}`], same = prev && JSON.stringify(prev.starters || {}) === JSON.stringify(starters);
     REG.pregame[`${ev.sport}:${ev.eventId}`] = { t: Date.now(), indoor: d.gameInfo?.venue?.indoor ?? ev.indoor,
       weather: w ? { temp: num(w.temperature), gust: num(w.gust), wind: num(w.windSpeed), precip: num(w.precipitation), cond: w.displayValue || '', condId: num(w.conditionId) } : null,
       refs: (d.gameInfo?.officials || []).map(o => o.displayName || o.fullName).filter(Boolean).slice(0, 4), starters };
-    n++;
+    if (!same) n++;   // only a new or changed starting five forces the projections to be rebuilt
   } catch {} } }));
   return n;
 }
@@ -5218,7 +5263,19 @@ async function preloadSlate(force = false) {
   }
   const seen = new Set();
   const queue = jobs.filter(([ev, side]) => { const k = side === 'away' ? ev.awayTeamId : ev.homeTeamId; return !seen.has(k) && seen.add(k); });
-  if (!queue.length) return;
+  if (!queue.length) {
+    // rosters are fresh, but official starters and the injury report can change any minute before tip: check those
+    // (free ESPN) and only redraw when something actually changed
+    let ch = 0;
+    try { ch += await ensurePregame(eventsForSport()); } catch {}
+    try { ch += await refreshInjuries(sport); } catch {}
+    if (!ch || APP.sport !== sport) return;
+    APP.simCache.clear(); runSelected(); renderTicker();
+    if (APP.view === 'slate') renderSlate();
+    if (APP.view === 'props') { refreshAllSims(); renderPropFinder(); }
+    if (APP.view === 'audit') renderAudit();
+    return;
+  }
   let done = 0;
   const total = queue.length;
   const worker = async () => {
@@ -5307,6 +5364,10 @@ async function syncSport(force = false, quiet = false) {
 // Keep everything current without user action.
 function startAutoRefresh() {
   setInterval(() => { if (!document.hidden) syncSport(false, true); }, SCHEDULE_REFRESH_MS);
+  // game-day lineup watch (free ESPN): with a game inside 3 h, the injury report and the official starters are checked
+  // every 5 min and the projections rebuilt as soon as something changes (late scratches, returns, starting fives)
+  setInterval(() => { if (document.hidden || APP.loading) return; const now = Date.now();
+    if (eventsForSport().some(e => e.state === 'pre' && new Date(e.start).getTime() - now < 3 * 3600e3)) preloadSlate().catch(() => {}); }, 5 * 60e3);
   document.addEventListener('visibilitychange', () => {
     const last = REG.schedSync[APP.sport];
     if (!document.hidden && (!last || Date.now() - new Date(last).getTime() > SCHEDULE_REFRESH_MS)) syncSport(false, true);
@@ -12514,10 +12575,10 @@ function bind() {
       if (t.dataset.pick) {
         const k = teamKey(APP.sport, teamIdFor(t.dataset.pick));
         const slot = ((STORE.picks[k] ||= {})[t.dataset.slot] ||= {});
-        slot.playerId = t.value || null;
+        slot.playerId = t.value || null; slot.day = ovToday();
         save(); renderSetup(); runSelected();
       } else if (t.dataset.status) {
-        STORE.statusOv[t.dataset.status] = t.value; save(); renderSetup(); runSelected();
+        STORE.statusOv[t.dataset.status] = t.value; (STORE.statusOvDay ||= {})[t.dataset.status] = ovToday(); save(); renderSetup(); runSelected();
       } else if (t.dataset.usage) {
         const k = teamKey(APP.sport, teamIdFor(t.dataset.usage));
         ((STORE.picks[k] ||= {})[t.dataset.slot] ||= {}).usage = clamp(num(t.value) ?? 1, 0.3, 2);
