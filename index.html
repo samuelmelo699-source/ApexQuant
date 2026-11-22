@@ -3022,13 +3022,17 @@ function nbaMinutesPlan(ev, teamId, sim) {
   const b2b = last && (start - new Date(last.date).getTime()) / 864e5 < 1.4;
   const mySp = teamId === ev.homeTeamId ? sim.avgAway - sim.avgHome : sim.avgHome - sim.avgAway;   // model's projected margin (negative = favourite), not the betting spread
   const confirmed = REG.pregame[`NBA:${ev.eventId}`]?.starters?.[String(teamId)];
-  const starters = new Set(confirmed || buildSlots('NBA', teamId, ev).filter(s => s.player && /^S\d/.test(s.slot)).map(s => s.player.playerId));
-  if (confirmed) {
-    // official starting five posted: a usual starter coming off the bench loses minutes, a new starter gains them
+  const slots5 = buildSlots('NBA', teamId, ev).filter(s => s.player && /^S\d/.test(s.slot));
+  // a starter you set yourself in the lineup panel today (a coach's late change ESPN hasn't posted) counts like an official one
+  const manual = !confirmed && slots5.some(s => s.source === 'pick');
+  const starters = new Set(confirmed || slots5.map(s => s.player.playerId));
+  if (confirmed || manual) {
+    // starting five known: a usual starter coming off the bench loses minutes, a new starter gains them
+    const why = confirmed ? 'confirmed starting five' : 'your starting five (lineup panel)';
     for (const [pid, x] of plan) {
       const isStarter = starters.has(pid), usual = x.base >= 26;
-      if (usual && !isStarter) { x.add -= x.base * 0.2; x.notes.push('−20% not in the confirmed starting five'); }
-      if (!usual && isStarter) { x.add += Math.max(4, x.base * 0.25); x.notes.push('+ confirmed starter tonight'); }
+      if (usual && !isStarter) { x.add -= x.base * 0.2; x.notes.push(`−20% not in the ${why}`); }
+      if (!usual && isStarter) { x.add += Math.max(4, x.base * 0.25); x.notes.push(`+ starting tonight (${why})`); }
     }
   }
   for (const [pid, x] of plan) {
@@ -5307,7 +5311,7 @@ async function preloadSlate(force = false) {
     try { ch += await ensurePregame(eventsForSport()); } catch {}
     try { ch += await refreshInjuries(sport); } catch {}
     if (!ch || APP.sport !== sport) return;
-    APP.simCache.clear(); runSelected(); renderTicker();
+    LINEUP_VER++; APP.simCache.clear(); runSelected(); renderTicker();
     if (APP.view === 'slate') renderSlate();
     if (APP.view === 'props') { refreshAllSims(); renderPropFinder(); }
     if (APP.view === 'audit') renderAudit();
@@ -8627,7 +8631,7 @@ function sbSim(ev) {
   const P = paramsFor(ev);
   P.lines = { ...P.lines, spread: null, total: null, awayMl: null, homeMl: null, fairHome: null, fairOver: null, overOdds: null, underOdds: null };
   // logs stamp: the players' projections change once their game logs load, so the sample games must be rebuilt then
-  const key = `${ev.sport}:${ev.eventId}:${P.simCount}:${JSON.stringify(P.ratings)}:${P.hfa}:${P.autoInj}:${Object.keys(REG.logs).length}:${Object.keys(REG.boxStats || {}).length}`;
+  const key = `${ev.sport}:${ev.eventId}:${P.simCount}:${JSON.stringify(P.ratings)}:${P.hfa}:${P.autoInj}:${Object.keys(REG.logs).length}:${Object.keys(REG.boxStats || {}).length}:L${LINEUP_VER}`;
   if (SB.sim && SB.key === key) return SB.sim;
   const s = simulate(ev, P), n = s.n, mar = new Int16Array(n);
   for (let i = 0; i < n; i++) mar[i] = s.simH[i] - s.simA[i];
@@ -12511,6 +12515,17 @@ function autoFillSoon(force = false, only) {
    EVENTS
    ===================================================================== */
 let rerunTimer = null;
+// a lineup change (lineup panel, or a new ESPN status / starting five) rebuilds every projection in that game:
+// the game's own sim, the props lists and Sim Breakdown's sample games (LINEUP_VER is part of its cache key)
+var LINEUP_VER = LINEUP_VER || 0;
+function lineupChanged() {
+  LINEUP_VER++;
+  const ev = currentEvent(); if (ev) APP.simCache.delete(`${ev.sport}:${ev.eventId}`);
+  runSelected();
+  if (APP.view === 'props' || APP.view === 'outliers' || APP.view === 'analyzer') { try { refreshAllSims(); } catch {} }
+  if (APP.view === 'outliers') { try { renderOutliers(); } catch {} }
+  if (APP.view === 'analyzer') { try { PB.res = null; pbRun(); } catch {} }
+}
 const rerunSoon = () => { clearTimeout(rerunTimer); rerunTimer = setTimeout(runSelected, 90); };
 
 function bind() {
@@ -12625,9 +12640,9 @@ function bind() {
         const k = teamKey(APP.sport, teamIdFor(t.dataset.pick));
         const slot = ((STORE.picks[k] ||= {})[t.dataset.slot] ||= {});
         slot.playerId = t.value || null; slot.day = ovToday();
-        save(); renderSetup(); runSelected();
+        save(); renderSetup(); lineupChanged();
       } else if (t.dataset.status) {
-        STORE.statusOv[t.dataset.status] = t.value; (STORE.statusOvDay ||= {})[t.dataset.status] = ovToday(); save(); renderSetup(); runSelected();
+        STORE.statusOv[t.dataset.status] = t.value; (STORE.statusOvDay ||= {})[t.dataset.status] = ovToday(); save(); renderSetup(); lineupChanged();
       } else if (t.dataset.usage) {
         const k = teamKey(APP.sport, teamIdFor(t.dataset.usage));
         ((STORE.picks[k] ||= {})[t.dataset.slot] ||= {}).usage = clamp(num(t.value) ?? 1, 0.3, 2);
