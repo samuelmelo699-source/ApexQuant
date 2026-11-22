@@ -277,6 +277,27 @@
   .ts-range { flex: 1 1 100%; width: 100%; accent-color: #10b981; margin-top: .2rem; order: 9; }
   .ts-ladder tbody tr { cursor: pointer; } .ts-ladder tbody tr:hover { background: rgba(148,163,184,.08); }
   .ts-ladder tbody tr.on { background: rgba(16,185,129,.12); outline: 1px solid rgba(16,185,129,.4); } .ts-ladder td, .ts-ladder th { text-align: center; }
+  .ol-tbl { display: flex; flex-direction: column; border: 1px solid #1f2937; border-radius: 10px; overflow: hidden; }
+  .ol-tr { display: grid; grid-template-columns: minmax(170px, 1.7fr) 78px 74px 66px 52px minmax(150px, 1.3fr) auto; gap: .5rem; align-items: center; padding: .4rem .6rem; border-top: 1px solid #1f2937; }
+  .ol-tr:nth-child(even) { background: rgba(148,163,184,.04); } .ol-tr.open { background: rgba(56,189,248,.06); }
+  .ol-th { border-top: 0; font-size: .66rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: .35rem .6rem; background: rgba(15,23,42,.6) !important; }
+  .ol-tr > span { min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+  .ol-tr em { font-style: normal; font-size: .68rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ol-c-p b { font-size: .86rem; } .ol-c-o b { font-size: .95rem; }
+  .ol-c-c { flex-direction: row !important; align-items: flex-end; gap: .35rem; }
+  .ol-mini { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 34px; flex: 1; min-width: 110px; max-width: 190px; padding-top: 10px; }
+  .ol-mini .why-bar span { top: -10px; font-size: .5rem; } .ol-mini .why-bar i { border-radius: 2px 2px 0 0; }
+  .ol-mini .why-cut span { display: none; }
+  .ol-c-a { flex-direction: row !important; gap: .25rem; justify-content: flex-end; } .ol-c-a button { padding: .15rem .45rem; min-height: 0; height: 28px; line-height: 1; }
+  .ol-c-u { align-items: flex-start; } .ol-c-u > * { width: auto !important; flex: 0 0 auto; }
+  .ol-more { grid-column: 1 / -1; padding: .2rem 0 .3rem; }
+  @media (max-width: 760px) {
+    .ol-th { display: none; }
+    .ol-tr { grid-template-columns: 1fr auto auto; grid-template-areas: "p o e" "c c m" "u a a"; row-gap: .25rem; padding: .45rem .55rem; }
+    .ol-c-u { justify-content: center; }
+    .ol-c-p { grid-area: p; } .ol-c-o { grid-area: o; text-align: right; } .ol-c-e { grid-area: e; text-align: right; } .ol-c-m { grid-area: m; text-align: right; }
+    .ol-c-u { grid-area: u; } .ol-c-c { grid-area: c; } .ol-c-a { grid-area: a; } .ol-mini { max-width: none; }
+  }
   .pb-tabs { display: flex; gap: .2rem; overflow-x: auto; border-bottom: 1px solid #1f2937; margin-top: .3rem; scrollbar-width: none; }
   .pb-tabs button { flex: 0 0 auto; padding: .55rem .8rem; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font-weight: 800; font-size: .84rem; cursor: pointer; }
   .pb-tabs button.on { color: var(--text); border-bottom-color: #38bdf8; }
@@ -4846,8 +4867,20 @@ function pbCons(quotes, line, ou) {
   const m = median(fs); return ou === 'o' ? m : 1 - m;
 }
 // every leg we can price at the chosen book: both sides of each player prop at that book's own main line
+// the lines Prop Finder already shows (STORE.propBook: best price per side across books at the main line) — used
+// whenever the full raw board isn't in this browser (reloads, phones, lines reused from the saved copy)
+function pbSavedLegs(sim, rows) {
+  const legs = [];
+  for (const r of rows) { if (r.binary) continue; const bk = STORE.propBook[r.id]; if (!bk || bk.line == null || (!bk.over && !bk.under)) continue;
+    const pr = probAtLine(r, bk.line), fO = bk.fairO ?? (bk.over && bk.under ? devig(bk.over, bk.under) : null);
+    for (const [ou, price, b, p] of [['o', bk.over, bk.overBook, pr.over], ['u', bk.under, bk.underBook, pr.under]]) { if (!price) continue;
+      legs.push({ r, ou, line: bk.line, price, book: b || 'best book', p, fair: fO == null ? null : ou === 'o' ? fO : 1 - fO, cons: fO == null ? null : ou === 'o' ? fO : 1 - fO, saved: true,
+        gap: bk.line > 0 ? (ou === 'o' ? r.mean - bk.line : bk.line - r.mean) / bk.line : null }); } }
+  return legs;
+}
 function pbLegs(sim, book, alts = false) {
-  const G = pbGroups(sim); if (!G) return { legs: [], books: [] };
+  const G = pbGroups(sim), allRows = (sim.players || []).filter(r => r.status !== 'out' && (!r.binary || r.market === 'anytime_td'));
+  if (!G) return { legs: pbSavedLegs(sim, allRows), books: [], saved: true };
   const rows = (sim.players || []).filter(r => r.status !== 'out' && (!r.binary || r.market === 'anytime_td')), books = new Set(), legs = [];
   for (const g of G.groups.values()) for (const q of g.quotes) books.add(q.book);
   for (const r of rows) {
@@ -4879,6 +4912,9 @@ function pbLegs(sim, book, alts = false) {
         gap: q.line > 0 ? (ou === 'o' ? r.mean - q.line : q.line - r.mean) / q.line : null });
     }
   }
+  // players the raw board didn't price at this book: fall back to Prop Finder's own lines
+  const have = new Set(legs.map(l => l.r.id));
+  legs.push(...pbSavedLegs(sim, allRows.filter(r => !have.has(r.id))));
   return { legs, books: [...books], t: G.raw.t };
 }
 const pbLegName = l => l.ou === 'y' ? `${l.r.name} ${l.r.label}` : `${l.r.name} ${l.ou === 'o' ? 'Over' : 'Under'} ${l.line} ${l.r.label}`;
@@ -4978,7 +5014,8 @@ function pbGenerate() {
     const nextPool = pool.filter(l => !tooMuch(l)); if (!took && nextPool.length === pool.length) break;
     pool = nextPool; if (pool.length < minL) break; ranked = search(pool);
   }
-  PB.res = { mode, slips: out, nLegs: all.length, nUsed: legs.length, books: [...books], t, sims: sims.length, priced: new Set(all.map(l => l.sim.ev.eventId)).size, at: Date.now() };
+  const nSaved = legs.filter(l => l.saved).length;
+  PB.res = { mode, slips: out, nSaved, nLegs: all.length, nUsed: legs.length, books: [...books], t, sims: sims.length, priced: new Set(all.map(l => l.sim.ev.eventId)).size, at: Date.now() };
   PB.real = {};
 }
 // both legs hit in the same past games (shared game logs, matched by date): "when A hit, B hit x/y"
@@ -5036,7 +5073,7 @@ function renderParlay() {
     <div class="xs muted pb-mdesc">${esc(PB_MODES.find(m => m[0] === mode)[2])}</div>`;
   const corr = mode === 'corr', anchors = corr ? pbAnchors() : [];
   const ctl = `<div class="pb-ctl">
-    <label>Book${sel('pbBook', PB_BOOKS.map(([k, l]) => [k, l + (R?.books && k !== 'best' && !avail.has(k) ? ' (no lines loaded)' : '')]), o.book)}</label>
+    <label>Book${sel('pbBook', PB_BOOKS.map(([k, l]) => [k, l + (R?.books?.length && k !== 'best' && !avail.has(k) ? ' (no lines loaded)' : '')]), o.book)}</label>
     <label>Boost${sel('pbBoost', PB_BOOSTS.map(b => [b, b ? `+${b}%` : 'No boost']), o.boost)}</label>
     <label>Sport<div class="pb-sport">${esc(APP.sport)} <span class="muted xs">· switch at the top</span></div></label>
     ${corr ? `<label>Anchor leg${anchors.length ? sel('pbAnchor', anchors.map(x => [x.key, `${x.mine ? '⭐ ' : ''}${pbLegName(x)} (${x.sim.ev.awayAbbr}@${x.sim.ev.homeAbbr})`]), o.anchor || anchors[0].key) : '<div class="xs muted" style="text-transform:none">No legs yet — load book lines or add one from Prop Finder / Outliers.</div>'}</label>` : `
@@ -5073,27 +5110,28 @@ function renderParlay() {
         <span>Hits <b>${pct(pc, 1)}</b>${sl.pc != null && Math.abs(sl.pc - sl.p) > 0.001 ? ` <i class="muted">(model alone ${pct(sl.p, 1)})</i>` : ''} · fair <b class="mono">${fmtOdds(toAmerican(pc))}</b>${mode !== 'ev' ? ` · EV <b class="${ev > 0 ? 'green' : 'red'}">${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%</b>` : ''}${sl.games === 1 && Math.abs(lift - 1) > 0.05 ? ` <i class="muted">(legs ${lift > 1 ? 'help' : 'hurt'} each other ×${lift.toFixed(2)})</i>` : ''}</span>
         <label class="pb-real">Book's actual price <input type="number" data-pbreal="${i}" placeholder="${fmtOdds(sl.am)}" value="${real ?? ''}">${rev != null ? ` → <b class="${rev > 0 ? 'green' : 'red'}">${rev > 0 ? '+' : ''}${(rev * 100).toFixed(1)}% EV</b>` : ''}</label></div></div>`; };
   let body;
-  if (!sims.length) body = `<div class="pf-empty">No ${esc(APP.sport)} games with player projections yet — loading today's games…</div>`;
+  const started = [...APP.simCache.values()].some(x => x.ev.sport === APP.sport && x.ev.state !== 'pre');
+  if (!sims.length) body = `<div class="pf-empty">${started ? `All of today's ${esc(APP.sport)} games have started — the builder only uses games that haven't tipped off. Tomorrow's slate shows up once it's posted.` : `No ${esc(APP.sport)} games with player projections yet — loading today's games…`}</div>`;
   else if (!R) body = `<div class="pb-ready"><b>Ready when you are</b><span>${corr ? 'Pick an anchor leg (add your own from Prop Finder or Prop Outliers with ＋ Parlay), then find the legs most likely to hit with it.' : 'Pick your book, boost and filters, then build a set of parlays priced at that book from the model\'s projections.'}</span><button type="button" class="btn pb-go" data-pbgo="1">⚡ ${corr ? 'Find correlated legs' : 'Generate slips'}</button></div>`;
   else if (R.noAnchor) body = `<div class="pf-empty">No anchor leg yet: load book lines, or add a prop with ＋ Parlay in Prop Finder / Prop Outliers.</div>`;
   else if (!R.slips.length) body = `<div class="pf-empty">${!R.nLegs ? `No prop prices loaded for ${esc(PB_BOOKS.find(b => b[0] === o.book)?.[1] || o.book)} yet — press ↻ Load book lines, or pick another book.` : corr ? 'No leg in this game moves with the anchor enough to suggest (all lifts under 3%).' : `No parlay fits these filters (${R.nUsed} legs fit this tab at this book). Widen the odds range or legs, or turn the boost up.`}</div>`;
   else body = (corr ? `<div class="pb-meta xs"><b>⚓ ${esc(pbLegName(R.anchor))}</b> · model ${pct(R.pA, 0)} · ${R.nUsed} same-game legs move with it. "With the anchor" = how often that leg hits in the sims where the anchor hits.</div>`
-      : `<div class="pb-meta xs muted">${R.slips.length} slips from ${R.nUsed} legs · ${R.priced} of ${R.sims} games priced${R.priced < R.sims ? ' (↻ Load book lines for the rest)' : ''}${R.t ? ` · prices from ${new Date(R.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''} · ${o.boost ? `+${o.boost}% boost` : 'no boost'}</div>`)
+      : `<div class="pb-meta xs muted">${R.slips.length} slips from ${R.nUsed} legs · ${R.priced} of ${R.sims} games priced${R.priced < R.sims ? ' (↻ Load book lines for the rest)' : ''}${R.nSaved ? ` · ${R.nSaved} legs use Prop Finder's best price across books` : ''}${R.t ? ` · prices from ${new Date(R.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''} · ${o.boost ? `+${o.boost}% boost` : 'no boost'}</div>`)
     + R.slips.map((sl, i) => (corr && i === R.slips.findIndex(s => s.three) ? '<div class="pb-meta xs muted">3-leg versions: the anchor + the two legs that ride with it best</div>' : '') + slipCard(sl, i)).join('');
   W.innerHTML = `${tabs}<div class="pb"><div class="pb-left">${ctl}</div><div class="pb-right">${mySlip}${body}</div></div>`;
 }
 // opening the tab straight away: make sure today's games are simulated (free ESPN data), then draw
+// opening the tab builds the slips straight away from the lines already loaded (no Generate press needed)
 async function openParlay() {
   renderParlay();
-  if (pbSims().length) return;
-  try { await preloadSlate(); refreshAllSims(); } catch {}
-  if (APP.view === 'analyzer') renderParlay();
+  if (!pbSims().length) { try { await preloadSlate(); refreshAllSims(); } catch {} }
+  if (APP.view === 'analyzer' && pbSims().length) setTimeout(pbRun, 30); else if (APP.view === 'analyzer') renderParlay();
 }
 async function pbLoadLines(btn) {
   if (!hasOdds()) return;
   btn.disabled = true; btn.textContent = 'Loading lines…';
   try { await autoFillLines(APP.sport, false); } catch {}   // same loader + timers as Prop Finder (shared cache, no forced refresh)
-  PB.res = null; PB_GRP.clear(); renderParlay();
+  PB.res = null; PB_GRP.clear(); pbRun();
 }
 function pbRun() { try { pbGenerate(); } catch (err) { console.error(err); } renderParlay(); }
 function pbClick(e) {
@@ -5104,8 +5142,8 @@ function pbClick(e) {
     const sl = PB.res?.slips?.[+cb.dataset.pbcoach]; if (!sl) return;
     return coachAdd(sl.legs.map(l => ({ d: pbLegName(l), o: l.price, p: coachCareful(l.p, l.fair) })), { replace: true, go: true });
   }
-  const md = e.target.closest('[data-pbmode]'); if (md) { pbOpts().mode = md.dataset.pbmode; save(); return renderParlay(); }
-  const s = e.target.closest('[data-pbseg]'); if (s) { pbOpts()[s.dataset.pbseg] = s.dataset.v; save(); return renderParlay(); }
+  const md = e.target.closest('[data-pbmode]'); if (md) { pbOpts().mode = md.dataset.pbmode; save(); renderParlay(); return setTimeout(pbRun, 20); }
+  const s = e.target.closest('[data-pbseg]'); if (s) { pbOpts()[s.dataset.pbseg] = s.dataset.v; save(); renderParlay(); return setTimeout(pbRun, 20); }
   const rm = e.target.closest('[data-pbrm]'); if (rm) { const mine = pbMy().filter(x => x.sport === APP.sport)[+rm.dataset.pbrm]; STORE.pbMy = pbMy().filter(x => x !== mine); save(); return renderParlay(); }
   if (e.target.closest('[data-pbclear]')) { STORE.pbMy = pbMy().filter(x => x.sport !== APP.sport); save(); return renderParlay(); }
   if (e.target.closest('[data-pbcorr]')) { const o = pbOpts(); o.mode = 'corr'; o.anchor = pbAnchors().find(x => x.mine)?.key || ''; save(); renderParlay(); return setTimeout(pbRun, 20); }
@@ -5118,8 +5156,7 @@ function pbChange(e) {
   const map = { pbBook: ['book', v], pbBoost: ['boost', +v], pbGame: ['game', v], pbMk: ['mk', v], pbPMin: ['pMin', numOrNull(v) ?? 100], pbPMax: ['pMax', numOrNull(v) ?? 1e7],
     pbLMin: ['lMin', numOrNull(v)], pbLMax: ['lMax', numOrNull(v)], pbLegsMin: ['legsMin', +v], pbLegsMax: ['legsMax', +v] }[t.id];
   if (!map) return; o[map[0]] = map[1]; save();
-  if (PB.res && ['book', 'boost', 'game', 'mk'].includes(map[0]) === false) return;   // number fields: wait for Generate
-  setTimeout(renderParlay, 0);
+  clearTimeout(PB.tmr); PB.tmr = setTimeout(pbRun, 250);   // every change rebuilds the slips on its own
 }
 // 🚀 Strongest: one group per stat, every player whose projection clears the line by the chosen margin, biggest gap first
 function pfStrongCards(rows, markets, gap) {
@@ -6034,6 +6071,18 @@ function olHitStrip(r, cls = '') {
   const pick = STORE.ol.hitWin || 'L10';
   return `<div class="ol-hits ${cls}">${cells.map(([w, h]) => `<span class="ol-hw ${w === pick ? 'on' : ''} ${h ? h.rate >= 0.7 ? 'g' : h.rate >= 0.5 ? 'y' : 'r' : ''}" title="${olWinLab(w)}: ${h ? `won ${h.hits} of ${h.n}` : 'no games'}"><i>${w === 'S' ? 'SZN' : w}</i><b>${h ? Math.round(h.rate * 100) + '%' : '—'}</b><small>${h ? `${h.hits}/${h.n}` : ''}</small></span>`).join('')}</div>`;
 }
+// last-10 mini bar chart (same look as the Why panel's Recent form): green = this bet won, red = lost, dashed = the line
+function olMini(r) {
+  if (!r.mm) return '<span class="xs muted">—</span>';
+  let pid = r.pid;
+  if (!pid) { const P = fsResolver([...REG.players.values()].filter(p => p.sport === r.sport).map(p => ({ name: p.playerName, value: p })))(r.player); pid = P?.playerId; }
+  const all = pid ? logAll(r.sport, pid, r.mm) : null; if (!all?.length) return '<span class="xs muted">no game log yet</span>';
+  const g10 = all.slice(0, 10).reverse(), cut = r.side === 'Yes' ? (r.mm === 'nba_dd' ? 9.5 : 0.5) : r.line;
+  const win = v => r.side === 'Yes' ? v > cut : r.side === 'U' ? v < r.line : v > r.line;
+  const mx = Math.max(cut, ...g10.map(g => g.v), 1) * 1.15, h = olHit(r, 'L10');
+  const bars = g10.map(g => `<div class="why-bar ${g.v === cut ? 'p' : win(g.v) ? 'w' : 'l'}" title="${esc(g.date ? new Date(g.date).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '')} ${g.home ? 'vs' : '@'} ${esc(g.opp || '')}: ${g.v}"><span>${fmtN(g.v)}</span><i style="height:${Math.max(4, g.v / mx * 100).toFixed(0)}%"></i></div>`).join('');
+  return `<div class="ol-mini"><div class="why-cut" style="bottom:${(cut / mx * 100).toFixed(0)}%"></div>${bars}</div>${h ? `<em class="mono ${h.rate >= 0.7 ? 'green' : h.rate >= 0.5 ? 'amber' : 'rose'}">${h.hits}/${h.n}</em>` : ''}`;
+}
 function renderOutliers() {
   OL_HITC.clear();
   renderOutliersControls();
@@ -6074,33 +6123,31 @@ function renderOutliers() {
   PA.cw = $('olBody').clientWidth || 600;
   const chartBox = chartRow ? `<div class="inset pa-detail-box ol-inline">${chartX && chartX.r ? paDetail(chartX) : chartX?.loading ? `<div class="xs muted">Loading ${esc(chartRow.player)}'s game log from ESPN…</div>` : `<div class="xs muted">Couldn't find ${esc(chartRow.player)} on a loaded ${esc(chartRow.sport)} roster yet (scan with ${esc(chartRow.sport)} picked at the top).</div>`}<div style="text-align:right;margin-top:.3rem"><button type="button" class="xs" data-olchartclose>Close ✕</button></div></div>` : '';
   const anBox = AN.open && rows.some(r => r.id === AN.open) ? `<div class="inset an-box ol-inline"></div>` : '';
-  $('olBody').innerHTML = errs + `<div class="ol-grid">${rows.map(r => {
-    const pj = olProj(r), bin = r.side === 'Yes';
-    const projHtml = !pj ? '' : `<div class="ol-proj"><span class="muted">📊 Model proj</span>${!bin && pj.mean !== null ? ` <b class="mono sky">${fmtN(Math.round(pj.mean * 10) / 10)}</b> <span class="mono ${(r.side === 'U' ? pj.mean < r.line : pj.mean > r.line) ? 'green' : 'rose'}">(${pj.mean - r.line > 0 ? '+' : ''}${(pj.mean - r.line).toFixed(1)} vs ${r.line})</span>` : bin && pj.binP !== null ? ` <b class="mono sky">${pct(pj.binP)}</b>` : ''}
-      ${pj.stats.length ? `<div class="ol-proj-line">${pj.stats.map(x => `<span class="${(OL_PROJ_REL[r.mm] || [r.mm]).includes(x.m) ? 'on' : ''}"><i>${x.lab}</i>${fmtN(Math.round(x.v * 10) / 10)}</span>`).join('')}${pj.mins ? `<span><i>MIN</i>${Math.round(pj.mins)}</span>` : ''}</div>` : ''}</div>`;
+  // compact table (owner, Nov 2026): one line per prop with a last-10 mini chart; tap ▾ for books, projection and notes
+  const hdr = `<div class="ol-tr ol-th"><span>Player · bet</span><span>Odds</span><span title="expected value against the books' no-vig consensus">EV</span><span title="the model's own % / projection">Model</span><span>Units</span><span>Last 10 (oldest → newest)</span><span></span></div>`;
+  $('olBody').innerHTML = errs + `<div class="ol-tbl">${hdr}${rows.map(r => {
+    const pj = olProj(r), bin = r.side === 'Yes', sus = r.ev > 0.5, open = OL.more?.has(r.id), u = olUnits(r);
     const when = new Date(r.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-    const sus = r.ev > 0.5;
     const age = r.ageMin === null ? '' : ` · updated ${r.ageMin < 1 ? '<1' : Math.round(r.ageMin)}m ago`;
-    return `<div class="ol-card">
-      <div class="row between xs"><span><b>${spIcon(r.sport)} ${esc(r.label)}</b> <span class="muted">${when}</span></span>
-        <span class="badge ${sus ? 's-questionable' : r.ev < 0 ? 's-unverified' : 's-verified'} mono">${r.ev >= 0 ? '+' : ''}${(r.ev * 100).toFixed(1)}%</span></div>
-      <div class="row between" style="margin-top:.5rem">
-        <div><div class="b">${esc(r.player)}</div><div class="xs muted">${r.side === 'Yes' ? '' : r.side + ' ' + r.line + ' '}${esc(r.mLabel)}${r.alt ? ' · alt' : ''}</div></div>
-        <div class="xl xb mono green">${fmtOdds(r.price)}</div>
-      </div>
-      ${olProjHtml(r) || projHtml}
-      ${(st => st ? `<div class="xs muted" style="margin-top:.45rem">🎯 Hit rate ${r.mm === 'nba_dd' ? '(double-doubles)' : r.side === 'Yes' ? '' : 'at this line'}</div>${st}` : '')(olHitStrip(r))}
-      <div class="xs" style="margin-top:.4rem">📗 <b>${esc(r.book)}</b> · fair ${fmtOdds(r.fairOdds)} (${pct(r.pWin)}) · ${r.nBooks} books${age}</div>
-      <div class="row between xs" style="margin-top:.4rem">
-        <span>${r.modelP !== null ? `<span class="sky">Model ${pct(r.modelP)}</span> · ` : ''}${(u => u == null ? `Stake <b class="mono">$${r.stake}</b>` : `${unitBadge(u)}${u > 0 ? ` <span class="muted">$${unitDollars(u)}</span>` : ''}`)(olUnits(r))}</span>
-        <span class="row" style="gap:.35rem">${r.mm ? `<button type="button" class="xs" data-oladd="${esc(r.id)}" title="Add to My slip (Parlay Builder) and the 💵 Bankroll Coach">＋ Parlay</button>` : ''}${r.mm && (r.side !== 'Yes' || r.mm === 'nba_dd') ? `<button type="button" class="xs ${OL.chart === r.id ? 'on' : ''}" data-olchart="${esc(r.id)}">📈 Chart</button>` : ''}${anOK(r) ? `<button type="button" class="xs ${AN.open === r.id ? 'on' : ''}" data-olan="${esc(r.id)}">🔍 Analyze</button>` : ''}</span>
-      </div>
-      ${r.stale ? `<div class="xs amber" style="margin-top:.3rem">⚠ Possibly stale: ${r.lagMin !== null && r.lagMin > 10 ? `this book updated ${Math.round(r.lagMin)} min before the others` : `price is ${Math.round(r.ageMin)} min old`}.</div>` : ''}
-      ${sus ? '<div class="xs amber" style="margin-top:.3rem">Unusually large edge: often a stale or wrong line that books limit or void.</div>' : ''}
-      <details class="xs" style="margin-top:.4rem"><summary class="muted">All books at this line ▾</summary>
-        <div style="margin-top:.35rem">${r.prices.map(p => `<span class="badge s-unverified mono" style="margin:0 .25rem .25rem 0">${esc(p.book)} ${fmtOdds(p.price)}</span>`).join('')}</div>
-        <div class="muted" style="margin-top:.25rem">Fair price from: ${esc(r.method)}</div>
-      </details>
+    const warn = r.stale || sus ? ` <span class="amber" title="${r.stale ? 'Possibly stale price' : 'Unusually large edge: often a stale or wrong line'}">⚠</span>` : '';
+    const projV = !bin && pj?.mean != null ? `<div class="xs mono ${(r.side === 'U' ? pj.mean < r.line : pj.mean > r.line) ? 'green' : 'rose'}">proj ${fmtN(Math.round(pj.mean * 10) / 10)}</div>` : '';
+    return `<div class="ol-tr ${open ? 'open' : ''}">
+      <span class="ol-c-p"><b>${esc(r.player)}</b>${warn}<em>${r.side === 'Yes' ? 'Yes · ' : `${r.side === 'U' ? 'Under' : 'Over'} ${r.line} · `}${esc(r.mLabel)}${r.alt ? ' · alt' : ''} · ${spIcon(r.sport)} ${when}</em></span>
+      <span class="ol-c-o"><b class="mono green">${fmtOdds(r.price)}</b><em>${esc(r.book)}</em></span>
+      <span class="ol-c-e"><b class="mono ${sus ? 'amber' : r.ev < 0 ? 'rose' : 'green'}">${r.ev >= 0 ? '+' : ''}${(r.ev * 100).toFixed(1)}%</b><em>fair ${fmtOdds(r.fairOdds)}</em></span>
+      <span class="ol-c-m">${r.modelP !== null ? `<b class="mono sky">${pct(r.modelP)}</b>` : '<span class="muted">—</span>'}${projV}</span>
+      <span class="ol-c-u">${u == null ? `<span class="xs muted">$${r.stake}</span>` : unitBadge(u) || '<span class="muted xs">0u</span>'}</span>
+      <span class="ol-c-c">${olMini(r)}</span>
+      <span class="ol-c-a">${r.mm ? `<button type="button" class="xs" data-oladd="${esc(r.id)}" title="Add to My slip (Parlay Builder)">＋</button>` : ''}${r.mm && (r.side !== 'Yes' || r.mm === 'nba_dd') ? `<button type="button" class="xs ${OL.chart === r.id ? 'on' : ''}" data-olchart="${esc(r.id)}" title="Full game-log chart">📈</button>` : ''}<button type="button" class="xs" data-olmore="${esc(r.id)}" title="Books, projection and notes">${open ? '▴' : '▾'}</button></span>
+      ${open ? `<div class="ol-more xs">
+        ${olProjHtml(r) || ''}
+        ${(st => st ? `<div class="muted" style="margin-top:.35rem">🎯 Hit rate ${r.mm === 'nba_dd' ? '(double-doubles)' : bin ? '' : 'at this line'}</div>${st}` : '')(olHitStrip(r))}
+        <div style="margin-top:.35rem">📗 <b>${esc(r.book)}</b> · fair ${fmtOdds(r.fairOdds)} (${pct(r.pWin)}) · ${r.nBooks} books${age}${u > 0 ? ` · stake $${unitDollars(u)}` : ''}</div>
+        <div style="margin-top:.3rem">${r.prices.map(p => `<span class="badge s-unverified mono" style="margin:0 .25rem .25rem 0">${esc(p.book)} ${fmtOdds(p.price)}</span>`).join('')}</div>
+        <div class="muted">Fair price from: ${esc(r.method)}</div>
+        ${r.stale ? `<div class="amber" style="margin-top:.3rem">⚠ Possibly stale: ${r.lagMin !== null && r.lagMin > 10 ? `this book updated ${Math.round(r.lagMin)} min before the others` : `price is ${Math.round(r.ageMin)} min old`}.</div>` : ''}
+        ${sus ? '<div class="amber" style="margin-top:.3rem">Unusually large edge: often a stale or wrong line that books limit or void.</div>' : ''}
+      </div>` : ''}
     </div>${r.id === AN.open ? anBox : ''}${r.id === OL.chart ? chartBox : ''}`;
   }).join('')}</div>`;
   if (anBox) anPaint();
@@ -6298,6 +6345,8 @@ function bindOutliers() {
     if (e.target.closest('[data-olchartclose]')) { OL.chart = null; renderOutliers(); return; }
     if (e.target.closest('[data-olanclose]')) { AN.open = null; renderOutliers(); return; }
     const an = e.target.closest('[data-olan]'); if (an) { olRefreshEvent(an.dataset.olan); if (AN.open === an.dataset.olan) { AN.open = null; renderOutliers(); } else anOpen(an.dataset.olan); return; }
+    const om = e.target.closest('[data-olmore]');
+    if (om) { OL.more ||= new Set(); const id = om.dataset.olmore; OL.more.has(id) ? OL.more.delete(id) : OL.more.add(id); return renderOutliers(); }
     const oa = e.target.closest('[data-oladd]');
     if (oa) { const r = OL.rows.find(x => x.id === oa.dataset.oladd); if (!r) return;
       pbAddLeg({ sport: r.sport, mm: r.mm, name: r.player, label: r.mLabel, ou: r.side === 'Yes' ? 'y' : r.side === 'U' || /^under$/i.test(r.side) ? 'u' : 'o', line: r.side === 'Yes' ? null : r.line, price: r.price, book: r.book }, oa); return; }
