@@ -3135,21 +3135,42 @@ function applyMatchupLayer(ev, sim, rows) {
 /* ---------- ESPN's league injury report (one free call per sport), every 10 min: players ruled out / back since the
    rosters loaded get their status updated, so lineups, minutes and projections move without a page reload ---------- */
 const INJ_SYNC = {};
+// the NBA official report names teams in full ("Portland Trail Blazers"): match on the team's nickname
+const NBA_OFF = { rep: null, at: 0 };
+function nbaTeamMatch(full, r) {
+  const ev = [...REG.events.values()].find(e => e.sport === 'NBA' && (e.awayTeamId === r.teamId || e.homeTeamId === r.teamId));
+  const nm = ev ? (ev.awayTeamId === r.teamId ? ev.awayName : ev.homeName) : '';
+  if (!nm) return true;
+  const last = s => normName(s).split(' ').slice(-1)[0];
+  return normName(full) === normName(nm) || last(full) === last(nm);
+}
 async function refreshInjuries(sport, force = false) {
   if (!['NBA', 'NFL', 'NHL'].includes(sport)) return 0;
   if (!force && Date.now() - (INJ_SYNC[sport] || 0) < 5 * 60e3) return 0;
   INJ_SYNC[sport] = Date.now();
-  const d = await fetchJson(urlFor(sport, 'injuries'), 12000, 0), teams = d.injuries || [];
-  if (teams.length < 5) return 0;   // a partial / empty report: don't clear anyone
+  // ESPN's injury list and, for the NBA, the league's own official injury report (every 15 min, usually ahead of ESPN):
+  // both are read together so a player doesn't flip back and forth between them
+  const [d, off] = await Promise.all([fetchJson(urlFor(sport, 'injuries'), 12000, 0).catch(() => ({})),
+    sport === 'NBA' ? fetch('/api/nbainj', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null) : null]);
+  const teams = d.injuries || [];
+  const offRows = (off?.rows || []).filter(x => { const dt = Date.parse(x.date); return !x.date || !Number.isFinite(dt) || Math.abs(dt - Date.now()) < 2 * 864e5; });
+  if (teams.length < 5 && !offRows.length) return 0;   // a partial / empty report: don't clear anyone
+  NBA_OFF.rep = off; NBA_OFF.at = Date.now();
   const rep = new Map();             // `${teamId}|${normName}` -> injury
   for (const t of teams) for (const i of t.injuries || []) { const nm = i.athlete?.displayName || i.athlete?.fullName; if (nm) rep.set(`${t.id}|${normName(nm)}`, i); }
+  const offBy = new Map(offRows.map(x => [normName(x.player), x]));
+  const OFF_ST = { Out: 'out', Doubtful: 'out', Questionable: 'questionable', Probable: 'verified', Available: 'verified' };
   let n = 0;
   for (const r of REG.players.values()) {
     if (r.sport !== sport) continue;
-    const i = rep.get(`${r.teamId}|${normName(r.playerName)}`);
-    const st = i ? mapStatus(i.status || i.type?.description, true) : r.injuryNote ? 'verified' : r.status;
-    const note = i ? `${i.status || 'Note'}: ${i.shortComment || i.longComment || i.details?.type || 'reported'}` : (r.injuryNote ? null : r.injuryNote);
-    if (st !== r.status) { r.status = st; r.injuryNote = note; n++; }
+    const i = teams.length >= 5 ? rep.get(`${r.teamId}|${normName(r.playerName)}`) : null;
+    let st = i ? mapStatus(i.status || i.type?.description, true) : teams.length >= 5 ? (r.injuryNote ? 'verified' : r.status) : r.status;
+    let note = i ? `${i.status || 'Note'}: ${i.shortComment || i.longComment || i.details?.type || 'reported'}` : (teams.length >= 5 ? null : r.injuryNote);
+    const o = offBy.get(normName(r.playerName));
+    if (o && (!o.team || !r.teamAbbr || nbaTeamMatch(o.team, r))) {   // the league's report wins
+      st = OFF_ST[o.status] || st; note = o.status === 'Available' ? null : `NBA report ${off.asOf?.slice(11) || ''}: ${o.status}${o.reason ? ` — ${o.reason}` : ''}`;
+    }
+    if (st !== r.status || (note || null) !== (r.injuryNote || null)) { if (st !== r.status) n++; r.status = st; r.injuryNote = note; }
   }
   return n;
 }
@@ -5336,6 +5357,8 @@ async function preloadSlate(force = false) {
   if (APP.sport !== sport) return;
   try { if (await ensureBoxes(eventsForSport())) APP.simCache.clear(); } catch {}
   try { if (await ensurePregame(eventsForSport())) APP.simCache.clear(); } catch {}
+  // fresh rosters carry ESPN's roster statuses: lay the injury list + the NBA official report over them right away
+  try { if (await refreshInjuries(sport, true)) APP.simCache.clear(); } catch {}
   if (APP.sport !== sport) return;
   APP.simCache.delete(`${sport}:${APP.eventId}`); runSelected();
   setStatus(`ESPN live · ${eventsForSport().length} games · ${REG.players.size} players loaded`);
