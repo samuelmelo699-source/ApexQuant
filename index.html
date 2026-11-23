@@ -277,6 +277,12 @@
   .ts-range { flex: 1 1 100%; width: 100%; accent-color: #10b981; margin-top: .2rem; order: 9; }
   .ts-ladder tbody tr { cursor: pointer; } .ts-ladder tbody tr:hover { background: rgba(148,163,184,.08); }
   .ts-ladder tbody tr.on { background: rgba(16,185,129,.12); outline: 1px solid rgba(16,185,129,.4); } .ts-ladder td, .ts-ladder th { text-align: center; }
+  .alt-tbl { width: 100%; border-collapse: collapse; font-size: .78rem; }
+  .alt-tbl th { text-align: left; font-size: .64rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; padding: .25rem .4rem; border-bottom: 1px solid #1f2937; white-space: nowrap; }
+  .alt-tbl td { padding: .28rem .4rem; border-bottom: 1px solid rgba(31,41,55,.6); white-space: nowrap; vertical-align: top; line-height: 1.25; }
+  .alt-tbl td .xs { font-size: .64rem; }
+  .alt-tbl tr.cur td { background: rgba(56,189,248,.08); } .alt-tbl tr.pos td:first-child { box-shadow: inset 3px 0 0 #22c55e; }
+  .pill-mini { font-size: .58rem; padding: .05rem .3rem; border-radius: 6px; background: rgba(56,189,248,.18); color: #7dd3fc; font-family: inherit; }
   .ol-tbl { display: flex; flex-direction: column; border: 1px solid #1f2937; border-radius: 10px; overflow: hidden; }
   .ol-tr { display: grid; grid-template-columns: minmax(170px, 1.7fr) 78px 74px 66px 52px minmax(150px, 1.3fr) auto; gap: .5rem; align-items: center; padding: .4rem .6rem; border-top: 1px solid #1f2937; }
   .ol-tr:nth-child(even) { background: rgba(148,163,184,.04); } .ol-tr.open { background: rgba(56,189,248,.06); }
@@ -3926,6 +3932,44 @@ function explainProp(id) {
     : `No strong lean: the reasons on each side roughly cancel out (${so} vs ${su} points of evidence).`;
   return { r, lineTxt, pOver, pMkt, over, under, notes, lean, yesNo, facts, bottom, so, su };
 }
+// 📶 Alt lines (owner, Nov 2026): for one player prop, every line on offer — the main line and each alternate — with
+// the model's chance and its fair odds, the best offered price and book, the book's implied % (straight from that price,
+// vig included), the market's no-vig % (median of each book's own over/under pair; ≈ when a line has only one side
+// posted: median implied with ~4.5% vig taken off) and EV at the offered price (model % × payout − 1).
+// The model % never uses these prices (they're only compared with it). 0 credits: odds already loaded.
+function altLinesHtml(r, sim, opt = {}) {
+  const G = sim ? pbGroups(sim) : null, base = MODEL_TO_ODDS[r.market];
+  const g = G && base ? G.find(r.name, base) : null, bk = STORE.propBook[r.id];
+  const lines = new Map();   // line -> { o: [quotes], u: [quotes] }
+  for (const q of g?.quotes || []) { if (q.line == null || !/^(over|under)$/i.test(q.side)) continue; const e = lines.get(q.line) || {}; (/^over$/i.test(q.side) ? (e.o ||= []) : (e.u ||= [])).push(q); lines.set(q.line, e); }
+  if (!lines.size && bk?.line != null) lines.set(bk.line, { o: bk.over ? [{ price: bk.over, title: bk.overBook || 'best' }] : [], u: bk.under ? [{ price: bk.under, title: bk.underBook || 'best' }] : [], saved: true });
+  if (!lines.size) return '';
+  const main = bk?.line ?? [...lines.entries()].sort((a, b) => ((b[1].o?.length || 0) + (b[1].u?.length || 0)) - ((a[1].o?.length || 0) + (a[1].u?.length || 0)))[0][0];
+  const rows = [];
+  for (const [ln, e] of [...lines.entries()].sort((a, b) => a[0] - b[0])) {
+    const pr = probAtLine(r, ln), d = Math.max(1e-9, pr.over + pr.under);
+    for (const [ou, qs, p] of [['o', e.o, pr.over], ['u', e.u, pr.under]]) {
+      if (!qs?.length) continue;
+      const best = qs.slice().sort((a, b) => payout(b.price) - payout(a.price))[0], dec = 1 + payout(best.price);
+      let nv = g ? pbCons(g.quotes, ln, ou) : (e.saved && bk?.fairO != null ? (ou === 'o' ? bk.fairO : 1 - bk.fairO) : null), est = false;
+      if (nv == null) { nv = median(qs.map(q => 1 / (1 + payout(q.price)))) * 0.955; est = true; }
+      rows.push({ ln, ou, p, fair: toAmerican(p), price: best.price, book: best.title || best.book || 'best', imp: 1 / dec, nv, est, ev: p * dec - 1, n: qs.length, main: ln === main });
+    }
+  }
+  if (!rows.length) return '';
+  const bestEv = rows.reduce((a, b) => b.ev > a.ev ? b : a);
+  const only = opt.plusOnly, shown = (only ? rows.filter(x => x.ev > 0) : rows).slice(0, opt.max || 40);
+  const nPlus = rows.filter(x => x.ev > 0).length;
+  return `<div class="why-sec"><div class="why-h">📶 Lines on offer: model vs books <span class="muted">${rows.length} prices · ${nPlus} +EV${G ? '' : ' · main line only (load book lines for the alternates)'}</span></div>
+    <div class="table-wrap"><table class="alt-tbl"><thead><tr><th>Line</th><th title="model % × payout − 1 at the offered price">EV</th><th title="the model's own chance, and the odds that chance is worth">Model · fair</th><th title="best price on offer; below it the book's implied % (vig included)">Offered · implied</th><th title="the market's no-vig chance (≈ estimated when only one side is posted)">No-vig</th></tr></thead><tbody>
+    ${shown.map(x => `<tr class="${x.main ? 'cur' : ''} ${x.ev > 0 ? 'pos' : ''}"><td class="mono"><b>${x.ou === 'o' ? 'O' : 'U'} ${x.ln}</b>${x === bestEv && x.ev > 0 ? ' ⭐' : ''}${x.main ? '<div><span class="pill-mini">main</span></div>' : ''}</td>
+      <td class="mono ${x.ev > 0 ? 'green' : 'rose'}"><b>${x.ev > 0 ? '+' : ''}${(x.ev * 100).toFixed(1)}%</b></td>
+      <td class="mono"><b>${pct(x.p, 0)}</b><div class="muted xs">${fmtOdds(x.fair)}</div></td>
+      <td class="mono"><b>${fmtOdds(x.price)}</b> <span class="muted">${pct(x.imp, 0)}</span><div class="muted xs">${esc(x.book)}${x.n > 1 ? ` +${x.n - 1}` : ''}</div></td>
+      <td class="mono">${x.est ? '≈' : ''}${pct(x.nv, 0)}</td></tr>`).join('')}
+    </tbody></table></div>
+    <div class="xs muted" style="margin-top:.3rem">Fair = the odds the model's chance is worth; when the offered price is longer than fair, the bet is +EV. Book implied includes the book's cut; no-vig takes it out. EV assumes the model's % is right — treat big edges on far alternates with care.</div></div>`;
+}
 function whyHtml(id) {
   const x = explainProp(id);
   if (!x) return '<div class="xs muted">No explanation available for this row.</div>';
@@ -3947,13 +3991,9 @@ function whyHtml(id) {
   if (bk?.over || bk?.under) { const evO = pe.evO, evU = pe.evU, sO = evO ?? -9, sU = evU ?? -9, bs = sO >= sU ? ['O', evO, bk.over, bk.overBook] : ['U', evU, bk.under, bk.underBook];
     kp.push(['Best price', `<b class="mono">${bs[0] === 'O' ? 'O' : 'U'} ${fmtOdds(bs[2])}</b>`, `${esc(bs[3] || 'book')} · EV <span class="${bs[1] > 0 ? 'green' : 'rose'}">${bs[1] > 0 ? '+' : ''}${(bs[1] * 100).toFixed(1)}%</span>`]); }
   const keyHtml = `<div class="why-keys">${kp.map(([l, v, s]) => `<div class="why-k"><div class="why-kl">${l}</div><div class="why-kv">${v}</div>${s ? `<div class="why-ks">${s}</div>` : ''}</div>`).join('')}</div>`;
-  // ---- model chance at nearby lines (model only)
+  // ---- every line the books offer (main + alternates): model chance vs offered price vs the books' own %
   let ladder = '';
-  if (!r.binary && line != null) {
-    const step = Math.abs(line) >= 15 ? 2 : 1, ls = [-2, -1, 0, 1, 2].map(k => line + k * step).filter(v => v > 0);
-    ladder = `<div class="why-sec"><div class="why-h">📏 Model chance at nearby lines</div><div class="why-ladder">${ls.map(l => { const q = probAtLine(r, l), d = Math.max(1e-9, q.over + q.under), o = q.over / d;
-      return `<div class="why-rung ${l === line ? 'cur' : ''}"><div class="why-rl">${l === line ? 'this line' : ''} <b class="mono">${l}</b></div><div class="why-rb"><i style="width:${(o * 100).toFixed(0)}%"></i></div><div class="why-rp mono"><span class="green">O ${pct(o, 0)}</span> <span class="rose">U ${pct(1 - o, 0)}</span></div></div>`; }).join('')}</div></div>`;
-  }
+  if (!r.binary && line != null) { try { ladder = altLinesHtml(r, hit?.sim); } catch (e) { console.warn(e); } }
   // ---- recent form from his game logs
   let form = '', splits = '';
   try {
@@ -6168,6 +6208,8 @@ function renderOutliers() {
       <span class="ol-c-a">${r.mm ? `<button type="button" class="xs" data-oladd="${esc(r.id)}" title="Add to My slip (Parlay Builder)">＋</button>` : ''}${r.mm && (r.side !== 'Yes' || r.mm === 'nba_dd') ? `<button type="button" class="xs ${OL.chart === r.id ? 'on' : ''}" data-olchart="${esc(r.id)}" title="Full game-log chart">📈</button>` : ''}<button type="button" class="xs" data-olmore="${esc(r.id)}" title="Books, projection and notes">${open ? '▴' : '▾'}</button></span>
       ${open ? `<div class="ol-more xs">
         ${olProjHtml(r) || ''}
+        ${(() => { try { for (const sim of APP.simCache.values()) { if (sim.ev.sport !== r.sport || !sim.players) continue;
+          const m = sim.players.find(y => y.market === r.mm && normName(y.name) === normName(r.player)); if (m && !m.binary) return altLinesHtml(m, sim, { max: 24 }); } } catch {} return ''; })()}
         ${(st => st ? `<div class="muted" style="margin-top:.35rem">🎯 Hit rate ${r.mm === 'nba_dd' ? '(double-doubles)' : bin ? '' : 'at this line'}</div>${st}` : '')(olHitStrip(r))}
         <div style="margin-top:.35rem">📗 <b>${esc(r.book)}</b> · fair ${fmtOdds(r.fairOdds)} (${pct(r.pWin)}) · ${r.nBooks} books${age}${u > 0 ? ` · stake $${unitDollars(u)}` : ''}</div>
         <div style="margin-top:.3rem">${r.prices.map(p => `<span class="badge s-unverified mono" style="margin:0 .25rem .25rem 0">${esc(p.book)} ${fmtOdds(p.price)}</span>`).join('')}</div>

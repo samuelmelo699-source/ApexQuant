@@ -104,6 +104,9 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 ## Full NBA prop board (Nov 2026)
 - `playerMarkets` moves **Pts + Reb (`nba_pr`), Pts + Ast (`nba_pa`), Reb + Ast (`nba_ra`), Steals (`nba_stl`), Blocks (`nba_blk`)** from `players.derived` into the main rows, so Prop Finder, the Simulator's props tab, units, hit rates (`LOG_SUMS`) and ＋ Parlay cover them. 0 extra credits: their odds keys (`MODEL_TO_ODDS`) were already in `nbaSharedMarkets`. Double-double stays derived (binary).
 
+## 📶 Lines on offer: model vs books (Why panel + Prop Outliers ▾, Nov 2026)
+- `altLinesHtml(r, sim)` replaced the old "Model chance at nearby lines" strip: every line the books post for that player prop (main + alternates, over and under, from the raw board via `pbGroups`; Prop Finder's saved main line when the board isn't in the browser) with EV at the best offered price (model % × payout − 1), the model's % and fair odds, the offered price + book + its implied % (vig included), and the market's no-vig % (`pbCons`; ≈ median implied minus ~4.5% when only one side is posted). Main line tagged, +EV rows marked, best ⭐. Also in Prop Outliers' ▾ details (model row matched by market + name). Model % never uses these prices. 0 credits.
+
 ## 🚀 Strongest (Prop Finder sub-tab, Nov 2026)
 - `.pf-sub` button `strong` (`STORE.pf.sub = 'strong'`): same Prop Finder filters, but only props whose model projection is at least `STORE.pf.strongPct`% (default 25; 15/20/25/35/50) past tonight's real book line (`propEval(r).bk.line`), optional unders the same distance below (`STORE.pf.strongUnder`); lines under 2 also need a 0.75 gap. Grouped by stat (`pfStrongCards`), biggest gap first, each card tagged "+34% vs line". Best per game / Top 10 toggles are hidden there. 0 credits.
 
