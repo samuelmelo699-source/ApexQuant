@@ -284,7 +284,7 @@
   .alt-tbl tr.cur td { background: rgba(56,189,248,.08); } .alt-tbl tr.pos td:first-child { box-shadow: inset 3px 0 0 #22c55e; }
   .pill-mini { font-size: .58rem; padding: .05rem .3rem; border-radius: 6px; background: rgba(56,189,248,.18); color: #7dd3fc; font-family: inherit; }
   .ol-tbl { display: flex; flex-direction: column; border: 1px solid #1f2937; border-radius: 10px; overflow: hidden; }
-  .ol-tr { display: grid; grid-template-columns: minmax(170px, 1.7fr) 88px 74px 96px 52px minmax(150px, 1.3fr) auto; gap: .5rem; align-items: center; padding: .4rem .6rem; border-top: 1px solid #1f2937; }
+  .ol-tr { display: grid; grid-template-columns: minmax(170px, 1.7fr) 88px 74px 104px 52px minmax(150px, 1.3fr) auto; gap: .5rem; align-items: center; padding: .4rem .6rem; border-top: 1px solid #1f2937; }
   .ol-tr:nth-child(even) { background: rgba(148,163,184,.04); } .ol-tr.open { background: rgba(56,189,248,.06); }
   .ol-th { border-top: 0; font-size: .66rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: .35rem .6rem; background: rgba(15,23,42,.6) !important; }
   .ol-tr > span { min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
@@ -6202,7 +6202,7 @@ function renderOutliers() {
       <span class="ol-c-p"><b>${esc(r.player)}</b>${warn}<em>${r.side === 'Yes' ? 'Yes · ' : `${r.side === 'U' ? 'Under' : 'Over'} ${r.line} · `}${esc(r.mLabel)}${r.alt ? ' · alt' : ''} · ${spIcon(r.sport)} ${when}</em></span>
       <span class="ol-c-o"><b class="mono green">${fmtOdds(r.price)}</b><em>${esc(r.book)} · ${pct(1 / (1 + payout(r.price)), 0)}</em></span>
       <span class="ol-c-e"><b class="mono ${sus ? 'amber' : r.ev < 0 ? 'rose' : 'green'}">${r.ev >= 0 ? '+' : ''}${(r.ev * 100).toFixed(1)}%</b><em>fair ${fmtOdds(r.fairOdds)}</em></span>
-      <span class="ol-c-m">${r.modelP !== null ? `<b class="mono sky">${pct(r.modelP)}</b><em class="mono" title="the odds the model's chance is worth · EV at this price if the model is right">fair ${fmtOdds(toAmerican(r.modelP))} · <span class="${r.modelP * (1 + payout(r.price)) - 1 > 0 ? 'green' : 'rose'}">${r.modelP * (1 + payout(r.price)) - 1 > 0 ? '+' : ''}${((r.modelP * (1 + payout(r.price)) - 1) * 100).toFixed(0)}%</span></em>` : '<span class="muted">—</span>'}${projV}</span>
+      <span class="ol-c-m">${r.modelP !== null ? `<b class="mono sky">${pct(r.modelP)} <span class="muted" style="font-weight:500;font-size:.72rem" title="the odds the model's chance is worth">${fmtOdds(toAmerican(r.modelP))}</span></b><em class="mono" title="EV at this price if the model's % is right">model EV <span class="${r.modelP * (1 + payout(r.price)) - 1 > 0 ? 'green' : 'rose'}">${r.modelP * (1 + payout(r.price)) - 1 > 0 ? '+' : ''}${((r.modelP * (1 + payout(r.price)) - 1) * 100).toFixed(0)}%</span></em>` : '<span class="muted">—</span>'}${projV}</span>
       <span class="ol-c-u">${u == null ? `<span class="xs muted">$${r.stake}</span>` : unitBadge(u) || '<span class="muted xs">0u</span>'}</span>
       <span class="ol-c-c">${olMini(r)}</span>
       <span class="ol-c-a">${r.mm ? `<button type="button" class="xs" data-oladd="${esc(r.id)}" title="Add to My slip (Parlay Builder)">＋</button>` : ''}${r.mm && (r.side !== 'Yes' || r.mm === 'nba_dd') ? `<button type="button" class="xs ${OL.chart === r.id ? 'on' : ''}" data-olchart="${esc(r.id)}" title="Full game-log chart">📈</button>` : ''}<button type="button" class="xs" data-olmore="${esc(r.id)}" title="Books, projection and notes">${open ? '▴' : '▾'}</button></span>
