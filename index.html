@@ -5102,10 +5102,13 @@ function pbLegs(sim, book, alts = false) {
       if (ys) legs.push({ r, ou: 'y', line: null, price: ys.price, book: ys.title || ys.book, p: r.prob, gap: null }); continue; }
     // the book's main line = the line it quotes both sides at (most books: one); best price mode uses the consensus line
     const lines = new Map(); for (const q of qs) { if (q.line == null) continue; const e = lines.get(q.line) || {}; (/^over$/i.test(q.side) ? (e.o ||= []) : (e.u ||= [])).push(q); lines.set(q.line, e); }
+    const best = arr => arr.slice().sort((a, b) => payout(b.price) - payout(a.price))[0];
     let line = book === 'best' ? STORE.propBook[r.id]?.line : null;
-    if (line == null || !lines.has(line)) line = [...lines.entries()].filter(([, e]) => e.o && e.u).sort((a, b) => (b[1].o.length + b[1].u.length) - (a[1].o.length + a[1].u.length))[0]?.[0];
+    // this book's main line = its both-sided line priced closest to even (not the most-quoted: Stl + Blk 0.5 trap)
+    if (line == null || !lines.has(line)) line = [...lines.entries()].filter(([, e]) => e.o && e.u)
+      .map(([ln, e]) => [ln, Math.abs(devig(best(e.o).price, best(e.u).price) - 0.5)]).sort((a, b) => a[1] - b[1])[0]?.[0];
     if (line == null) continue;
-    const e = lines.get(line), pr = probAtLine(r, line), best = arr => arr.slice().sort((a, b) => payout(b.price) - payout(a.price))[0];
+    const e = lines.get(line), pr = probAtLine(r, line);
     // this book's own no-vig % (consensus in best-price mode) and the whole market's consensus at this line
     const fO = book === 'best' ? pbCons(g.quotes, line, 'o') : e.o && e.u ? devig(e.o[0].price, e.u[0].price) : null;
     for (const [ou, arr, p] of [['o', e.o, pr.over], ['u', e.u, pr.under]]) { if (!arr?.length) continue; const q = best(arr);
@@ -12589,7 +12592,15 @@ function mainLineQuotes(g) {
   if (!q.length) return null;
   const books = new Map();
   for (const x of q) { const k = String(x.line); if (!books.has(k)) books.set(k, new Set()); books.get(k).add(x.book); }
-  const line = +[...books.entries()].sort((a, b) => b[1].size - a[1].size)[0][0];
+  // the main line = the one priced closest to even (books post 0.5 / 1.5 / 2.5 Stl + Blk all as "main" lines, and the
+  // most-posted one was often 0.5 for everyone). Candidates: lines posted by at least half as many books as the most
+  // popular one, with both sides priced; then closest to 50% no-vig, then most books.
+  const maxB = Math.max(...[...books.values()].map(v => v.size));
+  const evenness = ln => { const per = new Map(); for (const x of q) { if (x.line !== ln) continue; const e = per.get(x.book) || {}; if (/^over$/i.test(x.side)) e.o = x.price; else if (/^under$/i.test(x.side)) e.u = x.price; per.set(x.book, e); }
+    const fs = [...per.values()].filter(e => e.o && e.u).map(e => devig(e.o, e.u)); return fs.length ? Math.abs(median(fs) - 0.5) : null; };
+  const cands = [...books.entries()].filter(([, v]) => v.size >= Math.max(1, maxB / 2)).map(([k, v]) => ({ line: +k, n: v.size, d: evenness(+k) }));
+  const two = cands.filter(c => c.d != null);
+  const line = (two.length ? two.sort((a, b) => a.d - b.d || b.n - a.n) : cands.sort((a, b) => b.n - a.n))[0].line;
   const at = q.filter(x => x.line === line);
   const best = side => at.filter(x => new RegExp(`^${side}$`, 'i').test(x.side)).sort((a, b) => payout(b.price) - payout(a.price))[0] || null;
   // books' consensus no-vig Over % at this line: each book's own over/under de-vigged, then the median
