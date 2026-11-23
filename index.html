@@ -284,6 +284,11 @@
   .alt-tbl td { padding: .28rem .4rem; border-bottom: 1px solid rgba(31,41,55,.6); white-space: nowrap; vertical-align: top; line-height: 1.25; }
   .alt-tbl td .xs { font-size: .64rem; }
   .alt-tbl tr.cur td { background: rgba(56,189,248,.08); } .alt-tbl tr.pos td:first-child { box-shadow: inset 3px 0 0 #22c55e; }
+  .sort-chips { display: flex; gap: .35rem; align-items: center; flex-wrap: wrap; margin: .2rem 0 .45rem; }
+  .sort-chips button.th-sort { border: 1px solid #1f2937; background: rgba(15,23,42,.6); color: var(--muted); border-radius: 999px; padding: .2rem .6rem; font-size: .74rem; font-weight: 700; }
+  .sort-chips button.th-sort.on { border-color: #38bdf8; color: #7dd3fc; }
+  .th-sort { cursor: pointer; user-select: none; white-space: nowrap; } .th-sort:hover { color: var(--text); }
+  .th-sort .th-ar { font-style: normal; font-size: .62rem; margin-left: .25rem; opacity: .55; } .th-sort.on { color: #7dd3fc; } .th-sort.on .th-ar { opacity: 1; }
   .alt-p { position: relative; min-width: 84px; } .alt-p > * { position: relative; }
   .alt-p i { position: absolute; left: 0; top: 18%; bottom: 18%; border-radius: 4px; background: rgba(34,197,94,.16); } .alt-p i.u { background: rgba(244,63,94,.16); }
   .pill-mini { font-size: .58rem; padding: .05rem .3rem; border-radius: 6px; background: rgba(56,189,248,.18); color: #7dd3fc; font-family: inherit; }
@@ -3618,8 +3623,8 @@ function renderSummary(sim) {
         <div class="xs">Win ${pct(sim.pHome)} · fair <span class="mono">${fmtOdds(toAmerican(sim.pHome))}</span></div></div>
     </div>
     <div class="table-wrap"><table>
-      <thead><tr><th>Market</th><th>Pick</th><th>Model</th><th>Push</th><th>Fair odds</th><th>Book</th><th>Edge</th><th>EV / $1</th><th>Stake</th><th></th></tr></thead>
-      <tbody>${rows.map((r, i) => `<tr>
+      <thead><tr><th>Market</th><th>Pick</th>${sortHd('mkts', 'model', 'Model')}<th>Push</th><th>Fair odds</th>${sortHd('mkts', 'price', 'Book')}${sortHd('mkts', 'edge', 'Edge')}${sortHd('mkts', 'ev', 'EV / $1')}<th>Stake</th><th></th></tr></thead>
+      <tbody>${sortRows('mkts', rows.map((r, i) => [r, i]), { model: ([r]) => r.pNoPush, price: ([r]) => r.odds == null ? null : payout(r.odds), edge: ([r]) => r.edge, ev: ([r]) => r.ev }).map(([r, i]) => `<tr>
         <td>${r.mkt}</td><td><b>${esc(r.pick)}</b></td>
         <td class="mono">${pct(r.pNoPush)} <span class="muted">±${(sim.se(r.pNoPush) * 100).toFixed(1)}</span></td>
         <td class="mono muted">${r.push > 0.0005 ? pct(r.push) : '—'}</td>
@@ -4585,8 +4590,13 @@ function pfHitStrip(r, side) {
 function propTable(rows, withGame) {
   if (!rows.length) return '<div class="inset xs muted">No rows match.</div>';
   const hl = withGame && PF_HL;
+  // the Simulator's own props table sorts by header taps (Prop Finder keeps its Sort by menu)
+  const S = !withGame ? (k, l, t) => sortHd('props', k, l, 'th', t) : (k, l) => `<th>${l}</th>`;
+  if (!withGame) rows = sortRows('props', rows, { proj: r => r.mean, line: r => propEval(r).bk?.line ?? null,
+    over: r => { const e = propEval(r), d = Math.max(1e-9, e.p.over + e.p.under); return e.p.over / d; },
+    under: r => { const e = propEval(r), d = Math.max(1e-9, e.p.over + e.p.under); return e.p.under / d; }, ev: r => propEval(r).best?.ev ?? null });
   return `<div class="table-wrap"><table>
-    <thead><tr>${withGame ? '<th>Game</th>' : ''}<th>Player</th><th>Role</th><th>Market</th><th>Proj</th><th>Fair line</th><th>Book line</th><th>Over</th><th>Under</th><th>Over %</th><th>Under %</th>${withGame ? '<th title="How often the model\'s side would have won at this line: last 5 / 10 / 15 games and the season">Hit rate</th>' : ''}<th title="Model: the odds that match the model's chances (pushes excluded). Books: the sportsbooks' price with the margin removed.">Fair odds</th><th>Best EV</th></tr></thead>
+    <thead><tr>${withGame ? '<th>Game</th>' : ''}<th>Player</th><th>Role</th><th>Market</th>${S('proj', 'Proj')}<th>Fair line</th>${S('line', 'Book line')}<th>Over</th><th>Under</th>${S('over', 'Over %', "Sort by the model's over %")}${S('under', 'Under %', "Sort by the model's under %")}${withGame ? '<th title="How often the model\'s side would have won at this line: last 5 / 10 / 15 games and the season">Hit rate</th>' : ''}<th title="Model: the odds that match the model's chances (pushes excluded). Books: the sportsbooks' price with the margin removed.">Fair odds</th>${S('ev', 'Best EV', 'Sort by expected value')}</tr></thead>
     <tbody>${rows.map(r => {
       const x = propEval(r);
       const dM = Math.max(1e-9, x.p.over + x.p.under), mO = x.p.over / dM;
@@ -4874,6 +4884,19 @@ function alrInit() {
   if (qs && SPORTS[qs] && qs !== APP.sport) setTimeout(() => document.querySelector(`#sportPills [data-sport="${qs}"]`)?.click(), 1200);
   if (qv) setTimeout(() => document.querySelector(`#viewNav [data-view="${qv}"]`)?.click(), 1500);
 }
+// sortable column headers (owner, Nov 2026): tap a header to sort by it (highest first ▼), tap again to flip (▲).
+// Remembered per list in STORE.sorts; Slate & Edges, the Simulator's Game markets and Player props.
+const SORTS = () => (STORE.sorts ||= {});
+function sortHd(ctx, k, label, tag = 'th', title = '') { const s = SORTS()[ctx], on = s?.k === k;
+  return `<${tag} class="th-sort ${on ? 'on' : ''}" data-sortctx="${ctx}" data-sortk="${k}" role="button" tabindex="0" title="${esc(title || `Sort by ${label}`)}">${label}<i class="th-ar">${on ? (s.d > 0 ? '▲' : '▼') : '↕'}</i></${tag}>`; }
+function sortRows(ctx, rows, get) { const s = SORTS()[ctx], g = s && get[s.k]; if (!g) return rows;
+  return rows.slice().sort((a, b) => { const x = g(a), y = g(b); if (x == null || Number.isNaN(x)) return 1; if (y == null || Number.isNaN(y)) return -1; return (x - y) * s.d; }); }
+document.addEventListener('click', e => {
+  const th = e.target.closest('[data-sortctx]'); if (!th) return; e.preventDefault(); e.stopPropagation();
+  const ctx = th.dataset.sortctx, k = th.dataset.sortk, cur = SORTS()[ctx];
+  SORTS()[ctx] = cur?.k === k ? { k, d: -cur.d } : { k, d: k === 'time' ? 1 : -1 }; save();
+  if (ctx === 'slate') renderSlate(); else runSelected();
+}, true);
 function renderSlate() {
   const etDay = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'America/New_York' });
   let evs = eventsForSport();   // the game search lives in the strip that's hidden on this page, so it doesn't filter here
@@ -4891,7 +4914,8 @@ function renderSlate() {
   });
   // only the bets with an edge (EV > 0), grouped by game; games ordered by their best edge. Every game is already
   // listed in the slate picker above, so games without an edge are just counted here.
-  const edges = picks.filter(p => p.evd > 0).sort((a, b) => b.evd - a.evd);
+  const edges = sortRows('slate', picks.filter(p => p.evd > 0).sort((a, b) => b.evd - a.evd),
+    { time: p => new Date(p.ev.start).getTime(), model: p => p.p, price: p => p.odds == null ? null : payout(p.odds), edge: p => p.edge, ev: p => p.evd });
   const withEdge = new Set(edges.map(p => p.ev.eventId)), none = games.filter(g => !withEdge.has(g.ev.eventId));
   const when = ev => ev.state === 'pre' ? new Date(ev.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : esc(ev.statusText || 'Live');
   // one ranked list across the whole slate (best edge first); tap a row to open that game
@@ -4907,8 +4931,9 @@ function renderSlate() {
   $('slateBody').innerHTML = zoneHtml + (!edges.length
     ? `<div class="se-empty">No edges on this slate yet.<div class="xs muted">Edges on the moneyline, spread and total show up once the books post the day's lines. Player props are in Prop Finder.</div></div>`
     : `<div class="se-sum xs muted"><b>${edges.length}</b> game-line edges in <b>${withEdge.size}</b> of ${games.length} games${none.length ? ` · no edge: ${none.map(g => esc(`${g.ev.awayAbbr} @ ${g.ev.homeAbbr}`)).join(', ')}` : ''}</div>
+      <div class="sort-chips"><span class="xs muted">Sort</span>${[['ev', 'EV'], ['model', 'Model %'], ['edge', 'Edge'], ['price', 'Price'], ['time', 'Start']].map(([k, l]) => sortHd('slate', k, l, 'button', `Sort by ${l}`)).join('')}</div>
       <div class="se-list">
-        <div class="se-row se-hd"><span>#</span><span>Game</span><span>Bet</span><span>Model</span><span>Price</span><span>Edge</span><span>EV / $1</span></div>
+        <div class="se-row se-hd"><span>#</span>${sortHd('slate', 'time', 'Game', 'span', 'Sort by start time')}<span>Bet</span>${sortHd('slate', 'model', 'Model', 'span', 'Sort by the model\'s %')}${sortHd('slate', 'price', 'Price', 'span')}${sortHd('slate', 'edge', 'Edge', 'span')}${sortHd('slate', 'ev', 'EV / $1', 'span', 'Sort by expected value')}</div>
         ${edges.map((p, i) => { const noise = p.se && Math.abs(p.edge) < 2 * p.se;
           return `<button type="button" class="se-row" data-open="${esc(p.ev.eventId)}" title="Open this game in the Simulator">
             <span class="se-i mono">${i + 1}</span>
