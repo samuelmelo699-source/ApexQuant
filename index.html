@@ -632,7 +632,6 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .ck-legs { display: flex; flex-direction: column; gap: .35rem; }
   .ck-lh { display: grid; grid-template-columns: 1fr 4.6rem 4rem 2rem; gap: .3rem; margin-bottom: -.4rem !important; } .ck-lh span:not(:first-child) { text-align: center; }
   .ck-slip { display: flex; justify-content: space-between; align-items: center; gap: .5rem; background: rgba(56,189,248,.08); border: 1px solid rgba(56,189,248,.35); border-radius: .65rem; padding: .45rem .6rem; font-size: .82rem; }
-  .pb-coach { margin-left: auto; margin-right: .4rem; }
   .ib-add { padding: .05rem .4rem; margin-right: .35rem; font-size: .8rem; line-height: 1.2; color: var(--sky); }
   .ck-leg { display: grid; grid-template-columns: 1fr 4.6rem 4rem 2rem; gap: .3rem; }
   .ck-leg input { font-size: 16px; padding: .45rem .5rem; min-width: 0; } .ck-o { font-weight: 700; text-align: center; } .ck-p { text-align: center; }
@@ -723,7 +722,6 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <button type="button" data-view="props" data-needs-props>🎯 Prop Finder</button>
       <button type="button" data-view="outliers">🔥 Prop Outliers</button>
       <button type="button" data-view="analyzer">🧩 Parlay Builder</button>
-      <button type="button" data-view="coach">💵 Bankroll Coach</button>
       <button type="button" data-view="testing">🧪 Player Lab</button>
       <span class="nav-sep" aria-hidden="true"></span>
       <button type="button" data-view="breakdown">🔬 Sim Breakdown</button>
@@ -1177,7 +1175,6 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
     </div>
   </section>
 
-  <section id="view-coach" class="stack hidden"><div id="coachWrap" class="stack"></div></section>
   <section id="view-alerts" class="stack hidden"><div id="alrWrap" class="stack"></div></section>
 
   <section id="view-intl" class="stack hidden">
@@ -3269,7 +3266,7 @@ function renderChrome() {
   document.querySelectorAll('[data-needs-props]').forEach(b => b.classList.toggle('hidden', !props));
   $('tdTabBtn').textContent = { NBA: '20+ points', NHL: 'Anytime goal',}[APP.sport] || 'Anytime TD';
   $('tickerCard').classList.toggle('hidden', APP.view !== 'sim');   // the game strip belongs to the Simulator only (owner, Nov 2026)
-  for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'tracker', 'audit', 'intl', 'coach', 'alerts']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
+  for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'tracker', 'audit', 'intl', 'alerts']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
   $('td30TabBtn').classList.toggle('hidden', APP.sport !== 'NBA');
   if (APP.tab === 'td30' && APP.sport !== 'NBA') APP.tab = 'summary';
   for (const t of ['summary', 'props', 'td', 'td30', 'roster']) $(`tab-${t}`).classList.toggle('hidden', t !== APP.tab);
@@ -5001,10 +4998,7 @@ const pbMy = () => (STORE.pbMy ||= []);
 function pbAddLeg(leg, btn) {
   const my = pbMy(), k = `${leg.sport}|${leg.mm}|${normName(leg.name)}|${leg.ou}|${leg.line}`;
   if (!my.some(x => `${x.sport}|${x.mm}|${normName(x.name)}|${x.ou}|${x.line}` === k)) my.push(leg);
-  save(); if (btn) { btn.textContent = '✓ In parlay + 💵'; btn.classList.add('on'); }
-  // the same leg goes to the 💵 Bankroll Coach (owner, Nov 2026), with today's price and the careful win %
-  const z = pbResolve(leg, 'best');
-  coachAdd([{ d: z ? pbLegName(z) : `${leg.name} ${leg.ou === 'y' ? '' : `${leg.ou === 'o' ? 'Over' : 'Under'} ${leg.line} `}${leg.label || ''}`.trim(), o: z?.price ?? leg.price ?? null, p: z ? coachCareful(z.p, z.cons) : null }]);
+  save(); if (btn) { btn.textContent = '✓ In parlay'; btn.classList.add('on'); }
 }
 // a saved leg → today's model row + the chosen book's price at that exact line (alt lines too), else the price it was added at
 function pbResolve(x, book) {
@@ -5157,7 +5151,7 @@ function renderParlay() {
     // same careful chance as the generated slips: each leg halfway between the model and the books' consensus
     const pc = Math.min(1, st.p * ls.reduce((a, l) => a * (l.cons == null || !l.p ? 1 : (l.cons + PB_TRUST * (l.p - l.cons)) / l.p), 1));
     return { ...st, pc, ev: pc * st.bd - 1 }; })() : null;
-  const mySlip = !my.length ? '' : `<div class="pb-slip pb-my"><div class="pb-sh"><b>⭐ My slip · ${my.length} leg${my.length === 1 ? '' : 's'}</b><span class="row" style="gap:.4rem"><button type="button" class="xs" data-pbcoach="my">💵 Bet it</button><button type="button" class="xs" data-pbcorr="1">🔗 Correlate</button><button type="button" class="xs" data-pbclear="1">Clear</button></span></div>
+  const mySlip = !my.length ? '' : `<div class="pb-slip pb-my"><div class="pb-sh"><b>⭐ My slip · ${my.length} leg${my.length === 1 ? '' : 's'}</b><span class="row" style="gap:.4rem"><button type="button" class="xs" data-pbcorr="1">🔗 Correlate</button><button type="button" class="xs" data-pbclear="1">Clear</button></span></div>
     <div class="pb-legs">${myR.map(([x, z], i) => `<div class="pb-leg"><span class="pb-ln">${esc(z ? pbLegName(z) : `${x.name} ${x.ou === 'y' ? '' : (x.ou === 'o' ? 'Over ' : 'Under ') + x.line} ${x.label || x.mm}`)}</span><span class="pb-lg">${z ? `${esc(z.sim.ev.awayAbbr)}@${esc(z.sim.ev.homeAbbr)} · model ${pct(z.p, 0)}${z.cons != null ? ` · books ${pct(z.cons, 0)}` : ''}` : '<span class="amber">not in today\'s model (game started or not simulated)</span>'}</span>
       <span class="pb-lp mono">${z?.price != null ? fmtOdds(z.price) : '—'}${z?.book ? ` <i>${esc(z.book)}</i>` : ''} <button type="button" class="pb-x" data-pbrm="${i}" aria-label="Remove">✕</button></span></div>`).join('')}</div>
     ${myStats ? `<div class="pb-foot"><span>Price <b class="mono">${fmtOdds(myStats.am)}</b>${o.boost ? ` → boosted <b class="mono">${fmtOdds(myStats.bam)}</b>` : ''} <i class="muted">(legs multiplied)</i></span>
@@ -5167,7 +5161,6 @@ function renderParlay() {
     const lift = sl.indep > 0 ? sl.p / sl.indep : 1, isA = l => corr && R?.anchor && l.r.id === R.anchor.r.id && l.ou === R.anchor.ou;
     const tag = mode === 'proj' ? `+${Math.round((sl.gapAvg || 0) * 100)}% avg vs line` : mode === 'hit' ? `${pct(pc, 1)} to hit` : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}% EV`;
     return `<div class="pb-slip"><div class="pb-sh"><b>#${i + 1} · ${sl.legs.length} legs${sl.games === 1 ? ' · SGP' : ` · ${sl.games} games`}</b>
-      <button type="button" class="xs pb-coach" data-pbcoach="${i}" title="Open this slip in the Bankroll Coach to size the bet">💵 Bet it</button>
       <span class="pb-ev ${mode === 'proj' || mode === 'hit' ? 'up' : ev > 0 ? 'up' : 'dn'}" title="${mode === 'proj' || mode === 'hit' ? '' : 'EV on the careful chance (each leg halfway between the model and the book)'}">${tag}</span></div>
       <div class="pb-legs">${sl.legs.map((l, j) => { const c = corr && j > 0 ? sl.add?.[j - 1] : null, h = corr && j > 0 ? sl.hist?.[j - 1] : null;
         return `<div class="pb-leg ${isA(l) ? 'pb-anchor' : ''}"><span class="pb-ln">${isA(l) ? '⚓ ' : ''}${esc(pbLegName(l))}</span><span class="pb-lg">${esc(l.sim.ev.awayAbbr)}@${esc(l.sim.ev.homeAbbr)} · model ${pct(l.p, 0)}${l.fair != null ? ` · book ${pct(l.fair, 0)}` : ''}${mode === 'proj' && l.gap != null ? ` · proj ${l.r.mean.toFixed(1)} (${l.gap > 0 ? '+' : ''}${Math.round(l.gap * 100)}%)` : ''}${l.alt && mode !== 'out' ? ' · alt line' : ''}${mode === 'out' && l.cons != null ? ` · ${l.alt ? 'alt line · ' : ''}market ${pct(l.cons, 0)} vs this price ${pct(1 / pbDec(l.price), 0)}` : ''}${c ? ` · <b class="green">with the anchor ${pct(c.cond, 0)}</b> (alone ${pct(c.alone, 0)})` : ''}${h ? ` · history: hit ${h.both}/${h.n} when the anchor hit` : ''}</span><span class="pb-lp mono">${fmtOdds(l.price)}${o.book === 'best' ? ` <i>${esc(l.book)}</i>` : ''}</span></div>`; }).join('')}</div>
@@ -5201,12 +5194,6 @@ async function pbLoadLines(btn) {
 function pbRun() { try { pbGenerate(); } catch (err) { console.error(err); } renderParlay(); }
 function pbClick(e) {
   if (e.target.closest('#pbLines')) return pbLoadLines(e.target.closest('#pbLines'));
-  const cb = e.target.closest('[data-pbcoach]');
-  if (cb) {
-    if (cb.dataset.pbcoach === 'my') return coachAdd(coachSlipLegs().filter((l, i) => pbMy()[i]?.sport === APP.sport), { replace: true, go: true });
-    const sl = PB.res?.slips?.[+cb.dataset.pbcoach]; if (!sl) return;
-    return coachAdd(sl.legs.map(l => ({ d: pbLegName(l), o: l.price, p: coachCareful(l.p, l.fair) })), { replace: true, go: true });
-  }
   const md = e.target.closest('[data-pbmode]'); if (md) { pbOpts().mode = md.dataset.pbmode; save(); renderParlay(); return setTimeout(pbRun, 20); }
   const s = e.target.closest('[data-pbseg]'); if (s) { pbOpts()[s.dataset.pbseg] = s.dataset.v; save(); renderParlay(); return setTimeout(pbRun, 20); }
   const rm = e.target.closest('[data-pbrm]'); if (rm) { const mine = pbMy().filter(x => x.sport === APP.sport)[+rm.dataset.pbrm]; STORE.pbMy = pbMy().filter(x => x !== mine); save(); return renderParlay(); }
@@ -6804,7 +6791,7 @@ function renderIntlMatch(sp, R) {
     : `<span class="ib-chip">${feedG ? esc(new Date(feedG.t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })) : 'Pre-game'}</span>`;
   const best = rows.find(r => r.edge > 2 * mErr && r.ev > 0);
   INTL.rows = rows.map(r => ({ d: `${r.pick} (${s.a} @ ${s.h})`, o: r.price, p: coachCareful(r.pm, r.fair) }));
-  const row = (r, i) => `<div class="ib-row${r.edge > 2 * mErr && r.ev > 0 ? ' good' : ''}"><div><button type="button" class="ib-add" data-icoach="${i}" title="Add to the 💵 Bankroll Coach">＋</button>${r.zone ? `<span class="zone-tag ${/^over/i.test(r.pick) ? 'ov' : 'un'}">🎯 ${/^over/i.test(r.pick) ? 'OVER' : 'UNDER'} ZONE</span>` : ''}<b>${esc(r.pick)}</b> <span class="muted">${fmtOdds(r.price)}</span></div>
+  const row = (r, i) => `<div class="ib-row${r.edge > 2 * mErr && r.ev > 0 ? ' good' : ''}"><div>${r.zone ? `<span class="zone-tag ${/^over/i.test(r.pick) ? 'ov' : 'un'}">🎯 ${/^over/i.test(r.pick) ? 'OVER' : 'UNDER'} ZONE</span>` : ''}<b>${esc(r.pick)}</b> <span class="muted">${fmtOdds(r.price)}</span></div>
       <div class="ib-nums"><span title="model %">${pct(r.pm, 0)}</span><span class="muted" title="book % (no-vig)">${pct(r.fair, 0)}</span><span class="ib-edge ${r.edge > 2 * mErr ? 'pos' : r.edge < -2 * mErr ? 'neg' : ''}">${signed(r.edge * 100, 1)}</span></div></div>`;
   $('intlMatch').innerHTML = `
     <div class="ib-head">
@@ -6830,7 +6817,7 @@ function renderIntlMatch(sp, R) {
 
     ${zr ? `<div class="zone-card"><b>🎯 ${/^over/i.test(zr.pick) ? '⬆ Over' : '⬇ Under'} is in the betting zone: ${esc(zr.pick)} ${fmtOdds(zr.price)}</b><div class="xs muted">Model ${pct(zr.pm, 0)} vs book ${pct(zr.fair, 0)} (+${(zr.edge * 100).toFixed(1)}%), model total ${(S.mH + S.mA).toFixed(1)} vs ${L.tot}: big enough to beat the juice, not so big the model is likely missing news. Size it at 1 unit or less.</div></div>` : ''}
     ${rows.length ? `<div class="ib-res">
-      ${best ? `<div class="ib-best"><b>✅ Best bet: ${esc(best.pick)} ${fmtOdds(best.price)}</b><span class="xs">model ${pct(best.pm, 1)} vs book ${pct(best.fair, 1)} · edge ${signed(best.edge * 100)}% · EV ${best.ev >= 0 ? '+' : '−'}$${Math.abs(best.ev).toFixed(2)} per $1</span><button type="button" class="btn-soft xs" data-icoach="${rows.indexOf(best)}" data-igo="1" style="align-self:flex-start;margin-top:.3rem">💵 How much should I bet?</button></div>`
+      ${best ? `<div class="ib-best"><b>✅ Best bet: ${esc(best.pick)} ${fmtOdds(best.price)}</b><span class="xs">model ${pct(best.pm, 1)} vs book ${pct(best.fair, 1)} · edge ${signed(best.edge * 100)}% · EV ${best.ev >= 0 ? '+' : '−'}$${Math.abs(best.ev).toFixed(2)} per $1</span></div>`
         : `<div class="ib-best none">No edge at these prices: the model agrees with the book (or it's within the juice). Pass.</div>`}
       ${warn.length ? `<div class="ib-warn xs">⚠️ Big gap on the ${warn.join(' and ')}. The model never sees the lines, so a gap this big usually means it's missing something (injury, lineup, early-season data). Be careful.</div>` : ''}
       <div class="ib-rows"><div class="ib-row hd xs muted"><div>Bet</div><div class="ib-nums"><span>Model</span><span>Book</span><span>Edge</span></div></div>${rows.map(row).join('')}</div>
@@ -6853,8 +6840,6 @@ function intlInit() {
   $('intlLgs').addEventListener('click', e => { const b = e.target.closest('[data-lg]'); if (!b) return; intlSt().lg = b.dataset.lg; INTL.sel = null; save(); openIntl(); });
   $('intlRefresh').addEventListener('click', () => openIntl(true));
   $('intlMatch').addEventListener('toggle', e => { if (e.target.id === 'intlLive') INTL.liveOpen = e.target.open; }, true);
-  $('intlMatch').addEventListener('click', e => { const b = e.target.closest('[data-icoach]'); if (!b) return; const l = INTL.rows?.[+b.dataset.icoach]; if (!l) return;
-    coachAdd([l], b.dataset.igo ? { replace: true, go: true } : { btn: b }); if (!b.dataset.igo) { b.textContent = '✓'; } });
   $('intlMatch').addEventListener('click', e => { if (!e.target.closest('[data-iclear]')) return;
     const s = INTL.sel, key = s.id ? `g${s.id}` : `${s.a}@${s.h}`, o = intlSt().lines[key] || {}; for (const k of ['sp', 'spA', 'spH', 'tot', 'o', 'u', 'mlA', 'mlH']) delete o[k]; save(); renderIntl(); });
   $('intlMatch').addEventListener('click', e => { if (!e.target.closest('[data-iauto]')) return; e.preventDefault();
@@ -6874,169 +6859,9 @@ function intlInit() {
   // old saved lines (over a week) are dropped
   const ln = intlSt().lines; for (const k of Object.keys(ln)) if (ln[k]?._t && Date.now() - ln[k]._t > 7 * 864e5) delete ln[k];
 }
-/* =====================================================================
-   💵 BANKROLL COACH (its own tab, owner's ask Nov 2026): build a parlay by hand from your book's odds, see what it pays,
-   how often it should hit, what the book keeps, and how much of YOUR bankroll it deserves. Teaches units, staking,
-   the vig on parlays, stop-losses and chasing. Bankroll / unit size are the same STORE.bank the rest of the app uses
-   (1 unit = STORE.bank.unitPct % of STORE.bank.bankroll). Nothing here calls any API.
-   ===================================================================== */
-const COACH_VIG = 0.0476;   // a normal -110/-110 market: the two sides add up to 104.76%
-const coachSt = () => (STORE.coach ||= { legs: [{ d: '', o: '', p: '' }, { d: '', o: '', p: '' }], stake: '', stopU: 5, log: [] });
-const coachUnit = () => Math.round((STORE.bank.unitPct || 1) / 100 * STORE.bank.bankroll * 100) / 100;
-const usd = x => `$${(Math.round(x * 100) / 100).toLocaleString(undefined, { minimumFractionDigits: x % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
-const coachOdds = v => { const x = num(String(v || '').replace(/[−–]/g, '-')); return x !== null && Math.abs(x) >= 100 ? x : null; };
-function coachToday() { const d = etDayOf(new Date()); return coachSt().log.filter(b => etDayOf(new Date(b.t)) === d); }
-function coachParlay() {
-  const C = coachSt(), legs = C.legs.map(l => ({ ...l, odds: coachOdds(l.o), mine: num(l.p) })).filter(l => l.odds !== null);
-  if (!legs.length) return null;
-  const dec = legs.reduce((a, l) => a * amDec(l.odds), 1), am = dec >= 2 ? (dec - 1) * 100 : -100 / (dec - 1);
-  const bookP = 1 / dec;                                               // what the price says (break-even)
-  const fairP = legs.reduce((a, l) => a * amImp(l.odds) / (1 + COACH_VIG), 1);   // after taking a normal vig out of each leg
-  const noEdgeEV = fairP * dec - 1;                                    // what you keep per $1 if you have no edge
-  const allMine = legs.every(l => l.mine !== null && l.mine > 0 && l.mine < 100);
-  const myP = allMine ? legs.reduce((a, l) => a * l.mine / 100, 1) : null, myEV = myP === null ? null : myP * dec - 1;
-  return { legs, n: legs.length, dec, am, bookP, fairP, noEdgeEV, myP, myEV };
-}
-// suggested stake in units: parlays get a smaller ceiling than singles because they lose most of the time
-function coachSuggest(P) {
-  const cap = P.n <= 1 ? 1 : P.n <= 3 ? 0.5 : 0.25, b = P.dec - 1;
-  if (P.myP !== null) {
-    const f = (b * P.myP - (1 - P.myP)) / b;                           // full Kelly fraction of bankroll
-    if (f <= 0) return { u: 0, why: 'Your own chances say this loses money over time (negative EV). The disciplined play is to pass.' };
-    const pctBank = Math.min(STORE.bank.maxPct / 100, (STORE.bank.kelly || 0.25) * f) * 100, u = Math.min(cap, pctBank / (STORE.bank.unitPct || 1));
-    return { u: Math.max(0.1, Math.round(u * 4) / 4 || 0.25), why: `Quarter-Kelly on your chances says ${pctBank.toFixed(1)}% of your bankroll, capped at ${cap} unit for a ${P.n}-leg ${P.n > 1 ? 'parlay' : 'bet'}.` };
-  }
-  return { u: P.n <= 1 ? 1 : P.n === 2 ? 0.5 : 0.25, why: `With no edge of your own, treat it as entertainment: ${P.n <= 1 ? 'up to 1 unit on a single' : P.n <= 3 ? 'about ¼–½ unit on a 2–3 leg parlay' : '¼ unit at most on 4+ legs'}.` };
-}
-// legs coming from other tabs: { d, o, p } with p = the careful win % (halfway between the model and the book, like the
-// Parlay Builder), so the stake suggestion doesn't trust the model alone. Empty placeholder rows are replaced.
+// careful win % (book no-vig + PB_TRUST × (model − book)): used by phone alerts and the 🌏 page rows
+// (the 💵 Bankroll Coach tab that also used it was removed, owner Nov 2026)
 const coachCareful = (p, fair) => p == null ? null : fair == null ? p : fair + PB_TRUST * (p - fair);
-function coachAdd(legs, { replace = false, go = false, btn = null } = {}) {
-  const C = coachSt(), clean = legs.filter(l => l && l.d).map(l => ({ d: String(l.d), o: l.o == null ? '' : fmtOdds(l.o), p: l.p == null ? '' : String(Math.round(l.p * 1000) / 10) }));
-  if (!clean.length) return;
-  let cur = replace ? [] : C.legs.filter(l => l.d || l.o || l.p);
-  for (const l of clean) if (!cur.some(x => x.d === l.d)) cur.push(l);
-  C.legs = cur.slice(0, 10); save();
-  if (btn) { btn.textContent = '✓ In Coach'; btn.classList.add('on'); }
-  if (go) { APP.view = 'coach'; renderChrome(); renderCoach(); window.scrollTo({ top: 0 }); } else if (APP.view === 'coach') renderCoach();
-}
-// ⭐ My slip (＋ Parlay in Prop Finder / Prop Outliers) → coach legs, at today's best price and the careful %
-function coachSlipLegs() {
-  return pbMy().map(x => { const z = pbResolve(x, 'best');
-    return { d: z ? pbLegName(z) : `${x.name} ${x.ou === 'y' ? '' : `${x.ou === 'o' ? 'Over' : 'Under'} ${x.line} `}${x.label || x.mm}`.replace(/\s+/g, ' ').trim(),
-      o: z?.price ?? x.price ?? null, p: z ? coachCareful(z.p, z.cons) : null }; });
-}
-function renderCoach() {
-  if (!$('coachWrap')) return;
-  const C = coachSt(), B = STORE.bank, unit = coachUnit(), uPct = B.unitPct || 1, P = coachParlay();
-  const stake = num(C.stake), stakeU = stake !== null && unit > 0 ? stake / unit : null, today = coachToday();
-  const riskedU = today.reduce((a, b) => a + b.u, 0), plU = today.reduce((a, b) => a + (b.res === 'W' ? b.u * (b.dec - 1) : b.res === 'L' ? -b.u : 0), 0);
-  const lostToday = -Math.min(0, plU), stopHit = C.stopU > 0 && lostToday >= C.stopU;
-  const last = C.log[C.log.length - 1], chasing = last && last.res === 'L' && stakeU !== null && stakeU > last.u * 1.01 && Date.now() - last.t < 6 * 3600e3;
-  const uTone = uPct <= 1.5 ? 'green' : uPct <= 3 ? 'amber' : 'rose';
-  const uWord = uPct <= 1 ? 'standard (what most disciplined bettors use)' : uPct <= 2 ? 'on the bigger side but OK' : uPct <= 3 ? 'aggressive' : 'too big';
-  const streak10 = Math.pow(1 - 0.524, 10);   // chance of 10 straight losses at a coin-flip -110 bet
-  const legsHtml = C.legs.map((l, i) => `<div class="ck-leg">
-      <input type="text" data-ck="d" data-i="${i}" value="${esc(l.d)}" placeholder="Leg ${i + 1}: e.g. Under 191.5" aria-label="Leg ${i + 1} bet">
-      <input type="text" class="ck-o" data-ck="o" data-i="${i}" value="${esc(l.o)}" placeholder="-115" aria-label="Leg ${i + 1} odds" autocomplete="off">
-      <input type="text" class="ck-p" data-ck="p" data-i="${i}" value="${esc(l.p)}" placeholder="win %" aria-label="Leg ${i + 1} your chance %" autocomplete="off">
-      <button type="button" class="ck-x" data-ckrm="${i}" aria-label="Remove leg">✕</button></div>`).join('');
-  let res = '<p class="xs muted center">Type the odds for at least one leg to see the breakdown.</p>';
-  if (P) {
-    const S = coachSuggest(P), sugD = S.u * unit, win = stake !== null ? stake * (P.dec - 1) : null;
-    const tooBig = stakeU !== null && S.u > 0 && stakeU > Math.max(S.u * 2, 0.5) || (stakeU !== null && S.u === 0 && stakeU > 0.25);
-    const oneIn = 1 / P.bookP, lose10 = Math.pow(1 - P.bookP, 10);
-    res = `
-      <div class="ck-big">
-        <div><span class="xs muted">${P.n}-leg ${P.n > 1 ? 'parlay' : 'bet'} odds</span><b>${fmtOdds(P.am)}</b></div>
-        <div><span class="xs muted">${stake !== null ? `${usd(stake)} pays` : '$10 pays'}</span><b class="green">${usd((stake ?? 10) * P.dec)}</b><span class="xs muted">profit ${usd((stake ?? 10) * (P.dec - 1))}</span></div>
-        <div><span class="xs muted">Book says it hits</span><b>${pct(P.bookP, 1)}</b><span class="xs muted">≈ 1 in ${oneIn < 10 ? oneIn.toFixed(1) : Math.round(oneIn)}</span></div>
-      </div>
-      <div class="ck-sug ${S.u === 0 ? 'pass' : ''}">
-        <div class="xs muted">💡 Suggested stake</div>
-        <b>${S.u === 0 ? 'Pass (0 units)' : `${S.u} unit${S.u === 1 ? '' : 's'} = ${usd(sugD)}`}</b>
-        <span class="xs">${esc(S.why)}</span>
-      </div>
-      ${tooBig ? `<div class="ck-warn">⚠️ ${usd(stake)} is ${stakeU.toFixed(2)} units, more than this bet deserves. Big stakes on long shots are how bankrolls disappear: this loses ${pct(1 - P.bookP, 0)} of the time.</div>` : ''}
-      ${chasing ? `<div class="ck-warn">⚠️ Your last bet lost and this stake is bigger. That's chasing. Keep the same unit size win or lose.</div>` : ''}
-      ${stopHit ? `<div class="ck-warn bad">🛑 You've lost ${lostToday.toFixed(2)} units today, your stop-loss is ${C.stopU}. Stop for today. Tomorrow is a new day with the same bankroll rules.</div>` : ''}
-      <div class="ck-explain">
-        <div class="b sm">What this means</div>
-        <ul>
-          <li>You're risking <b>${stake !== null ? `${usd(stake)} (${stakeU.toFixed(2)} units)` : 'your stake'}</b>${win !== null ? ` to win <b>${usd(win)}</b>` : ''}.${P.n > 1 ? ' Every leg has to win.' : ''}</li>
-          <li>At these odds it should hit about <b>${Math.round(P.bookP * 100)} times in 100</b>${P.n > 1 ? `, and miss ${Math.round((1 - P.bookP) * 100)}` : ''}. Losing 10 in a row happens ${lose10 < 0.01 ? 'less than 1%' : pct(lose10, 0)} of the time, so size it so that's OK.</li>
-          <li>The book keeps about <b>${Math.max(0, -P.noEdgeEV * 100).toFixed(1)}¢ of every $1</b> on this ${P.n > 1 ? 'parlay' : 'bet'} if you have no edge${P.n > 1 ? `: each leg's ~4.5% cut multiplies (1 leg ≈ 4.5¢, ${P.n} legs ≈ ${Math.max(0, -P.noEdgeEV * 100).toFixed(0)}¢)` : ''}.</li>
-          ${P.myP !== null ? `<li>With <b>your</b> chances, ${P.n > 1 ? `all ${P.n} hit` : 'it hits'} ${pct(P.myP, 1)} of the time → <b class="${P.myEV >= 0 ? 'green' : 'rose'}">${P.myEV >= 0 ? '+' : '−'}${(Math.abs(P.myEV) * 100).toFixed(1)}¢ per $1</b> (${P.myEV >= 0 ? 'positive: a real edge if your % are honest' : 'negative: the price is worse than your own read'}).${P.n > 1 ? ' Legs from the same game move together, so this is only a rough number for same-game parlays.' : ''}</li>`
-            : `<li>Add <b>your win %</b> for every leg (from the model, e.g. 66 for Under 191.5) to see if the price is actually good.</li>`}
-        </ul>
-      </div>
-      <button type="button" class="btn-go" data-ckplace ${stake === null || stake <= 0 ? 'disabled' : ''}>✅ I placed it (${stake !== null ? usd(stake) : 'type a stake'})</button>`;
-  }
-  const logRows = today.slice().reverse().map(b => `<div class="ck-lrow"><span>${esc(b.desc || `${b.n}-leg`)} <span class="muted">${fmtOdds(b.am)}</span></span><span>${b.u.toFixed(2)}u</span>
-      <span class="ck-res">${b.res ? `<b class="${b.res === 'W' ? 'green' : 'rose'}">${b.res === 'W' ? `+${(b.u * (b.dec - 1)).toFixed(2)}u` : `−${b.u.toFixed(2)}u`}</b>` : `<button type="button" class="xs" data-ckw="${b.t}">Won</button><button type="button" class="xs" data-ckl="${b.t}">Lost</button>`}<button type="button" class="xs ck-x" data-ckdel="${b.t}" aria-label="Delete">✕</button></span></div>`).join('');
-  $('coachWrap').innerHTML = `
-    <div class="card stack">
-      <div class="row between"><h2 class="sm xb">💼 Your bankroll</h2><span class="xs ${uTone}">1 unit = ${uPct.toFixed(2).replace(/\.?0+$/, '')}% · ${uWord}</span></div>
-      <div class="ck-bank">
-        <label class="xs muted">Bankroll (money set aside for betting)<input type="text" data-ckb="bankroll" value="${B.bankroll}" inputmode="decimal"></label>
-        <label class="xs muted">1 unit ($)<input type="text" data-ckb="unit" value="${unit}" inputmode="decimal"></label>
-        <label class="xs muted">Daily stop-loss (units)<input type="text" data-ckb="stop" value="${C.stopU}" inputmode="decimal"></label>
-      </div>
-      <p class="xs muted" style="margin:.2rem 0 0">A unit is your normal bet size. Keep it at 1–2% of your bankroll: at 1%, even a terrible 10-loss streak only costs 10%. Your other tabs (Prop Finder units, bet tracker) use these same numbers.</p>
-      <div class="ck-today xs"><span>Today: risked <b>${riskedU.toFixed(2)}u</b> (${usd(riskedU * unit)}) · result <b class="${plU >= 0 ? 'green' : 'rose'}">${plU >= 0 ? '+' : '−'}${Math.abs(plU).toFixed(2)}u</b></span>
-        <span class="ck-meter" title="losses today vs stop-loss"><span style="width:${C.stopU > 0 ? Math.min(100, lostToday / C.stopU * 100) : 0}%" class="${stopHit ? 'hit' : ''}"></span></span><span class="muted">stop at −${C.stopU}u</span></div>
-      ${logRows ? `<div class="ck-log">${logRows}</div>` : ''}
-    </div>
-    <div class="card stack">
-      <div class="row between"><h2 class="sm xb">🧩 Build your parlay</h2><button type="button" class="xs" data-ckclear>Clear</button></div>
-      ${pbMy().length ? `<div class="ck-slip"><span>⭐ <b>${pbMy().length} leg${pbMy().length === 1 ? '' : 's'}</b> in your slip (from Prop Finder / Prop Outliers)</span><button type="button" class="btn-soft xs" data-ckslip>Use them</button></div>` : ''}
-      <p class="xs muted" style="margin:0">Tap <b>＋ Parlay</b> on any play in Prop Finder or Prop Outliers, <b>💵 Bet it</b> on a Parlay Builder slip, or <b>＋</b> on the 🌏 page, and it lands here with the odds and win % filled in. Or type a leg yourself.</p>
-      <div class="ck-lh xs muted"><span>Bet</span><span>Odds</span><span title="careful win %: halfway between the model and the book">Win %</span><span></span></div>
-      <div class="ck-legs">${legsHtml}</div>
-      <div class="row between" style="gap:.4rem"><button type="button" data-ckadd ${C.legs.length >= 10 ? 'disabled' : ''}>＋ Add leg</button>
-        <label class="xs muted ck-stake">Stake $<input type="text" data-ck="stake" value="${esc(C.stake)}" placeholder="${unit ? unit : '25'}" inputmode="decimal">${stakeU !== null ? `<span>= ${stakeU.toFixed(2)}u</span>` : ''}</label></div>
-      ${res}
-    </div>
-    <div class="card stack ck-learn">
-      <h2 class="sm xb">📚 Betting with a plan</h2>
-      <details><summary>What's a unit, and why 1–2%?</summary><p>A unit is your standard bet, a fixed slice of your bankroll. Betting the same unit size every time means one bad night can't wipe you out. Even a good bettor wins only ~55% of -110 bets, and at a coin flip, 10 losses in a row still happens ${pct(streak10, 1)} of the time. At 1% per bet that streak costs 10% of your bankroll; at 10% per bet it costs everything.</p></details>
-      <details><summary>Why parlays cost more than they look</summary><p>The book takes a cut on every leg (about 4.5% on a normal -110 line). In a parlay those cuts multiply: if you have no edge, you lose about 4.5¢ per $1 on a single, ~9¢ on 2 legs, ~13¢ on 3, ~17¢ on 4 and ~21¢ on 5. That's why the suggested stake is smaller for parlays: ½ unit or less, ¼ unit for 4+ legs. Parlays are fine for fun; just size them like fun money.</p></details>
-      <details><summary>How the suggested stake is worked out</summary><p>Legs sent from Prop Finder, Prop Outliers, the Parlay Builder or the 🌏 page come with a <b>careful win %</b>: halfway between the model and the book's own no-vig %, because the model alone tends to be too sure of itself. If you type your own win % for every leg, the coach uses quarter-Kelly: the share of your bankroll that grows it fastest, cut to ¼ because win % are never exact, capped at ${STORE.bank.maxPct}% of your bankroll and at ½ unit for parlays. No edge (or no win %) → a small entertainment stake. Negative EV → pass.</p></details>
-      <details><summary>Stop-loss and chasing</summary><p>Pick a daily stop-loss (like 5 units) and stop when you hit it, no matter how good the next bet looks. Chasing (betting bigger to win back losses) is the fastest way to blow up a bankroll. Never raise your unit after a loss; only change it when your bankroll itself has changed, and at most once a month.</p></details>
-      <details><summary>Track everything</summary><p>Tap "I placed it" for every bet and mark Won/Lost later. Your result in units (not dollars) tells you whether your process works, whatever your unit size.</p></details>
-      <div class="ck-help xs">Betting should be entertainment, never a way to make rent or pay off debt. Only bet money you can afford to lose. Use your sportsbook's deposit and time limits. If it stops being fun: <b>1-800-GAMBLER</b> (call or text, 24/7).</div>
-    </div>`;
-}
-function coachInit() {
-  const W = $('coachWrap'); if (!W) return;
-  W.addEventListener('change', e => {
-    const t = e.target, C = coachSt();
-    if (t.dataset.ckb) {
-      const v = num(String(t.value).replace(/[$,]/g, '')); if (v === null || v < 0) return renderCoach();
-      if (t.dataset.ckb === 'bankroll') { const unit = coachUnit(); STORE.bank.bankroll = v; if (v > 0) STORE.bank.unitPct = Math.round(unit / v * 10000) / 100; }
-      else if (t.dataset.ckb === 'unit') { if (STORE.bank.bankroll > 0) STORE.bank.unitPct = Math.round(v / STORE.bank.bankroll * 10000) / 100; }
-      else C.stopU = v;
-      save(); renderCoach(); if (typeof renderTracker === 'function') renderTracker(); return;
-    }
-    if (t.dataset.ck === 'stake') { C.stake = t.value.replace(/[$,]/g, '').trim(); save(); return renderCoach(); }
-    if (t.dataset.ck) { const l = C.legs[+t.dataset.i]; if (l) { l[t.dataset.ck] = t.value.trim(); save(); renderCoach(); } }
-  });
-  W.addEventListener('click', e => {
-    const C = coachSt(), t = e.target;
-    if (t.closest('[data-ckadd]')) { C.legs.push({ d: '', o: '', p: '' }); save(); renderCoach(); W.querySelectorAll('[data-ck="d"]')[C.legs.length - 1]?.focus(); return; }
-    const rm = t.closest('[data-ckrm]'); if (rm) { C.legs.splice(+rm.dataset.ckrm, 1); if (!C.legs.length) C.legs.push({ d: '', o: '', p: '' }); save(); return renderCoach(); }
-    if (t.closest('[data-ckslip]')) return coachAdd(coachSlipLegs(), { replace: true });
-    if (t.closest('[data-ckclear]')) { C.legs = [{ d: '', o: '', p: '' }, { d: '', o: '', p: '' }]; C.stake = ''; save(); return renderCoach(); }
-    if (t.closest('[data-ckplace]')) {
-      const P = coachParlay(), s = num(C.stake), unit = coachUnit(); if (!P || !s || !unit) return;
-      C.log.push({ t: Date.now(), u: s / unit, dec: P.dec, am: P.am, n: P.n, desc: P.legs.map(l => l.d).filter(Boolean).join(' + ').slice(0, 80) });
-      C.log = C.log.slice(-200); save(); return renderCoach();
-    }
-    const w = t.closest('[data-ckw]'), l = t.closest('[data-ckl]'), d = t.closest('[data-ckdel]');
-    if (w || l) { const b = C.log.find(x => String(x.t) === (w || l).dataset[w ? 'ckw' : 'ckl']); if (b) { b.res = w ? 'W' : 'L'; save(); renderCoach(); } return; }
-    if (d) { C.log = C.log.filter(x => String(x.t) !== d.dataset.ckdel); save(); renderCoach(); }
-  });
-}
 async function booksOnlyKey(sp) {
   const c = STORE.boKeys?.[sp];
   if (c && Date.now() - c.t < 12 * 3600e3) { if (c.key) GL_KEYS[sp] = c.key; return c; }
@@ -12639,12 +12464,10 @@ function bind() {
     if (APP.view === 'tracker') { updateGameCloses(); renderTracker(); renderReport(); renderTT(); gradeAll(false); }
     if (APP.view === 'ratings') openRatings();
     if (APP.view === 'intl') openIntl();
-    if (APP.view === 'coach') renderCoach();
     if (APP.view === 'alerts') renderAlerts();
   });
   sbInit();
   intlInit();
-  coachInit();
   alrInit();
   try { calcTotCal(); } catch {}
   setInterval(() => { try { zoneBadge(); } catch {} }, 30e3);
