@@ -277,11 +277,15 @@
   .ts-range { flex: 1 1 100%; width: 100%; accent-color: #10b981; margin-top: .2rem; order: 9; }
   .ts-ladder tbody tr { cursor: pointer; } .ts-ladder tbody tr:hover { background: rgba(148,163,184,.08); }
   .ts-ladder tbody tr.on { background: rgba(16,185,129,.12); outline: 1px solid rgba(16,185,129,.4); } .ts-ladder td, .ts-ladder th { text-align: center; }
+  .rf-badge { font-size: .62rem; font-weight: 800; padding: .05rem .35rem; border-radius: 6px; background: rgba(167,139,250,.18); color: #c4b5fd; white-space: nowrap; vertical-align: middle; }
+  .rf-row { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; padding: .3rem 0; border-top: 1px solid rgba(31,41,55,.6); }
   .alt-tbl { width: 100%; border-collapse: collapse; font-size: .78rem; }
   .alt-tbl th { text-align: left; font-size: .64rem; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; padding: .25rem .4rem; border-bottom: 1px solid #1f2937; white-space: nowrap; }
   .alt-tbl td { padding: .28rem .4rem; border-bottom: 1px solid rgba(31,41,55,.6); white-space: nowrap; vertical-align: top; line-height: 1.25; }
   .alt-tbl td .xs { font-size: .64rem; }
   .alt-tbl tr.cur td { background: rgba(56,189,248,.08); } .alt-tbl tr.pos td:first-child { box-shadow: inset 3px 0 0 #22c55e; }
+  .alt-p { position: relative; min-width: 84px; } .alt-p > * { position: relative; }
+  .alt-p i { position: absolute; left: 0; top: 18%; bottom: 18%; border-radius: 4px; background: rgba(34,197,94,.16); } .alt-p i.u { background: rgba(244,63,94,.16); }
   .pill-mini { font-size: .58rem; padding: .05rem .3rem; border-radius: 6px; background: rgba(56,189,248,.18); color: #7dd3fc; font-family: inherit; }
   .ol-tbl { display: flex; flex-direction: column; border: 1px solid #1f2937; border-radius: 10px; overflow: hidden; }
   .ol-tr { display: grid; grid-template-columns: minmax(170px, 1.7fr) 88px 74px 104px 52px minmax(150px, 1.3fr) auto; gap: .5rem; align-items: center; padding: .4rem .6rem; border-top: 1px solid #1f2937; }
@@ -1722,7 +1726,7 @@ async function fetchRoster(ev, side) {
     const rawStatus = inj[0]?.status || a.status?.type?.name || a.status?.name || 'Active';
     recs.push({
       playerId: String(a.id), playerName: String(name).trim(), teamId, teamAbbr: abbr, sport, group, posAbbr: String(a.position?.abbreviation || ''),
-      jersey: a.jersey || '', exp: +(a.experience?.years ?? 0) || 0, status: mapStatus(rawStatus, inj.length > 0),
+      jersey: a.jersey || '', exp: +(a.experience?.years ?? 0) || 0, age: +a.age || null, status: mapStatus(rawStatus, inj.length > 0),
       depthRank: null, useScore: null,
       injuryNote: inj[0] ? `${inj[0].status || 'Note'}: ${inj[0].shortComment || inj[0].longComment || inj[0].details?.type || 'reported'}` : null,
       source: url, fetchedAt: now
@@ -2314,8 +2318,11 @@ function teamInjuryImpact(sport, teamId) {
   const roster = teamRoster(sport, teamId);
   const est = REG.depthStatus[teamKey(sport, teamId)] === 'estimated' ? 0.5 : 1;
   const hurt = roster.filter(r => ['out', 'inactive', 'questionable'].includes(effStatus(r)));
+  // NBA rest forecast: players likely to sit tonight count in proportion to that chance
+  const restF = sport === 'NBA' ? (() => { try { const ev = [...REG.events.values()].find(e => e.sport === 'NBA' && e.state === 'pre' && (e.awayTeamId === teamId || e.homeTeamId === teamId)); return ev ? rfForecast(ev, teamId) : null; } catch { return null; } })() : null;
+  if (restF) for (const r of roster) { const rs = restF.list.get(r.playerId); if (rs && rs.p >= RF_SHOW && !hurt.includes(r)) { r._restShare = rs.p; hurt.push(r); } }
   for (const r of hurt) {
-    const share = effStatus(r) === 'questionable' ? 0.35 : 1;
+    const restP = r._restShare, share = restP ?? (effStatus(r) === 'questionable' ? 0.35 : 1); delete r._restShare;
     let off = 0, def = 0;
     if (sport === 'NBA') {
       const pts = logSeries('NBA', r.playerId, 'nba_pts'), reb = logSeries('NBA', r.playerId, 'nba_reb');
@@ -2338,7 +2345,7 @@ function teamInjuryImpact(sport, teamId) {
     }
     off *= share; def *= share;
     if (sport === 'NBA') { const pr = nbaInjPresence(teamId, r.playerId); off *= pr; def *= pr; }   // don't count games already missed twice
-    if (off + def >= 0.05) res.list.push({ name: r.playerName, pos: r.group, status: effStatus(r), off, def });
+    if (off + def >= 0.05) res.list.push({ name: r.playerName, pos: r.group, status: restP ? `rest risk ${Math.round(restP * 100)}%` : effStatus(r), off, def });
   }
   const cap = { NFL: 8, CFB: 8, NBA: 12, CBB: 10, NHL: 0.6 }[sport] ?? 8;   // ceiling on total injury cost per side
   res.off = Math.min(cap, res.list.reduce((a, x) => a + x.off, 0));
@@ -2993,10 +3000,115 @@ function nbaRates(pid) {
   out.minSeason = gs.reduce((a, g) => a + g.min, 0) / gs.length;
   return out;
 }
+/* 🛌 REST FORECAST (NBA, owner Nov 2026): who is likely to sit tonight on either night of a back-to-back, BEFORE the
+   news. Teams rest on the front end too, often against the tougher of the two opponents (owner's read), and the same
+   players get rested again and again. For every regular (18+ min) on a team playing a back-to-back tonight:
+     prior  = league base (2nd night 5%, 1st night 3%) × age × workload × back-from-missed-games × the team's own resting
+              habit this season × tonight's opponent vs the other night's (tougher tonight → more likely) × road / 3-in-4
+     chance = his own record on that night of this season's back-to-backs, shrunk toward the prior (RF_K games), capped.
+   Once the NBA's official injury report has this team on file and he isn't on it, the chance drops (rests are declared).
+   Used by the minutes plan (his teammates get his minutes × the chance; his own props assume he plays, as books void
+   them) and the team's injury impact; shown on Prop Finder cards and in Slate & Edges. Free ESPN data, 0 credits. */
+const RF = { busy: false, tried: new Set(), memo: new Map(), ver: 0 };
+const RF_BASE = { b: 0.05, f: 0.03 }, RF_K = 4, RF_CAP = 0.65, RF_SHOW = 0.08;
+const rfStr = tid => { const gs = (SC.data?.sched?.[tid] || []).filter(g => g.done && g.pf != null && g.pa != null); return gs.length ? gs.reduce((a, g) => a + g.pf - g.pa, 0) / gs.length : 0; };
+// this season's back-to-back pairs for a team (front game, back game), completed, before `day`
+function rfPairs(tid, day) { const tg = scTagged(tid), out = []; for (let i = 1; i < tg.length; i++) { const g = tg[i]; if (g.b2b2 && g.done && tg[i - 1].done && g.day < day) out.push([tg[i - 1], g]); } return out.slice(-12); }
+// tonight's context for a team: which night, the other game, the opponents' strength
+function rfContext(tid, day) {
+  if (!SC.data?.sched?.[tid]) return null;
+  const tg = scTagged(tid), i = tg.findIndex(g => g.day === day); if (i < 0) return null;
+  const g = tg[i], night = g.b2b2 ? 'b' : g.b2b1 ? 'f' : null; if (!night) return null;
+  const other = night === 'b' ? tg[i - 1] : tg[i + 1];
+  return { g, night, other, three: g.three, dStr: rfStr(g.oppId) - rfStr(other?.oppId), road: !g.home };
+}
+// per-player history on both nights + the team's habit, from saved box scores
+function rfHistory(tid, day) {
+  const c = boxCache(), T = String(tid), P = {}, pairs = rfPairs(tid, day);
+  const lines = id => { const b = c[`NBA:${id}`]; return b?.pl ? new Map(b.pl.filter(l => String(l[2]) === T).map(l => [String(l[0]), +l[4] || 0])) : null; };
+  let team = { f: 0, b: 0, opp: 0 }, have = 0;
+  for (const [a, b] of pairs) { const A = lines(a.id), B = lines(b.id); if (!A || !B) continue; have++;
+    const ids = new Set([...A.keys(), ...B.keys()]);
+    for (const id of ids) { const ma = A.get(id) || 0, mb = B.get(id) || 0; if (Math.max(ma, mb) < 15) continue;   // regular that night
+      const q = P[id] ||= { f: 0, b: 0, n: 0 }; q.n++; team.opp++;
+      if (ma > 0 && !mb) { q.b++; team.b++; } else if (mb > 0 && !ma) { q.f++; team.f++; } } }
+  return { P, team, have, need: pairs.flat().map(g => g.id).filter(id => !c[`NBA:${id}`]) };
+}
+// back from missed games: share of the team's last 8 he didn't play (from his game log)
+function rfMissed(pid, tid, t0) {
+  const recent = teamGames('NBA', tid).filter(g => new Date(g.date).getTime() < t0 - 3 * 3600e3).slice(0, 8), lg = REG.logs[`NBA:${pid}`];
+  if (!recent.length || !lg?.games?.length) return 0;
+  const played = lg.games.filter(g => (statFrom(g.names, g.stats, ['minutes']) || 0) > 0).map(g => new Date(g.date).getTime());
+  return recent.filter(g => !played.some(d => Math.abs(d - new Date(g.date).getTime()) < 0.75 * 864e5)).length / recent.length;
+}
+// the official report: has this team filed for today's game, and is the player on it?
+function rfOfficial(ev, tid, name) {
+  const rep = NBA_OFF.rep; if (!rep?.rows) return null;
+  const fake = { teamId: tid }, onRep = rep.rows.filter(x => nbaTeamMatch(x.team, fake));
+  if (!onRep.length) return null;
+  return { filed: true, listed: onRep.some(x => normName(x.player) === normName(name)) };
+}
+function rfForecast(ev, tid) {
+  if (ev.sport !== 'NBA') return null;
+  const day = scDay(ev.start), key = `${ev.eventId}|${tid}|${RF.ver}|${NBA_OFF.at}|${Object.keys(boxCache()).length}`;
+  if (RF.memo.has(key)) return RF.memo.get(key);
+  const ctx = rfContext(String(tid), day); if (!ctx) { RF.memo.set(key, null); return null; }
+  const H = rfHistory(String(tid), day), base = RF_BASE[ctx.night];
+  const teamRate = (H.team[ctx.night] + 20 * base) / (H.team.opp + 20), teamM = Math.min(3, Math.max(0.5, teamRate / base));
+  const oppM = Math.min(1.4, Math.max(0.7, Math.exp(0.04 * ctx.dStr)));
+  const t0 = new Date(ev.start).getTime(), out = new Map();
+  for (const p of teamRoster('NBA', tid)) {
+    if (['out', 'inactive'].includes(effStatus(p))) continue;
+    const rt = nbaRates(p.playerId); if (!rt || rt.min < 18) continue;
+    const why = [], age = p.age;
+    let m = teamM * oppM;
+    if (age >= 34) { m *= 3; why.push(`age ${age}`); } else if (age >= 32) { m *= 2; why.push(`age ${age}`); } else if (age >= 30) m *= 1.3;
+    if (rt.min >= 33) { m *= 1.4; why.push(`${rt.min.toFixed(0)} min a night`); }
+    const miss = rfMissed(p.playerId, tid, t0); if (miss >= 0.25) { m *= 1.7; why.push('just back from missed games'); }
+    if (ctx.three) { m *= 1.2; why.push('3 games in 4 nights'); }
+    if (ctx.night === 'b' && ctx.road) m *= 1.15;
+    const prior = Math.min(RF_CAP, base * m), h = H.P[p.playerId] || { f: 0, b: 0, n: 0 }, sat = h[ctx.night];
+    let pr = (sat + RF_K * prior) / (h.n + RF_K);
+    if (sat) why.unshift(`sat ${sat} of ${h.n} ${ctx.night === 'b' ? 'second' : 'first'} nights`);
+    else if (h.n >= 3) why.push(`played both nights ${h.n}×`);
+    const off = rfOfficial(ev, tid, p.playerName);
+    if (off?.filed && !off.listed) { pr *= 0.35; why.push('not on the official report'); }
+    pr = Math.min(RF_CAP, pr);
+    if (pr >= 0.03) out.set(p.playerId, { p: pr, why, name: p.playerName });
+  }
+  const res = { ctx, list: out, teamM, oppM, pairs: H.have, need: H.need };
+  RF.memo.set(key, res);
+  if (H.need.length) rfLoad(H.need);
+  return res;
+}
+// box scores of past back-to-backs (free ESPN), saved in the browser; projections are rebuilt when they arrive
+async function rfLoad(ids) {
+  const queue = [...new Set(ids)].filter(id => !RF.tried.has(id)); if (!queue.length || RF.busy) return;
+  RF.busy = true; queue.forEach(id => RF.tried.add(id)); const c = boxCache();
+  try { await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) { const id = queue.shift();
+      try { const b = parseBox('NBA', await fetchJson(urlFor('NBA', `summary?event=${id}`), 15000, 0)); if (b) c[`NBA:${id}`] = b; } catch {} } }));
+    saveBox(); RF.ver++; RF.memo.clear();
+    if (APP.sport === 'NBA') { LINEUP_VER++; APP.simCache.clear(); runSelected(); if (['props', 'outliers', 'analyzer', 'slate'].includes(APP.view)) { try { refreshAllSims(); } catch {} } }
+  } finally { RF.busy = false; }
+}
+// a prop row's rest chance (rows carry the game id and team abbreviation)
+function rfForRow(r) {
+  if (APP.sport !== 'NBA') return null;
+  const ev = REG.events.get(`NBA:${r.eventId}`); if (!ev || ev.state !== 'pre') return null;
+  const tid = r.team === ev.homeAbbr ? ev.homeTeamId : r.team === ev.awayAbbr ? ev.awayTeamId : null; if (!tid) return null;
+  const f = rfForecast(ev, tid), q = f?.list.get(String(r.playerId)); return q ? { ...q, night: f.ctx.night } : null;
+}
+// a player's rest chance tonight (Prop Finder card, Why panel)
+function rfFor(sport, tid, pid) {
+  if (sport !== 'NBA') return null;
+  const ev = [...REG.events.values()].find(e => e.sport === 'NBA' && e.state === 'pre' && (e.awayTeamId === tid || e.homeTeamId === tid));
+  const f = ev ? rfForecast(ev, tid) : null; return f?.list.get(pid) ? { ...f.list.get(pid), night: f.ctx.night } : null;
+}
 function nbaMinutesPlan(ev, teamId, sim) {
   // minutes for every healthy player with a log, + minutes freed by injured teammates
   const roster = teamRoster('NBA', teamId);
   const plan = new Map(), freed = [];
+  let rest = null; try { rest = rfForecast(ev, teamId); } catch {}
   // the team's last 8 games before tonight, newest first (same 0.8 decay as the minutes average): if a player already sat
   // these, his teammates' recent minutes already include his share, so freeing his minutes again would count them twice
   const t0 = new Date(ev.start).getTime(), recent = teamGames('NBA', teamId).filter(g => new Date(g.date).getTime() < t0 - 3 * 3600e3).slice(0, 8);
@@ -3009,6 +3121,7 @@ function nbaMinutesPlan(ev, teamId, sim) {
     const st = effStatus(p), fresh = 1 - missedShare(p.playerId);
     if (['out', 'inactive'].includes(st)) { if (r.min >= 10 && fresh > 0.05) freed.push({ id: p.playerId, name: p.playerName, min: r.min * fresh, group: p.group }); continue; }
     if (st === 'questionable') freed.push({ id: p.playerId, name: p.playerName, min: r.min * 0.35 * fresh, group: p.group, q: true });
+    else { const rs = rest?.list.get(p.playerId); if (rs && rs.p >= RF_SHOW) freed.push({ id: p.playerId, name: p.playerName, min: r.min * rs.p * fresh, group: p.group, rest: rs.p }); }
     // nobody plays more than ~5 min over his usual load, or more than 40 (regular season)
     const cap = Math.min(40, Math.max(r.min, r.minSeason) + 5);
     // a questionable player's props are void if he sits, so his own projection assumes he plays (slightly limited);
@@ -3020,7 +3133,7 @@ function nbaMinutesPlan(ev, teamId, sim) {
       // freed minutes go where there is room (bench and same-position players first), never back to the player himself
       const ws = [...plan.entries()].filter(([id]) => id !== f.id).map(([id, x]) => [id, Math.max(0, x.cap - x.base - x.add) * (x.group === f.group ? 1.6 : 1)]), W = ws.reduce((a, [, v]) => a + v, 0);
       if (!(W > 0)) continue;
-      for (const [id, v] of ws) { const x = plan.get(id); const gain = f.min * 0.9 * v / W; x.add += gain; if (gain >= 0.8) x.notes.push(`+${gain.toFixed(1)} with ${f.name}${f.q ? ' (Q)' : ''} out`); }
+      for (const [id, v] of ws) { const x = plan.get(id); const gain = f.min * 0.9 * v / W; x.add += gain; if (gain >= 0.8) x.notes.push(f.rest ? `+${gain.toFixed(1)} in case ${f.name} rests (${Math.round(f.rest * 100)}%)` : `+${gain.toFixed(1)} with ${f.name}${f.q ? ' (Q)' : ''} out`); }
     }
   }
   // back-to-back & blowout
@@ -3042,6 +3155,7 @@ function nbaMinutesPlan(ev, teamId, sim) {
     }
   }
   for (const [pid, x] of plan) {
+    const rs = rest?.list.get(pid); if (rs && rs.p >= RF_SHOW) x.notes.push(`🛌 ${Math.round(rs.p * 100)}% chance he rests (${rest.ctx.night === 'b' ? '2nd' : '1st'} night of a back-to-back): props void if he sits`);
     let m = x.base + x.add;
     if (b2b && m >= 28) { m *= 0.97; x.notes.push('−3% back-to-back'); }
     if (Math.abs(mySp) >= 10) { if (starters.has(pid)) { m *= 0.95; x.notes.push('−5% blowout risk'); } else if (x.base >= 8) { m *= 1.1; x.notes.push('+10% blowout minutes'); } }
@@ -3964,7 +4078,7 @@ function altLinesHtml(r, sim, opt = {}) {
     <div class="table-wrap"><table class="alt-tbl"><thead><tr><th>Line</th><th title="model % × payout − 1 at the offered price">EV</th><th title="the model's own chance, and the odds that chance is worth">Model · fair</th><th title="best price on offer; below it the book's implied % (vig included)">Offered · implied</th><th title="the market's no-vig chance (≈ estimated when only one side is posted)">No-vig</th></tr></thead><tbody>
     ${shown.map(x => `<tr class="${x.main ? 'cur' : ''} ${x.ev > 0 ? 'pos' : ''}"><td class="mono"><b>${x.ou === 'o' ? 'O' : 'U'} ${x.ln}</b>${x === bestEv && x.ev > 0 ? ' ⭐' : ''}${x.main ? '<div><span class="pill-mini">main</span></div>' : ''}</td>
       <td class="mono ${x.ev > 0 ? 'green' : 'rose'}"><b>${x.ev > 0 ? '+' : ''}${(x.ev * 100).toFixed(1)}%</b></td>
-      <td class="mono"><b>${pct(x.p, 0)}</b><div class="muted xs">${fmtOdds(x.fair)}</div></td>
+      <td class="mono alt-p"><i class="${x.ou === 'o' ? 'o' : 'u'}" style="width:${Math.round(x.p * 100)}%"></i><b>${pct(x.p, 0)}</b><div class="muted xs">fair ${fmtOdds(x.fair)}</div></td>
       <td class="mono"><b>${fmtOdds(x.price)}</b> <span class="muted">${pct(x.imp, 0)}</span><div class="muted xs">${esc(x.book)}${x.n > 1 ? ` +${x.n - 1}` : ''}</div></td>
       <td class="mono">${x.est ? '≈' : ''}${pct(x.nv, 0)}</td></tr>`).join('')}
     </tbody></table></div>
@@ -5267,7 +5381,7 @@ function pfCard(r) {
     dots = l10.map(gm => `<i class="${gm.v === line ? 'push' : (gm.v > line) === (L.side === 'O') ? 'w' : 'l'}" title="${gm.v}"></i>`).join(''); hit = `${h}/${w.length}`; } } catch {}
   const open = APP.whyOpen.has(r.id), edit = PF_EDIT.has(r.id);
   return `<div class="pf-row t-${tier.k} ${top ? 'top' : ''}" data-pfrow="${esc(r.id)}">
-    <div class="pf-who">${top ? `<span class="pf-flame">🔥 Best in game</span>` : ''}<div class="pf-name">${esc(r.name)}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}</div>
+    <div class="pf-who">${top ? `<span class="pf-flame">🔥 Best in game</span>` : ''}<div class="pf-name">${esc(r.name)}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">🛌 ${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
       <div class="pf-sub">${esc(r.team)} · ${esc(r.slot)} · <b>${esc(r.label)}</b></div></div>
     <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
@@ -5362,9 +5476,12 @@ async function loadRosters(ev, force) {
 }
 
 // Background: load every team on the slate so the slate, scanner and prop finder fill in by themselves.
+// the rest forecast needs every NBA team's schedule (front / back nights, opponents): free ESPN, saved 6 h
+function rfEnsureSched() { if (SC.data || RF.schedTry) return; RF.schedTry = true; scLoad().then(() => { RF.memo.clear(); RF.ver++; if (APP.sport === 'NBA') { LINEUP_VER++; APP.simCache.clear(); runSelected(); } }).catch(() => {}); }
 async function preloadSlate(force = false) {
   const sport = APP.sport;
   if (!SPORTS[sport].props) return;
+  if (sport === 'NBA') rfEnsureSched();
   const jobs = [];
   for (const ev of eventsForSport()) for (const side of ['away', 'home']) {
     const id = side === 'away' ? ev.awayTeamId : ev.homeTeamId;
@@ -8623,6 +8740,25 @@ async function scRestLoad(ids) {
     saveBox();
   } finally { RW.busy = false; renderSched(); }
 }
+// 🛌 Rest forecast card (Slate & Edges, NBA): every team on either night of a back-to-back that day
+function rfHtml(dayGames, day) {
+  const teams = []; for (const G of dayGames) for (const x of [G.away, G.home]) if ((x.g?.b2b2 || x.g?.b2b1) && x.t) teams.push(x);
+  if (!teams.length) return `<div class="rw-card"><div class="rw-h">🛌 Rest forecast</div><div class="xs muted">No team plays a back-to-back ${day === scDay(new Date()) ? 'tonight' : 'this day'} (front or back end).</div></div>`;
+  const blocks = teams.map(x => {
+    const ev = [...REG.events.values()].find(e => e.sport === 'NBA' && scDay(e.start) === day && (e.awayTeamId === x.t.id || e.homeTeamId === x.t.id));
+    const f = ev ? rfForecast(ev, x.t.id) : null, night = x.g.b2b2 ? '2nd night' : '1st night';
+    const oth = f?.ctx?.other, othTxt = oth ? `${x.g.b2b2 ? 'played' : 'plays'} ${oth.home ? 'vs' : '@'} ${esc(oth.opp)} ${x.g.b2b2 ? 'last night' : 'tomorrow'}` : '';
+    const rows = f ? [...f.list.values()].filter(q => q.p >= RF_SHOW).sort((a, b) => b.p - a.p).slice(0, 5) : [];
+    const body = !ev ? '<div class="xs muted">Open the NBA slate to load this game.</div>'
+      : !f ? '<div class="xs muted">Loading schedules…</div>'
+      : rows.length ? rows.map(q => `<div class="rf-row"><b>${esc(q.name)}</b><span class="rf-badge">🛌 ${Math.round(q.p * 100)}%</span><span class="xs muted">${esc(q.why.join(' · ') || 'team habit and schedule')}</span></div>`).join('')
+      : `<div class="xs muted">No regular looks likely to rest${f.pairs ? ` (from ${f.pairs} past back-to-back${f.pairs === 1 ? '' : 's'})` : ''}.</div>`;
+    return `<div class="rw-team"><div class="rw-th"><b>${esc(x.t.abbr)}</b><span class="xs muted">${night}${x.g.three ? ' · 3 in 4' : ''}${othTxt ? ` · ${othTxt}` : ''}${f && Math.abs(f.ctx.dStr) >= 2 ? ` · ${f.ctx.dStr > 0 ? 'tougher' : 'easier'} opponent tonight` : ''}</span></div>${body}</div>`;
+  });
+  return `<div class="rw-card"><div class="rw-h">🛌 Rest forecast <span class="xs muted">· chance each regular sits tonight, before the news${RF.busy ? ' · loading past back-to-backs…' : ''}</span></div>
+    <div class="rw-grid">${blocks.join('')}</div>
+    <div class="xs muted">From each player's own record on this season's back-to-backs, the team's resting habit, age and workload, and which night has the tougher opponent; drops once the official injury report is filed without him. Teammates' projections already include his minutes × this chance.</div></div>`;
+}
 function scRestHtml(dayGames, day) {
   const teams = []; for (const G of dayGames) for (const x of [G.away, G.home]) if (x.g?.b2b2 && x.t) teams.push(x);
   if (!teams.length) return `<div class="rw-card"><div class="rw-h">🛌 Rest watch</div><div class="xs muted">No team is on the second night of a back-to-back ${day === scDay(new Date()) ? 'today' : 'this day'}, so there's no rest pattern to flag.</div></div>`;
@@ -8678,6 +8814,7 @@ function renderSched() {
     <div class="ts-scroll">${strip}</div>
     <div class="row between" style="flex-wrap:wrap;gap:.4rem"><div class="ts-h">${SC.day === today ? 'Today' : esc(scFmtDay(SC.day))} · ${dayGames.length} game${dayGames.length === 1 ? '' : 's'}</div>
       <div class="ts-legend"><span class="sc-tag b2">2nd night of B2B</span><span class="sc-tag b1">1st night</span><span class="sc-tag t3">3 in 4</span></div></div>
+    ${rfHtml(dayGames, SC.day)}
     ${scRestHtml(dayGames, SC.day)}
     <div class="stack" style="gap:.6rem">${dayHtml}</div>
     <details class="ts-panel"><summary class="ts-h">League back-to-back overview ▾</summary>
