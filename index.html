@@ -448,7 +448,7 @@
 .pf-gp{position:absolute;top:50%;width:11px;height:11px;border-radius:50%;transform:translate(-50%,-50%);border:2px solid #0b1220}.pf-gp.up{background:#4ade80}.pf-gp.dn{background:#fb7185}
 .pf-tdbar{background:rgba(148,163,184,.15)}.pf-tdfill{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#22c55e,#4ade80)}
 .pf-pick{display:flex;flex-direction:column;align-items:flex-start;gap:.2rem}.pf-pill{font-weight:900;font-size:.78rem;border-radius:999px;padding:.28rem .65rem;white-space:nowrap}.pf-pill.strong{background:#22c55e;color:#04140a}.pf-pill.lean{background:#eab308;color:#1a1305}.pf-pill.pass{background:rgba(244,63,94,.18);color:#fda4af}.pf-tier2{font-size:.66rem;color:var(--muted)}
-.pf-price,.pf-ev,.pf-hit{display:flex;flex-direction:column;gap:.1rem;font-size:.72rem;color:var(--muted)}.pf-price b{color:var(--text);font-size:.9rem}
+.pf-price .nw{white-space:nowrap}.pf-hmini{display:flex;gap:.45rem;font-family:var(--mono,ui-monospace,monospace);font-size:.66rem;white-space:nowrap}.pf-price,.pf-ev,.pf-hit{display:flex;flex-direction:column;gap:.1rem;font-size:.72rem;color:var(--muted)}.pf-price b{color:var(--text);font-size:.9rem}
 .pf-ev{font-family:var(--mono);font-weight:900;font-size:.95rem;color:var(--text)}.pf-ev span{font-family:inherit;font-weight:400;font-size:.62rem;color:var(--muted)}.pf-ev.up{color:#4ade80}.pf-ev.dn{color:#fb7185}
 .pf-dots{display:flex;gap:3px}.pf-dots i{width:8px;height:8px;border-radius:2px;background:var(--line-2)}.pf-dots i.w{background:#22c55e}.pf-dots i.l{background:#f43f5e;opacity:.75}.pf-dots i.push{background:#94a3b8}
 .pf-btns{display:flex;gap:.3rem}.pf-ib{border:1px solid var(--line-2);background:none;color:var(--muted);border-radius:8px;padding:.32rem .55rem;font-size:.75rem;cursor:pointer}.pf-ib.on,.pf-ib:hover{color:var(--text);border-color:var(--text)}
@@ -457,7 +457,7 @@
 @media (max-width:900px){.pf-hitrow{grid-template-columns:1fr}}
 .pf-num{display:inline-flex;align-items:center;gap:.3rem;font-size:.75rem;color:var(--muted)}.pf-num input{width:64px}.pf-edit{display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-end;padding-top:.45rem;border-top:1px dashed var(--line-2)}.pf-edit label{display:flex;flex-direction:column;font-size:.68rem;color:var(--muted);gap:.15rem}.pf-edit input{width:84px}
 .pf-whybox{padding-top:.5rem;border-top:1px dashed var(--line-2)}.pf-whybox .why-box{max-width:none;position:static}
-@media (max-width:900px){.pf-row{grid-template-columns:1fr auto;grid-template-areas:"who pick" "proj proj" "price ev" "hit btns"}.pf-who{grid-area:who}.pf-pick{grid-area:pick;align-items:flex-end}.pf-proj{grid-area:proj}.pf-price{grid-area:price;flex-direction:row;gap:.4rem;align-items:baseline}.pf-ev{grid-area:ev;align-items:flex-end}.pf-hit{grid-area:hit;flex-direction:row;align-items:center;gap:.5rem}.pf-btns{grid-area:btns;justify-content:flex-end}.pf-view{margin-left:0}}
+@media (max-width:900px){.pf-hit{flex-wrap:wrap;min-width:0;row-gap:.15rem}.pf-hmini{flex-basis:100%}.pf-row{grid-template-columns:1fr auto;grid-template-areas:"who pick" "proj proj" "price ev" "hit btns"}.pf-who{grid-area:who}.pf-pick{grid-area:pick;align-items:flex-end}.pf-proj{grid-area:proj}.pf-price{grid-area:price;flex-direction:row;flex-wrap:wrap;gap:.1rem .4rem;align-items:baseline;min-width:0}.pf-ev{grid-area:ev;align-items:flex-end}.pf-hit{grid-area:hit;flex-direction:row;align-items:center;gap:.5rem}.pf-btns{grid-area:btns;justify-content:flex-end}.pf-view{margin-left:0}}
 /* ---- Prop Finder highlights ---- */
 tr.pf-top td{background:rgba(250,204,21,.07)}tr.pf-top td:first-child,tr.pf-top td:nth-child(2){box-shadow:inset 3px 0 0 #facc15}
 .pf-best{display:inline-block;font-size:.66rem;font-weight:800;color:#1a1305;background:linear-gradient(180deg,#fde68a,#f59e0b);border-radius:6px;padding:.05rem .4rem;margin-bottom:.2rem}
@@ -4456,6 +4456,13 @@ function pfHit(r, wnd = STORE.pf?.hitWin || 'L10', side) {
 const pfHitOK = (r, side) => { const f = STORE.pf; if (!f.minHit && !f.minGames) return true; const h = pfHit(r, f.hitWin || 'L10', side); return h !== null && h.rate * 100 >= (f.minHit || 0) - 1e-9 && h.n >= (f.minGames || 0); };
 const pfPrice = (r, side) => r.binary ? STORE.tdBook[r.id] ?? null : (bk => bk ? (side === 'O' ? bk.over : bk.under) ?? null : null)(propEval(r).bk);
 const pfOddsOK = (r, side) => { const f = STORE.pf, lo = f.minOdds, hi = f.maxOdds; if (lo == null && hi == null) return true; const o = pfPrice(r, side); return o != null && (lo == null || o >= lo) && (hi == null || o <= hi); };
+// one-line version for the cards (owner, Nov 2026: the four big tiles took too much room): L5 · L15 · Season,
+// colored by rate; the L10 squares already show the last 10
+function pfHitMini(r, side) {
+  const cells = [['L5', 'L5'], ['L15', 'L15'], ['S', 'SZN']].map(([w, lab]) => [lab, pfHit(r, w, side)]).filter(([, h]) => h);
+  if (!cells.length) return '';
+  return `<div class="pf-hmini">${cells.map(([lab, h]) => `<span class="${h.rate >= 0.7 ? 'green' : h.rate >= 0.5 ? 'amber' : 'rose'}" title="${lab}: won ${h.hits} of ${h.n} at this line">${lab} ${h.hits}/${h.n}</span>`).join('')}</div>`;
+}
 function pfHitStrip(r, side) {
   const cells = OL_WINS.map(([w]) => [w, pfHit(r, w, side)]); if (!cells.some(([, h]) => h)) return '';
   const pick = STORE.pf.hitWin || 'L10';
@@ -4479,8 +4486,8 @@ function propTable(rows, withGame) {
         <td class="mono b green">${r.mean.toFixed(1)}<div class="xs muted">${esc(r.basis || 'role')}</div></td>
         <td class="mono">${r.fair.toFixed(1)}</td>
         <td><input type="number" step="0.5" class="mono" data-pb="${esc(r.id)}" data-f="line" value="${x.bk?.line ?? ''}" placeholder="${r.fair.toFixed(1)}">${x.bk?.auto ? `<div class="xs green">auto · ${x.bk.nBooks || ''} books</div>` : x.bk ? '<div class="xs sky">yours</div>' : AF.miss?.[r.id] ? `<div class="xs muted">${esc(AF.miss[r.id])}</div>` : ''}${(() => { const mv = propMove(r.id); if (!mv || !mv.toward) return ''; return `<div class="xs ${mv.toward === 'over' ? 'green' : 'rose'}" title="opened ${mv.open.line} (${fmtOdds(mv.open.over)}/${fmtOdds(mv.open.under)}) at ${hhmm(mv.t0)}">${mv.dLine ? `${mv.dLine > 0 ? '▲' : '▼'} from ${mv.open.line}` : `${mv.toward === 'over' ? '▲' : '▼'} price → ${mv.toward}`}</div>`; })()}</td>
-        <td><input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="over" value="${x.bk?.over ?? ''}" placeholder="−110">${x.bk?.overBook ? `<div class="xs muted">${esc(x.bk.overBook)}</div>` : ''}</td>
-        <td><input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="under" value="${x.bk?.under ?? ''}" placeholder="−110">${x.bk?.underBook ? `<div class="xs muted">${esc(x.bk.underBook)}</div>` : ''}</td>
+        <td><input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="over" value="${x.bk?.over ?? ''}" placeholder="−110">${x.bk?.overBook ? `<div class="xs muted">${esc(x.bk.overBook)}${x.bk.over ? ` · ${pct(1 / (1 + payout(x.bk.over)), 0)}` : ''}</div>` : ''}</td>
+        <td><input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="under" value="${x.bk?.under ?? ''}" placeholder="−110">${x.bk?.underBook ? `<div class="xs muted">${esc(x.bk.underBook)}${x.bk.under ? ` · ${pct(1 / (1 + payout(x.bk.under)), 0)}` : ''}</div>` : ''}</td>
         <td class="mono ${hl && L.side === 'O' ? 'pf-p ' + pfTier(L.p, null).k : ''}">${pct(x.p.over)}</td><td class="mono ${hl && L.side === 'U' ? 'pf-p ' + pfTier(L.p, null).k : ''}">${pct(x.p.under)}</td>
         ${withGame ? `<td style="min-width:200px">${pfHitStrip(r, L.side) || '<span class="muted xs">no logs</span>'}</td>` : ''}
         <td class="mono xs" style="white-space:nowrap"><div><span class="muted">Model</span> O <b>${fmtOdds(toAmerican(mO))}</b> · U <b>${fmtOdds(toAmerican(1 - mO))}</b></div>
@@ -5250,6 +5257,7 @@ function pfCard(r) {
   const ev = L.side === 'O' ? x.evO : x.evU, tier = pfTier(L.p, ev), bk = x.bk, line = x.line;
   const bF = bk?.over && bk?.under ? devig(bk.over, bk.under) : null, bookSide = bF == null ? null : L.side === 'O' ? bF : 1 - bF;
   const price = L.side === 'O' ? bk?.over : bk?.under, book = L.side === 'O' ? bk?.overBook : bk?.underBook;
+  const nvO = bk?.fairO ?? bF, nvSide = nvO == null ? null : L.side === 'O' ? nvO : 1 - nvO;   // the books' consensus no-vig %
   // projection vs line gauge: line in the middle, projection placed by how far it is from the line (±40% of the line = edge)
   const span = Math.max(1.5, Math.abs(line || r.mean) * 0.4), pos = Math.max(4, Math.min(96, 50 + (r.mean - (line ?? r.mean)) / span * 46));
   // last 10 games against this line
@@ -5263,12 +5271,11 @@ function pfCard(r) {
       <div class="pf-sub">${esc(r.team)} · ${esc(r.slot)} · <b>${esc(r.label)}</b></div></div>
     <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
-    <div class="pf-pick"><span class="pf-pill ${tier.k}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2">${tier.t}</span></div>
-    <div class="pf-price">${price ? `<b class="mono">${fmtOdds(price)}</b><span>${esc(book || 'book')}</span>` : '<span class="muted">no price yet</span>'}${bookSide != null ? `<span>Books ${pct(bookSide, 0)}</span>` : ''}</div>
+    <div class="pf-pick"><span class="pf-pill ${tier.k}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2" title="the odds the model's chance is worth: a price longer than this is +EV">fair <b class="mono">${fmtOdds(toAmerican(L.p))}</b> · ${tier.t}</span></div>
+    <div class="pf-price">${price ? `<b class="mono">${fmtOdds(price)}</b><span>${esc(book || 'book')}</span><span class="mono nw" title="implied by this price (vig included)">implied ${pct(1 / (1 + payout(price)), 0)}</span>${nvSide != null ? `<span class="mono nw" title="the books' consensus chance with the vig taken out">no-vig ${pct(nvSide, 0)}</span>` : ''}` : '<span class="muted">no price yet</span>'}</div>
     <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span>${unitBadge(pfUnits(r))}</div>
-    <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>L10 ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
+    <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>L10 ${hit}</span>${pfHitMini(r, L.side)}` : '<span class="muted">no logs</span>'}</div>
     <div class="pf-btns"><button type="button" class="pf-ib" data-pfadd="${esc(r.id)}" title="Add this prop to My slip (Parlay Builder) and the 💵 Bankroll Coach">＋ Parlay</button><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own line / prices">✎</button></div>
-    ${(st => st ? `<div class="pf-hitrow"><span>🎯 ${L.side === 'O' ? 'Over' : 'Under'} ${line ?? ''} hit rate</span>${st}</div>` : '')(pfHitStrip(r, L.side))}
     ${edit ? `<div class="pf-edit"><label>Line<input type="number" step="0.5" class="mono" data-pb="${esc(r.id)}" data-f="line" value="${bk?.line ?? ''}" placeholder="${r.fair.toFixed(1)}"></label><label>Over<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="over" value="${bk?.over ?? ''}" placeholder="−110"></label><label>Under<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="under" value="${bk?.under ?? ''}" placeholder="−110"></label><span class="xs muted">Model fair line ${r.fair.toFixed(1)} · fair odds O ${fmtOdds(toAmerican(x.p.over / Math.max(1e-9, x.p.over + x.p.under)))} / U ${fmtOdds(toAmerican(x.p.under / Math.max(1e-9, x.p.over + x.p.under)))}</span></div>` : ''}
     ${open ? `<div class="pf-whybox">${whyHtml(r.id)}</div>` : ''}
   </div>`;
