@@ -289,6 +289,14 @@
   .sort-chips button.th-sort.on { border-color: #38bdf8; color: #7dd3fc; }
   .th-sort { cursor: pointer; user-select: none; white-space: nowrap; } .th-sort:hover { color: var(--text); }
   .th-sort .th-ar { font-style: normal; font-size: .62rem; margin-left: .25rem; opacity: .55; } .th-sort.on { color: #7dd3fc; } .th-sort.on .th-ar { opacity: 1; }
+  .mv-h { font-weight: 800; margin-bottom: .25rem; } .mv-r { display: flex; flex-wrap: wrap; gap: .25rem .6rem; align-items: baseline; padding: .15rem 0; }
+  .mv-ok { font-size: .7rem; color: #34d399; } .mv-no { font-size: .7rem; color: #fb7185; }
+  .wx-r { display: grid; grid-template-columns: minmax(110px, auto) 1fr auto; gap: .5rem; align-items: baseline; padding: .3rem 0; border-top: 1px solid rgba(31,41,55,.6); }
+  .wx-bad { color: #fbbf24; font-weight: 700; }
+  .wx-hot { background: rgba(251,191,36,.07); border-radius: .4rem; padding-left: .35rem; padding-right: .35rem; }
+  @media (max-width: 560px) { .wx-r { grid-template-columns: 1fr; gap: .1rem; } }
+  .wx-panel { border-color: rgba(56,189,248,.35); background: linear-gradient(180deg, rgba(56,189,248,.06), transparent); }
+  .wx-chip { font-size: .62rem; font-weight: 800; color: #fbbf24; margin-left: .25rem; }
   .alt-p { position: relative; min-width: 84px; } .alt-p > * { position: relative; }
   .alt-p i { position: absolute; left: 0; top: 18%; bottom: 18%; border-radius: 4px; background: rgba(34,197,94,.16); } .alt-p i.u { background: rgba(244,63,94,.16); }
   .pill-mini { font-size: .58rem; padding: .05rem .3rem; border-radius: 6px; background: rgba(56,189,248,.18); color: #7dd3fc; font-family: inherit; }
@@ -850,6 +858,16 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 
   <!-- ===================== SLATE ===================== -->
   <section id="view-slate" class="stack hidden">
+    <details class="card sim-drop wx-panel hidden" data-drop="wx" id="slateWx">
+      <summary><span class="sim-drop-t" id="slateWxT">🌦️ NFL weather</span><span class="xs muted" id="slateWxS">forecast at kickoff for every outdoor game this week</span><span class="sim-chev" aria-hidden="true">▾</span></summary>
+      <div class="stack sim-drop-body">
+        <div class="row between" style="flex-wrap:wrap;gap:.5rem">
+          <p class="note" style="margin:0">Wind, rain, snow and cold at kickoff (worst of the first 3 hours) for every outdoor game in the next 8 days. Weather in play lowers the model's game total and the passing props by itself; ESPN's game-day report replaces the forecast near kickoff.</p>
+          <button type="button" id="wxRefresh" class="btn-soft">↻ Refresh</button>
+        </div>
+        <div id="slateWxBody"></div>
+      </div>
+    </details>
     <details class="card sim-drop hidden" data-drop="sched" id="slateSched">
       <summary><span class="sim-drop-t">📆 NBA schedules &amp; rest</span><span class="xs muted">back-to-backs, 3 games in 4 nights, rest days</span><span class="sim-chev" aria-hidden="true">▾</span></summary>
       <div class="stack sim-drop-body">
@@ -1561,6 +1579,7 @@ async function fetchSchedule(sport) {
       eventId: String(ev.id), sport, season, fetchedAt: now,
       start: comp.date || ev.date, state: ev.status?.type?.state || 'pre', statusText: ev.status?.type?.shortDetail || '',
       venue: comp.venue?.fullName || '', indoor: comp.venue?.indoor === true, neutral: Boolean(comp.neutralSite),
+      city: comp.venue?.address?.city || '', vst: comp.venue?.address?.state || '',
       awayTeamId: String(away.team.id), homeTeamId: String(home.team.id), awayAbbr, homeAbbr,
       awayName: away.team.displayName || awayAbbr, homeName: home.team.displayName || homeAbbr,
       awayColors: [away.team.color, away.team.alternateColor].filter(Boolean), homeColors: [home.team.color, home.team.alternateColor].filter(Boolean),
@@ -2418,9 +2437,11 @@ function projection(ev, P) {
   }
   const totCal = TOTCAL_ON[ev.sport] && TOTCAL[ev.sport]?.n ? TOTCAL[ev.sport].adj : 0;
   muTotal += totCal;
+  // outdoor football weather (wind / rain / snow / cold) lowers scoring: about 55% of the passing cut, at most −8%
+  let wxF = 1; if (['NFL', 'CFB'].includes(ev.sport)) { const W = weatherEffect(ev); if (W && W.pass < 1) { wxF = Math.max(0.92, 1 - 0.55 * (1 - W.pass)); muTotal *= wxF; } }
   muTotal = Math.max(countSport ? cfg.calibTotal * 0.3 : cfg.calibTotal * 0.5, muTotal);
   muMargin = clamp(muMargin, -muTotal * 0.9, muTotal * 0.9);
-  return { totCal, muMargin, muTotal, muHome: (muTotal + muMargin) / 2, muAway: (muTotal - muMargin) / 2, edgesAway: ea, edgesHome: eh, paceMult, basis, injA, injH };
+  return { totCal, wxF, muMargin, muTotal, muHome: (muTotal + muMargin) / 2, muAway: (muTotal - muMargin) / 2, edgesAway: ea, edgesHome: eh, paceMult, basis, injA, injH };
 }
 
 function simulate(ev, P) {
@@ -3324,8 +3345,9 @@ async function ensurePregame(events, force = false) {
 // weather effect on an NFL/CFB outdoor game: wind and rain/snow cut passing, cold a little
 function weatherEffect(ev) {
   const p = REG.pregame[`${ev.sport}:${ev.eventId}`];
-  if (!p?.weather || p.indoor || ev.indoor || !['NFL', 'CFB'].includes(ev.sport)) return null;
-  const w = p.weather, wind = Math.max(w.gust || 0, w.wind || 0);
+  if (!['NFL', 'CFB'].includes(ev.sport) || p?.indoor || ev.indoor) return null;
+  const w = p?.weather || wxGet(ev)?.w; if (!w) return null;
+  const wind = Math.max(w.gust || 0, w.wind || 0);
   const wet = (w.precip ?? 0) >= 50 || /rain|snow|shower|storm|sleet|flurr/i.test(w.cond || '') || (w.condId >= 12 && w.condId <= 29);
   const snow = /snow|flurr|sleet/i.test(w.cond || '') || (w.condId >= 19 && w.condId <= 29);
   let pass = 1, rush = 1; const why = [];
@@ -3333,7 +3355,66 @@ function weatherEffect(ev) {
   if (wet) { pass *= snow ? 0.94 : 0.96; rush *= 1.02; why.push(snow ? 'snow' : 'rain'); }
   if (w.temp !== null && w.temp <= 25) { pass *= 0.97; why.push(`${Math.round(w.temp)}°F`); }
   pass = Math.max(0.84, pass);   // even the worst games rarely cut passing more than ~15%
-  return { pass, rush, why, w, wind, wet, snow };
+  // a forecast days out is shaky, so it counts partly and grows to full weight as kickoff nears (owner, Nov 2026):
+  // ≤ 2 days out 100%, then −12.5% a day down to 50% at 6+ days; ESPN's own game-day report always counts in full
+  let conf = 1; if (!p?.weather) { const d = (new Date(ev.start).getTime() - Date.now()) / 864e5; conf = d <= 2 ? 1 : Math.max(0.5, 1 - 0.125 * (d - 2)); }
+  if (conf < 1) { pass = 1 - (1 - pass) * conf; rush = 1 + (rush - 1) * conf; }
+  return { pass, rush, why, w, wind, wet, snow, conf, src: p?.weather ? 'ESPN' : 'forecast' };
+}
+/* 🌦️ Weather forecast for outdoor football (owner, Nov 2026: very important for the NFL): ESPN only posts weather close
+   to kickoff, so every outdoor NFL/CFB game in the next 8 days also gets the hour-of-kickoff forecast from Open-Meteo
+   (free, no key): stadium city geocoded once (saved), forecast saved 1 h (3 h when 2+ days out). Same shape as ESPN's
+   weather, so weatherEffect / the game total / player props use it until ESPN's own report arrives. */
+const WX_KEY = 'apexquant.wx', GEO_KEY = 'apexquant.geo';
+const WX = { c: null, busy: false };
+const wxCache = () => WX.c ||= (() => { try { return JSON.parse(localStorage.getItem(WX_KEY) || '{}'); } catch { return {}; } })();
+const wxGet = ev => wxCache()[`${ev.sport}:${ev.eventId}`] || null;
+const US_ST = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', DC: 'District of Columbia' };
+const WX_CODE = c => c >= 95 ? 'Thunderstorms' : c >= 85 ? 'Snow showers' : c >= 80 ? 'Rain showers' : c >= 71 ? 'Snow' : c >= 61 ? 'Rain' : c >= 51 ? 'Drizzle' : c >= 45 ? 'Fog' : c >= 3 ? 'Overcast' : c >= 1 ? 'Partly cloudy' : 'Clear';
+async function wxEnsure(events, force) {
+  if (WX.busy) return 0; const now = Date.now(), c = wxCache();
+  const due = events.filter(ev => ['NFL', 'CFB'].includes(ev.sport) && ev.state === 'pre' && !ev.indoor && ev.city && new Date(ev.start).getTime() - now < 8 * 864e5)
+    .filter(ev => { const x = c[`${ev.sport}:${ev.eventId}`], lead = new Date(ev.start).getTime() - now; return !x || now - x.t > (force ? 10 * 60e3 : lead < 864e5 ? 30 * 60e3 : lead < 2 * 864e5 ? 3600e3 : 3 * 3600e3); });
+  if (!due.length) return 0;
+  WX.busy = true; let geo = {}; try { geo = JSON.parse(localStorage.getItem(GEO_KEY) || '{}'); } catch {}
+  let n = 0;
+  try {
+    for (const ev of due.slice(0, 40)) { try {
+      const gk = `${ev.city}|${ev.vst}`;
+      if (!geo[gk]) { const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(ev.city)}&count=10&language=en&format=json`).then(x => x.json());
+        const want = US_ST[ev.vst] || ev.vst, hit = (r.results || []).find(x => !want || x.admin1 === want) || (r.results || [])[0];
+        if (!hit) continue; geo[gk] = [+hit.latitude.toFixed(3), +hit.longitude.toFixed(3)]; }
+      const [lat, lon] = geo[gk], ko = new Date(ev.start), day = ko.toISOString().slice(0, 10);
+      const f = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,weather_code&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=UTC&start_date=${day}&end_date=${day}`).then(x => x.json());
+      const H = f.hourly; if (!H?.time?.length) continue;
+      // the hours of the game: kickoff hour and the two after it, worst wind / most rain
+      const k0 = H.time.findIndex(t => Date.parse(t + 'Z') >= ko.getTime() - 30 * 60e3); if (k0 < 0) continue;
+      const ks = [k0, k0 + 1, k0 + 2].filter(k => k < H.time.length), mx = a => Math.max(...ks.map(k => a[k] ?? 0));
+      const code = mx(H.weather_code);
+      const old = c[`${ev.sport}:${ev.eventId}`]?.w;
+      c[`${ev.sport}:${ev.eventId}`] = { t: now, w: { temp: H.temperature_2m[k0], wind: mx(H.wind_speed_10m), gust: mx(H.wind_gusts_10m), precip: mx(H.precipitation_probability), cond: WX_CODE(code), condId: null, inches: ks.reduce((a, k) => a + (H.precipitation[k] || 0), 0) } };
+      const nw = c[`${ev.sport}:${ev.eventId}`].w;   // count it only when the forecast moved enough to matter
+      if (!old || Math.abs((old.gust || old.wind || 0) - (nw.gust || nw.wind || 0)) >= 2 || Math.abs((old.precip || 0) - (nw.precip || 0)) >= 10 || Math.abs((old.temp ?? 50) - (nw.temp ?? 50)) >= 4 || old.cond !== nw.cond) n++;
+    } catch {} }
+  } finally { WX.busy = false; try { localStorage.setItem(GEO_KEY, JSON.stringify(geo)); localStorage.setItem(WX_KEY, JSON.stringify(c)); } catch {} }
+  return n;
+}
+// re-checks the forecasts (only the stale ones) and, when one moved, rebuilds the projections everywhere
+async function wxRefresh(force) {
+  if (!['NFL', 'CFB'].includes(APP.sport)) return 0;
+  const n = await wxEnsure(eventsForSport(), force).catch(() => 0);
+  if (n) { APP.simCache.clear(); try { renderTicker(); } catch {} runSelected();
+    if (APP.view === 'slate') renderSlate(); else if (['props', 'outliers', 'analyzer'].includes(APP.view)) { try { refreshAllSims(); } catch {} } }
+  else if (force && APP.view === 'slate') renderWxPanel();
+  return n;
+}
+// one-line weather text for a game (Simulator, Slate & Edges)
+function wxLine(ev) {
+  if (!['NFL', 'CFB'].includes(ev.sport)) return '';
+  const p = REG.pregame[`${ev.sport}:${ev.eventId}`]; if (p?.indoor || ev.indoor) return '🏟️ Indoors';
+  const w = p?.weather || wxGet(ev)?.w; if (!w) return '';
+  const wind = Math.max(w.gust || 0, w.wind || 0);
+  return `${w.temp != null ? Math.round(w.temp) + '°F' : ''} ${esc(w.cond || '')}${wind ? ` · wind ${Math.round(w.wind || 0)}${w.gust ? `, gusts ${Math.round(w.gust)}` : ''} mph` : ''}${w.precip != null ? ` · ${Math.round(w.precip)}% precip` : ''}`;
 }
 
 // referee crews: how the game's officials have called games in the cached box scores
@@ -3374,6 +3455,7 @@ function renderChrome() {
   document.querySelectorAll('#sportPills button').forEach(b => b.classList.toggle('pill-on', b.dataset.sport === APP.sport || (b.dataset.sport === 'SOC' && isSoc(APP.sport))));
   $('socLeague').classList.toggle('hidden', !isSoc(APP.sport)); if (isSoc(APP.sport)) $('socLeague').value = APP.sport;
   document.querySelectorAll('#viewNav button').forEach(b => b.classList.toggle('on', b.dataset.view === APP.view));
+  { const wp = $('slateWx'); if (wp) wp.classList.toggle('hidden', !['NFL', 'CFB'].includes(APP.sport)); }
   { const sp = $('slateSched'); if (sp) { sp.classList.toggle('hidden', APP.sport !== 'NBA'); if (APP.sport === 'NBA' && APP.view === 'slate' && sp.open && !SC.data && !SC.busy) openSched(); } }
   { // a page under More: light up the More button and show that page's name on it; keep the active tab in view on narrow screens
     const inMenu = document.querySelector(`#navMenu [data-view="${APP.view}"]`);
@@ -3455,7 +3537,7 @@ function renderTicker() {
     return `<button type="button" class="tick ${e.eventId === APP.eventId ? 'active' : ''}" data-ev="${esc(e.eventId)}">
       <div class="row between xs b"><span>${rosterDot(e)}${esc(e.awayAbbr)} @ ${esc(e.homeAbbr)}</span>${live}</div>
       <div class="xs muted mono">${tickerLine(e, L)}</div>
-      <div class="xs muted">${when}</div>${hits[e.eventId] ? `<div class="xs sky">👤 ${esc(hits[e.eventId])}</div>` : ''}</button>`;
+      <div class="xs muted">${when}${(W => W && W.pass < 0.99 ? `<span class="wx-chip" title="${esc(W.why.join(', '))}">${W.snow ? '❄️' : W.wet ? '🌧️' : '🌬️'} ${esc(W.why[0] || '')}</span>` : '')(e.state === 'pre' ? weatherEffect(e) : null)}</div>${hits[e.eventId] ? `<div class="xs sky">👤 ${esc(hits[e.eventId])}</div>` : ''}</button>`;
   }).join('');
 }
 
@@ -3608,10 +3690,13 @@ function renderSummary(sim) {
   const cond = [];
   if (pg?.weather && !(pg.indoor || ev.indoor)) cond.push(`🌦️ ${pg.weather.temp != null ? Math.round(pg.weather.temp) + '°F' : ''}${pg.weather.cond ? ' ' + esc(pg.weather.cond) : ''}${(pg.weather.gust || pg.weather.wind) ? ` · wind/gusts ${Math.round(Math.max(pg.weather.gust || 0, pg.weather.wind || 0))} mph` : ''}${pg.weather.precip ? ` · precip ${pg.weather.precip}%` : ''}${W && W.pass < 0.99 ? ` → <b class="rose">passing −${Math.round((1 - W.pass) * 100)}%</b> on player props` : ''}`);
   else if (pg && (pg.indoor || ev.indoor) && ['NFL', 'CFB'].includes(ev.sport)) cond.push('🏟️ Indoors: no weather effect');
+  else if (wxGet(ev) && !(ev.indoor)) cond.push(`🌦️ Forecast at kickoff: ${wxLine(ev)}${W && W.pass < 1 ? ` · <b class="amber">${esc(W.why.join(', '))}</b>` : ''} <span class="muted">(Open-Meteo; ESPN's report replaces it near kickoff)</span>`);
+  if (sim.pr?.wxF < 1) cond.push(`🌬️ Weather lowers the model's total ${Math.round((1 - sim.pr.wxF) * 100)}%`);
   if (pg?.refs?.length) cond.push(`🦓 ${esc(pg.refs.join(', '))}${RT && !RT.thin ? ` · this crew: <b class="${RT.tot > 0 ? 'green' : 'rose'}">${signed(RT.tot)} total ${unit}</b>${ev.sport === 'NBA' ? `, ${signed(RT.fta)} free throws` : ''} vs average (${RT.n} games)` : RT ? ` · not enough of their games cached yet (${RT.n})` : ''}`);
   if (ev.sport === 'NBA' && pg?.starters && Object.keys(pg.starters).length) cond.push('✅ Official starting lineups posted');
   const condHtml = cond.length ? `<div class="inset xs stack" style="gap:.2rem"><b>Game conditions</b>${cond.map(c => `<div>${c}</div>`).join('')}</div>` : '';
-  $('tab-summary').innerHTML = `${note}${condHtml}
+  const moneyHtml = ev.state === 'pre' ? `<div class="inset xs">${moveHtml(ev, sim)}</div>` : '';
+  $('tab-summary').innerHTML = `${note}${condHtml}${moneyHtml}
     <div class="grid g3">
       <div class="inset"><div class="xs muted">${esc(ev.awayName)}</div><div class="xl xb mono">${sim.avgAway.toFixed(1)}</div>
         <div class="xs">Win ${pct(sim.pAway)} · fair <span class="mono">${fmtOdds(toAmerican(sim.pAway))}</span></div></div>
@@ -3679,6 +3764,44 @@ function propMove(id) {
   // direction the market moved: up line or over getting more expensive = money on the over
   const toward = dLine > 0 ? 'over' : dLine < 0 ? 'under' : dP !== null && dP >= 0.03 ? 'over' : dP !== null && dP <= -0.03 ? 'under' : null;
   return { open: a, now: b, dLine, dP, toward, t0: a.t, n: e.s.length };
+}
+/* 💸 Money & line movement (owner, Nov 2026). Free sources don't publish public bet % / money % (that needs a paid
+   splits feed), so this shows where the line-moving money went: books move a number toward the side taking the money.
+   Opener = first price the app or the background job saw for the game (G:sport:eventId in the line history), now = the
+   latest. Spread is the home line, fairHome / fairOver are the books' no-vig %. Never used by the model. */
+function gameMove(ev) {
+  const e = lhCache()[`G:${ev.sport}:${ev.eventId}`]; if (!e || e.s.length < 2) return null;
+  const a = e.s[0], b = e.s[e.s.length - 1], out = { t0: a.t, t1: b.t, n: e.s.length, items: [] };
+  const H = ev.homeAbbr, A = ev.awayAbbr, sg = x => (x > 0 ? '+' : '') + x;
+  if (a.spread != null && b.spread != null && a.spread !== b.spread) { const d = b.spread - a.spread;
+    out.items.push({ k: 'spread', mag: Math.abs(d), side: d < 0 ? H : A, sideKey: d < 0 ? 'home' : 'away', txt: `Spread ${H} ${sg(a.spread)} → ${sg(b.spread)}`, why: `money on ${d < 0 ? H : A}` }); }
+  if (a.total != null && b.total != null && a.total !== b.total) { const d = b.total - a.total;
+    out.items.push({ k: 'total', mag: Math.abs(d), side: d > 0 ? 'Over' : 'Under', sideKey: d > 0 ? 'over' : 'under', txt: `Total ${a.total} → ${b.total}`, why: `money on the ${d > 0 ? 'over' : 'under'}` }); }
+  if (a.fairHome != null && b.fairHome != null && Math.abs(b.fairHome - a.fairHome) >= 0.02) { const d = b.fairHome - a.fairHome;
+    out.items.push({ k: 'ml', mag: Math.abs(d) * 20, side: d > 0 ? H : A, sideKey: d > 0 ? 'home' : 'away', txt: `${H} win ${pct(a.fairHome, 0)} → ${pct(b.fairHome, 0)}`, why: `moneyline money on ${d > 0 ? H : A}` }); }
+  if (a.total === b.total && a.fairOver != null && b.fairOver != null && Math.abs(b.fairOver - a.fairOver) >= 0.03) { const d = b.fairOver - a.fairOver;
+    out.items.push({ k: 'juice', mag: Math.abs(d) * 20, side: d > 0 ? 'Over' : 'Under', sideKey: d > 0 ? 'over' : 'under', txt: `Over ${pct(a.fairOver, 0)} → ${pct(b.fairOver, 0)} at ${b.total}`, why: `juice moving to the ${d > 0 ? 'over' : 'under'}` }); }
+  out.big = out.items.some(x => (x.k === 'spread' && x.mag >= 1) || (x.k === 'total' && x.mag >= 1.5) || (x.k === 'ml' && x.mag >= 1));
+  return out.items.length ? out : null;
+}
+// does the move agree with the model? (model margin / total vs the current line)
+function moveVsModel(ev, mv, sim) {
+  if (!sim || !mv) return [];
+  const L = sim.P?.lines || {}, mM = sim.avgHome - sim.avgAway, mT = sim.avgHome + sim.avgAway;
+  return mv.items.map(x => {
+    let agree = null;
+    if ((x.k === 'spread' || x.k === 'ml') && L.spread != null) { const modelHome = mM > -L.spread; agree = (x.sideKey === 'home') === modelHome; }
+    if ((x.k === 'total' || x.k === 'juice') && L.total != null) agree = (x.sideKey === 'over') === (mT > L.total);
+    return { ...x, agree };
+  });
+}
+function moveHtml(ev, sim, compact = false) {
+  const mv = gameMove(ev);
+  if (!mv) return compact ? '' : `<div class="xs muted">💸 No line movement recorded yet for this game (the app and the background job save the books' line every few hours).</div>`;
+  const rows = moveVsModel(ev, mv, sim);
+  return `<div class="mv-box"><div class="mv-h">💸 Money &amp; line movement <span class="xs muted">since ${new Date(mv.t0).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })} · ${mv.n} snapshots</span></div>
+    ${rows.map(x => `<div class="mv-r"><span class="mono">${esc(x.txt)}</span><b class="${x.k === 'total' || x.k === 'juice' ? (x.sideKey === 'over' ? 'green' : 'sky') : 'amber'}">${esc(x.why)}</b>${x.agree == null ? '' : x.agree ? '<span class="mv-ok">✓ toward the model</span>' : '<span class="mv-no">✗ against the model</span>'}</div>`).join('')}
+    ${compact ? '' : '<div class="xs muted">Books move the number toward the side taking the money that matters. Public bet % / money % splits aren\'t available from a free source, so this is the movement only; the model never uses it.</div>'}</div>`;
 }
 function priceMove(id) {   // one-sided prices (TD / 20+ / goal)
   const e = lhCache()[id]; if (!e || e.s.length < 2) return null;
@@ -4897,6 +5020,35 @@ document.addEventListener('click', e => {
   SORTS()[ctx] = cur?.k === k ? { k, d: -cur.d } : { k, d: k === 'time' ? 1 : -1 }; save();
   if (ctx === 'slate') renderSlate(); else runSelected();
 }, true);
+// 🌦️ Weather panel (NFL / CFB, top of Slate & Edges, like the NBA schedules & rest panel): every pre-game in the next 8 days
+const wxTotF = W => W && W.pass < 1 ? Math.max(0.92, 1 - 0.55 * (1 - W.pass)) : 1;   // same rule as projection()
+function renderWxPanel() {
+  const box = $('slateWxBody'); if (!box || !['NFL', 'CFB'].includes(APP.sport)) return;
+  const etDay = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric' });
+  const now = Date.now(), gs = eventsForSport().filter(ev => ev.state === 'pre' && new Date(ev.start).getTime() - now < 8 * 864e5).sort((a, b) => new Date(a.start) - new Date(b.start));
+  const rows = gs.map(ev => { const W = weatherEffect(ev), p = REG.pregame[`${ev.sport}:${ev.eventId}`], indoor = !!(p?.indoor || ev.indoor);
+    return { ev, W, indoor, line: wxLine(ev), hit: !indoor && W && W.pass < 0.99 ? 1 - W.pass : 0 }; });
+  const out = rows.filter(r => !r.indoor), bad = out.filter(r => r.hit > 0);
+  $('slateWxT').textContent = `🌦️ ${APP.sport === 'CFB' ? 'College football' : 'NFL'} weather`;
+  $('slateWxS').innerHTML = !gs.length ? 'no games in the next 8 days' : bad.length ? `<span class="wx-bad">${bad.length} game${bad.length === 1 ? '' : 's'} with weather in play</span> · ${out.length} outdoor` : `${out.length} outdoor game${out.length === 1 ? '' : 's'} · nothing severe`;
+  if (!gs.length) { box.innerHTML = '<div class="xs muted">No games in the next 8 days.</div>'; return; }
+  const row = r => `<div class="wx-r${r.hit ? ' wx-hot' : ''}" data-wxopen="${esc(r.ev.eventId)}" style="cursor:pointer"><b class="mono">${esc(r.ev.awayAbbr)} @ ${esc(r.ev.homeAbbr)}</b>
+      <span class="xs">${r.indoor ? '🏟️ Indoors / roof' : r.line || '<span class="muted">forecast loading… (games 8+ days out have none yet)</span>'}${!r.indoor && r.W?.src === 'forecast' ? ' <span class="muted">· forecast</span>' : !r.indoor && r.W ? ' <span class="muted">· ESPN</span>' : ''}</span>
+      <span class="xs ${r.hit ? 'wx-bad' : 'muted'}">${r.hit ? `${esc(r.W.why.join(', '))} · total −${Math.round((1 - wxTotF(r.W)) * 100)}%, passing −${Math.round(r.hit * 100)}%${r.W.conf < 1 ? ` <span class="muted">(${Math.round(r.W.conf * 100)}% weight, ${Math.round((new Date(r.ev.start) - Date.now()) / 864e5)} days out)</span>` : ''}` : r.indoor ? '' : 'no effect'}</span></div>`;
+  const days = [...new Set(rows.map(r => etDay(r.ev.start)))];
+  box.innerHTML = (bad.length ? `<div class="stack" style="gap:.2rem"><div class="xs b wx-bad">⚠️ Weather in play</div>${[...bad].sort((a, b) => b.hit - a.hit).map(row).join('')}</div>` : '')
+    + days.map(d => { const rs = rows.filter(r => etDay(r.ev.start) === d && !r.hit); return rs.length ? `<div class="stack" style="gap:.2rem"><div class="xs b muted">${esc(d)}</div>${rs.sort((a, b) => a.indoor - b.indoor).map(row).join('')}</div>` : ''; }).join('');
+}
+// 💸 Line movement card (every sport): games whose lines moved since the opener, biggest first
+function slateMoveHtml(sims) {
+  const rows = sims.filter(x => x.ev.state === 'pre').map(x => ({ x, mv: gameMove(x.ev) })).filter(r => r.mv)
+    .sort((a, b) => Math.max(...b.mv.items.map(i => i.mag)) - Math.max(...a.mv.items.map(i => i.mag)));
+  if (!rows.length) return '';
+  return `<details class="card stack" style="margin-bottom:.6rem" ${rows.some(r => r.mv.big) ? 'open' : ''}><summary class="row between"><b>💸 Money &amp; line movement · ${rows.length} game${rows.length === 1 ? '' : 's'}</b><span class="xs muted">where the line-moving money went</span></summary>
+    ${rows.slice(0, 14).map(({ x, mv }) => `<div class="wx-r" data-open="${esc(x.ev.eventId)}" style="cursor:pointer;grid-template-columns:minmax(110px,auto) 1fr"><b class="mono">${esc(x.ev.awayAbbr)} @ ${esc(x.ev.homeAbbr)}${mv.big ? ' 🔥' : ''}</b>
+      <span class="xs">${moveVsModel(x.ev, mv, x).map(i => `<span>${esc(i.txt)} · <b class="${i.k === 'total' || i.k === 'juice' ? 'green' : 'amber'}">${esc(i.why)}</b>${i.agree == null ? '' : i.agree ? ' <span class="mv-ok">✓ model</span>' : ' <span class="mv-no">✗ model</span>'}</span>`).join('<br>')}</span></div>`).join('')}
+    <div class="xs muted">🔥 = a big move (spread 1+ pt, total 1.5+, or a 5-point swing in win %). ✓ / ✗ = the money moved toward or against the model's side. Public bet % / money % splits need a paid feed, so this is the line movement only.</div></details>`;
+}
 function renderSlate() {
   const etDay = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'America/New_York' });
   let evs = eventsForSport();   // the game search lives in the strip that's hidden on this page, so it doesn't filter here
@@ -4928,7 +5080,10 @@ function renderSlate() {
       : '<div class="xs muted">No total where the model and the book disagree by the right amount. That\'s normal: most nights the book is right.</div>'}
     <div class="xs muted" style="margin-top:.35rem">Zone = model ${Math.round(ZONE.pLo * 100)}–${Math.round(ZONE.pHi * 100)}% on one side, at least +${ZONE.edge * 100}% over the book, and a gap big enough to beat the juice but not so big the model is likely missing news.${zTrust ? ` Track record: the model's strong total leans hit <b class="${zTrust.hit >= 0.55 ? 'green' : zTrust.hit < 0.5 ? 'rose' : ''}">${pct(zTrust.hit, 0)}</b> (${zTrust.n} graded${zTrust.n < 30 ? ', still a small sample' : ''}).` : ''} Size these at 1 unit or less.</div></div>`;
   zoneBadge();
-  $('slateBody').innerHTML = zoneHtml + (!edges.length
+  const slateSims = evs.map(ev => APP.simCache.get(`${ev.sport}:${ev.eventId}`)).filter(Boolean);
+  if (['NFL', 'CFB'].includes(APP.sport) && !WX.busy) wxRefresh();
+  renderWxPanel();
+  $('slateBody').innerHTML = zoneHtml + slateMoveHtml(slateSims) + (!edges.length
     ? `<div class="se-empty">No edges on this slate yet.<div class="xs muted">Edges on the moneyline, spread and total show up once the books post the day's lines. Player props are in Prop Finder.</div></div>`
     : `<div class="se-sum xs muted"><b>${edges.length}</b> game-line edges in <b>${withEdge.size}</b> of ${games.length} games${none.length ? ` · no edge: ${none.map(g => esc(`${g.ev.awayAbbr} @ ${g.ev.homeAbbr}`)).join(', ')}` : ''}</div>
       <div class="sort-chips"><span class="xs muted">Sort</span>${[['ev', 'EV'], ['model', 'Model %'], ['edge', 'Edge'], ['price', 'Price'], ['time', 'Start']].map(([k, l]) => sortHd('slate', k, l, 'button', `Sort by ${l}`)).join('')}</div>
@@ -5510,6 +5665,7 @@ async function preloadSlate(force = false) {
   const sport = APP.sport;
   if (!SPORTS[sport].props) return;
   if (sport === 'NBA') rfEnsureSched();
+  if (sport === 'NFL' || sport === 'CFB') wxRefresh();
   const jobs = [];
   for (const ev of eventsForSport()) for (const side of ['away', 'home']) {
     const id = side === 'away' ? ev.awayTeamId : ev.homeTeamId;
@@ -5624,6 +5780,7 @@ function startAutoRefresh() {
   // every 5 min and the projections rebuilt as soon as something changes (late scratches, returns, starting fives)
   setInterval(() => { if (document.hidden || APP.loading) return; const now = Date.now();
     if (eventsForSport().some(e => e.state === 'pre' && new Date(e.start).getTime() - now < 3 * 3600e3)) preloadSlate().catch(() => {}); }, 5 * 60e3);
+  setInterval(() => { if (!document.hidden && !APP.loading) wxRefresh(); }, 15 * 60e3);   // 🌦️ forecasts follow the games in
   document.addEventListener('visibilitychange', () => {
     const last = REG.schedSync[APP.sport];
     if (!document.hidden && (!last || Date.now() - new Date(last).getTime() > SCHEDULE_REFRESH_MS)) syncSport(false, true);
@@ -12845,6 +13002,9 @@ function bind() {
   document.addEventListener('keydown', e => { if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { e.preventDefault(); $('gameSearch').focus(); } });
   $('ticker').addEventListener('click', e => { const b = e.target.closest('[data-ev]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.ev); } });
   $('slateBody').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.open); } });
+  $('slateWxBody').addEventListener('click', e => { const b = e.target.closest('[data-wxopen]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.wxopen); } });
+  $('wxRefresh').addEventListener('click', async () => { const b = $('wxRefresh'); b.disabled = true; b.textContent = 'Loading…';
+    await wxRefresh(true); b.disabled = false; b.textContent = '↻ Refresh'; renderWxPanel(); });
   $('syncBtn').addEventListener('click', () => syncSport(true));
   $('netBanner').addEventListener('click', e => { if (e.target.id === 'netRetryBtn') syncSport(true); });
   $('gateBanner').addEventListener('click', e => { if (e.target.id === 'retryRosterBtn') selectEvent(APP.eventId, true); });
@@ -12866,7 +13026,7 @@ function bind() {
 
   const teamIdFor = side => { const ev = currentEvent(); return ev && (side === 'away' ? ev.awayTeamId : ev.homeTeamId); };
   // the three Simulator dropdowns remember whether they're open
-  document.querySelectorAll('.sim-drop').forEach(d => { const v = (STORE.simDrop ||= {})[d.dataset.drop]; d.open = v === undefined ? d.dataset.drop === 'sched' : Boolean(v);
+  document.querySelectorAll('.sim-drop').forEach(d => { const v = (STORE.simDrop ||= {})[d.dataset.drop]; d.open = v === undefined ? ['sched', 'wx'].includes(d.dataset.drop) : Boolean(v);
     d.addEventListener('toggle', () => { STORE.simDrop[d.dataset.drop] = d.open; save(); if (d.id === 'slateSched' && d.open) openSched(); }); });
   for (const panel of [$('teamAway'), $('teamHome'), $('lineAway'), $('lineHome')]) {
     panel.addEventListener('input', e => {
