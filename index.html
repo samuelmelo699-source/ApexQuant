@@ -4279,9 +4279,34 @@ function splOutMates(sport, teamId, pid) {
   if (sport === 'NFL') return mates.filter(m => /^(QB|RB|FB|WR|TE)$/.test(m.posAbbr || m.group || ''));
   return mates;
 }
-// fetch game logs for teammates who are out tonight (free ESPN), then repaint open Why panels
+// last season's game logs (free ESPN, once per player per page load) for on/off splits across both seasons
+SPL.prev = {}; SPL.prevTried = new Set();
+function splWantPrev(sport, ids) {
+  const S = AN_SP[sport]; if (!S) return;
+  const want = ids.map(String).filter(id => !SPL.prevTried.has(`${sport}:${id}`)).slice(0, 10); if (!want.length) return;
+  const cfg = SPORTS[sport], y = S.logSeason(S.start()) - 1;
+  want.forEach(id => SPL.prevTried.add(`${sport}:${id}`));
+  Promise.all(want.map(id => fetchJson(`https://site.web.api.espn.com/apis/common/v3/sports/${cfg.sport}/${cfg.league}/athletes/${id}/gamelog?season=${y}`, 10000, 0)
+    .then(d => { SPL.prev[`${sport}:${id}`] = parseGamelog(d); }).catch(() => { SPL.prev[`${sport}:${id}`] = []; })))
+    .then(() => { if (APP.view === 'props' && APP.whyOpen?.size) renderPropFinder(); });
+}
+// this season's first day (NBA/NHL/CBB: Oct 1, football: Aug 1), from his latest game, so last season's games never count
+function splSeasonStart(sport, logs) {
+  const last = logs.map(g => splDay(g.date)).sort().pop() || new Date().toISOString().slice(0, 10), [y, mo] = last.split('-').map(Number);
+  const fb = ['NFL', 'CFB'].includes(sport), m0 = fb ? 8 : 10;   // football seasons start in Aug, the rest in Oct
+  return `${mo >= m0 ? y : y - 1}-${String(m0).padStart(2, '0')}-01`;
+}
+// teammates worth an on/off split: out tonight + the regular rotation (box-score minutes), NFL skill players only
+function splMates(sport, teamId, pid) {
+  let ms = teamRoster(sport, teamId).filter(m => String(m.playerId) !== String(pid));
+  if (sport === 'NFL') ms = ms.filter(m => /^(QB|RB|FB|WR|TE)$/.test(m.posAbbr || m.group || ''));
+  const out = new Set(splOutMates(sport, teamId, pid).map(m => String(m.playerId)));
+  return ms.filter(m => out.has(String(m.playerId)) || (m.useScore || 0) >= (sport === 'NBA' ? 12 : 0.01) || REG.logs[`${sport}:${m.playerId}`])
+    .sort((a, b) => out.has(String(b.playerId)) - out.has(String(a.playerId)) || (b.useScore || 0) - (a.useScore || 0)).slice(0, 10);
+}
+// fetch game logs for those teammates (free ESPN), then repaint open Why panels
 function splWantLogs(sport, mates) {
-  const want = mates.filter(m => !REG.logs[`${sport}:${m.playerId}`] && !SPL.tried.has(`${sport}:${m.playerId}`)).slice(0, 4);
+  const want = mates.filter(m => !REG.logs[`${sport}:${m.playerId}`] && !SPL.tried.has(`${sport}:${m.playerId}`)).slice(0, 8);
   if (!want.length) return;
   want.forEach(m => SPL.tried.add(`${sport}:${m.playerId}`));
   Promise.all(want.map(m => fetchGamelog(sport, m.playerId).catch(() => { REG.logs[`${sport}:${m.playerId}`] = { t: Date.now(), games: [] }; })))
@@ -4296,19 +4321,38 @@ function splitsHtml(r, ev, logs, cut, Y) {
   const add = (label, G, tonight, sub) => { if (G.length < 2) return; const w = G.filter(g => g.v !== cut), h = w.filter(g => g.v > cut).length;
     rows.push({ label, sub, n: G.length, avg: G.reduce((a, g) => a + g.v, 0) / G.length, hit: w.length ? h / w.length : null, hs: `${h}/${w.length}`, tonight }); };
   const seasonAvg = logs.reduce((a, g) => a + g.v, 0) / logs.length;
-  // 1) without teammates who are out tonight
-  const mates = splOutMates(sport, teamId, r.playerId); splWantLogs(sport, mates);
-  const played = m => { const lg = REG.logs[`${sport}:${m.playerId}`]; if (!lg?.games?.length) return null;
-    const ds = lg.games.filter(g => sport !== 'NBA' || (statFrom(g.names, g.stats, ['minutes']) ?? 1) > 0).map(g => ({ d: splDay(g.date), min: sport === 'NBA' ? statFrom(g.names, g.stats, ['minutes']) : null }));
-    return ds.length >= 3 ? ds : null; };
-  const mateRows = mates.map(m => ({ m, ds: played(m) })).filter(x => x.ds)
-    .map(x => ({ ...x, vol: sport === 'NBA' ? x.ds.reduce((a, g) => a + (g.min || 0), 0) / x.ds.length : x.ds.length })).filter(x => sport !== 'NBA' || x.vol >= 15)
-    .sort((a, b) => b.vol - a.vol).slice(0, 2);
-  for (const { m, ds } of mateRows) {
-    const set = new Set(ds.map(g => g.d)), first = ds.map(g => g.d).sort()[0];
-    const wo = logs.filter(g => splDay(g.date) >= first && !set.has(splDay(g.date))), wi = logs.filter(g => set.has(splDay(g.date)));
-    if (wo.length >= 1) { add(`Without ${esc(m.playerName)}`, wo, true, `${esc(effStatus(m))} tonight`); if (wo.length >= 2) add(`With ${esc(m.playerName)}`, wi, false, ''); }
-  }
+  // 1) on/off: the teammates whose absence moved HIS numbers the most (owner, Nov 2026). Before, it listed whoever was out
+  //    tonight, and a teammate who hasn't played all season (ESPN then serves his LAST season's log) made every game a
+  //    "without" game (Ben Simmons on every Kings card). Now games only count while they were actually teammates: a game
+  //    is "with" when both played the same date vs the same opponent; "without" = his games in that stretch the teammate
+  //    didn't play. This season + last season when they were together then too (Castle with / without Wembanyama), the
+  //    teammate must share 3+ games with him (NBA 15+ min), and the 3 biggest shifts (shrunk by sample) are shown,
+  //    teammates out tonight first.
+  const sStart = splSeasonStart(sport, logs), mine = logs.filter(g => splDay(g.date) >= sStart);
+  const outIds = new Set(splOutMates(sport, teamId, r.playerId).map(m => String(m.playerId)));
+  const mates = splMates(sport, teamId, r.playerId); splWantLogs(sport, mates); splWantPrev(sport, [r.playerId, ...mates.map(m => m.playerId)]);
+  const okG = g => sport !== 'NBA' || (statFrom(g.names, g.stats, ['minutes']) ?? 1) > 0, minOf = g => sport === 'NBA' ? statFrom(g.names, g.stats, ['minutes']) : null;
+  const myPrev = (SPL.prev[`${sport}:${r.playerId}`] || []).filter(g => splDay(g.date) < sStart && okG(g)).map(g => ({ date: g.date, opp: g.opp, v: logVal(sport, g, r.market) })).filter(g => g.v != null);
+  // one season's with / without for this teammate: mateG = his games that season (played ones only)
+  const split = (myG, mateG, openEnd) => {
+    const byDay = new Map(mateG.map(g => [splDay(g.date), g])), shared = myG.filter(g => { const m = byDay.get(splDay(g.date)); return m && (!g.opp || !m.opp || m.opp === g.opp); });
+    if (!shared.length) return { wi: [], wo: [], min: [] };
+    const ds = shared.map(g => splDay(g.date)).sort(), a = ds[0], b = openEnd ? '9999' : ds[ds.length - 1];
+    return { wi: shared, wo: myG.filter(g => { const d = splDay(g.date); return d >= a && d <= b && !byDay.has(d); }), min: shared.map(g => minOf(byDay.get(splDay(g.date)))) };
+  };
+  const mAvg = G => G.reduce((a, g) => a + g.v, 0) / G.length;
+  const onoff = mates.map(m => {
+    const cur = (REG.logs[`${sport}:${m.playerId}`]?.games || []).filter(g => splDay(g.date) >= sStart && okG(g));
+    const prev = (SPL.prev[`${sport}:${m.playerId}`] || []).filter(g => splDay(g.date) < sStart && okG(g));
+    const A = split(mine, cur, true), B = split(myPrev, prev, false), wi = [...A.wi, ...B.wi], wo = [...A.wo, ...B.wo], out = outIds.has(String(m.playerId));
+    if (wi.length < 3 || !A.wi.length && !B.wi.length) return null;
+    const mins = [...A.min, ...B.min].filter(v => v != null); if (sport === 'NBA' && mins.length && mins.reduce((x, y) => x + y, 0) / mins.length < 15) return null;
+    if (wo.length < (out ? 1 : 2)) return null;
+    const diff = mAvg(wo) - mAvg(wi); return { m, wo, wi, out, diff, prevN: B.wo.length, imp: Math.abs(diff) * wo.length / (wo.length + 2) }; })
+    .filter(Boolean).filter(x => x.out || x.imp >= Math.max(0.5, 0.06 * (seasonAvg || 0)))
+    .sort((a, b) => (b.out - a.out) || (b.imp - a.imp)).slice(0, 3);
+  const sg = v => (v >= 0 ? '+' : '') + (r.market === 'anytime_td' ? pct(v, 0) : v.toFixed(1));
+  for (const x of onoff) add(`Without ${esc(x.m.playerName)}`, x.wo, x.out, `${x.out ? `${esc(effStatus(x.m))} tonight · ` : 'if he sits · '}${sg(x.diff)} vs with him (${x.wi.length} gp)${x.prevN ? ` · ${x.prevN} of ${x.wo.length} from last season` : ''}`);
   // 2) vs tough / average / soft defenses (the model's opponent-adjusted defensive ratings)
   const defs = Object.entries(REG.auto).filter(([k]) => k.startsWith(sport + ':')).map(([k, v]) => [k.slice(sport.length + 1), v.r?.d1]).filter(x => Number.isFinite(x[1])).sort((a, b) => b[1] - a[1]);
   if (defs.length >= 6) {
@@ -4346,7 +4390,7 @@ function splitsHtml(r, ev, logs, cut, Y) {
     <div class="spl">${rows.map(x => `<div class="spl-r ${x.tonight ? 'on' : ''}"><div class="spl-l">${x.label}${x.tonight ? ' <span class="spl-tag">TONIGHT</span>' : ''}${x.sub ? `<em>${x.sub}</em>` : ''}</div>
       <div class="spl-n mono">${x.n} gp</div><div class="spl-a mono ${x.avg > seasonAvg * 1.05 ? 'green' : x.avg < seasonAvg * 0.95 ? 'rose' : ''}">${f1(x.avg)}</div>
       <div class="spl-h"><div class="spl-bar"><i style="width:${x.hit == null ? 0 : (x.hit * 100).toFixed(0)}%"></i></div><span class="mono">${x.hs}</span></div></div>`).join('')}</div>
-    ${fits}<div class="xs muted">Green/red avg = 5%+ above/below his season. Defense tiers are the model's opponent-adjusted ratings; "without" counts this season's games the teammate missed after his first game. Small samples swing a lot.</div></div>`;
+    ${fits}<div class="xs muted">Green/red avg = 5%+ above/below his season. Defense tiers are the model's opponent-adjusted ratings; "Without" = the 3 teammates whose absence moved his numbers most, this season + last season, counting only games while they were teammates (out-tonight ones first). Small samples swing a lot.</div></div>`;
 }
 
 // ---- Defense style (Why panel): how a team defends, read from its recent box scores (shot locations from play-by-play,
