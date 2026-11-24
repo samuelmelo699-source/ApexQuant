@@ -295,6 +295,17 @@
   .wx-bad { color: #fbbf24; font-weight: 700; }
   .wx-hot { background: rgba(251,191,36,.07); border-radius: .4rem; padding-left: .35rem; padding-right: .35rem; }
   @media (max-width: 560px) { .wx-r { grid-template-columns: 1fr; gap: .1rem; } }
+  .arb-ctl { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+  .arb-chip { border: 1px solid var(--line, #2a3446); background: transparent; color: inherit; border-radius: 999px; padding: .18rem .6rem; font-size: .74rem; cursor: pointer; }
+  .arb-chip.on { background: rgba(52,211,153,.14); border-color: rgba(52,211,153,.55); color: #6ee7b7; }
+  .arb-r { border: 1px solid var(--line, #2a3446); border-radius: .6rem; padding: .55rem .65rem; display: grid; gap: .3rem; }
+  .arb-r.mid { border-style: dashed; }
+  .arb-pct { font-size: 1.05rem; font-weight: 800; color: #34d399; }
+  .arb-pct.neg { color: #fbbf24; }
+  .arb-leg { display: grid; grid-template-columns: 7.5rem 1fr auto auto; gap: .5rem; align-items: center; font-size: .8rem; }
+  .arb-bk { font-weight: 700; }
+  .arb-old { color: #fbbf24; font-weight: 700; }
+  @media (max-width: 560px) { .arb-leg { grid-template-columns: 1fr auto auto; row-gap: 0; } .arb-leg .arb-what { grid-column: 1 / -1; order: -1; color: var(--muted, #94a3b8); } }
   .wx-panel { border-color: rgba(56,189,248,.35); background: linear-gradient(180deg, rgba(56,189,248,.06), transparent); }
   .wx-chip { font-size: .62rem; font-weight: 800; color: #fbbf24; margin-left: .25rem; }
   .alt-p { position: relative; min-width: 84px; } .alt-p > * { position: relative; }
@@ -749,6 +760,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <button type="button" class="nav-more-btn" id="navMoreBtn" aria-haspopup="true" aria-expanded="false"><span id="navMoreLabel">More</span> ▾</button>
       <div class="nav-menu hidden" id="navMenu" role="menu">
         <div class="nav-menu-sep nav-menu-first"><span>Leagues without ESPN data</span></div>
+        <button type="button" data-view="arb" role="menuitem">⚖️ Arbitrage<small>both sides at different books, profit either way</small></button>
         <button type="button" data-view="coach" role="menuitem">💵 Bankroll Coach<small>size a bet from your bankroll</small></button>
         <button type="button" data-view="alerts" role="menuitem">🔔 Phone alerts &amp; app<small>zone totals pushed to your phone</small></button>
         <button type="button" data-view="intl" role="menuitem">🌏 B.League · KBL · NBL<small>model % from this season's scores</small></button>
@@ -1204,6 +1216,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
     </div>
   </section>
 
+  <section id="view-arb" class="stack hidden"><div id="arbWrap" class="stack"></div></section>
   <section id="view-coach" class="stack hidden"><div id="coachWrap" class="stack"></div></section>
   <section id="view-alerts" class="stack hidden"><div id="alrWrap" class="stack"></div></section>
 
@@ -3470,7 +3483,7 @@ function renderChrome() {
   document.querySelectorAll('[data-needs-props]').forEach(b => b.classList.toggle('hidden', !props));
   $('tdTabBtn').textContent = { NBA: '20+ points', NHL: 'Anytime goal',}[APP.sport] || 'Anytime TD';
   $('tickerCard').classList.toggle('hidden', APP.view !== 'sim');   // the game strip belongs to the Simulator only (owner, Nov 2026)
-  for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'tracker', 'audit', 'intl', 'coach', 'alerts']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
+  for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'tracker', 'audit', 'intl', 'coach', 'alerts', 'arb']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
   $('td30TabBtn').classList.toggle('hidden', APP.sport !== 'NBA');
   if (APP.tab === 'td30' && APP.sport !== 'NBA') APP.tab = 'summary';
   for (const t of ['summary', 'props', 'td', 'td30', 'roster']) $(`tab-${t}`).classList.toggle('hidden', t !== APP.tab);
@@ -7235,6 +7248,158 @@ function intlInit() {
    ===================================================================== */
 const COACH_VIG = 0.0476;   // a normal -110/-110 market: the two sides add up to 104.76%
 const coachSt = () => (STORE.coach ||= { legs: [{ d: '', o: '', p: '' }, { d: '', o: '', p: '' }], stake: '', stopU: 5, log: [] });
+// ---- ⚖️ Arbitrage (More menu, owner Nov 2026). Scans ONLY odds the app already has in the browser (game lines from
+// the slate pulls / background snapshots, prop boards from Prop Finder / Outliers / Sim Breakdown): 0 Odds API credits,
+// nothing is fetched here. Owner's books only (`ARB_BOOKS`). An arb = the best price on every side at different books
+// with Σ 1/decimal < 1; stakes split so every side pays the same. Middles = Over low / Under high (or two spreads) that
+// both win in between. Prices can be up to the reload window old (NBA props 2 h, game lines 30–60 min): check before betting.
+const ARB_BOOKS = [['fanduel', 'FanDuel'], ['draftkings', 'DraftKings'], ['fanatics', 'Fanatics'], ['williamhill_us', 'Caesars'], ['betmgm', 'BetMGM'], ['espnbet', 'theScore Bet'], ['novig', 'Novig']];
+const ARB_NAME = Object.fromEntries(ARB_BOOKS), ARB_MAX = 0.15, ARB_MID_COST = 1.05, ARB_OLD_MIN = 30;   // >15% = bad/stale data, hidden
+const ARB = { timer: null, novig: false };
+const arbDec = a => a > 0 ? 1 + a / 100 : 1 + 100 / -a;
+function arbSportOf(key) {
+  for (const [sp, k] of Object.entries(GL_KEYS)) if (k === key) return sp;
+  for (const [sp, o] of Object.entries(OL_SPORTS)) if (o.key === key) return sp;
+  return null;
+}
+function arbSources() {
+  const out = []; let gl = {};
+  try { gl = JSON.parse(localStorage.getItem(GL_CACHE_KEY) || '{}'); } catch {}
+  for (const [sp, c] of Object.entries(GL.data || {})) if (c && (!gl[sp] || c.t >= gl[sp].t)) gl[sp] = c;   // memory copy = newest
+  for (const [sp, c] of Object.entries(gl)) for (const ev of c?.list || []) out.push({ sp, t: c.t, ev });
+  const best = new Map(), add = (t, data, id) => { const k = String(data.id || id); if (!best.has(k) || best.get(k).t < t) best.set(k, { t, data }); };
+  for (const v of OL.data.values()) if (v.data?.bookmakers) add(v.t, v.data);
+  for (const [id, x] of Object.entries(olCacheLoad())) if (x.data?.bookmakers) add(x.t, x.data, id);
+  for (const p of best.values()) out.push({ sp: arbSportOf(p.data.sport_key) || '', t: p.t, ev: p.data, props: true });
+  return out;
+}
+// best price per side, legs at different books (tries the runner-up on a side when the two best share a book)
+function arbBest(sides) {
+  const lists = sides.map(qs => [...qs].sort((a, b) => b.dec - a.dec));
+  let pick = lists.map(l => l[0]);
+  const books = pick.map(q => q.book);
+  if (new Set(books).size < books.length) {
+    let bestSum = Infinity, bestPick = null;
+    const rec = (i, used, acc) => { if (i === lists.length) { const sm = acc.reduce((a, q) => a + 1 / q.dec, 0); if (sm < bestSum) { bestSum = sm; bestPick = [...acc]; } return; }
+      for (const q of lists[i].slice(0, 4)) if (!used.has(q.book)) { used.add(q.book); acc.push(q); rec(i + 1, used, acc); acc.pop(); used.delete(q.book); } };
+    rec(0, new Set(), []); pick = bestPick;
+  }
+  return pick;
+}
+function arbScan() {
+  const A = STORE.arb, want = new Set(A.books), now = Date.now(), arbs = [], mids = [];
+  ARB.novig = false;
+  for (const S of arbSources()) {
+    const ev = S.ev, start = new Date(ev.commence_time).getTime();
+    if (!(start > now)) continue;   // pre-game only
+    if (A.sport !== 'all' && S.sp !== A.sport) continue;
+    if (A.type === 'game' && S.props || A.type === 'props' && !S.props) continue;
+    const B = new Map(), put = (k, meta, side, q) => { let b = B.get(k); if (!b) B.set(k, b = { ...meta, sides: new Map() }); if (!b.sides.has(side)) b.sides.set(side, []); b.sides.get(side).push(q); };
+    for (const bm of ev.bookmakers || []) {
+      if (bm.key === 'novig') ARB.novig = true;
+      if (!want.has(bm.key)) continue;
+      for (const m of bm.markets || []) {
+        const upd = new Date(m.last_update || bm.last_update || 0).getTime() || S.t;
+        for (const o of m.outcomes || []) {
+          const price = +o.price; if (!Number.isFinite(price) || Math.abs(price) < 100) continue;
+          const q = { book: bm.key, price, dec: arbDec(price), upd, name: o.name, point: o.point ?? null };
+          if (m.key === 'h2h') put('ml', { what: 'Moneyline', grp: 'ml' }, o.name, q);
+          else if (m.key === 'spreads' && o.point != null) { const home = o.name === ev.home_team, hp = home ? +o.point : -o.point; put(`sp|${hp}`, { what: 'Spread', grp: 'sp', hp }, home ? 'home' : 'away', q); }
+          else if (m.key === 'totals' && o.point != null) put(`tot|${o.point}`, { what: 'Total', grp: 'tot', key: 'tot', line: +o.point }, /^over/i.test(o.name) ? 'Over' : 'Under', q);
+          else if (o.description) {
+            const base = m.key.replace(/_alternate$/, ''), label = metaFor(S.sp, base)?.label || base.replace(/^player_/, '').replace(/_/g, ' ');
+            if (o.point != null && /^(over|under)$/i.test(o.name)) put(`p|${normName(o.description)}|${base}|${o.point}`, { what: `${o.description} · ${label}`, grp: 'prop', key: `${normName(o.description)}|${base}`, line: +o.point }, /^over/i.test(o.name) ? 'Over' : 'Under', q);
+            else if (/^(yes|no)$/i.test(o.name)) put(`p|${normName(o.description)}|${base}|yn`, { what: `${o.description} · ${label}`, grp: 'prop' }, /^yes/i.test(o.name) ? 'Yes' : 'No', q);
+          }
+        }
+      }
+    }
+    const G = { sp: S.sp, t: S.t, start, game: `${ev.away_team} @ ${ev.home_team}`, away: ev.away_team, home: ev.home_team };
+    const sideTxt = (b, side, q) => b.grp === 'ml' ? `${side} ML` : b.grp === 'sp' ? `${side === 'home' ? G.home : G.away} ${fmtLine(side === 'home' ? b.hp : -b.hp)}` : b.line != null ? `${side} ${b.line}` : side;
+    for (const b of B.values()) {
+      const keys = [...b.sides.keys()];
+      if (keys.length < 2 || (b.grp === 'ml' && keys.length !== 2 && !keys.includes('Draw'))) continue;
+      const pick = arbBest(keys.map(k => b.sides.get(k))); if (!pick) continue;
+      const sum = pick.reduce((a, q) => a + 1 / q.dec, 0), pr = 1 / sum - 1;
+      if (pr > 0.0005 && pr <= ARB_MAX) arbs.push({ ...G, kind: 'arb', what: b.what, grp: b.grp, pr, sum, legs: pick.map((q, i) => ({ ...q, txt: sideTxt(b, keys[i], q) })) });
+    }
+    if (!A.mids) continue;
+    // middles: Over at a low line + Under at a higher line (totals, props); home spread + away spread that overlap
+    const byKey = new Map(); for (const b of B.values()) if (b.key) { if (!byKey.has(b.key)) byKey.set(b.key, []); byKey.get(b.key).push(b); }
+    for (const bs of byKey.values()) {
+      const ov = bs.filter(b => b.sides.get('Over')).map(b => ({ line: b.line, q: [...b.sides.get('Over')].sort((x, y) => y.dec - x.dec)[0], what: b.what }));
+      const un = bs.filter(b => b.sides.get('Under')).map(b => ({ line: b.line, q: [...b.sides.get('Under')].sort((x, y) => y.dec - x.dec)[0] }));
+      for (const o of ov) for (const u of un) {
+        if (!(u.line - o.line >= 1) || o.q.book === u.q.book) continue;
+        const sum = 1 / o.q.dec + 1 / u.q.dec; if (sum > ARB_MID_COST) continue;
+        mids.push({ ...G, kind: 'mid', what: o.what.replace(/ · /, ' · '), grp: bs[0].grp, sum, pr: 1 / sum - 1, lo: o.line, hi: u.line,
+          legs: [{ ...o.q, txt: `Over ${o.line}` }, { ...u.q, txt: `Under ${u.line}` }] });
+      }
+    }
+    const sps = [...B.values()].filter(b => b.grp === 'sp');
+    for (const h of sps) for (const a of sps) {
+      const hq = h.sides.get('home'), aq = a.sides.get('away'); if (!hq || !aq || !(h.hp - a.hp >= 1)) continue;   // home at hp1, away at −hp2, hp1 > hp2 → home margin between −hp1 and −hp2 wins both
+      const q1 = [...hq].sort((x, y) => y.dec - x.dec)[0], q2 = [...aq].sort((x, y) => y.dec - x.dec)[0]; if (q1.book === q2.book) continue;
+      const sum = 1 / q1.dec + 1 / q2.dec; if (sum > ARB_MID_COST) continue;
+      mids.push({ ...G, kind: 'mid', what: 'Spread', grp: 'sp', sum, pr: 1 / sum - 1, lo: -h.hp, hi: -a.hp, spread: true,
+        legs: [{ ...q1, txt: `${G.home} ${fmtLine(h.hp)}` }, { ...q2, txt: `${G.away} ${fmtLine(-a.hp)}` }] });
+    }
+  }
+  arbs.sort((a, b) => b.pr - a.pr);
+  mids.sort((a, b) => (b.hi - b.lo) - (a.hi - a.lo) || a.sum - b.sum);
+  return { arbs, mids: mids.slice(0, 40) };
+}
+const fmtLine = v => (v > 0 ? '+' : '') + v;
+function arbCard(x) {
+  const A = STORE.arb, stake = Math.max(1, +A.stake || 100), now = Date.now();
+  const legs = x.legs.map(q => ({ ...q, bet: stake * (1 / q.dec) / x.sum }));
+  const pay = stake / x.sum, age = Math.round((now - x.t) / 60000), old = age >= ARB_OLD_MIN;
+  const when = new Date(x.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  const head = x.kind === 'arb' ? `<span class="arb-pct">+${(x.pr * 100).toFixed(2)}%</span>`
+    : `<span class="arb-pct ${x.pr < 0 ? 'neg' : ''}">🎯 Middle ${x.spread ? (x.lo >= 0 ? `${esc(x.home)} wins by ${x.lo}–${x.hi}` : `${esc(x.away)} wins by ${-x.hi}–${-x.lo}`) : `${x.lo}–${x.hi}`}</span>`;
+  const foot = x.kind === 'arb' ? `Returns <b>$${pay.toFixed(2)}</b> whichever side wins · profit <b class="green">+$${(pay - stake).toFixed(2)}</b>`
+    : `Lands in the middle: <b class="green">+$${(2 * pay - stake).toFixed(2)}</b> · otherwise <b class="${pay >= stake ? 'green' : 'amber'}">${pay >= stake ? '+' : '−'}$${Math.abs(pay - stake).toFixed(2)}</b>`;
+  return `<div class="arb-r ${x.kind === 'mid' ? 'mid' : ''}">
+    <div class="row between" style="gap:.5rem;flex-wrap:wrap">${head}<span class="xs muted">${esc(x.sp)} · ${esc(x.game)} · ${esc(when)}</span></div>
+    <div class="xs b">${esc(x.what)}</div>
+    ${legs.map(q => `<div class="arb-leg"><span class="arb-bk">${esc(ARB_NAME[q.book] || q.book)}</span><span class="arb-what">${esc(q.txt)}</span><b class="mono">${fmtOdds(q.price)}</b><span class="mono">bet $${q.bet.toFixed(2)}</span></div>`).join('')}
+    <div class="xs">${foot} <span class="${old ? 'arb-old' : 'muted'}">· prices from ${age < 1 ? 'just now' : age < 90 ? `${age} min ago` : `${Math.round(age / 60)} h ago`}${old ? ' ⚠️ check both books' : ''}</span></div></div>`;
+}
+function renderArb() {
+  const wrap = $('arbWrap'); if (!wrap) return;
+  const A = STORE.arb, R = arbScan(), srcs = arbSources(), sports = [...new Set(srcs.filter(x => new Date(x.ev.commence_time) > Date.now()).map(x => x.sp).filter(Boolean))].sort();
+  const chip = (attr, v, cur, label) => `<button type="button" class="arb-chip ${cur ? 'on' : ''}" ${attr}="${esc(v)}">${label}</button>`;
+  const games = new Set(srcs.filter(x => new Date(x.ev.commence_time) > Date.now()).map(x => `${x.props ? 'p' : 'g'}|${x.ev.id}`));
+  wrap.innerHTML = `<div class="card stack">
+    <div class="row between" style="flex-wrap:wrap;gap:.5rem"><h2 style="margin:0">⚖️ Arbitrage</h2><span class="xs muted">${R.arbs.length} arb${R.arbs.length === 1 ? '' : 's'}${A.mids ? ` · ${R.mids.length} middle${R.mids.length === 1 ? '' : 's'}` : ''} · ${[...games].filter(k => k[0] === 'g').length} game-line boards, ${[...games].filter(k => k[0] === 'p').length} prop boards</span></div>
+    <div class="arb-ctl"><span class="xs muted">Sport</span>${chip('data-arbsp', 'all', A.sport === 'all', 'All')}${sports.map(sp => chip('data-arbsp', sp, A.sport === sp, esc(sp))).join('')}</div>
+    <div class="arb-ctl"><span class="xs muted">Markets</span>${[['all', 'All'], ['game', 'Game lines'], ['props', 'Player props']].map(([v, l]) => chip('data-arbty', v, A.type === v, l)).join('')}
+      ${chip('data-arbmid', '1', A.mids, '🎯 Middles')}
+      <label class="xs muted" style="margin-left:auto">Total stake $ <input id="arbStake" type="text" inputmode="decimal" value="${esc(String(A.stake))}" style="width:5rem"></label></div>
+    <div class="arb-ctl"><span class="xs muted">Books</span>${ARB_BOOKS.map(([k, n]) => chip('data-arbbk', k, A.books.includes(k), esc(n))).join('')}</div>
+    <p class="note" style="margin:0">Uses only prices the app already loaded (0 credits): game lines from the slate, props from Prop Finder / Prop Outliers. Open those tabs to fill in more games. Lines can be up to a couple of hours old, and real arbs often close within minutes, so <b>check both prices at the books before betting</b>. Books may limit accounts that bet arbs.${ARB.novig ? '' : ' <b>Novig</b> isn’t in the app’s odds pulls yet, so it shows no prices.'}</p>
+  </div>
+  <div class="card stack"><h3 style="margin:0">✅ Arbs <span class="xs muted">profit either way</span></h3>
+    ${R.arbs.length ? R.arbs.slice(0, 60).map(arbCard).join('') : '<div class="xs muted">No arbs in the loaded prices right now. They show up when two books disagree enough; reload lines in Prop Finder or the slate and check back.</div>'}</div>
+  ${A.mids ? `<div class="card stack"><h3 style="margin:0">🎯 Middles <span class="xs muted">both bets win if it lands in between · cost ≤ ${Math.round((ARB_MID_COST - 1) * 100)}% when it doesn't</span></h3>
+    ${R.mids.length ? R.mids.map(arbCard).join('') : '<div class="xs muted">No middles in the loaded prices.</div>'}</div>` : ''}`;
+}
+function openArb() {
+  STORE.arb = Object.assign({ sport: 'all', type: 'all', mids: true, stake: 100, books: ARB_BOOKS.map(b => b[0]) }, STORE.arb || {});
+  if (!ARB.wired) {
+    ARB.wired = true;
+    $('arbWrap').addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; const A = STORE.arb;
+      if (t.dataset.arbsp) A.sport = t.dataset.arbsp;
+      else if (t.dataset.arbty) A.type = t.dataset.arbty;
+      else if (t.dataset.arbmid) A.mids = !A.mids;
+      else if (t.dataset.arbbk) { const k = t.dataset.arbbk; A.books = A.books.includes(k) ? A.books.filter(b => b !== k) : [...A.books, k]; }
+      else return;
+      save(); renderArb(); });
+    $('arbWrap').addEventListener('change', e => { if (e.target.id !== 'arbStake') return; const v = num(String(e.target.value).replace(/[$,]/g, '')); if (v > 0) { STORE.arb.stake = v; save(); } renderArb(); });
+  }
+  renderArb();
+  clearInterval(ARB.timer); ARB.timer = setInterval(() => { if (APP.view !== 'arb') { clearInterval(ARB.timer); return; } if (!document.hidden && document.activeElement?.id !== 'arbStake') renderArb(); }, 60e3);   // re-reads the cache, no fetch
+}
 const coachUnit = () => Math.round((STORE.bank.unitPct || 1) / 100 * STORE.bank.bankroll * 100) / 100;
 const usd = x => `$${(Math.round(x * 100) / 100).toLocaleString(undefined, { minimumFractionDigits: x % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const coachOdds = v => { const x = num(String(v || '').replace(/[−–]/g, '-')); return x !== null && Math.abs(x) >= 100 ? x : null; };
@@ -13022,6 +13187,7 @@ function bind() {
     if (APP.view === 'intl') openIntl();
     if (APP.view === 'coach') renderCoach();
     if (APP.view === 'alerts') renderAlerts();
+    if (APP.view === 'arb') openArb();
   });
   sbInit();
   intlInit();
