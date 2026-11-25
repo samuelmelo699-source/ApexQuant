@@ -6472,7 +6472,7 @@ function computeOutliers() {
     return m && firstOK(parts(m.name).first, first) ? m : null; };   // never pair Davion's model with Donovan's line
   for (const { sport, ev, data, t: fetchedAt } of OL.data.values()) {
     const label = `${shortTeam(ev.away_team)} @ ${shortTeam(ev.home_team)}`;
-    for (const g of buildGroups(data, sport).values()) {
+    for (const g of buildGroups({ ...data, bookmakers: (data.bookmakers || []).filter(b => !OL_HIDE.has(b.key)) }, sport).values()) {
       const books = new Set(g.quotes.map(q => q.book));
       if (books.size < STORE.ol.minBooks) continue;
       const model = findModel(g.player, g.meta.model);
@@ -6574,10 +6574,12 @@ async function scanOutliers(force = false) {
 
 /* ---------- render: outliers ---------- */
 const OL_BOOK_NAMES = { draftkings: 'DraftKings', fanduel: 'FanDuel', betmgm: 'BetMGM', williamhill_us: 'Caesars', espnbet: 'ESPN BET', fanatics: 'Fanatics', betrivers: 'BetRivers', bovada: 'Bovada', betonlineag: 'BetOnline', pinnacle: 'Pinnacle' };
+// books left out of Prop Outliers (owner, Nov 2026: Bovada isn't available in NY). Still in the pull (same credits) for other tabs.
+const OL_HIDE = new Set(['bovada']);
 function olBookChips() {
-  const seen = new Map(Object.entries(OL_BOOK_NAMES));
-  for (const { data } of OL.data.values()) for (const b of data?.bookmakers || []) if (b.key && !seen.has(b.key)) seen.set(b.key, b.title || b.key);
-  const mine = STORE.ol.myBooks || [];
+  const seen = new Map(Object.entries(OL_BOOK_NAMES).filter(([k]) => !OL_HIDE.has(k)));
+  for (const { data } of OL.data.values()) for (const b of data?.bookmakers || []) if (b.key && !seen.has(b.key) && !OL_HIDE.has(b.key)) seen.set(b.key, b.title || b.key);
+  const mine = (STORE.ol.myBooks = (STORE.ol.myBooks || []).filter(k => !OL_HIDE.has(k)));
   return `<button type="button" class="pf-chip ${!mine.length ? 'on' : ''}" data-olbook="">All books</button>${[...seen].map(([k, t]) => `<button type="button" class="pf-chip ${mine.includes(k) ? 'on' : ''}" data-olbook="${esc(k)}">${esc(t)}</button>`).join('')}`;
 }
 function renderOutliersControls() {
