@@ -223,6 +223,9 @@
   .ms-chips { display: flex; gap: .25rem; flex-wrap: wrap; } .ms-chips span { display: inline-flex; gap: .25rem; align-items: baseline; padding: .1rem .4rem; border-radius: .35rem; border: 1px solid #1f2937; font-family: ui-monospace, monospace; font-size: .74rem; } .ms-chips i { font-style: normal; color: var(--muted); font-size: .62rem; font-family: inherit; }
   .pf-sub { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: #0b1220; border: 1px solid #1f2937; width: max-content; max-width: 100%; }
   .pf-sub button { padding: .45rem .9rem; border-radius: 9px; font-weight: 800; font-size: .82rem; color: var(--muted); background: transparent; border: 0; cursor: pointer; }
+  .pp-r { display: grid; grid-template-columns: minmax(9rem, 1.3fr) minmax(9rem, 1.3fr) 7.5rem 7rem auto; gap: .6rem; align-items: center; padding: .55rem .4rem; border-top: 1px solid #1f2937; }
+  .pp-who .pf-rank { margin-left: .3rem; }
+  @media (max-width: 640px) { .pp-r { grid-template-columns: 1fr 1fr; } .pp-r .pf-ib { grid-column: 1 / -1; justify-self: start; } }
   .pf-sub button.on { background: linear-gradient(90deg, rgba(16,185,129,.22), rgba(14,165,233,.22)); color: var(--text); }
   .dvp-ctl { display: grid; gap: .4rem; margin: .5rem 0 .8rem; }
   .dvp-ctl-row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
@@ -913,10 +916,15 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         </div>
         <div class="pf-actions"><button type="button" id="pfAutoBtn" class="btn-soft">↻ Refresh book lines</button><button type="button" id="csvBtn" class="btn-soft">⬇ CSV</button></div>
       </div>
-      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">🎯 Props</button><button type="button" role="tab" data-pfsub="strong">🚀 Strongest</button><button type="button" role="tab" data-pfsub="dvp">🛡️ Defense vs Position</button></div>
+      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">🎯 Props</button><button type="button" role="tab" data-pfsub="strong">🚀 Strongest</button><button type="button" role="tab" data-pfsub="pieces">🧱 Parlay Pieces</button><button type="button" role="tab" data-pfsub="dvp">🛡️ Defense vs Position</button></div>
       <div id="pfStrongBar" class="pf-strongbar hidden"><span>🚀 Players the model projects well past tonight's Vegas line, every stat, all games.</span>
         <label>Projection at least <select id="pfStrongPct"><option value="15">15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option></select> over the line</label>
         <label class="chk"><input type="checkbox" id="pfStrongUnder"> also unders (that far below)</label></div>
+      <div id="pfPiecesBar" class="pf-strongbar hidden"><span>🧱 Heavy favorites the model rates even higher than the price: steady legs for bankroll-builder parlays (main and alternate lines, best book).</span>
+        <label>Odds <select id="ppLo"><option value="-600">−600</option><option value="-500">−500</option><option value="-400">−400</option><option value="-350">−350</option><option value="-300">−300</option></select> to <select id="ppHi"><option value="-250">−250</option><option value="-200">−200</option><option value="-175">−175</option><option value="-150">−150</option></select></label>
+        <label>Model at least <select id="ppMinP"><option value="70">70%</option><option value="75">75%</option><option value="80">80%</option><option value="85">85%</option></select></label>
+        <label>L10 at least <select id="ppMinHit"><option value="0">any</option><option value="60">6/10</option><option value="70">7/10</option><option value="80">8/10</option><option value="90">9/10</option></select></label>
+        <label>Sort <select id="ppSort"><option value="safe">Safest (careful %)</option><option value="edge">Biggest edge</option><option value="cush">Projection cushion</option></select></label></div>
       <div id="dvpWrap" class="hidden"><div class="row between" style="flex-wrap:wrap;gap:.4rem"><span class="xs muted">What each defense allows per game to a position, from this season's ESPN box scores — tonight's games first.</span><span class="xs muted" id="dvpMeta"></span></div><div id="dvpBody"></div></div>
       <div class="pf-main">
       <div class="pf-bar">
@@ -2415,6 +2423,50 @@ function calcTotCal() {
     TOTCAL[sp] = { n, bias, adj: clamp(-bias * n / (n + TOTCAL_K), -TOTCAL_CAP, TOTCAL_CAP), at: Date.now() };
   }
 }
+// ---- 🏒 NHL game lines: shots × (1 − opposing goalie's save %) (owner, Nov 2026) ------------------------------------
+// expected goals for a team = its expected shots on goal × (1 − the opposing probable goalie's SV%) + empty-net share.
+// Shots: its shots for/game × the opponent's shots against/game ÷ league (both shrunk toward league by games played).
+// Goalie: the lineup panel's G1 (your pick, else ESPN's depth chart #1); his saves / shots against in every saved box
+// score, shrunk toward the league SV% by NHL_XG.svK shots. All from free ESPN box scores; never uses the lines.
+const NHL_XG = { games: 16, shotK: 5, svK: 300, minGames: 5 };
+const XG_MEMO = new Map();
+function nhlLeague() {
+  const key = `lg:${BOX.ver}`; if (XG_MEMO.has(key)) return XG_MEMO.get(key);
+  const c = boxCache(); let tg = 0, sh = 0, goals = 0, gsa = 0, gsv = 0;
+  for (const [k, b] of Object.entries(c)) { if (!k.startsWith('NHL:') || !b.sh) continue;
+    for (const t of b.teams || []) { if (!(b.sh[t.id] > 0)) continue; tg++; sh += b.sh[t.id]; goals += t.score || 0; }
+    for (const g of b.gk || []) { gsa += g[3]; gsv += g[4]; } }
+  const out = tg >= 20 ? { shots: sh / tg, gps: goals / sh, sv: gsa ? gsv / gsa : 0.9, n: tg } : null;
+  if (out) out.en = Math.max(0, out.gps - (1 - out.sv));   // goals the goalies aren't charged with (empty net) per shot
+  XG_MEMO.set(key, out); return out;
+}
+function nhlTeamShots(teamId) {
+  const c = boxCache(), gs = teamGames('NHL', teamId).slice(0, NHL_XG.games); let n = 0, sf = 0, sa = 0;
+  for (const g of gs) { const b = c[`NHL:${g.id}`]; if (!b?.sh) continue; const opp = (b.teams || []).find(t => t.id !== String(teamId))?.id;
+    if (!(b.sh[String(teamId)] > 0) || !(b.sh[opp] > 0)) continue; n++; sf += b.sh[String(teamId)]; sa += b.sh[opp]; }
+  return n ? { n, sf: sf / n, sa: sa / n } : null;
+}
+function nhlGoalie(pid) {
+  if (!pid) return null; const c = boxCache(); let sa = 0, sv = 0, gp = 0, name = '';
+  for (const [k, b] of Object.entries(c)) { if (!k.startsWith('NHL:')) continue; for (const g of b.gk || []) if (g[0] === String(pid)) { sa += g[3]; sv += g[4]; gp++; name = g[1]; } }
+  return gp ? { sa, sv, gp, name } : null;
+}
+function nhlShotModel(ev, P) {
+  const L = nhlLeague(); if (!L) return null;
+  const key = `${ev.eventId}:${BOX.ver}:${LINEUP_VER}`; if (XG_MEMO.has(key)) return XG_MEMO.get(key);
+  const side = (tid, oppTid) => {
+    const me = nhlTeamShots(tid), op = nhlTeamShots(oppTid); if (!me || !op || me.n < NHL_XG.minGames || op.n < NHL_XG.minGames) return null;
+    const k = NHL_XG.shotK, sf = (me.sf * me.n + L.shots * k) / (me.n + k), sa = (op.sa * op.n + L.shots * k) / (op.n + k);
+    const shots = L.shots * clamp(sf / L.shots, 0.8, 1.25) * clamp(sa / L.shots, 0.8, 1.25);
+    // the goalie he's shooting at: the opponent's G1
+    const g1 = buildSlots('NHL', oppTid, ev).find(s => s.slot === 'G1'), gp = g1?.player, G = nhlGoalie(gp?.playerId);
+    const svOwn = G && G.sa ? G.sv / G.sa : null, sv = ((G?.sv || 0) + L.sv * NHL_XG.svK) / ((G?.sa || 0) + NHL_XG.svK);
+    return { sfRaw: me.sf, saOpp: op.sa, n: me.n, shots, goalie: gp?.playerName || G?.name || null, gSrc: g1?.source || null, svOwn, svN: G?.sa || 0, gGp: G?.gp || 0, sv, xg: shots * (1 - sv + L.en) };
+  };
+  const a = side(ev.awayTeamId, ev.homeTeamId), h = side(ev.homeTeamId, ev.awayTeamId);
+  const out = a && h ? { away: a, home: h, lg: L } : null;
+  XG_MEMO.set(key, out); return out;
+}
 function projection(ev, P) {
   const cfg = SPORTS[ev.sport];
   const ra = P.ratings.away, rh = P.ratings.home;
@@ -2447,6 +2499,14 @@ function projection(ev, P) {
     muMargin = (ev.neutral ? 0 : P.hfa) + (adjH - adjA);
     muTotal = (REG.leagueTotal[ev.sport] ?? cfg.calibTotal) * paceMult + adjH + adjA;
     basis = market ? 'ratings' : 'ratings (no market line)';
+    const X = ev.sport === 'NHL' ? nhlShotModel(ev, P) : null;
+    if (X) {   // 🏒 shots × save %: replaces the ratings for the game line; skater injuries still count (the goalie is already the G1 used)
+      let gA = X.away.xg, gH = X.home.xg;
+      if (injA && injH) { const sk = I => (I.list || []).filter(x => x.pos !== 'G'), o = I => Math.min(0.6, sk(I).reduce((t, x) => t + x.off, 0)), d = I => Math.min(0.6, sk(I).reduce((t, x) => t + x.def, 0));
+        gA += -o(injA) + d(injH); gH += -o(injH) + d(injA); }
+      const hf = ev.neutral ? 0 : P.hfa / 2; gH += hf; gA -= hf;
+      muTotal = Math.max(1, gA + gH); muMargin = gH - gA; basis = 'shots × save %';
+    }
   }
   const totCal = TOTCAL_ON[ev.sport] && TOTCAL[ev.sport]?.n ? TOTCAL[ev.sport].adj : 0;
   muTotal += totCal;
@@ -2454,7 +2514,7 @@ function projection(ev, P) {
   let wxF = 1; if (['NFL', 'CFB'].includes(ev.sport)) { const W = weatherEffect(ev); if (W && W.pass < 1) { wxF = Math.max(0.92, 1 - 0.55 * (1 - W.pass)); muTotal *= wxF; } }
   muTotal = Math.max(countSport ? cfg.calibTotal * 0.3 : cfg.calibTotal * 0.5, muTotal);
   muMargin = clamp(muMargin, -muTotal * 0.9, muTotal * 0.9);
-  return { totCal, wxF, muMargin, muTotal, muHome: (muTotal + muMargin) / 2, muAway: (muTotal - muMargin) / 2, edgesAway: ea, edgesHome: eh, paceMult, basis, injA, injH };
+  return { totCal, wxF, muMargin, muTotal, muHome: (muTotal + muMargin) / 2, muAway: (muTotal - muMargin) / 2, edgesAway: ea, edgesHome: eh, paceMult, basis, injA, injH, xg: ev.sport === 'NHL' && basis === 'shots × save %' ? nhlShotModel(ev, P) : null };
 }
 
 function simulate(ev, P) {
@@ -2873,6 +2933,25 @@ function parseBox(sport, d) {
   if (teams.length !== 2 || !comp.status?.type?.completed && !d.header?.competitions?.[0]?.status?.type?.completed) return null;
   const other = id => teams.find(t => t.id !== String(id))?.id;
   const B = { t: Date.now(), date: comp.date || '', teams, refs: (d.gameInfo?.officials || []).map(o => o.displayName || o.fullName).filter(Boolean).slice(0, 4), allowed: {}, fouls: {}, fta: {} };
+  if (sport === 'NHL') {   // 🏒 shots × save % model: each team's shots on goal and every goalie's line [id, name, teamId, SA, SV, TOI min]
+    B.sh = {}; B.gk = [];
+    for (const blk of d.boxscore?.players || []) {
+      const tid = String(blk.team?.id || '');
+      for (const st of blk.statistics || []) {
+        const nm = String(st.name || st.text || '').toLowerCase();
+        for (const a of st.athletes || []) {
+          if (a.didNotPlay || !a.stats?.length) continue;
+          if (/goalie/.test(nm)) {
+            const sa = cellN(a, boxIdx(st, ['shotsAgainst'], ['SA'])), sv = cellN(a, boxIdx(st, ['saves'], ['SV']));
+            const ti = boxIdx(st, ['timeOnIce'], ['TOI']), toi = ti < 0 ? 0 : (([m, x]) => (+m || 0) + (+x || 0) / 60)(String(a.stats[ti] || '').split(':'));
+            if (sa > 0 || toi > 0) B.gk.push([String(a.athlete?.id || ''), a.athlete?.displayName || '', tid, sa, sv, Math.round(toi * 10) / 10]);
+          } else B.sh[tid] = (B.sh[tid] || 0) + cellN(a, boxIdx(st, ['shotsTotal', 'shots', 'shotsOnGoal'], ['S', 'SOG']));
+        }
+      }
+    }
+    // the skaters' S column can be missing in some feeds: fall back to the goalies' shots against
+    for (const t of teams) { const opp = other(t.id), sa = B.gk.filter(g => g[2] === opp).reduce((x, g) => x + g[3], 0); if (!(B.sh[t.id] > 0) && sa > 0) B.sh[t.id] = sa; }
+  }
   if (sport === 'NFL' || sport === 'CFB') {   // touchdown order: the game's first TD and each team's first TD scorer (from ESPN's scoring plays)
     const idOf = {}; for (const blk of d.boxscore?.players || []) for (const st of blk.statistics || []) for (const a of st.athletes || []) if (a.athlete?.id) idOf[normName(a.athlete.displayName || '')] = String(a.athlete.id);
     B.td = { first: null, tf: {} };
@@ -2985,8 +3064,9 @@ function parseBox(sport, d) {
 // recent finished games of every team on the slate → box scores (only the ones not cached yet)
 async function ensureBoxes(events, perTeam = 6) {
   const sport = events[0]?.sport; if (!['NBA', 'NFL', 'NHL'].includes(sport) || BOX.busy) return 0;
+  if (sport === 'NHL') perTeam = Math.max(perTeam, NHL_XG.games);   // shots × save % model: this season's games (free ESPN, kept for good)
   const c = boxCache(), want = new Set();
-  for (const ev of events) for (const tid of [ev.awayTeamId, ev.homeTeamId]) for (const g of teamGames(sport, tid).slice(0, perTeam)) if (g.id && (!c[`${sport}:${g.id}`] || ((sport === 'NFL' && (c[`${sport}:${g.id}`].pl === undefined || c[`${sport}:${g.id}`].td === undefined)) || sport === 'NBA' && (c[`${sport}:${g.id}`].tip === undefined || c[`${sport}:${g.id}`].fs === undefined || c[`${sport}:${g.id}`].pl === undefined || (c[`${sport}:${g.id}`].pl[0] && c[`${sport}:${g.id}`].pl[0].length < 16) || c[`${sport}:${g.id}`].zn === undefined)))) want.add(g.id);
+  for (const ev of events) for (const tid of [ev.awayTeamId, ev.homeTeamId]) for (const g of teamGames(sport, tid).slice(0, perTeam)) if (g.id && (!c[`${sport}:${g.id}`] || (sport === 'NHL' && c[`${sport}:${g.id}`].gk === undefined) || ((sport === 'NFL' && (c[`${sport}:${g.id}`].pl === undefined || c[`${sport}:${g.id}`].td === undefined)) || sport === 'NBA' && (c[`${sport}:${g.id}`].tip === undefined || c[`${sport}:${g.id}`].fs === undefined || c[`${sport}:${g.id}`].pl === undefined || (c[`${sport}:${g.id}`].pl[0] && c[`${sport}:${g.id}`].pl[0].length < 16) || c[`${sport}:${g.id}`].zn === undefined)))) want.add(g.id);
   if (!want.size) return 0;
   BOX.busy = true;
   const queue = [...want]; let n = 0;
@@ -3709,7 +3789,14 @@ function renderSummary(sim) {
   if (ev.sport === 'NBA' && pg?.starters && Object.keys(pg.starters).length) cond.push('✅ Official starting lineups posted');
   const condHtml = cond.length ? `<div class="inset xs stack" style="gap:.2rem"><b>Game conditions</b>${cond.map(c => `<div>${c}</div>`).join('')}</div>` : '';
   const moneyHtml = ev.state === 'pre' ? `<div class="inset xs">${moveHtml(ev, sim)}</div>` : '';
-  $('tab-summary').innerHTML = `${note}${condHtml}${moneyHtml}
+  const X = pr.xg, xgRow = (abbr, S, oppAbbr) => `<tr><td class="b">${esc(abbr)}</td><td class="mono">${S.sfRaw.toFixed(1)}</td><td class="mono">${S.saOpp.toFixed(1)}</td><td class="mono b">${S.shots.toFixed(1)}</td>
+      <td>${S.goalie ? esc(S.goalie) : `<span class="muted">${esc(oppAbbr)} goalie unknown</span>`} <span class="mono">${S.svN ? (S.svOwn).toFixed(3).replace(/^0/, '') : '—'}</span>${S.svN ? ` <span class="xs muted">(${S.svN} sh · used ${S.sv.toFixed(3).replace(/^0/, '')})</span>` : ' <span class="xs muted">(league avg)</span>'}${S.gSrc === 'pick' ? ' <span class="xs sky">your pick</span>' : ''}</td>
+      <td class="mono b">${S.xg.toFixed(2)}</td></tr>`;
+  const xgHtml = X ? `<div class="inset xs stack" style="gap:.3rem"><div class="row between" style="flex-wrap:wrap;gap:.4rem"><b>🏒 Expected goals · shots × (1 − goalie SV%)</b><span class="muted">last ${NHL_XG.games} games · league ${X.lg.shots.toFixed(1)} shots, ${X.lg.sv.toFixed(3).replace(/^0/, '')} SV%</span></div>
+    <div class="table-wrap"><table><thead><tr><th>Team</th><th>SOG/G</th><th>Opp allows</th><th>Exp. shots</th><th>Vs goalie (SV%)</th><th>xG</th></tr></thead><tbody>
+    ${xgRow(ev.awayAbbr, X.away, ev.homeAbbr)}${xgRow(ev.homeAbbr, X.home, ev.awayAbbr)}</tbody></table></div>
+    <div class="muted">Combined ${(X.away.xg + X.home.xg).toFixed(2)} before home ice (${signed(SPORTS.NHL.hfa, 1)}) and skater injuries. Exp. shots = his shots × what the opponent allows ÷ league. Change the probable goalie in the lineup panel (G1) and the game re-sims. Empty-net goals add ${(X.lg.en * 100).toFixed(1)}% per shot.</div></div>` : '';
+  $('tab-summary').innerHTML = `${note}${condHtml}${moneyHtml}${xgHtml}
     <div class="grid g3">
       <div class="inset"><div class="xs muted">${esc(ev.awayName)}</div><div class="xl xb mono">${sim.avgAway.toFixed(1)}</div>
         <div class="xs">Win ${pct(sim.pAway)} · fair <span class="mono">${fmtOdds(toAmerican(sim.pAway))}</span></div></div>
@@ -5168,9 +5255,10 @@ function propFinderRows() {
 }
 // Prop Finder sections: 🎯 Props (the list) | 🛡️ Defense vs Position (renderDvp)
 function pfSubPaint() {
-  const sub = ['dvp', 'strong'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props';
+  const sub = ['dvp', 'strong', 'pieces'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props';
   $('pfStrongBar').classList.toggle('hidden', sub !== 'strong');
-  for (const id of ['pfBestOnly', 'pfTop10']) $(id)?.closest('label')?.classList.toggle('hidden', sub === 'strong');   // not used on the Strongest tab
+  $('pfPiecesBar').classList.toggle('hidden', sub !== 'pieces');
+  for (const id of ['pfBestOnly', 'pfTop10']) $(id)?.closest('label')?.classList.toggle('hidden', sub === 'strong' || sub === 'pieces');   // not used on the Strongest tab
   document.querySelectorAll('[data-pfsub]').forEach(b => { b.classList.toggle('on', b.dataset.pfsub === sub); b.setAttribute('aria-selected', String(b.dataset.pfsub === sub)); });
   $('dvpWrap').classList.toggle('hidden', sub !== 'dvp'); document.querySelector('.pf-main').classList.toggle('hidden', sub === 'dvp');
 }
@@ -5239,6 +5327,7 @@ function renderPropFinder() {
   const priced = rows.filter(r => propEval(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = propEval(r); return pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k === 'strong'; }).length;
   $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> 🔥 best in game</span>` : '';
   if (strongTab && all.length) { $('pfBody').innerHTML = pfStrongCards(rows, markets, sGap); return; }
+  if (STORE.pf.sub === 'pieces' && all.length) { $('pfBody').innerHTML = ppHtml(new Set(all.filter(r => (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q))).map(r => r.id))); return; }
   $('pfBody').innerHTML = !all.length ? '<div class="pf-empty">Open a game with loaded rosters to fill the Prop Finder.</div>' : view === 'table' ? propTable(rows.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(rows.filter(r => r.binary), true)}` : '') : t10 ? propCardsByStat(rows, markets) : propCards(rows);
 }
 /* =====================================================================
@@ -5590,6 +5679,53 @@ function pfStrongCards(rows, markets, gap) {
   return markets.filter(([k]) => rows.some(r => r.market === k)).map(([k, l]) => { const g = rows.filter(r => r.market === k);
     return `<div class="pf-game"><div class="pf-gh"><b>🚀 ${esc(l)}</b><span>${g.length} player${g.length === 1 ? '' : 's'} · all games</span></div>${g.map(r => { const v = gap(r);
       return pfCard(r).replace('<div class="pf-who">', `<div class="pf-who"><span class="pf-rank ${v < 0 ? 'dn' : ''}">${v > 0 ? '+' : ''}${Math.round(v * 100)}% vs line</span>`); }).join('')}</div>`; }).join('');
+}
+// 🧱 Parlay Pieces (Prop Finder sub-tab, owner Nov 2026): heavy favorites (−400 to −200 by default) the model rates
+// above the price, for bankroll-builder parlays. Every line the books post (main + alternates, best book, via pbLegs) at
+// 0 credits. A piece needs: price in range, model % ≥ the minimum and ≥ the price's implied % + 2, the model within 15 pts
+// of the market (else it's usually news), and the L10 at that line if asked. One piece per player + stat (best one).
+const PP = { list: [] };
+const ppOpts = () => (STORE.pf.pp = { lo: -400, hi: -200, minP: 70, minHit: 0, sort: 'safe', ...(STORE.pf.pp || {}) });
+function ppHit(r, line, ou) {
+  try { const lg = logAll(APP.sport, r.playerId, r.market); if (!lg?.length || line == null) return null;
+    const xs = lg.slice(0, 10).map(g => g.v).filter(v => v !== line), h = xs.filter(v => ou === 'o' ? v > line : v < line).length;
+    return xs.length ? { hits: h, n: xs.length, rate: h / xs.length } : null; } catch { return null; }
+}
+function ppPieces(ids) {
+  const o = ppOpts(), now = Date.now(), best = new Map();
+  for (const sim of APP.simCache.values()) {
+    if (sim.ev?.sport !== APP.sport || !(new Date(sim.ev.start).getTime() > now)) continue;
+    let L; try { L = pbLegs(sim, 'best', true); } catch { continue; }
+    for (const l of L.legs) {
+      if (l.ou === 'y' || l.line == null || !ids.has(l.r.id) || !(l.price >= o.lo && l.price <= o.hi)) continue;
+      const imp = 1 / pbDec(l.price), cons = l.cons ?? l.fair ?? imp * 0.955;
+      if (!(l.p >= o.minP / 100) || l.p < imp + 0.02 || Math.abs(l.p - cons) > 0.15) continue;
+      const hit = ppHit(l.r, l.line, l.ou); if (o.minHit && (!hit || hit.rate * 100 < o.minHit - 1e-9)) continue;
+      const careful = cons + 0.5 * (l.p - cons), cush = l.line > 0 ? (l.ou === 'o' ? l.r.mean - l.line : l.line - l.r.mean) / l.line : 0;
+      const x = { ...l, imp, careful, cush, hit, edge: careful - imp, game: l.r.game, ev: sim.ev }, k = `${l.r.id}`;
+      if (!best.has(k) || x.careful - x.imp > best.get(k).careful - best.get(k).imp) best.set(k, x);
+    }
+  }
+  const key = { safe: x => x.careful, edge: x => x.edge, cush: x => x.cush }[o.sort] || (x => x.careful);
+  return [...best.values()].sort((a, b) => key(b) - key(a));
+}
+function ppHtml(ids) {
+  const o = ppOpts(); for (const [id, v] of [['ppLo', o.lo], ['ppHi', o.hi], ['ppMinP', o.minP], ['ppMinHit', o.minHit], ['ppSort', o.sort]]) if ($(id)) $(id).value = String(v);
+  const list = PP.list = ppPieces(ids).slice(0, 60);
+  if (!list.length) return `<div class="pf-empty">No pieces between ${fmtOdds(o.hi)} and ${fmtOdds(o.lo)} the model rates ${o.minP}%+ right now. Load book lines (alternate lines give the most pieces), widen the odds or lower the model %.</div>`;
+  // a ready-made stack: the top pieces from different games, chances multiplied (different games ≈ independent)
+  const stack = n => { const pick = [], gs = new Set(); for (const x of list) { if (gs.has(x.game)) continue; pick.push(x); gs.add(x.game); if (pick.length === n) break; }
+    if (pick.length < n) return ''; const dec = pick.reduce((a, x) => a * pbDec(x.price), 1), pm = pick.reduce((a, x) => a * x.p, 1), pc = pick.reduce((a, x) => a * x.careful, 1);
+    return `<span><b>${n} legs</b> ${fmtOdds(toAmerican(1 / dec))} · model ${pct(pm)} · careful ${pct(pc)} · break-even ${pct(1 / dec)}</span>`; };
+  const tag = x => x.cush ? `<span class="pf-rank">${x.cush > 0 ? '+' : ''}${Math.round(x.cush * 100)}% cushion</span>` : '';
+  return `<div class="pf-game"><div class="pf-gh"><b>🧱 ${list.length} parlay pieces</b><span>top picks from different games: ${[2, 3, 4].map(stack).filter(Boolean).join(' · ') || '—'}</span></div>
+    ${list.map((x, i) => { const r = x.r, side = x.ou === 'o' ? 'Over' : 'Under';
+      return `<div class="pp-r"><div class="pp-who"><b>${esc(r.name)}</b> ${tag(x)}<div class="xs muted">${esc(r.team)} · ${esc(x.game)}${x.alt ? ' · alt line' : ''}</div></div>
+        <div class="pp-pick"><b>${side} ${x.line} ${esc(r.label)}</b><div class="xs muted">proj <b class="mono">${r.mean.toFixed(1)}</b>${x.hit ? ` · L10 <b class="${x.hit.rate >= 0.8 ? 'green' : x.hit.rate >= 0.6 ? '' : 'amber'}">${x.hit.hits}/${x.hit.n}</b>` : ''}</div></div>
+        <div class="pp-px"><b class="mono">${fmtOdds(x.price)}</b><div class="xs muted">${esc(x.book || '')} · ${pct(x.imp)} implied</div></div>
+        <div class="pp-p"><b class="green mono">${pct(x.p)}</b><div class="xs muted">model · fair ${fmtOdds(toAmerican(x.p))}<br>careful ${pct(x.careful)}</div></div>
+        <button type="button" class="pf-ib" data-ppadd="${i}" title="Add to My slip (Parlay Builder) and the 💵 Bankroll Coach">＋ Parlay</button></div>`; }).join('')}
+    <div class="xs muted" style="padding:.4rem .2rem">Model % = the model's chance at that exact line (never uses the price). Careful % = halfway between the model and the books' no-vig %, the number the Parlay Builder ranks on. Heavy favorites still lose: a 4-leg stack of 80% legs cashes about 41% of the time.</div></div>`;
 }
 // 🏆 Top 10 per stat: one group per category, ranked 1–10
 function propCardsByStat(rows, markets) {
@@ -13319,6 +13455,8 @@ function bind() {
   document.querySelectorAll('[data-pfview]').forEach(b => b.addEventListener('click', () => { STORE.pf = { ...(STORE.pf || {}), view: b.dataset.pfview }; save(); renderPropFinder(); }));
   $('pfBody').addEventListener('click', e => {
     // ＋ Parlay: the model's side at the book line (or the anytime-TD "yes") goes to My slip in the Parlay Builder
+    const pa = e.target.closest('[data-ppadd]');
+    if (pa) { const x = PP.list[+pa.dataset.ppadd]; if (!x) return; pbAddLeg({ sport: APP.sport, mm: x.r.market, name: x.r.name, label: x.r.label, ou: x.ou, line: x.line, price: x.price, book: x.book }, pa); return; }
     const ad = e.target.closest('[data-pfadd]');
     if (ad) { const r = propFinderRows().find(x => x.id === ad.dataset.pfadd); if (!r) return; const L = PF_HL?.lean.get(r.id) || { side: 'O' }, x = r.binary ? null : propEval(r), bk = STORE.propBook[r.id];
       pbAddLeg({ sport: APP.sport, mm: r.market, name: r.name, label: r.label, ou: r.binary ? 'y' : L.side === 'O' ? 'o' : 'u', line: r.binary ? null : x.line,
@@ -13339,6 +13477,8 @@ function bind() {
   $('pfStrongUnder').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), strongUnder: e.target.checked }; save(); renderPropFinder(); });
   document.querySelector('.pf-sub').addEventListener('click', e => { const b = e.target.closest('[data-pfsub]'); if (!b) return; STORE.pf = { ...(STORE.pf || {}), sub: b.dataset.pfsub }; save(); pfSubPaint(); if (b.dataset.pfsub === 'dvp') openDvp(); else renderPropFinder(); });
   $('pbWrap').addEventListener('click', pbClick); $('pbWrap').addEventListener('change', pbChange);
+  for (const [id, k] of [['ppLo', 'lo'], ['ppHi', 'hi'], ['ppMinP', 'minP'], ['ppMinHit', 'minHit'], ['ppSort', 'sort']])
+    $(id).addEventListener('change', e => { ppOpts()[k] = k === 'sort' ? e.target.value : +e.target.value; save(); renderPropFinder(); });
   $('pfSort').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), sort: e.target.value }; save(); renderPropFinder(); });
   $('pfSide').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), side: e.target.value }; save(); renderPropFinder(); });
   const pfSet = (k, v) => { STORE.pf = { ...(STORE.pf || {}), [k]: v }; save(); renderPropFinder(); };
