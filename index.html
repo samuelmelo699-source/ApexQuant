@@ -309,6 +309,14 @@
   .arb-bk { font-weight: 700; }
   .arb-old { color: #fbbf24; font-weight: 700; }
   @media (max-width: 560px) { .arb-leg { grid-template-columns: 1fr auto auto; row-gap: 0; } .arb-leg .arb-what { grid-column: 1 / -1; order: -1; color: var(--muted, #94a3b8); } }
+  .tm-logo { border-radius: 50%; background: rgba(255,255,255,.92); padding: 2px; object-fit: contain; flex: none; vertical-align: middle; box-shadow: 0 0 0 1px rgba(255,255,255,.15); }
+  .tm-card { border-top: 4px solid var(--tc); background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 14%, transparent), transparent 70%); }
+  .tm-nm { display: flex; align-items: center; gap: .45rem; font-weight: 700; font-size: .9rem; margin-bottom: .15rem; }
+  .tm-bar { display: flex; height: 1.35rem; border-radius: 999px; overflow: hidden; margin: .2rem 0 .1rem; background: #111827; }
+  .tm-bar i { display: flex; align-items: center; min-width: 0; font-style: normal; font-size: .68rem; font-weight: 800; color: #0b1220; white-space: nowrap; overflow: hidden; }
+  .tm-bar i:first-child { padding-left: .55rem; } .tm-bar i:last-child { justify-content: flex-end; padding-right: .55rem; }
+  .sb-tm .tm-logo, .sb-teams .tm-logo { margin-right: .1rem; }
+  .tk-tm { display: inline-flex; align-items: center; gap: .22rem; } .tk-tm .tm-logo { padding: 1px; }
   .wx-panel { border-color: rgba(56,189,248,.35); background: linear-gradient(180deg, rgba(56,189,248,.06), transparent); }
   .wx-chip { font-size: .62rem; font-weight: 800; color: #fbbf24; margin-left: .25rem; }
   .alt-p { position: relative; min-width: 84px; } .alt-p > * { position: relative; }
@@ -1604,6 +1612,7 @@ async function fetchSchedule(sport) {
       awayTeamId: String(away.team.id), homeTeamId: String(home.team.id), awayAbbr, homeAbbr,
       awayName: away.team.displayName || awayAbbr, homeName: home.team.displayName || homeAbbr,
       awayColors: [away.team.color, away.team.alternateColor].filter(Boolean), homeColors: [home.team.color, home.team.alternateColor].filter(Boolean),
+      awayLogo: away.team.logo || away.team.logos?.[0]?.href || '', homeLogo: home.team.logo || home.team.logos?.[0]?.href || '',
       awayScore: num(away.score), homeScore: num(home.score),
       odds: parseOdds(sport, comp, awayAbbr, homeAbbr)
     });
@@ -3628,7 +3637,7 @@ function renderTicker() {
     const live = e.state === 'in' ? '<span class="badge s-questionable">LIVE</span>' : e.state === 'post' ? '<span class="badge s-unverified">FINAL</span>' : '';
     const when = e.state === 'pre' ? new Date(e.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : esc(e.statusText);
     return `<button type="button" class="tick ${e.eventId === APP.eventId ? 'active' : ''}" data-ev="${esc(e.eventId)}">
-      <div class="row between xs b"><span>${rosterDot(e)}${esc(e.awayAbbr)} @ ${esc(e.homeAbbr)}</span>${live}</div>
+      <div class="row between xs b"><span class="tk-tm">${rosterDot(e)}${teamLogo(e.awayLogo, 16, e.awayAbbr)}<span style="color:${teamPal(e).a.c}">${esc(e.awayAbbr)}</span> @ ${teamLogo(e.homeLogo, 16, e.homeAbbr)}<span style="color:${teamPal(e).h.c}">${esc(e.homeAbbr)}</span></span>${live}</div>
       <div class="xs muted mono">${tickerLine(e, L)}</div>
       <div class="xs muted">${when}${(W => W && W.pass < 0.99 ? `<span class="wx-chip" title="${esc(W.why.join(', '))}">${W.snow ? '❄️' : W.wet ? '🌧️' : '🌬️'} ${esc(W.why[0] || '')}</span>` : '')(e.state === 'pre' ? weatherEffect(e) : null)}</div>${hits[e.eventId] ? `<div class="xs sky">👤 ${esc(hits[e.eventId])}</div>` : ''}</button>`;
   }).join('');
@@ -3768,7 +3777,7 @@ function gameMarketRows(sim) {
 }
 
 function renderSummary(sim) {
-  const ev = sim.ev, pr = sim.pr, L = sim.P.lines;
+  const ev = sim.ev, pr = sim.pr, L = sim.P.lines, TP = teamPal(ev);
   const rows = gameMarketRows(sim);
   const fairSpread = -(sim.avgHome - sim.avgAway);
   const unit = UNIT[ev.sport];
@@ -3798,15 +3807,16 @@ function renderSummary(sim) {
     <div class="muted">Combined ${(X.away.xg + X.home.xg).toFixed(2)} before home ice (${signed(SPORTS.NHL.hfa, 1)}) and skater injuries. Exp. shots = his shots × what the opponent allows ÷ league. Change the probable goalie in the lineup panel (G1) and the game re-sims. Empty-net goals add ${(X.lg.en * 100).toFixed(1)}% per shot.</div></div>` : '';
   $('tab-summary').innerHTML = `${note}${condHtml}${moneyHtml}${xgHtml}
     <div class="grid g3">
-      <div class="inset"><div class="xs muted">${esc(ev.awayName)}</div><div class="xl xb mono">${sim.avgAway.toFixed(1)}</div>
+      <div class="inset tm-card" style="--tc:${TP.a.c}"><div class="tm-nm">${teamLogo(ev.awayLogo, 30, ev.awayAbbr)}<span>${esc(ev.awayName)}</span></div><div class="xl xb mono" style="color:${TP.a.c}">${sim.avgAway.toFixed(1)}</div>
         <div class="xs">Win ${pct(sim.pAway)} · fair <span class="mono">${fmtOdds(toAmerican(sim.pAway))}</span></div></div>
       <div class="inset center"><div class="xs muted">${esc(ev.venue)}${ev.neutral ? ' (neutral)' : ''}</div>
         <div class="sm b mono sky" style="margin-top:.25rem">Fair: ${esc(ev.homeAbbr)} ${signed(fairSpread)} · O/U ${(sim.avgAway + sim.avgHome).toFixed(1)}</div>
         <div class="xs muted mono">Market: ${L.spread === null ? '—' : `${esc(ev.homeAbbr)} ${signed(L.spread)}`} · O/U ${L.total ?? '—'}${L.awayMl ? ` · ML ${fmtOdds(L.awayMl)}/${fmtOdds(L.homeMl)}` : ''}</div>
         <div class="xs muted">Basis: ${pr.basis} · rating adj ${signed((pr.edgesHome.net - pr.edgesAway.net) * SPORTS[ev.sport].ptsPerRating, 2)} ${unit} to home margin${pr.injA ? ` · injuries ${signed((pr.injA.off + pr.injH.def) - (pr.injH.off + pr.injA.def), 1)} ${unit} to home margin` : ''}</div></div>
-      <div class="inset right"><div class="xs muted">${esc(ev.homeName)}</div><div class="xl xb mono">${sim.avgHome.toFixed(1)}</div>
+      <div class="inset right tm-card" style="--tc:${TP.h.c}"><div class="tm-nm" style="justify-content:flex-end"><span>${esc(ev.homeName)}</span>${teamLogo(ev.homeLogo, 30, ev.homeAbbr)}</div><div class="xl xb mono" style="color:${TP.h.c}">${sim.avgHome.toFixed(1)}</div>
         <div class="xs">Win ${pct(sim.pHome)} · fair <span class="mono">${fmtOdds(toAmerican(sim.pHome))}</span></div></div>
     </div>
+    <div class="tm-bar" title="Model win %"><i style="width:${(sim.pAway * 100).toFixed(1)}%;background:${TP.a.c};color:${inkOn(TP.a.c)}"><span>${esc(ev.awayAbbr)} ${pct(sim.pAway, 0)}</span></i><i style="width:${(sim.pHome * 100).toFixed(1)}%;background:${TP.h.c};color:${inkOn(TP.h.c)}"><span>${pct(sim.pHome, 0)} ${esc(ev.homeAbbr)}</span></i></div>
     <div class="table-wrap"><table>
       <thead><tr><th>Market</th><th>Pick</th>${sortHd('mkts', 'model', 'Model')}<th>Push</th><th>Fair odds</th>${sortHd('mkts', 'price', 'Book')}${sortHd('mkts', 'edge', 'Edge')}${sortHd('mkts', 'ev', 'EV / $1')}<th>Stake</th><th></th></tr></thead>
       <tbody>${sortRows('mkts', rows.map((r, i) => [r, i]), { model: ([r]) => r.pNoPush, price: ([r]) => r.odds == null ? null : payout(r.odds), edge: ([r]) => r.edge, ev: ([r]) => r.ev }).map(([r, i]) => `<tr>
@@ -9363,7 +9373,8 @@ function renderSched() {
    Team A = home (teal, right of zero) · Team B = away (coral, left of zero).
    ===================================================================== */
 var SB = { eid: null, q: '', sim: null, key: '', pick: 0, anim: 0, hAnim: 0, logAll: false, logN: 25, busyForm: {} };
-const SB_TEAL = '#2dd4bf', SB_CORAL = '#fb7c6b';
+let SB_TEAL = '#2dd4bf', SB_CORAL = '#fb7c6b', SB_TEAL_D = '#0f766e', SB_CORAL_D = '#9f1239';   // set per game by sbColors(ev)
+function sbColors(ev) { if (!ev) return; const P = teamPal(ev); SB_CORAL = P.a.c; SB_CORAL_D = P.a.d; SB_TEAL = P.h.c; SB_TEAL_D = P.h.d; }
 const SB_PERIODS = sp => isSoc(sp) ? { n: 2, lab: 'H', len: 45, clock: 'up' } : sp === 'NHL' ? { n: 3, lab: 'P', len: 20 } : sp === 'CBB' ? { n: 2, lab: 'H', len: 20 } : sp === 'NBA' ? { n: 4, lab: 'Q', len: 12 } : { n: 4, lab: 'Q', len: 15 };
 const sbEvents = () => eventsForSport();
 function sbEvent() { const evs = sbEvents(); return evs.find(e => e.eventId === SB.eid) || evs.find(e => e.eventId === APP.eventId) || evs.find(e => e.state === 'pre') || evs[0] || null; }
@@ -9397,7 +9408,7 @@ function openBreakdown() {
 
 function renderBreakdown(keepAnim) {
   const all = sbEvents(), q = normQ(SB.q || '').trim(), evs = all.filter(e => !q || gameMatches(e, q));
-  const ev = sbEvent();
+  const ev = sbEvent(); sbColors(ev);
   $('sbGames').innerHTML = !all.length ? `<div class="xs muted">No ${APP.sport} games on the slate right now.</div>`
     : !evs.length ? `<div class="xs muted">No games match "${esc(SB.q)}".</div>`
     : evs.map(e => {
@@ -9449,7 +9460,7 @@ function sbRatingsHtml(ev, s) {
   ].join('');
   const injLine = (inj, ab) => inj && inj.list.length ? `<div class="xs muted"><b>${esc(ab)}:</b> ${inj.list.slice(0, 5).map(x => `${esc(x.name)} <span class="${x.status === 'questionable' ? 'amber' : 'rose'}">${x.status === 'questionable' ? 'Q' : 'Out'}</span>`).join(', ')}${inj.list.length > 5 ? ` +${inj.list.length - 5}` : ''}</div>` : '';
   const net = s.pr.edgesHome.net - s.pr.edgesAway.net;
-  return `<div class="sb-teams"><b style="color:${SB_CORAL}">${esc(ev.awayName || ev.awayAbbr)}</b><b style="color:${SB_TEAL}">${esc(ev.homeName || ev.homeAbbr)}</b></div>${rows}
+  return `<div class="sb-teams"><b style="color:${SB_CORAL}">${teamLogo(ev.awayLogo, 22, ev.awayAbbr)} ${esc(ev.awayName || ev.awayAbbr)}</b><b style="color:${SB_TEAL}">${esc(ev.homeName || ev.homeAbbr)} ${teamLogo(ev.homeLogo, 22, ev.homeAbbr)}</b></div>${rows}
     ${injLine(ia, ev.awayAbbr)}${injLine(ih, ev.homeAbbr)}
     <div class="xs muted">Matchup edge after offense vs. defense: <b class="${net >= 0 ? '' : ''}" style="color:${net >= 0 ? SB_TEAL : SB_CORAL}">${net >= 0 ? ev.homeAbbr : ev.awayAbbr} +${Math.abs(net).toFixed(1)}</b> rating pts · home edge ${ev.neutral ? 'none (neutral site)' : `${signed(s.P.hfa)} pts`} · projected ${esc(ev.awayAbbr)} ${s.pr.muAway.toFixed(1)} – ${esc(ev.homeAbbr)} ${s.pr.muHome.toFixed(1)}</div>
     ${!fa && !fh ? '<div class="xs muted">Last-10 form is loading from ESPN…</div>' : ''}`;
@@ -9533,11 +9544,11 @@ function sbBroadcast(ev, s) {
   host.innerHTML = `<div class="sb-tv">
     <div class="sb-crowd"></div>
     <div class="sb-stage"><svg class="sb-court" viewBox="0 0 940 500" preserveAspectRatio="none">${sbCourtSvg(sp)}<g id="sbPlayers">${
-      Array.from({ length: nPl * 2 }, (_, i) => { const home = i >= nPl; return `<g class="sb-pl"><ellipse rx="15" ry="6" cy="16" fill="rgba(0,0,0,.28)"/><circle r="13" fill="${home ? SB_TEAL : SB_CORAL}" stroke="${home ? '#0f766e' : '#9f1239'}" stroke-width="3"/><text y="5" text-anchor="middle" font-size="13" font-weight="800" fill="#0b1220" font-family="sans-serif">${(i % nPl) + 1}</text></g>`; }).join('')
+      Array.from({ length: nPl * 2 }, (_, i) => { const home = i >= nPl; return `<g class="sb-pl"><ellipse rx="15" ry="6" cy="16" fill="rgba(0,0,0,.28)"/><circle r="13" fill="${home ? SB_TEAL : SB_CORAL}" stroke="${home ? SB_TEAL_D : SB_CORAL_D}" stroke-width="3"/><text y="5" text-anchor="middle" font-size="13" font-weight="800" fill="#0b1220" font-family="sans-serif">${(i % nPl) + 1}</text></g>`; }).join('')
     }<circle id="sbBall" r="7" fill="#f97316" stroke="#7c2d12" stroke-width="2"/></g><g id="sbPops"></g></svg></div>
     <div class="sb-slip"><div class="xs muted">MODEL · ${n.toLocaleString()} SIMS</div><div><b>${esc(fav.ab)} to win</b> <span class="mono" style="color:#4ade80">${pct(fav.p)}</span></div><div class="xs muted">Sim #${(idx + 1).toLocaleString()} of ${n.toLocaleString()}${typ ? ` · ${sbTypNote(typ, n)}` : ' shown'}</div></div>
     <div class="sb-mini mono"><div><span>${esc(ev.awayAbbr)}</span><b id="sbMa">0</b></div><div><span>${esc(ev.homeAbbr)}</span><b id="sbMh">0</b></div><div class="xs" id="sbMp">${per.lab}1</div></div>
-    <div class="sb-bug"><div class="sb-tm" style="--c:${SB_CORAL}"><span>${esc(ev.awayAbbr)}</span><b id="sbBa">0</b></div><div class="sb-tm" style="--c:${SB_TEAL}"><span>${esc(ev.homeAbbr)}</span><b id="sbBh">0</b></div>
+    <div class="sb-bug"><div class="sb-tm" style="--c:${SB_CORAL}">${teamLogo(ev.awayLogo, 22, ev.awayAbbr)}<span>${esc(ev.awayAbbr)}</span><b id="sbBa">0</b></div><div class="sb-tm" style="--c:${SB_TEAL}">${teamLogo(ev.homeLogo, 22, ev.homeAbbr)}<span>${esc(ev.homeAbbr)}</span><b id="sbBh">0</b></div>
       <div class="sb-clk"><span id="sbBp">${per.lab}1</span><b id="sbBc">${per.clock === 'up' ? "0'" : per.len + ':00'}</b></div><div class="sb-tick" id="sbTick">SIMULATED GAME · MODEL RATINGS ONLY · NO BETTING LINES</div></div>
   </div>
   <table class="sb-ls mono"><thead><tr><th></th>${Array.from({ length: per.n }, (_, i) => `<th>${per.lab}${i + 1}</th>`).join('')}<th>F</th></tr></thead>
@@ -9842,7 +9853,7 @@ function sbNbaBroadcast(ev, s, T) {
   const host = $('sbBroad'), n = s.n, typ = sbTypSport(ev.sport) && !SB.pick ? sbTypical(s) : null, idx = sbPickIdx(ev, s);
   const a = s.simA[idx], h = s.simH[idx], sc = sbNbaScript(ev, s, a, h, (hashStr(ev.eventId) + idx * 7919) >>> 0, T), per = sc.per;
   const fav = s.pHome >= s.pAway ? { ab: ev.homeAbbr, p: s.pHome } : { ab: ev.awayAbbr, p: s.pAway };
-  const dot = (side, k) => { const c = side === 'h' ? SB_TEAL : SB_CORAL, d = side === 'h' ? '#0f766e' : '#9f1239';
+  const dot = (side, k) => { const c = side === 'h' ? SB_TEAL : SB_CORAL, d = side === 'h' ? SB_TEAL_D : SB_CORAL_D;
     return `<g class="sb-pl" data-pl="${side}${k}"><ellipse rx="13" ry="4" fill="rgba(0,0,0,.35)"/>
       <g class="sb-legs"><rect x="-7" y="-13" width="5" height="13" rx="2" fill="${d}"/><rect x="2" y="-13" width="5" height="13" rx="2" fill="${d}"/></g>
       <rect x="-11" y="-36" width="22" height="25" rx="6" fill="${c}" stroke="${d}" stroke-width="2"/><rect x="-14" y="-34" width="4" height="13" rx="2" fill="${c}"/><rect x="10" y="-34" width="4" height="13" rx="2" fill="${c}"/>
@@ -9862,7 +9873,7 @@ function sbNbaBroadcast(ev, s, T) {
     <div class="sb-feed" id="sbFeed"></div>
     ${(() => { const t = tipFor(ev); if (!t || !t.known) return ''; const r = j => j ? `${esc(j.name.split(' ').slice(-1)[0])} <span class="mono">${j.w}-${j.n - j.w}</span>` : '?'; const fav = t.pHome >= t.pAway ? ev.homeAbbr : ev.awayAbbr;
       return `<div class="sb-jb" id="sbJb"><div class="sb-jbt">JUMP BALL</div><div><span style="color:${SB_CORAL}">${r(t.away)}</span> <span class="muted">vs</span> <span style="color:${SB_TEAL}">${r(t.home)}</span></div><div class="xs">${esc(fav)} wins the tip <b>${pct(Math.max(t.pHome, t.pAway), 0)}</b></div></div>`; })()}
-    <div class="sb-bug"><div class="sb-tm" style="--c:${SB_CORAL}"><span>${esc(ev.awayAbbr)}</span><b id="sbBa">0</b></div><div class="sb-tm" style="--c:${SB_TEAL}"><span>${esc(ev.homeAbbr)}</span><b id="sbBh">0</b></div>
+    <div class="sb-bug"><div class="sb-tm" style="--c:${SB_CORAL}">${teamLogo(ev.awayLogo, 22, ev.awayAbbr)}<span>${esc(ev.awayAbbr)}</span><b id="sbBa">0</b></div><div class="sb-tm" style="--c:${SB_TEAL}">${teamLogo(ev.homeLogo, 22, ev.homeAbbr)}<span>${esc(ev.homeAbbr)}</span><b id="sbBh">0</b></div>
       <div class="sb-clk"><span id="sbBp">${per.lab}1</span><b id="sbBc">${per.len}:00</b></div><div class="sb-tick" id="sbTick">TIP-OFF</div></div>
   </div>
   <div class="sb-ctl"><button type="button" class="btn-soft xs on" data-sbc="play" id="sbPlay">▶ Play</button><button type="button" class="btn-soft xs" data-sbc="pause" id="sbPause">⏸ Pause</button>${[1, 2, 4, 8].map(v => `<button type="button" class="btn-soft xs ${SBN.speed === v ? 'on' : ''}" data-sbc="${v}">${v}×</button>`).join('')}<button type="button" class="btn-soft xs" data-sbc="end">⏭ Final</button></div>
@@ -10408,7 +10419,7 @@ function sbNflBroadcast(ev, s, T) {
     <div class="sb-mini mono"><div><span>${esc(ev.awayAbbr)}</span><b id="sbMa">0</b></div><div><span>${esc(ev.homeAbbr)}</span><b id="sbMh">0</b></div><div class="xs" id="sbMp">${per.lab}1</div></div>
     <div class="sb-feed" id="sbFeed"></div>
     <div class="sb-jb" id="sbJb"><div class="sb-jbt">COIN TOSS</div><div><b style="color:${sc.tossW === 'a' ? SB_CORAL : SB_TEAL}">${esc(sc.tossW === 'a' ? ev.awayAbbr : ev.homeAbbr)}</b> wins and defers</div><div class="xs">${F ? `First TD: <b>${esc(F.pHome >= F.pAway ? ev.homeAbbr : ev.awayAbbr)} ${pct(Math.max(F.pHome, F.pAway), 0)}</b>` : `${esc(sc.recv === 'a' ? ev.awayAbbr : ev.homeAbbr)} receives`}</div></div>
-    <div class="sb-bug"><div class="sb-tm" style="--c:${SB_CORAL}"><span>${esc(ev.awayAbbr)}</span><b id="sbBa">0</b></div><div class="sb-tm" style="--c:${SB_TEAL}"><span>${esc(ev.homeAbbr)}</span><b id="sbBh">0</b></div>
+    <div class="sb-bug"><div class="sb-tm" style="--c:${SB_CORAL}">${teamLogo(ev.awayLogo, 22, ev.awayAbbr)}<span>${esc(ev.awayAbbr)}</span><b id="sbBa">0</b></div><div class="sb-tm" style="--c:${SB_TEAL}">${teamLogo(ev.homeLogo, 22, ev.homeAbbr)}<span>${esc(ev.homeAbbr)}</span><b id="sbBh">0</b></div>
       <div class="sb-clk"><span id="sbBp">${per.lab}1</span><b id="sbBc">${per.len}:00</b></div><div class="sb-tick" id="sbTick">KICKOFF</div></div>
   </div>
   <div class="sb-ctl"><button type="button" class="btn-soft xs on" data-sbc="play" id="sbPlay">▶ Play</button><button type="button" class="btn-soft xs" data-sbc="pause" id="sbPause">⏸ Pause</button>${[1, 2, 4, 8].map(v => `<button type="button" class="btn-soft xs ${SBN.speed === v ? 'on' : ''}" data-sbc="${v}">${v}×</button>`).join('')}<button type="button" class="btn-soft xs" data-sbc="end">⏭ Final</button></div>
@@ -11072,6 +11083,41 @@ const CLIP = { busy: false, rec: null, raf: 0 };
 const CLIP_W = 1080, CLIP_H = 1920, CLIP_FONT = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif";
 const CLIP_T = { hook: 3.6, model: 5.6, dist: 4.4, game: 15, final: 6.4 };
 // a team color that reads on a dark background (ESPN colors, else the app's coral / teal)
+// ---- 🎨 Team colors + logos (owner, Nov 2026: Simulator / Sim Breakdown / clips use each team's real colors) -------
+// ESPN gives every team a primary + alternate color. Each side gets its own primary, lightened only as much as needed to
+// read on the dark page (WCAG contrast ≥ 4.8 vs #0b1220, HSL lightness up, hue + saturation kept); black/white/silver primaries fall back to a colored
+// alternate. If the two teams still look alike (Celtics vs Bucks greens), the HOME team switches like a jersey clash:
+// first to its alternate, then to white (home whites). `d` = a darker shade for outlines / dark fills.
+const hx2rgb = h => { h = String(h || '').replace('#', ''); return /^[0-9a-f]{6}$/i.test(h) ? [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)) : null; };
+const rgb2hx = c => '#' + c.map(v => Math.round(clamp(v, 0, 255)).toString(16).padStart(2, '0')).join('');
+const relLum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const onDark = c => (relLum(c) + 0.05) / (relLum([11, 18, 32]) + 0.05);
+const mixRgb = (c, t, w) => c.map((v, i) => v + (t[i] - v) * w);
+const achro = c => Math.max(...c) - Math.min(...c) < 30;
+const colDist = (a, b) => Math.sqrt((a[0] - b[0]) ** 2 * 0.3 + (a[1] - b[1]) ** 2 * 0.59 + (a[2] - b[2]) ** 2 * 0.11);
+function rgb2hsl([r, g, b]) { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2; if (mx === mn) return [0, 0, l];
+  const d = mx - mn, sat = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); const h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [h * 60, sat, l]; }
+function hsl2rgb([h, sat, l]) { const k = n => (n + h / 30) % 12, a = sat * Math.min(l, 1 - l), f = n => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)); return [f(0) * 255, f(8) * 255, f(4) * 255]; }
+// brighten in HSL (lightness up, saturation kept) so navy stays blue and maroon stays red instead of washing to gray/pink
+function readable(c) { if (onDark(c) >= 4.8) return c; const [h, sat, l] = rgb2hsl(c); let x = c;
+  for (let L = l; L <= 0.92 && onDark(x) < 4.8; L += 0.02) x = hsl2rgb([h, Math.min(1, sat * 1.05), L]); return x; }
+function teamCol(cols, skipFirst) {
+  const cs = (cols || []).map(hx2rgb).filter(Boolean).slice(skipFirst ? 1 : 0);
+  const base = cs.find(c => !achro(c)) || cs[0]; if (!base) return null;
+  return achro(base) && relLum(base) < 0.2 ? [203, 213, 225] : base;   // black/dark-gray teams read as silver on a dark page
+}
+const inkOn = hex => relLum(hx2rgb(hex) || [0, 0, 0]) > 0.3 ? '#0b1220' : '#f8fafc';   // label color on a team-colored bar
+const PAL_MEMO = new Map();
+function teamPal(ev) {
+  const k = `${ev.eventId}|${ev.awayColors}|${ev.homeColors}`; if (PAL_MEMO.has(k)) return PAL_MEMO.get(k);
+  const a0 = teamCol(ev.awayColors) || hx2rgb('#fb7c6b'), h0 = teamCol(ev.homeColors) || hx2rgb('#2dd4bf');
+  let a = readable(a0), h = readable(h0), hb = h0;
+  if (colDist(a, h) < 70) { const alt = teamCol(ev.homeColors, true); if (alt && colDist(a, readable(alt)) >= 70) { hb = alt; h = readable(alt); } else { hb = [226, 232, 240]; h = hb; } }
+  const out = { a: { c: rgb2hx(a), d: rgb2hx(mixRgb(a0, [0, 0, 0], 0.35)), logo: ev.awayLogo || '' }, h: { c: rgb2hx(h), d: rgb2hx(mixRgb(hb, [0, 0, 0], 0.35)), logo: ev.homeLogo || '' } };
+  PAL_MEMO.set(k, out); return out;
+}
+// small round logo badge (light disc behind it, so dark logos show on the dark page)
+const teamLogo = (url, size = 26, abbr = '') => url ? `<img class="tm-logo" src="${esc(url)}" alt="${esc(abbr)}" loading="lazy" width="${size}" height="${size}" style="width:${size}px;height:${size}px" onerror="this.remove()">` : '';
 function clipColor(cols, fb) {
   for (const c of cols || []) { const h = String(c).replace('#', ''); if (!/^[0-9a-f]{6}$/i.test(h)) continue;
     const [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)), lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -11356,7 +11402,7 @@ function clipData(ev, s) {
   const idx = sbTypSport(ev.sport) ? sbPickIdx(ev, s) : clipTypical(s), blend = sbTypSport(ev.sport) ? clipBlend(ev, s, idx) : null;
   const sc = clipScript(ev, s, idx, blend), V = sbVegas(ev);
   const label = 'THE MOST TYPICAL GAME';   // the video looks the same either way; the blend only moves the score
-  const colA = clipColor(ev.awayColors, SB_CORAL), colH = clipColor(ev.homeColors, SB_TEAL);
+  const PAL = teamPal(ev), colA = PAL.a.c, colH = PAL.h.c;
   const mar = s.mar || Int16Array.from({ length: s.n }, (_, i) => s.simH[i] - s.simA[i]);
   // what the model says about players: NFL first TD (all sims), NBA top projected scorers, else none
   let stars = [];

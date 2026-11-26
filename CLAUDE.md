@@ -174,6 +174,10 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 - **Slate & Edges** = "<Sport> Slate · date": one ranked list of today's game-line edges only (moneyline/spread/total, `gameMarketRows`); no player props (those live in Prop Finder), no per-game table; the game strip (`tickerCard`) is hidden there.
 - **NBA only**: the old Schedules page is the "📆 NBA schedules & rest" panel at the top of Slate & Edges (open by default), with **🛌 Rest watch**: regulars (20+ min) who sat or lost minutes on the team's past 2nd nights of back-to-backs this season, from ESPN box scores (`scRestStats`).
 
+## 🎨 Team colors + logos (owner, Nov 2026)
+- Events carry `awayLogo` / `homeLogo` (ESPN `team.logo`) next to `awayColors` / `homeColors` (primary, alternate). `teamPal(ev)` → `{a: {c, d, logo}, h: {...}}`: each side's primary (black/white/silver → its colored alternate; dark-only → silver), brightened in HSL until WCAG contrast ≥ 4.8 on the dark page (hue + saturation kept, so navy stays blue); if the two still look alike (`colDist` < 70) the **home** team switches like a jersey clash: its alternate, else white. `d` = darker shade for outlines. `teamLogo(url, size)` = round logo on a light disc; `inkOn(hex)` picks label ink on a colored bar.
+- Used by: the Simulator's team cards (top stripe + tint, logo, score in team color) and a win-% bar in both colors; the game strip chips (logos + colored abbreviations); **Sim Breakdown** (`SB_CORAL` / `SB_TEAL` are now set per game by `sbColors(ev)` in `renderBreakdown`, with `SB_*_D` dark shades; logos on the scorebug and team header); the export clip (`clipScript` colors). Old fixed coral/teal remain only as the fallback when ESPN has no colors.
+
 ## Gotchas already hit (don't reintroduce)
 - Windows "animation effects off" (prefers-reduced-motion) used to skip the Sim Breakdown game and leave an empty court. The sample game and counters always animate.
 - Safari: the ESPN teams endpoint can fail, so Schedules falls back to the hardcoded `SC_TEAMS`.
