@@ -310,8 +310,20 @@
   .arb-old { color: #fbbf24; font-weight: 700; }
   @media (max-width: 560px) { .arb-leg { grid-template-columns: 1fr auto auto; row-gap: 0; } .arb-leg .arb-what { grid-column: 1 / -1; order: -1; color: var(--muted, #94a3b8); } }
   .tm-logo { border-radius: 50%; background: rgba(255,255,255,.92); padding: 2px; object-fit: contain; flex: none; vertical-align: middle; box-shadow: 0 0 0 1px rgba(255,255,255,.15); }
-  .tm-card { border-top: 4px solid var(--tc); background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 14%, transparent), transparent 70%); }
-  .tm-nm { display: flex; align-items: center; gap: .45rem; font-weight: 700; font-size: .9rem; margin-bottom: .15rem; }
+  /* team box: full outline in team color; HOME = split between its two main colors (diagonal outline + jersey stripe) */
+  .tm-card { border: 2px solid transparent; border-radius: .9rem; overflow: hidden; display: flex; flex-direction: column;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--c1) 16%, #0f172a), #0f172a 75%) padding-box, var(--c1) border-box;
+    box-shadow: 0 6px 22px -12px var(--c1); }
+  .tm-card.home { background: linear-gradient(160deg, color-mix(in srgb, var(--c1) 16%, #0f172a), #0f172a 60%, color-mix(in srgb, var(--c2) 12%, #0f172a)) padding-box,
+    linear-gradient(135deg, var(--c1) 0 50%, var(--c2) 50% 100%) border-box; }
+  .tm-band { display: flex; align-items: center; gap: .5rem; padding: .45rem .65rem; background: var(--r1); color: var(--ink); font-weight: 800; font-size: .88rem; letter-spacing: .01em; min-height: 2.6rem; }
+  .tm-card.home .tm-band { justify-content: flex-end; background: linear-gradient(115deg, var(--r2) 0 20%, var(--r1) 20% 23%, var(--r2) 23% 26%, var(--r1) 26%); box-shadow: inset 0 -4px 0 var(--r2); padding-bottom: calc(.45rem + 4px); }
+  .tm-card.home .tm-bn { max-width: 68%; }
+  .tm-bn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  .tm-tag { font-size: .6rem; font-weight: 900; letter-spacing: .12em; padding: .12rem .4rem; border-radius: 999px; background: rgba(0,0,0,.28); color: #fff; flex: none; }
+  .tm-card:not(.home) .tm-tag { margin-left: auto; }
+  .tm-card.home .tm-tag { margin-right: auto; background: var(--r1); color: var(--ink); box-shadow: 0 0 0 1px rgba(255,255,255,.35); }
+  .tm-body { padding: .55rem .75rem .65rem; } .tm-body.right { text-align: right; }
   .tm-bar { display: flex; height: 1.35rem; border-radius: 999px; overflow: hidden; margin: .2rem 0 .1rem; background: #111827; }
   .tm-bar i { display: flex; align-items: center; min-width: 0; font-style: normal; font-size: .68rem; font-weight: 800; color: #0b1220; white-space: nowrap; overflow: hidden; }
   .tm-bar i:first-child { padding-left: .55rem; } .tm-bar i:last-child { justify-content: flex-end; padding-right: .55rem; }
@@ -3807,14 +3819,14 @@ function renderSummary(sim) {
     <div class="muted">Combined ${(X.away.xg + X.home.xg).toFixed(2)} before home ice (${signed(SPORTS.NHL.hfa, 1)}) and skater injuries. Exp. shots = his shots × what the opponent allows ÷ league. Change the probable goalie in the lineup panel (G1) and the game re-sims. Empty-net goals add ${(X.lg.en * 100).toFixed(1)}% per shot.</div></div>` : '';
   $('tab-summary').innerHTML = `${note}${condHtml}${moneyHtml}${xgHtml}
     <div class="grid g3">
-      <div class="inset tm-card" style="--tc:${TP.a.c}"><div class="tm-nm">${teamLogo(ev.awayLogo, 30, ev.awayAbbr)}<span>${esc(ev.awayName)}</span></div><div class="xl xb mono" style="color:${TP.a.c}">${sim.avgAway.toFixed(1)}</div>
-        <div class="xs">Win ${pct(sim.pAway)} · fair <span class="mono">${fmtOdds(toAmerican(sim.pAway))}</span></div></div>
+      <div class="tm-card" style="${tmVars(TP.a)}"><div class="tm-band">${teamLogo(ev.awayLogo, 30, ev.awayAbbr)}<span class="tm-bn">${esc(ev.awayName)}</span><span class="tm-tag">AWAY</span></div><div class="tm-body"><div class="xl xb mono" style="color:${TP.a.c}">${sim.avgAway.toFixed(1)}</div>
+        <div class="xs">Win ${pct(sim.pAway)} · fair <span class="mono">${fmtOdds(toAmerican(sim.pAway))}</span></div></div></div>
       <div class="inset center"><div class="xs muted">${esc(ev.venue)}${ev.neutral ? ' (neutral)' : ''}</div>
         <div class="sm b mono sky" style="margin-top:.25rem">Fair: ${esc(ev.homeAbbr)} ${signed(fairSpread)} · O/U ${(sim.avgAway + sim.avgHome).toFixed(1)}</div>
         <div class="xs muted mono">Market: ${L.spread === null ? '—' : `${esc(ev.homeAbbr)} ${signed(L.spread)}`} · O/U ${L.total ?? '—'}${L.awayMl ? ` · ML ${fmtOdds(L.awayMl)}/${fmtOdds(L.homeMl)}` : ''}</div>
         <div class="xs muted">Basis: ${pr.basis} · rating adj ${signed((pr.edgesHome.net - pr.edgesAway.net) * SPORTS[ev.sport].ptsPerRating, 2)} ${unit} to home margin${pr.injA ? ` · injuries ${signed((pr.injA.off + pr.injH.def) - (pr.injH.off + pr.injA.def), 1)} ${unit} to home margin` : ''}</div></div>
-      <div class="inset right tm-card" style="--tc:${TP.h.c}"><div class="tm-nm" style="justify-content:flex-end"><span>${esc(ev.homeName)}</span>${teamLogo(ev.homeLogo, 30, ev.homeAbbr)}</div><div class="xl xb mono" style="color:${TP.h.c}">${sim.avgHome.toFixed(1)}</div>
-        <div class="xs">Win ${pct(sim.pHome)} · fair <span class="mono">${fmtOdds(toAmerican(sim.pHome))}</span></div></div>
+      <div class="tm-card home" style="${tmVars(TP.h)}"><div class="tm-band"><span class="tm-tag">HOME</span><span class="tm-bn">${esc(ev.homeName)}</span>${teamLogo(ev.homeLogo, 30, ev.homeAbbr)}</div><div class="tm-body right"><div class="xl xb mono" style="color:${TP.h.c}">${sim.avgHome.toFixed(1)}</div>
+        <div class="xs">Win ${pct(sim.pHome)} · fair <span class="mono">${fmtOdds(toAmerican(sim.pHome))}</span></div></div></div>
     </div>
     <div class="tm-bar" title="Model win %"><i style="width:${(sim.pAway * 100).toFixed(1)}%;background:${TP.a.c};color:${inkOn(TP.a.c)}"><span>${esc(ev.awayAbbr)} ${pct(sim.pAway, 0)}</span></i><i style="width:${(sim.pHome * 100).toFixed(1)}%;background:${TP.h.c};color:${inkOn(TP.h.c)}"><span>${pct(sim.pHome, 0)} ${esc(ev.homeAbbr)}</span></i></div>
     <div class="table-wrap"><table>
@@ -11107,13 +11119,19 @@ function teamCol(cols, skipFirst) {
   return achro(base) && relLum(base) < 0.2 ? [203, 213, 225] : base;   // black/dark-gray teams read as silver on a dark page
 }
 const inkOn = hex => relLum(hx2rgb(hex) || [0, 0, 0]) > 0.3 ? '#0b1220' : '#f8fafc';   // label color on a team-colored bar
+const tmVars = P => `--c1:${P.c};--c2:${P.c2};--r1:${P.raw};--r2:${P.raw2};--ink:${inkOn(P.raw)};--ink2:${inkOn(P.raw2)}`;   // CSS vars for a team box
 const PAL_MEMO = new Map();
 function teamPal(ev) {
   const k = `${ev.eventId}|${ev.awayColors}|${ev.homeColors}`; if (PAL_MEMO.has(k)) return PAL_MEMO.get(k);
   const a0 = teamCol(ev.awayColors) || hx2rgb('#fb7c6b'), h0 = teamCol(ev.homeColors) || hx2rgb('#2dd4bf');
   let a = readable(a0), h = readable(h0), hb = h0;
-  if (colDist(a, h) < 70) { const alt = teamCol(ev.homeColors, true); if (alt && colDist(a, readable(alt)) >= 70) { hb = alt; h = readable(alt); } else { hb = [226, 232, 240]; h = hb; } }
-  const out = { a: { c: rgb2hx(a), d: rgb2hx(mixRgb(a0, [0, 0, 0], 0.35)), logo: ev.awayLogo || '' }, h: { c: rgb2hx(h), d: rgb2hx(mixRgb(hb, [0, 0, 0], 0.35)), logo: ev.homeLogo || '' } };
+  if (colDist(a, h) < 55) { const alt = teamCol(ev.homeColors, true); if (alt && colDist(a, readable(alt)) >= 55) { hb = alt; h = readable(alt); } else { hb = [226, 232, 240]; h = hb; } }
+  // second color = the team's other main color (raw for the header band stripe, brightened for outlines); white when missing
+  const second = (cols, main) => { const cs = (cols || []).map(hx2rgb).filter(Boolean); const o = cs.find(c => colDist(c, main) > 40) || [255, 255, 255]; return o; };
+  const a2 = second(ev.awayColors, a0), h2 = hb === h0 ? second(ev.homeColors, h0) : h0;
+  const lift = c => achro(c) && relLum(c) < 0.2 ? [203, 213, 225] : readable(c);
+  const out = { a: { c: rgb2hx(a), c2: rgb2hx(lift(a2)), raw: rgb2hx(a0), raw2: rgb2hx(a2), d: rgb2hx(mixRgb(a0, [0, 0, 0], 0.35)), logo: ev.awayLogo || '' },
+                h: { c: rgb2hx(h), c2: rgb2hx(lift(h2)), raw: rgb2hx(hb), raw2: rgb2hx(h2), d: rgb2hx(mixRgb(hb, [0, 0, 0], 0.35)), logo: ev.homeLogo || '' } };
   PAL_MEMO.set(k, out); return out;
 }
 // small round logo badge (light disc behind it, so dark logos show on the dark page)
