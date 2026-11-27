@@ -11130,7 +11130,7 @@ function teamWords(name, loc, nick) {
   const two = /^(trail blazers|red sox|white sox|blue jays|golden knights|maple leafs|red wings|blue jackets)$/i.test(w.slice(-2).join(' '));
   return two ? [w.slice(0, -2).join(' '), w.slice(-2).join(' ')] : [w.slice(0, -1).join(' '), w[w.length - 1]];
 }
-const CLIP_T = { hook: 5.0, model: 5.0, dist: 3.6, game: 20, final: 6.4 };   // hook longer (logos + venue/weather intro, Nov 2026), same total
+const CLIP_T = { hook: 5.0, model: 5.0, dist: 3.6, game: 30, final: 6.4 };   // game 20 → 30 s for X (owner, Nov 27 2026)   // hook longer (logos + venue/weather intro, Nov 2026), same total
 // a team color that reads on a dark background (ESPN colors, else the app's coral / teal)
 // ---- 🎨 Team colors + logos (owner, Nov 2026: Simulator / Sim Breakdown / clips use each team's real colors) -------
 // ESPN gives every team a primary + alternate color. Each side gets its own primary, lightened only as much as needed to
@@ -11352,14 +11352,16 @@ function clipScript(ev, s, idx, tgt = null) {
 // "TO THE HOUSE!") with a flash, a shake and a short slow-motion around them. Picked from the game script itself, so they
 // always match the score on screen: clutch threes, late go-ahead buckets, buzzer-beaters, runs, 30/40-point nights;
 // NFL touchdowns (long ones louder), late go-ahead scores, takeaways and big gains. At most CLIP_HYPE_MAX per clip.
-const CLIP_HYPE_MAX = 6, CLIP_HYPE_LEN = 1.6;   // seconds on screen (video time)
+const CLIP_HYPE_MAX = 10, CLIP_HYPE_LEN = 1.6;   // seconds on screen (video time); 10 since the game segment got longer for X (Nov 2026)
 const clipLast = p => String(p?.name || p?.short || '').replace(/\s+(Jr\.?|Sr\.?|II|III|IV|V)$/i, '').trim().split(/\s+/).pop().toUpperCase() || '';
 function clipHypePick(c) {
   const out = []; c.sort((x, y) => y.pr - x.pr || y.t - x.t);
   // fillers (priority ≤ 4: and-ones, putbacks, splashes, big gains) at most once each and 3 in all, so the big moments stand out
-  let fill = 0; const kinds = new Set();
+  let fill = 0; const kinds = new Set(), perBig = {};
   for (const x of c) { if (out.length >= CLIP_HYPE_MAX) break; if (out.some(o => Math.abs(o.t - x.t) < 0.05)) continue;
-    if (x.pr <= 4) { if (fill >= 3 || kinds.has(x.big)) continue; fill++; kinds.add(x.big); } out.push(x); }
+    if (x.pr <= 4) { if (fill >= 4 || kinds.has(x.big)) continue; fill++; kinds.add(x.big); }
+    if (x.star) { const k = x.star + '|' + x.kind2; if (perBig[k]) continue; perBig[k] = 1; }   // the same player's same kind of moment only once
+    out.push(x); }
   return out.sort((x, y) => x.t - y.t);
 }
 function clipHypeNba(ev, sc) {
@@ -11389,7 +11391,41 @@ function clipHypeNba(ev, sc) {
     }
     if (!run.shown && run.pts >= 8 && op === run.from) { run.shown = true; c.push({ t: f + 0.0002, sd, pr: 5, sub: `${ab(sd)} ON A`, big: `${run.pts}-0 RUN!` }); }
   }
+  clipHypeNbaStars(ev, sc, c, reg, per);
   return clipHypePick(c);
+}
+// 🔥 player storylines (owner, Nov 2026: "if one player is on fire or on pace for a big game, highlight it"): every player's
+// running line through the sample game → quarter explosions, hot streaks, perfect from deep, on-pace calls at the half and
+// after the 3rd, double-/triple-doubles and the triple-double watch
+function clipHypeNbaStars(ev, sc, c, reg, per) {
+  const S = new Map(), st = q => S.get(q.id) || (S.set(q.id, { q, pts: 0, reb: 0, ast: 0, tpm: 0, tpa: 0, streak: 0, qp: {}, dd: false, td: false }), S.get(q.id));
+  const ord = n => n >= reg ? 'OT' : ['1ST', '2ND', '3RD', '4TH'][n] || `${n + 1}TH`, half = reg / 2, perName = reg === 2 ? 'HALF' : 'QUARTER';
+  const marks = [{ at: half, label: 'AT THE HALF', done: false, min: 28 }, ...(reg === 4 ? [{ at: 3, label: 'AFTER THREE', done: false, min: 34 }] : [])];
+  const push = (x, sd, pr, sub, big, q, kind2) => c.push({ t: x.t / per.n + 0.0003, sd, pr, sub, big, star: q.id, kind2 });
+  const dbl = o => [o.pts, o.reb, o.ast].filter(v => v >= 10).length;
+  for (const x of sc.plays) {
+    // the half / end of the 3rd: who is on pace for a big night (and triple-double watch)
+    for (const mk of marks) if (!mk.done && x.t >= mk.at) { mk.done = true;
+      const top = [...S.values()].sort((a, b) => b.pts - a.pts)[0];
+      if (top && top.pts > 0) { const pace = top.pts * reg / mk.at, r5 = Math.round(pace / 5) * 5;
+        if (pace >= mk.min) push(x, top.q.side || (sc.plays.find(y => y.shooter === top.q)?.side), pace >= 40 ? 7 : 6, `${clipLast(top.q)} · ${top.pts} PTS ${mk.label}`, `ON PACE FOR ${r5}!`, top.q, 'pace' + mk.at); }
+      if (reg === 4 && mk.at === 3) for (const o of S.values()) if (!o.td && [o.pts, o.reb, o.ast].every(v => v >= 7)) {
+        push(x, sc.plays.find(y => y.shooter === o.q || y.ast === o.q)?.side, 6, `${clipLast(o.q)} · ${o.pts}-${o.reb}-${o.ast} AFTER THREE`, 'TRIPLE-DOUBLE WATCH', o.q, 'tdw'); break; } }
+    const sd = x.side, qn = Math.floor(x.t);
+    if ((x.kind === 'make' || x.kind === 'ft') && x.shooter) { const o = st(x.shooter), v = x.pts + (x.and1 ? 1 : 0); o.q.side = sd; o.pts += v; o.qp[qn] = (o.qp[qn] || 0) + v;
+      if (x.kind === 'make') { o.streak++; if (x.pts === 3) { o.tpm++; o.tpa++; } }
+      if (x.kind === 'make' && o.streak === 5) push(x, sd, 5, `${clipLast(o.q)} · 5 STRAIGHT BUCKETS`, 'HOT HAND!', o.q, 'streak');
+      if (x.pts === 3 && o.tpm === 4 && o.tpa === 4) push(x, sd, 6, `${clipLast(o.q)} · 4 FOR 4 FROM DEEP`, 'CAN\'T MISS!', o.q, 'perfect3');
+      const qp = o.qp[qn]; if (qp - v < 12 && qp >= 12) push(x, sd, qp >= 15 ? 8 : 7, `${clipLast(o.q)} · ${qp} IN THE ${ord(qn)}${reg === 2 ? ' HALF' : ''}`, 'ON FIRE!', o.q, 'qfire' + qn); }
+    if (x.kind === 'miss' && x.shooter) { const o = st(x.shooter); o.streak = 0; if (x.three) o.tpa++; }
+    if (x.ast && x.kind === 'make') { const o = st(x.ast); o.q.side = sd; o.ast++; }
+    const rb = x.reb && !x.reb.tm ? x.reb.by : null; if (rb) { const o = st(rb); o.q.side = x.reb.side; o.reb++; }
+    if (x.oreb) { const o = st(x.oreb); o.q.side = sd; o.reb++; }
+    for (const o of [x.shooter, x.ast, rb, x.oreb].filter(Boolean).map(q => S.get(q.id))) {
+      if (!o) continue; const k = dbl(o);
+      if (k >= 3 && !o.td) { o.td = true; push(x, o.q.side, 9, `${clipLast(o.q)} · ${o.pts}-${o.reb}-${o.ast}`, 'TRIPLE-DOUBLE!', o.q, 'td'); }
+      else if (k >= 2 && !o.dd) { o.dd = true; push(x, o.q.side, 4, `${clipLast(o.q)} · ${o.pts}-${o.reb}-${o.ast}`, 'DOUBLE-DOUBLE', o.q, 'dd'); } }
+  }
 }
 function clipHypeNfl(ev, sc) {
   const per = sc.per, reg = SB_PERIODS(ev.sport).n, len = per.len || 15, ab = sd => sd === 'a' ? ev.awayAbbr : ev.homeAbbr, c = [];
@@ -11411,7 +11447,31 @@ function clipHypeNfl(ev, sc) {
     else if (p.kind === 'safetypts') c.push({ t: f, sd, pr: 7, sub: `${ab(sd)} D`, big: 'SAFETY!' });
     else if ((p.kind === 'pass' || p.kind === 'run') && p.gain >= 30) c.push({ t: f, sd, pr: 4, sub: `${clipLast(p.kind === 'pass' ? p.to : p.who)} +${p.gain}`, big: 'BIG PLAY!' });
   }
+  clipHypeNflStars(ev, sc, c, reg, per);
   return clipHypePick(c);
+}
+// 🔥 NFL storylines: 100-yard rushing / receiving days, 300-yard passers, a player's 2nd / 3rd TD, and who is on pace at the half
+function clipHypeNflStars(ev, sc, c, reg, per) {
+  const S = new Map(), st = (q, side) => { if (!q) return null; const k = q.id || q.name; if (!S.has(k)) S.set(k, { q, side, ry: 0, rc: 0, py: 0, td: 0, hit: {} }); return S.get(k); };
+  const push = (p, side, pr, sub, big, o, kind2) => c.push({ t: p.t / per.n + 0.0003, sd: side, pr, sub, big, star: o.q.id || o.q.name, kind2 });
+  let halfDone = false;
+  for (const p of sc.plays) {
+    if (!halfDone && p.t >= reg / 2) { halfDone = true;
+      const all = [...S.values()].map(o => ({ o, k: o.ry >= o.rc ? 'ry' : 'rc', v: Math.max(o.ry, o.rc) })).sort((a, b) => b.v - a.v), top = all[0];
+      const qb = [...S.values()].sort((a, b) => b.py - a.py)[0];
+      if (top && top.v >= 60) push(p, top.o.side, 6, `${clipLast(top.o.q)} · ${top.v} ${top.k === 'ry' ? 'RUSH' : 'REC'} YDS AT THE HALF`, `ON PACE FOR ${Math.round(top.v * 2 / 10) * 10}!`, top.o, 'pace');
+      else if (qb && qb.py >= 170) push(p, qb.side, 6, `${clipLast(qb.q)} · ${qb.py} PASS YDS AT THE HALF`, `ON PACE FOR ${Math.round(qb.py * 2 / 10) * 10}!`, qb, 'pace'); }
+    if (!(p.kind === 'pass' || p.kind === 'run') || !(p.gain > -50)) continue;
+    const sd = p.side;
+    if (p.kind === 'run') { const o = st(p.who, sd); if (!o) continue; const b = o.ry; o.ry += p.gain;
+      if (b < 100 && o.ry >= 100) push(p, sd, 6, `${clipLast(o.q)} · ${o.ry} RUSHING YDS`, 'CENTURY MARK!', o, 'r100');
+      if (p.td) { o.td++; if (o.td === 2) push(p, sd, 6, `${clipLast(o.q)} SCORES AGAIN`, 'TWO TOUCHDOWNS!', o, 'td2'); if (o.td === 3) push(p, sd, 8, `${clipLast(o.q)} · 3 TDS`, 'HAT TRICK!', o, 'td3'); } }
+    else { const r = st(p.to, sd), q = st(p.qb, sd);
+      if (r && p.comp !== false && p.gain != null) { const b = r.rc; r.rc += p.gain;
+        if (b < 100 && r.rc >= 100) push(p, sd, 6, `${clipLast(r.q)} · ${r.rc} RECEIVING YDS`, 'CENTURY MARK!', r, 'c100');
+        if (p.td) { r.td++; if (r.td === 2) push(p, sd, 6, `${clipLast(r.q)} SCORES AGAIN`, 'TWO TOUCHDOWNS!', r, 'td2'); if (r.td === 3) push(p, sd, 8, `${clipLast(r.q)} · 3 TDS`, 'HAT TRICK!', r, 'td3'); } }
+      if (q && p.comp !== false && p.gain != null) { const b = q.py; q.py += p.gain; if (b < 300 && q.py >= 300) push(p, sd, 7, `${clipLast(q.q)} · ${q.py} PASSING YDS`, '300 CLUB!', q, 'p300'); } }
+  }
 }
 // slow motion around the hype moments: game time runs ~3× slower for a few seconds of game clock around each one
 // (the clip keeps its length; the quiet stretches go a little faster)
@@ -11467,7 +11527,7 @@ function clipData(ev, s) {
     if (ev.sport === 'NFL' || ev.sport === 'CFB') { const T = sbNflTeams(ev, s), R = T ? sbNflFirstTdAll(ev, s, T) : null; if (R) stars = { title: 'FIRST TOUCHDOWN SCORER', rows: R.rows.slice(0, 3).map(x => [x.p.name, x.side === 'a' ? ev.awayAbbr : ev.homeAbbr, pct(x.n / R.n, 1)]) }; }
     else if (ev.sport === 'NBA' || ev.sport === 'CBB') { const r = (s.players || []).filter(x => x.market === 'nba_pts' && x.status !== 'out').sort((a, b) => b.mean - a.mean).slice(0, 3); if (r.length) stars = { title: 'TOP PROJECTED SCORERS', rows: r.map(x => [x.name, x.team, `${x.mean.toFixed(1)} pts`]) }; }
   } catch {}
-  const times = { ...CLIP_T, ...(sc.nba || sc.nfl ? { game: 23, final: 5, box: 8 } : { box: 0 }) };   // NBA/NFL: longer game (live box / field) + a box-score page
+  const times = { ...CLIP_T, ...(sc.nba || sc.nfl ? { game: 34, final: 5, box: 8 } : { box: 0 }) };   // NBA/NFL: longer game (live box / field) + a box-score page
   // intro: team names as big wordmarks (city + nickname), venue, and for outdoor football the kickoff weather with an animated layer (rain / snow / wind / thunder / cold)
   const pg = REG.pregame[`${ev.sport}:${ev.eventId}`], WE = weatherEffect(ev), w = WE?.w || null, indoor = !!(pg?.indoor || ev.indoor);
   const wind = w ? Math.max(w.gust || 0, w.wind || 0) : 0, cond = String(w?.cond || '');
