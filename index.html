@@ -329,6 +329,9 @@
   .tm-bar i:first-child { padding-left: .55rem; } .tm-bar i:last-child { justify-content: flex-end; padding-right: .55rem; }
   .sb-tm .tm-logo, .sb-teams .tm-logo { margin-right: .1rem; }
   .tk-tm { display: inline-flex; align-items: center; gap: .22rem; } .tk-tm .tm-logo { padding: 1px; }
+  .xk-in { max-width: 760px; } .clip-in canvas.xk-cv { width: 100% !important; height: auto !important; max-height: none !important; aspect-ratio: 16 / 9; border-radius: .6rem; background: #05070d; }
+  .xk-text { width: 100%; min-height: 12.5em; box-sizing: border-box; font: 500 .9rem/1.4 ui-sans-serif, system-ui, sans-serif; background: #0b1220; color: #e2e8f0; border: 1px solid #1f2937; border-radius: .6rem; padding: .6rem .7rem; resize: vertical; }
+  .xk-act { flex-wrap: wrap; gap: .4rem; }
   .wx-panel { border-color: rgba(56,189,248,.35); background: linear-gradient(180deg, rgba(56,189,248,.06), transparent); }
   .wx-chip { font-size: .62rem; font-weight: 800; color: #fbbf24; margin-left: .25rem; }
   .alt-p { position: relative; min-width: 84px; } .alt-p > * { position: relative; }
@@ -3789,6 +3792,7 @@ function gameMarketRows(sim) {
   return rows;
 }
 
+document.addEventListener('click', e => { const b = e.target.closest('[data-xkit]'); if (!b) return; const ev = currentEvent(); const sim = ev && APP.simCache.get(`${ev.sport}:${ev.eventId}`); if (sim) xKitOpen(ev, sim); });
 function renderSummary(sim) {
   const ev = sim.ev, pr = sim.pr, L = sim.P.lines, TP = teamPal(ev);
   const rows = gameMarketRows(sim);
@@ -3830,6 +3834,7 @@ function renderSummary(sim) {
         <div class="xs">Win ${pct(sim.pHome)} · fair <span class="mono">${fmtOdds(toAmerican(sim.pHome))}</span></div></div></div>
     </div>
     <div class="tm-bar" title="Model win %"><i style="width:${(sim.pAway * 100).toFixed(1)}%;background:${TP.a.c};color:${inkOn(TP.a.c)}"><span>${esc(ev.awayAbbr)} ${pct(sim.pAway, 0)}</span></i><i style="width:${(sim.pHome * 100).toFixed(1)}%;background:${TP.h.c};color:${inkOn(TP.h.c)}"><span>${pct(sim.pHome, 0)} ${esc(ev.homeAbbr)}</span></i></div>
+    <div class="row" style="justify-content:flex-end;margin-top:-.1rem"><button type="button" class="btn-soft xs" data-xkit="1" title="Pick card image + post text for X">𝕏 Post kit</button></div>
     <div class="table-wrap"><table>
       <thead><tr><th>Market</th><th>Pick</th>${sortHd('mkts', 'model', 'Model')}<th>Push</th><th>Fair odds</th>${sortHd('mkts', 'price', 'Book')}${sortHd('mkts', 'edge', 'Edge')}${sortHd('mkts', 'ev', 'EV / $1')}<th>Stake</th><th></th></tr></thead>
       <tbody>${sortRows('mkts', rows.map((r, i) => [r, i]), { model: ([r]) => r.pNoPush, price: ([r]) => r.odds == null ? null : payout(r.odds), edge: ([r]) => r.edge, ev: ([r]) => r.ev }).map(([r, i]) => `<tr>
@@ -9457,7 +9462,7 @@ function renderBreakdown(keepAnim) {
   const A = ev.homeAbbr, B = ev.awayAbbr, cfg = SPORTS[ev.sport];
   $('sbBody').innerHTML = `
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">1</span><h3>Matchup ratings</h3><span class="xs muted">the inputs the model uses · <span style="color:${SB_CORAL}">■ ${esc(B)}</span> <span style="color:${SB_TEAL}">■ ${esc(A)}</span></span></div><div id="sbRatings">${sbRatingsHtml(ev, s)}</div></div>
-    <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">2</span><h3>One sample sim</h3><button type="button" class="btn-soft xs" id="sbAgain">${sbTypSport(ev.sport) ? '↻ Replay' : '🎲 Simulate another'}</button>${sbTypSport(ev.sport) ? `<button type="button" class="btn-soft xs" id="sbRoll" title="Play a different one of the sims. 🎬 Export clip blends the game on screen with the model's average">🎲 Another sim</button><button type="button" class="btn-soft xs" id="sbTypBtn" title="Back to the most typical sim">🎯 Typical</button>` : ''}<button type="button" class="btn-soft xs" id="sbClip" title="Make a 9:16 video of this game for TikTok / Reels">🎬 Export clip</button></div>
+    <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">2</span><h3>One sample sim</h3><button type="button" class="btn-soft xs" id="sbAgain">${sbTypSport(ev.sport) ? '↻ Replay' : '🎲 Simulate another'}</button>${sbTypSport(ev.sport) ? `<button type="button" class="btn-soft xs" id="sbRoll" title="Play a different one of the sims. 🎬 Export clip blends the game on screen with the model's average">🎲 Another sim</button><button type="button" class="btn-soft xs" id="sbTypBtn" title="Back to the most typical sim">🎯 Typical</button>` : ''}<button type="button" class="btn-soft xs" id="sbClip" title="Make a 9:16 video of this game">🎬 Export clip</button><button type="button" class="btn-soft xs" id="sbXkit" title="Pick card image + post text for X">𝕏 Post kit</button></div>
       <div id="sbBroad"></div><p class="sb-cap">One game proves nothing.</p></div>
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">3</span><h3>Every sim, by final margin</h3><button type="button" class="btn-soft xs" id="sbReplay">↻ Replay</button></div><div id="sbHist"></div></div>
     <div class="card stack sb-sec"><div class="sb-h"><span class="sb-n">4</span><h3>Results</h3></div><div id="sbCards">${sbCardsHtml(ev, s)}</div></div>
@@ -11157,12 +11162,14 @@ function teamCol(cols, skipFirst) {
 }
 const inkOn = hex => relLum(hx2rgb(hex) || [0, 0, 0]) > 0.3 ? '#0b1220' : '#f8fafc';   // label color on a team-colored bar
 const tmVars = P => `--c1:${P.c};--c2:${P.c2};--r1:${P.raw};--r2:${P.raw2};--ink:${inkOn(P.raw)};--ink2:${inkOn(P.raw2)}`;   // CSS vars for a team box
+// two colors clash only if they're close AND (for colored ones) the same hue family: Cowboys blue vs Eagles midnight green is fine
+const palClash = (x, y) => { if (colDist(x, y) >= 55) return false; if (achro(x) || achro(y)) return true; const d = Math.abs(rgb2hsl(x)[0] - rgb2hsl(y)[0]); return Math.min(d, 360 - d) < 15; };
 const PAL_MEMO = new Map();
 function teamPal(ev) {
   const k = `${ev.eventId}|${ev.awayColors}|${ev.homeColors}`; if (PAL_MEMO.has(k)) return PAL_MEMO.get(k);
   const a0 = teamCol(ev.awayColors) || hx2rgb('#fb7c6b'), h0 = teamCol(ev.homeColors) || hx2rgb('#2dd4bf');
   let a = readable(a0), h = readable(h0), hb = h0;
-  if (colDist(a, h) < 55) { const alt = teamCol(ev.homeColors, true); if (alt && colDist(a, readable(alt)) >= 55) { hb = alt; h = readable(alt); } else { hb = [226, 232, 240]; h = hb; } }
+  if (palClash(a, h)) { const alt = teamCol(ev.homeColors, true); if (alt && !palClash(a, readable(alt))) { hb = alt; h = readable(alt); } else { hb = [226, 232, 240]; h = hb; } }
   // second color = the team's other main color (raw for the header band stripe, brightened for outlines); white when missing
   const second = (cols, main) => { const cs = (cols || []).map(hx2rgb).filter(Boolean); const o = cs.find(c => colDist(c, main) > 40) || [255, 255, 255]; return o; };
   const a2 = second(ev.awayColors, a0), h2 = hb === h0 ? second(ev.homeColors, h0) : h0;
@@ -12094,6 +12101,116 @@ function clipMime() {
   const c = ['video/mp4;codecs=avc1.42E01F', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
   return typeof MediaRecorder !== 'undefined' ? c.find(m => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } }) || '' : '';
 }
+// ---- 𝕏 Post kit (owner, Nov 2026: moving from TikTok to X) -------------------------------------------------------
+// A 1200×675 (16:9, X's best single-image size) pick card + ready-to-paste post text that fits X's 280 weighted
+// characters (emoji = 2). Opens from the Simulator (𝕏 Post kit) and from Sim Breakdown next to Export clip. 0 credits.
+// The model numbers come from the sims; the book's line is only shown next to them (never used by the model).
+function xLen(str) {   // X's weighted length: most Latin/punctuation = 1, emoji and CJK = 2 (twitter-text rules, simplified)
+  const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? [...new Intl.Segmenter().segment(str)].map(x => x.segment) : [...str];
+  let n = 0; for (const g of seg) { if (/\p{Extended_Pictographic}/u.test(g)) { n += 2; continue; }
+    for (const ch of g) { const c = ch.codePointAt(0); n += (c <= 4351 || (c >= 8192 && c <= 8205) || (c >= 8208 && c <= 8223) || (c >= 8242 && c <= 8247)) ? 1 : 2; } }
+  return n;
+}
+const signedLine = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v * 2) / 2).toFixed(1).replace(/\.0$/, '');
+function xKitData(ev, s) {
+  const M = clipModeScore({ s }), live = APP.simCache.get(`${ev.sport}:${ev.eventId}`), L = live?.P?.lines || s.P?.lines || {};
+  const N = clipNames({ ev }), P = teamPal(ev), mar = s.avgHome - s.avgAway, tot = s.avgHome + s.avgAway;
+  const fav = s.pHome >= s.pAway ? { ab: ev.homeAbbr, nick: N.nh, p: s.pHome, c: P.h.c } : { ab: ev.awayAbbr, nick: N.na, p: s.pAway, c: P.a.c };
+  const favMar = s.pHome >= s.pAway ? mar : -mar;
+  const W = weatherEffect(ev), pg = REG.pregame[`${ev.sport}:${ev.eventId}`], w = W?.w, indoor = !!(pg?.indoor || ev.indoor);
+  const wx = ['NFL', 'CFB'].includes(ev.sport) && !indoor && w ? { inPlay: W.pass < 0.99, text: [w.temp != null ? `${Math.round(w.temp)}°F` : '', w.cond || '', Math.max(w.gust || 0, w.wind || 0) ? `wind ${Math.round(Math.max(w.gust || 0, w.wind || 0))} mph` : ''].filter(Boolean).join(', ') } : null;
+  return { ev, s, M, L, N, P, mar, tot, fav, favMar, wx, venue: ev.venue || '' };
+}
+function xPostText(K) {
+  const { ev, s, M, L, N, fav, favMar, tot, wx } = K, sp = ev.sport, isPts = !['NHL', 'MLB', 'EPL', 'MLS'].includes(sp);
+  const score = s.pHome >= s.pAway ? `${ev.homeAbbr} ${M.h}–${M.a} ${ev.awayAbbr}` : `${ev.awayAbbr} ${M.a}–${M.h} ${ev.homeAbbr}`;
+  const lines = [
+    `🎰 Ran ${N.na[0] + N.na.slice(1).toLowerCase()} @ ${N.nh[0] + N.nh.slice(1).toLowerCase()} ${s.n.toLocaleString()} times.`,
+    '',
+    `Most likely final: ${score}`,
+    `${fav.nick[0] + fav.nick.slice(1).toLowerCase()} win ${Math.round(fav.p * 100)}% (fair ${fmtOdds(toAmerican(fav.p))})`,
+    `📊 Model: ${fav.ab} ${signedLine(-Math.abs(favMar))}${isPts ? '' : ' goals'} · total ${(Math.round(tot * 2) / 2).toFixed(1)}`,
+  ];
+  const book = L.spread != null || L.total != null ? `📖 Book: ${L.spread != null ? `${ev.homeAbbr} ${signedLine(L.spread)}` : ''}${L.spread != null && L.total != null ? ' · ' : ''}${L.total != null ? `O/U ${L.total}` : ''}` : '';
+  const wxl = wx ? `${wx.inPlay ? '🌧️' : '🌤️'} ${wx.text}` : '';
+  const tail = ['', 'Who you got? 👇', `#${sp} #${ev.awayAbbr}vs${ev.homeAbbr}`];
+  // drop optional lines until it fits 280 (weather, then the book's line)
+  for (const extra of [[book, wxl], [book], []]) { const t = [...lines, ...extra.filter(Boolean), ...tail].join('\n'); if (xLen(t) <= 280) return t; }
+  return [...lines, ...tail].join('\n');
+}
+function xCardDraw(X, K) {
+  const W = 1200, H = 675, { ev, s, M, L, N, P, mar, tot, fav, wx, venue } = K, cA = P.a.c, cH = P.h.c, F = CLIP_FONT;
+  const txt = (str, x, y, size, weight = 700, color = '#f1f5f9', align = 'left', maxW = 0) => { let sz = size; X.font = `${weight} ${sz}px ${F}`; if (maxW) while (sz > 10 && X.measureText(str).width > maxW) { sz -= 1; X.font = `${weight} ${sz}px ${F}`; } X.fillStyle = color; X.textAlign = align; X.fillText(str, x, y); X.textAlign = 'left'; };
+  const rr = (x, y, w, h, r) => { X.beginPath(); X.moveTo(x + r, y); X.arcTo(x + w, y, x + w, y + h, r); X.arcTo(x + w, y + h, x, y + h, r); X.arcTo(x, y + h, x, y, r); X.arcTo(x, y, x + w, y, r); X.closePath(); };
+  const g = X.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0b1222'); g.addColorStop(1, '#05070d'); X.fillStyle = g; X.fillRect(0, 0, W, H);
+  X.save(); X.globalAlpha = 0.2; X.fillStyle = cA; X.beginPath(); X.moveTo(0, 0); X.lineTo(W * 0.56, 0); X.lineTo(W * 0.44, H); X.lineTo(0, H); X.fill();
+  X.fillStyle = cH; X.beginPath(); X.moveTo(W, 0); X.lineTo(W * 0.56, 0); X.lineTo(W * 0.44, H); X.lineTo(W, H); X.fill(); X.restore();
+  X.fillStyle = 'rgba(5,7,13,.35)'; X.fillRect(0, 0, W, H);
+  // header
+  if (CLIP.logo?.complete && CLIP.logo.naturalWidth) X.drawImage(CLIP.logo, 32, 24, 44, 44);
+  txt('ModelCitizens', 86, 56, 26, 800);
+  const when = ev.start ? new Date(ev.start).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  txt(`${ev.sport} · ${when}`, W - 32, 56, 22, 800, '#facc15', 'right');
+  // team wordmarks + win %
+  const side = (loc, nick, col, col2, cx, p) => {
+    X.font = `400 96px ${CLIP_DISPLAY}`; let sz = 96; while (sz > 40 && X.measureText(nick).width > 470) { sz -= 4; X.font = `400 ${sz}px ${CLIP_DISPLAY}`; }
+    txt(String(loc || '').toUpperCase(), cx, 128, 22, 800, '#cbd5e1', 'center', 480);
+    clipWord(X, nick, cx, 128 + 12 + sz * 0.78, sz, 480, col, col2, 0.1);
+    X.font = `400 64px ${CLIP_DISPLAY}`; X.textAlign = 'center'; X.lineWidth = 7; X.strokeStyle = '#05070d'; X.lineJoin = 'round';
+    const pc = `${Math.round(p * 100)}%`; X.strokeText(pc, cx, 300); X.fillStyle = col; X.fillText(pc, cx, 300); X.textAlign = 'left';
+    txt('TO WIN', cx, 326, 18, 900, '#94a3b8', 'center'); };
+  side(N.la, N.na, cA, P.a.c2, W * 0.25, s.pAway); side(N.lh, N.nh, cH, P.h.c2, W * 0.75, s.pHome);
+  X.beginPath(); X.arc(W / 2, 200, 30, 0, Math.PI * 2); X.fillStyle = '#0f172a'; X.fill(); X.lineWidth = 3; X.strokeStyle = '#475569'; X.stroke(); txt('@', W / 2, 211, 30, 900, '#e2e8f0', 'center');
+  // most likely final
+  rr(W / 2 - 300, 350, 600, 150, 24); X.fillStyle = 'rgba(15,23,42,.88)'; X.fill(); X.lineWidth = 3; const gb = X.createLinearGradient(W / 2 - 300, 0, W / 2 + 300, 0); gb.addColorStop(0, cA); gb.addColorStop(1, cH); X.strokeStyle = gb; X.stroke();
+  txt(`MOST LIKELY FINAL · ${s.n.toLocaleString()} SIMS`, W / 2, 382, 18, 900, '#facc15', 'center');
+  X.font = `400 96px ${CLIP_DISPLAY}`; X.textAlign = 'center'; X.lineWidth = 7; X.strokeStyle = '#05070d';
+  const sc = (str, x, col) => { X.strokeText(str, x, 482); X.fillStyle = col; X.fillText(str, x, 482); };
+  sc(String(M.a), W / 2 - 110, cA); sc('–', W / 2, '#e2e8f0'); sc(String(M.h), W / 2 + 110, cH); X.textAlign = 'left';
+  txt(ev.awayAbbr, W / 2 - 230, 450, 26, 900, cA, 'center'); txt(ev.homeAbbr, W / 2 + 230, 450, 26, 900, cH, 'center');
+  // win % bar
+  const by = 528, bw = W - 160; rr(80, by, bw, 26, 13); X.fillStyle = '#111827'; X.fill(); X.save(); rr(80, by, bw, 26, 13); X.clip();
+  X.fillStyle = cA; X.fillRect(80, by, bw * s.pAway, 26); X.fillStyle = cH; X.fillRect(80 + bw * s.pAway, by, bw * (1 - s.pAway), 26); X.restore();
+  // model numbers (+ book shown next to them, display only)
+  const favAb = s.pHome >= s.pAway ? ev.homeAbbr : ev.awayAbbr, favM = Math.abs(mar);
+  const chips = [`Model: ${favAb} ${signedLine(-favM)}`, `Model total ${(Math.round(tot * 2) / 2).toFixed(1)}`];
+  if (L.spread != null || L.total != null) chips.push(`Book: ${L.spread != null ? `${ev.homeAbbr} ${signedLine(L.spread)}` : ''}${L.spread != null && L.total != null ? ' · ' : ''}${L.total != null ? `O/U ${L.total}` : ''}`);
+  X.font = `800 20px ${F}`; let x = 0; const ws = chips.map(c => X.measureText(c).width + 36), tw = ws.reduce((a, b) => a + b, 0) + (ws.length - 1) * 14; x = (W - tw) / 2;
+  chips.forEach((c, i) => { rr(x, 576, ws[i], 40, 20); X.fillStyle = i === 2 ? 'rgba(148,163,184,.14)' : 'rgba(52,211,153,.14)'; X.fill(); txt(c, x + ws[i] / 2, 603, 20, 800, i === 2 ? '#cbd5e1' : '#6ee7b7', 'center'); x += ws[i] + 14; });
+  // venue / weather + footer
+  const foot = [venue ? `📍 ${venue}` : '', wx ? `${wx.inPlay ? '🌧️' : '🌤️'} ${wx.text}${wx.inPlay ? ' · weather game' : ''}` : ''].filter(Boolean).join('   ');
+  if (foot) txt(foot, W / 2, 646, 18, 700, wx?.inPlay ? '#fbbf24' : '#94a3b8', 'center', W - 80);
+  txt('analytics, not betting advice', W - 24, H - 10, 13, 600, '#475569', 'right');
+}
+function xKitOpen(ev, s) {
+  if (!ev || !s || document.getElementById('xKitModal')) return;
+  if (!CLIP.logo) { CLIP.logo = new Image(); CLIP.logo.src = 'img/logo-192.png'; }
+  const K = xKitData(ev, s), text = xPostText(K);
+  const box = document.createElement('div'); box.className = 'clip-modal'; box.id = 'xKitModal';
+  box.innerHTML = `<div class="clip-in xk-in"><div class="clip-hd"><b>𝕏 Post kit</b><span class="xs muted">${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)} · image 1200×675 + post text</span><button type="button" class="sgp-x" id="xkClose" aria-label="Close">✕</button></div>
+    <canvas id="xkCv" width="1200" height="675" class="xk-cv"></canvas>
+    <textarea id="xkText" class="xk-text" rows="9" spellcheck="false">${esc(text)}</textarea>
+    <div class="row between xs"><span id="xkCount" class="muted"></span><span class="muted">Edit the text freely; X counts emoji as 2.</span></div>
+    <div class="clip-act xk-act"><button type="button" class="btn-go xs" id="xkShare">📤 Share image + text</button><button type="button" class="btn-soft xs" id="xkDl">⬇ Download image</button>
+      <button type="button" class="btn-soft xs" id="xkCopy">📋 Copy text</button><button type="button" class="btn-soft xs" id="xkX">𝕏 Open X with this text</button></div>
+    <div class="xs muted">On a phone, <b>Share</b> sends the image and text to the X app together. On a computer: download the image, then <b>Open X</b> (text filled in) and attach it.</div></div>`;
+  document.body.appendChild(box);
+  const cv = box.querySelector('#xkCv'), X = cv.getContext('2d'), ta = box.querySelector('#xkText');
+  const draw = () => xCardDraw(X, K); draw(); clipFonts().then(draw); if (CLIP.logo && !CLIP.logo.complete) CLIP.logo.onload = draw;
+  const count = () => { const n = xLen(ta.value), el = box.querySelector('#xkCount'); el.textContent = `${n} / 280`; el.className = n > 280 ? 'red b' : 'muted'; }; count(); ta.addEventListener('input', count);
+  const name = `${ev.awayAbbr}-at-${ev.homeAbbr}-model.png`;
+  const blob = () => new Promise(r => cv.toBlob(r, 'image/png'));
+  const flash = (b, msg) => { const o = b.textContent; b.textContent = msg; setTimeout(() => (b.textContent = o), 1400); };
+  box.querySelector('#xkClose').addEventListener('click', () => box.remove());
+  box.addEventListener('click', e => { if (e.target === box) box.remove(); });
+  box.querySelector('#xkDl').addEventListener('click', async () => { const b = await blob(), u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 4000); });
+  box.querySelector('#xkCopy').addEventListener('click', async e => { try { await navigator.clipboard.writeText(ta.value); flash(e.target, '✓ Copied'); } catch { ta.select(); document.execCommand?.('copy'); flash(e.target, '✓ Copied'); } });
+  box.querySelector('#xkX').addEventListener('click', () => window.open(`https://x.com/intent/post?text=${encodeURIComponent(ta.value)}`, '_blank', 'noopener'));
+  box.querySelector('#xkShare').addEventListener('click', async e => {
+    const b = await blob(), file = typeof File !== 'undefined' ? new File([b], name, { type: 'image/png' }) : null;
+    if (file && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text: ta.value }); } catch {} }
+    else { box.querySelector('#xkDl').click(); try { await navigator.clipboard.writeText(ta.value); } catch {} flash(e.target, '✓ Image saved, text copied'); } });
+}
 function clipOpen() {
   const ev = sbEvent(), s = SB.sim; if (!ev || !s || CLIP.busy) return;
   if (!CLIP.logo) { CLIP.logo = new Image(); CLIP.logo.src = 'img/logo-192.png'; }
@@ -12144,6 +12261,7 @@ function sbInit() {
     const g = e.target.closest('[data-sbev]');
     if (g) { SB.eid = g.dataset.sbev; APP.eventId = SB.eid; renderBreakdown(); return; }
     if (e.target.closest('#sbClip')) { clipOpen(); return; }
+    if (e.target.closest('#sbXkit')) { xKitOpen(sbEvent(), SB.sim); return; }
     if (e.target.closest('#sbAgain')) { const ev = sbEvent(); if (ev && !sbTypSport(ev.sport)) SB.pick++; if (ev && SB.sim) sbBroadcast(ev, SB.sim); return; }   // NBA/NFL: Replay = same sim
     if (e.target.closest('#sbRoll')) { SB.pick++; const ev = sbEvent(); if (ev && SB.sim) sbBroadcast(ev, SB.sim); return; }
     if (e.target.closest('#sbTypBtn')) { SB.pick = 0; const ev = sbEvent(); if (ev && SB.sim) sbBroadcast(ev, SB.sim); return; }
