@@ -11501,7 +11501,7 @@ function clipWeather(X, D, t, W, H) {
 // ---- 🎣 Alternative video openings (owner, Nov 2026: TikTok asked for a more visually dynamic hook to stop the scroll).
 // Picked in the video panel (`STORE.clipHook`): classic (team wordmarks + venue + counter) · slam · clash · slot.
 // All three put motion on screen in the first 0.3 s and land the model's answer inside the first 2 s.
-const CLIP_HOOK_NAMES = { classic: '🎬 Classic', slam: '💥 Score slam', clash: '⚔️ Versus clash', slot: '🎰 Sim slot machine' };
+const CLIP_HOOK_NAMES = { classic: '🎬 Classic', slam: '💥 Score slam', clash: '⚔️ Versus clash', slot: '🎰 Slot machine + names (default)' };
 // Anton nickname wordmark: team color, black outline, 3-D shadow in the 2nd color, forward lean
 function clipWord(X, N, x, y, size, maxW, col, col2, lean = 0.12) {
   let sz = size; X.font = `400 ${sz}px ${CLIP_DISPLAY}`; while (sz > 50 && X.measureText(N).width > maxW) { sz -= 6; X.font = `400 ${sz}px ${CLIP_DISPLAY}`; }
@@ -11585,32 +11585,55 @@ const CLIP_HOOKS = {
     clipFooterInfo(X, D, t, K, 1680, 2.5);
     X.restore(); flashAt(X, t, [hit], W, H);
   },
-  // 🎰 reels of real sim scores spin like a slot machine, then lock on the most likely score
+  // 🎰 owner's pick (Nov 2026): the classic opening's team sweep + city/nickname wordmarks on top, the slot machine of real
+  // sim scores below (spinning from frame 0), locking on the most likely final, then the win % pill and the venue/weather card
   slot(X, D, t, K) {
-    const { W, H, txt, eo, cA, cH, A, Hm, fav } = K, s = D.s, M = clipModeScore(D), N = clipNames(D), stop = [1.25, 1.55], [sx, sy] = shakeAt(t, [stop[1]], 18);
+    const { W, H, txt, eo, cA, cH, A, Hm, fav, when } = K, s = D.s, M = clipModeScore(D), N = clipNames(D), stop = [1.7, 2.05], [sx, sy] = shakeAt(t, [stop[1]], 18);
+    // team-colored diagonal halves sweep in (classic)
+    const sw = eo(t / 0.7);
+    X.save(); X.globalAlpha = 0.22; X.fillStyle = cA; X.beginPath(); X.moveTo(0, 0); X.lineTo(W * 1.25 * sw, 0); X.lineTo(W * 0.15 * sw, H * 0.4); X.lineTo(0, H * 0.4); X.closePath(); X.fill();
+    X.fillStyle = cH; X.beginPath(); X.moveTo(W, H * 0.04); X.lineTo(W, H * 0.4); X.lineTo(W - W * 1.25 * sw, H * 0.4); X.lineTo(W - W * 0.15 * sw, H * 0.04); X.closePath(); X.fill(); X.restore();
     X.save(); X.translate(sx, sy);
     clipWeather(X, D, t, W, H);
-    const simNo = Math.min(s.n, Math.round(s.n * Math.min(1, t / 1.55)));
-    txt(`SIM #${simNo.toLocaleString()}`, W / 2, 300, 54, 900, '#facc15', 'center');
-    // machine frame
-    const fx = 90, fy = 400, fw = W - 180, fh = 620; K.rr(fx, fy, fw, fh, 40); X.fillStyle = '#0b1220'; X.fill(); X.lineWidth = 10;
+    X.globalAlpha = eo(t / 0.3); txt(when.toUpperCase(), W / 2, 200, 30, 800, '#facc15', 'center'); X.globalAlpha = 1;
+    // city + nickname wordmarks slide in from each side (classic look, a bit smaller to make room for the machine)
+    const word = (loc, nick, col, col2, y, fromLeft, delay) => {
+      const e = eo((t - delay) / 0.6); if (e <= 0) return; X.save(); X.globalAlpha = e; X.translate((fromLeft ? -1 : 1) * (1 - e) * (W + 200), 0);
+      X.font = `400 140px ${CLIP_DISPLAY}`; let sz = 140; while (sz > 60 && X.measureText(nick).width > W - 140) { sz -= 6; X.font = `400 ${sz}px ${CLIP_DISPLAY}`; }
+      const capH = X.measureText(nick).actualBoundingBoxAscent || sz * 0.75;
+      txt(String(loc || '').toUpperCase(), W / 2, y - capH - 16, 32, 800, '#cbd5e1', 'center', W - 160);
+      clipWord(X, nick, W / 2, y, sz, W - 140, col, col2);
+      const uw = Math.min(W - 160, X.measureText(nick).width) * eo((t - delay - 0.35) / 0.4); X.fillStyle = col; X.fillRect(W / 2 - uw / 2, y + 22, uw, 7); X.fillStyle = col2; X.fillRect(W / 2 - uw / 2, y + 33, uw, 4);
+      X.restore(); };
+    word(N.la, N.na, cA, D.colA2 || '#fff', 400, true, 0.05);
+    const vs = eo((t - 0.45) / 0.3); X.globalAlpha = vs; X.beginPath(); X.arc(W / 2, 478, 38, 0, Math.PI * 2); X.fillStyle = '#0f172a'; X.fill(); X.lineWidth = 3; X.strokeStyle = '#475569'; X.stroke();
+    txt('@', W / 2, 492, 40, 900, '#e2e8f0', 'center'); X.globalAlpha = 1;
+    word(N.lh, N.nh, cH, D.colH2 || '#fff', 680, false, 0.25);
+    // the machine
+    const simNo = Math.min(s.n, Math.round(s.n * Math.min(1, t / stop[1])));
+    txt(`SIM #${simNo.toLocaleString()}`, W / 2, 800, 48, 900, '#facc15', 'center');
+    const fx = 110, fy = 830, fw = W - 220, fh = 440; K.rr(fx, fy, fw, fh, 36); X.fillStyle = '#0b1220'; X.fill(); X.lineWidth = 10;
     const gr = X.createLinearGradient(fx, 0, fx + fw, 0); gr.addColorStop(0, cA); gr.addColorStop(1, cH); X.strokeStyle = gr; X.stroke();
     const reel = (cx, col, stopAt, final, arr, ab) => {
-      X.save(); K.rr(cx - 190, fy + 40, 380, fh - 80, 26); X.clip(); X.fillStyle = '#111827'; X.fillRect(cx - 190, fy + 40, 380, fh - 80);
-      const rowH = 180, mid = fy + fh / 2 + 60;
-      if (t < stopAt) { const off = (t * 2600) % rowH; for (let j = -2; j <= 3; j++) { const i = (Math.floor(t * 2600 / rowH) * 13 + j * 7919) % s.n, y = mid + j * rowH + off - rowH;
-          X.globalAlpha = 0.55; X.font = `400 150px ${CLIP_DISPLAY}`; X.textAlign = 'center'; X.fillStyle = col; X.fillText(String(arr[(i + s.n) % s.n]), cx, y); } X.globalAlpha = 1; }
-      else { const e = easeBack((t - stopAt) / 0.25), y = mid - 40 * (1 - e); X.font = `400 200px ${CLIP_DISPLAY}`; X.textAlign = 'center'; X.lineWidth = 12; X.strokeStyle = '#05070d'; X.strokeText(String(final), cx, y); X.fillStyle = col; X.fillText(String(final), cx, y); }
-      X.restore(); txt(ab, cx, fy + fh + 64, 44, 900, col, 'center'); };
-    reel(W / 2 - 205, cA, stop[0], M.a, s.simA, A); reel(W / 2 + 205, cH, stop[1], M.h, s.simH, Hm);
-    // payline
-    X.fillStyle = 'rgba(250,204,21,.9)'; X.fillRect(fx + 20, fy + fh / 2 - 4, 14, 8); X.fillRect(fx + fw - 34, fy + fh / 2 - 4, 14, 8);
+      X.save(); K.rr(cx - 175, fy + 30, 350, fh - 60, 24); X.clip(); X.fillStyle = '#111827'; X.fillRect(cx - 175, fy + 30, 350, fh - 60);
+      const rowH = 150, mid = fy + fh / 2 + 52;
+      if (t < stopAt) { const off = (t * 2400) % rowH; for (let j = -2; j <= 3; j++) { const i = (Math.floor(t * 2400 / rowH) * 13 + j * 7919) % s.n, y = mid + j * rowH + off - rowH;
+          X.globalAlpha = 0.55; X.font = `400 124px ${CLIP_DISPLAY}`; X.textAlign = 'center'; X.fillStyle = col; X.fillText(String(arr[(i + s.n) % s.n]), cx, y); } X.globalAlpha = 1; }
+      else { const e = easeBack((t - stopAt) / 0.25), y = mid - 34 * (1 - e); X.font = `400 172px ${CLIP_DISPLAY}`; X.textAlign = 'center'; X.lineWidth = 12; X.strokeStyle = '#05070d'; X.strokeText(String(final), cx, y); X.fillStyle = col; X.fillText(String(final), cx, y); }
+      X.textAlign = 'left'; X.restore();
+      K.rr(cx - 60, fy + fh - 22, 120, 44, 22); X.fillStyle = col; X.fill(); txt(ab, cx, fy + fh + 11, 28, 900, inkOn(col), 'center'); };
+    reel(W / 2 - 190, cA, stop[0], M.a, s.simA, A); reel(W / 2 + 190, cH, stop[1], M.h, s.simH, Hm);
+    X.fillStyle = 'rgba(250,204,21,.9)'; X.fillRect(fx + 18, fy + fh / 2 - 4, 14, 8); X.fillRect(fx + fw - 32, fy + fh / 2 - 4, 14, 8);
     if (t >= stop[1]) { const k = eo((t - stop[1]) / 0.35); X.globalAlpha = k;
-      txt('MOST LIKELY FINAL', W / 2, 1180, 46, 900, '#f8fafc', 'center');
-      clipWord(X, N.na, W * 0.27, 1330, 104, W * 0.42, cA, D.colA2 || '#fff', 0.1); txt('@', W / 2, 1318, 40, 900, '#94a3b8', 'center'); clipWord(X, N.nh, W * 0.73, 1330, 104, W * 0.42, cH, D.colH2 || '#fff', 0.1);
-      const k2 = eo((t - 2.2) / 0.35); X.globalAlpha = k2; K.rr(W / 2 - 330, 1400, 660, 92, 46); X.fillStyle = fav.c; X.fill();
-      txt(`${fav.ab} WINS ${Math.round(fav.p * 100)}% OF ${s.n.toLocaleString()} SIMS`, W / 2, 1460, 36, 900, inkOn(fav.c), 'center', 620); X.globalAlpha = 1; }
-    clipFooterInfo(X, D, t, K, 1610, 2.7);
+      txt('MOST LIKELY FINAL', W / 2, 1365, 44, 900, '#f8fafc', 'center');
+      const k2 = eo((t - stop[1] - 0.45) / 0.35); X.globalAlpha = k2; K.rr(W / 2 - 340, 1398, 680, 90, 45); X.fillStyle = fav.c; X.fill();
+      txt(`${fav.ab} WINS ${Math.round(fav.p * 100)}% OF ${s.n.toLocaleString()} SIMS`, W / 2, 1457, 36, 900, inkOn(fav.c), 'center', 640); X.globalAlpha = 1; }
+    // venue + weather card (classic)
+    const vk = eo((t - 2.9) / 0.45);
+    if ((D.venue || D.wx) && vk > 0) { X.globalAlpha = vk; const y0 = 1540, hh = D.wx ? 140 : 84; K.card(90, y0, W - 180, hh);
+      txt(`📍 ${D.venue || 'Venue TBA'}`, W / 2, y0 + 54, 32, 800, '#e2e8f0', 'center', W - 240);
+      if (D.wx) { const icon = D.wx.indoor ? '🏟️' : D.wx.thunder ? '⛈️' : D.wx.snow ? '❄️' : D.wx.rain ? '🌧️' : D.wx.windy ? '🌬️' : D.wx.cold ? '🥶' : '⛅';
+        txt(`${icon} ${D.wx.text}${D.wx.inPlay ? '  ·  WEATHER GAME' : ''}`, W / 2, y0 + 104, 30, 800, D.wx.inPlay ? '#fbbf24' : '#94a3b8', 'center', W - 240); } X.globalAlpha = 1; }
     X.restore(); flashAt(X, t, [stop[1]], W, H, '250,204,21');
   },
 };
@@ -11633,7 +11656,7 @@ function clipDraw(X, D, t) {
   txt('Simulation by ModelCitizenApp · analytics, not betting advice', W / 2, H - 34, 22, 600, '#64748b', 'center');
   const TT = D.times || CLIP_T, T0 = TT.hook, T1 = T0 + TT.model, T2 = T1 + TT.dist, T3 = T2 + TT.game, T4 = T3 + TT.final, fav = s.pHome >= s.pAway ? { ab: Hm, p: s.pHome, c: cH } : { ab: A, p: s.pAway, c: cA };
   const when = ev.start ? new Date(ev.start).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' }) : '';
-  const HS = D.hookStyle || STORE.clipHook || 'classic';
+  const HS = D.hookStyle || STORE.clipHook || 'slot';   // owner's pick (Nov 2026): slot machine + classic names
   if (t < T0 && HS !== 'classic' && CLIP_HOOKS[HS]) { CLIP_HOOKS[HS](X, D, t, { W, H, txt, rr, card, eo, clamp01, cA, cH, A, Hm, when, fav, T0 }); return; }
   if (t < T0) {   // ---- hook: logos front and center, venue + weather, then the sim count
     const u = t / T0, k = eo(u * 2.2);
@@ -12079,7 +12102,7 @@ function clipOpen() {
   box.innerHTML = `<div class="clip-in"><div class="clip-hd"><b>🎬 Export clip</b><span class="xs muted">${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)} · ${Math.round(total)} s · 1080×1920</span><button type="button" class="sgp-x" id="clipClose" aria-label="Close">✕</button></div>
     <canvas id="clipCv" width="${CLIP_W}" height="${CLIP_H}"></canvas>
     <div class="clip-bar"><i id="clipProg"></i></div>
-    <div class="clip-act"><label class="xs muted">Opening <select id="clipHook" class="xs">${Object.entries(CLIP_HOOK_NAMES).map(([k, v]) => `<option value="${k}"${(STORE.clipHook || 'classic') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label><button type="button" class="btn-soft xs" id="clipPlay">▶ Preview</button><button type="button" class="btn-go xs" id="clipRec" ${mime ? '' : 'disabled'}>⏺ Record video</button><span class="xs muted" id="clipMsg">${mime ? `Recording plays the clip once in real time (${Math.round(total)} s). Keep this tab open.` : "This browser can't record video. Try Chrome, Edge or Safari."}</span></div>
+    <div class="clip-act"><label class="xs muted">Opening <select id="clipHook" class="xs">${Object.entries(CLIP_HOOK_NAMES).map(([k, v]) => `<option value="${k}"${(STORE.clipHook || 'slot') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label><button type="button" class="btn-soft xs" id="clipPlay">▶ Preview</button><button type="button" class="btn-go xs" id="clipRec" ${mime ? '' : 'disabled'}>⏺ Record video</button><span class="xs muted" id="clipMsg">${mime ? `Recording plays the clip once in real time (${Math.round(total)} s). Keep this tab open.` : "This browser can't record video. Try Chrome, Edge or Safari."}</span></div>
     <div class="clip-out" id="clipOut"></div></div>`;
   document.body.appendChild(box);
   const cv = box.querySelector('#clipCv'), X = cv.getContext('2d');
