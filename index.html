@@ -1625,6 +1625,7 @@ async function fetchSchedule(sport) {
       awayName: away.team.displayName || awayAbbr, homeName: home.team.displayName || homeAbbr,
       awayColors: [away.team.color, away.team.alternateColor].filter(Boolean), homeColors: [home.team.color, home.team.alternateColor].filter(Boolean),
       awayLogo: away.team.logo || away.team.logos?.[0]?.href || '', homeLogo: home.team.logo || home.team.logos?.[0]?.href || '',
+      awayLoc: away.team.location || '', homeLoc: home.team.location || '', awayNick: away.team.name || '', homeNick: home.team.name || '',
       awayScore: num(away.score), homeScore: num(home.score),
       odds: parseOdds(sport, comp, awayAbbr, homeAbbr)
     });
@@ -11093,6 +11094,22 @@ function sgpAddLeg(l) {
    ===================================================================== */
 const CLIP = { busy: false, rec: null, raf: 0 };
 const CLIP_W = 1080, CLIP_H = 1920, CLIP_FONT = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif";
+// heavy condensed sports font for the team names in the intro (Anton from Google Fonts; condensed system fonts as backup)
+const CLIP_DISPLAY = "Anton, 'Bebas Neue', Impact, 'Avenir Next Condensed', 'Helvetica Neue Condensed Black', 'Arial Narrow', sans-serif";
+function clipFonts() {
+  if (CLIP.fontReq) return CLIP.fontReq;
+  const css = new Promise(res => { try { const l = document.createElement('link'); l.rel = 'stylesheet'; l.dataset.clipfont = '1'; l.href = 'https://fonts.googleapis.com/css2?family=Anton&display=swap';
+    l.onload = res; l.onerror = res; setTimeout(res, 4000); document.head.appendChild(l); } catch { res(); } });   // the font file can only be fetched once its stylesheet is in
+  CLIP.fontReq = css.then(() => document.fonts?.load ? document.fonts.load("400 120px Anton").catch(() => null) : null).then(() => { if (CLIP.redraw) CLIP.redraw(); });
+  return CLIP.fontReq;
+}
+// split a team into city + nickname ("Dallas" / "Cowboys"); ESPN gives both, else the last word of the full name
+function teamWords(name, loc, nick) {
+  if (nick && loc) return [loc, nick];
+  const w = String(name || '').trim().split(/\s+/); if (w.length < 2) return ['', w[0] || ''];
+  const two = /^(trail blazers|red sox|white sox|blue jays|golden knights|maple leafs|red wings|blue jackets)$/i.test(w.slice(-2).join(' '));
+  return two ? [w.slice(0, -2).join(' '), w.slice(-2).join(' ')] : [w.slice(0, -1).join(' '), w[w.length - 1]];
+}
 const CLIP_T = { hook: 5.0, model: 5.0, dist: 3.6, game: 20, final: 6.4 };   // hook longer (logos + venue/weather intro, Nov 2026), same total
 // a team color that reads on a dark background (ESPN colors, else the app's coral / teal)
 // ---- 🎨 Team colors + logos (owner, Nov 2026: Simulator / Sim Breakdown / clips use each team's real colors) -------
@@ -11429,16 +11446,14 @@ function clipData(ev, s) {
     else if (ev.sport === 'NBA' || ev.sport === 'CBB') { const r = (s.players || []).filter(x => x.market === 'nba_pts' && x.status !== 'out').sort((a, b) => b.mean - a.mean).slice(0, 3); if (r.length) stars = { title: 'TOP PROJECTED SCORERS', rows: r.map(x => [x.name, x.team, `${x.mean.toFixed(1)} pts`]) }; }
   } catch {}
   const times = { ...CLIP_T, ...(sc.nba || sc.nfl ? { game: 23, final: 5, box: 8 } : { box: 0 }) };   // NBA/NFL: longer game (live box / field) + a box-score page
-  // intro: team logos (CORS images so the canvas stays recordable; a failed load just shows the abbreviation disc),
-  // venue, and for outdoor football the kickoff weather with an animated layer (rain / snow / wind / thunder / cold)
-  const img = url => { if (!url) return null; const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { if (CLIP.redraw) CLIP.redraw(); }; im.src = url; return im; };
+  // intro: team names as big wordmarks (city + nickname), venue, and for outdoor football the kickoff weather with an animated layer (rain / snow / wind / thunder / cold)
   const pg = REG.pregame[`${ev.sport}:${ev.eventId}`], WE = weatherEffect(ev), w = WE?.w || null, indoor = !!(pg?.indoor || ev.indoor);
   const wind = w ? Math.max(w.gust || 0, w.wind || 0) : 0, cond = String(w?.cond || '');
   const wx = !['NFL', 'CFB'].includes(ev.sport) ? null : indoor ? { indoor: true, text: 'Indoors' } : !w ? null : {
     temp: w.temp, wind, rain: WE.wet && !WE.snow, snow: WE.snow, thunder: /thunder|storm|lightning/i.test(cond) || (w.condId >= 95),
     windy: wind >= 13, cold: w.temp != null && w.temp <= 32, inPlay: WE.pass < 0.99,
     text: [w.temp != null ? `${Math.round(w.temp)}°F` : '', cond, wind ? `wind ${Math.round(wind)} mph` : '', w.precip != null ? `${Math.round(w.precip)}% precip` : ''].filter(Boolean).join(' · ') };
-  return { ev, s, idx, sc, V, colA, colH, mar, stars, times, blend, label, warp: clipWarp(sc.hype), logoA: img(ev.awayLogo), logoH: img(ev.homeLogo), venue: ev.venue || '', wx };
+  return { ev, s, idx, sc, V, colA, colH, mar, stars, times, blend, label, warp: clipWarp(sc.hype), colA2: PAL.a.c2, colH2: PAL.h.c2, venue: ev.venue || '', wx };
 }
 // 🌧️ animated weather for the clip intro (outdoor football): rain streaks, snow, wind gusts, lightning, frost. Deterministic
 // per frame (hash of the particle index), so the recording is smooth and the same every time.
@@ -11490,34 +11505,41 @@ function clipDraw(X, D, t) {
     X.fillStyle = cH; X.beginPath(); X.moveTo(W, H * 0.12); X.lineTo(W, H * 0.62); X.lineTo(W - W * 1.25 * sw, H * 0.62); X.lineTo(W - W * 0.15 * sw, H * 0.12); X.closePath(); X.fill(); X.restore();
     clipWeather(X, D, t, W, H);
     X.globalAlpha = k; txt(when.toUpperCase(), W / 2, 230, 32, 800, '#facc15', 'center');
-    // big logos slide in from each side, then breathe
-    const logo = (im, ab, col, cx, cy, from, delay) => {
-      const e = eo(clamp01((t - delay) / 0.75)), x = from + (cx - from) * e, pulse = 1 + 0.035 * Math.sin((t - delay) * 4.2) * (e >= 1 ? 1 : 0), R = 165 * pulse;
-      X.save(); X.globalAlpha = e;
-      const gl = X.createRadialGradient(x, cy, R * 0.6, x, cy, R * 1.9); gl.addColorStop(0, col + '88'); gl.addColorStop(1, col + '00'); X.fillStyle = gl; X.fillRect(x - R * 2, cy - R * 2, R * 4, R * 4);
-      X.beginPath(); X.arc(x, cy, R + 12, 0, Math.PI * 2); X.fillStyle = col; X.fill();
-      X.beginPath(); X.arc(x, cy, R, 0, Math.PI * 2); X.fillStyle = '#f8fafc'; X.fill();
-      if (im?.complete && im.naturalWidth) { const s2 = R * 1.5; X.drawImage(im, x - s2 / 2, cy - s2 / 2, s2, s2); }
-      else txt(ab, x, cy + 30, 92, 900, '#0b1220', 'center');
-      X.restore(); };
-    logo(D.logoA, A, cA, 290, 560, -260, 0.15); logo(D.logoH, Hm, cH, W - 290, 560, W + 260, 0.35);
-    const vs = eo(clamp01((t - 0.9) / 0.4)); X.globalAlpha = vs; txt('@', W / 2, 590, 64, 900, '#e2e8f0', 'center'); X.globalAlpha = k;
-    const nk = eo(clamp01((t - 0.9) / 0.5)); X.globalAlpha = nk;
-    txt(ev.awayName || A, 290, 830, 40, 900, cA, 'center', 470); txt(ev.homeName || Hm, W - 290, 830, 40, 900, cH, 'center', 470);
+    // team wordmarks: city small, nickname huge in a heavy condensed font, team color with a 3-D shadow in its 2nd color
+    const word = (loc, nick, col, col2, y, fromLeft, delay) => {
+      const e = eo(clamp01((t - delay) / 0.7)), dx = (fromLeft ? -1 : 1) * (1 - e) * (W + 200);
+      X.save(); X.globalAlpha = e; X.translate(dx, 0);
+      let sz = 190; X.font = `400 ${sz}px ${CLIP_DISPLAY}`; const N = String(nick || '').toUpperCase();
+      while (sz > 70 && X.measureText(N).width > W - 120) { sz -= 6; X.font = `400 ${sz}px ${CLIP_DISPLAY}`; }
+      const capH = X.measureText(N).actualBoundingBoxAscent || sz * 0.75;   // the city sits just above the nickname's real height
+      txt(String(loc || '').toUpperCase(), W / 2, y - capH - 22, 40, 800, '#cbd5e1', 'center', W - 160);
+      X.font = `400 ${sz}px ${CLIP_DISPLAY}`;
+      X.textAlign = 'center'; X.save(); X.transform(1, 0, -0.12, 1, y * 0.12, 0);   // slight forward lean
+      X.fillStyle = col2; X.fillText(N, W / 2 + 9, y + 9);                         // 3-D shadow in the 2nd color
+      X.lineJoin = 'round'; X.lineWidth = 10; X.strokeStyle = '#05070d'; X.strokeText(N, W / 2, y);
+      X.fillStyle = col; X.fillText(N, W / 2, y); X.restore();
+      const uw = Math.min(W - 160, X.measureText(N).width) * eo(clamp01((t - delay - 0.4) / 0.5));
+      X.fillStyle = col; X.fillRect(W / 2 - uw / 2, y + 30, uw, 8); X.fillStyle = col2; X.fillRect(W / 2 - uw / 2, y + 42, uw, 5);
+      X.restore(); X.textAlign = 'left'; };
+    const [la, na] = teamWords(ev.awayName || A, ev.awayLoc, ev.awayNick), [lh, nh] = teamWords(ev.homeName || Hm, ev.homeLoc, ev.homeNick);
+    word(la, na, cA, D.colA2 || '#ffffff', 560, true, 0.15);
+    const vs = eo(clamp01((t - 0.75) / 0.35)); X.globalAlpha = vs; X.beginPath(); X.arc(W / 2, 668, 44, 0, Math.PI * 2); X.fillStyle = '#0f172a'; X.fill(); X.lineWidth = 3; X.strokeStyle = '#475569'; X.stroke();
+    txt('@', W / 2, 684, 46, 900, '#e2e8f0', 'center'); X.globalAlpha = k;
+    word(lh, nh, cH, D.colH2 || '#ffffff', 965, false, 0.45);
     // venue + weather card
     const vk = eo(clamp01((t - 1.3) / 0.5));
-    if (D.venue || D.wx) { X.globalAlpha = vk; const y0 = 900, hh = D.wx ? 150 : 90; card(90, y0, W - 180, hh);
+    if (D.venue || D.wx) { X.globalAlpha = vk; const y0 = 1055, hh = D.wx ? 150 : 90; card(90, y0, W - 180, hh);
       txt(`📍 ${D.venue || 'Venue TBA'}`, W / 2, y0 + 58, 34, 800, '#e2e8f0', 'center', W - 240);
       if (D.wx) { const icon = D.wx.indoor ? '🏟️' : D.wx.thunder ? '⛈️' : D.wx.snow ? '❄️' : D.wx.rain ? '🌧️' : D.wx.windy ? '🌬️' : D.wx.cold ? '🥶' : '⛅';
         txt(`${icon} ${D.wx.text}`, W / 2, y0 + 112, 32, 800, D.wx.inPlay ? '#fbbf24' : '#94a3b8', 'center', W - 240);
         if (D.wx.inPlay) { const bk = eo(clamp01((t - 1.8) / 0.4)); X.globalAlpha = vk * bk; rr(W / 2 - 170, y0 + hh + 18, 340, 56, 28); X.fillStyle = '#f59e0b'; X.fill(); txt('WEATHER GAME', W / 2, y0 + hh + 57, 28, 900, '#1c1003', 'center'); } } }
     // the sim count
     const ck = eo(clamp01((t - 1.7) / 0.5)); X.globalAlpha = ck;
-    const cy0 = D.wx?.inPlay ? 1280 : 1220;
-    txt('We simulated it', W / 2, cy0, 58, 900, '#f8fafc', 'center');
+    const cy0 = D.wx?.inPlay ? 1400 : D.venue || D.wx ? 1340 : 1210;
+    txt('We simulated it', W / 2, cy0, 54, 900, '#f8fafc', 'center');
     const cnt = Math.round(s.n * eo(clamp01((t - 1.9) / (T0 - 2.6))));
-    txt(cnt.toLocaleString(), W / 2, cy0 + 190, 170, 900, '#34d399', 'center'); txt('TIMES', W / 2, cy0 + 270, 50, 900, '#f8fafc', 'center');
-    for (let j = 0; j < 6; j++) { const i = (Math.floor(t * 9) * 7 + j * 3517) % s.n; txt(`${A} ${s.simA[i]} – ${s.simH[i]} ${Hm}`, 200 + (j % 3) * 340, cy0 + 380 + Math.floor(j / 3) * 56, 28, 700, '#64748b', 'center'); }
+    txt(cnt.toLocaleString(), W / 2, cy0 + 165, 150, 900, '#34d399', 'center'); txt('TIMES', W / 2, cy0 + 250, 46, 900, '#f8fafc', 'center');
+    for (let j = 0; j < 6; j++) { const i = (Math.floor(t * 9) * 7 + j * 3517) % s.n; txt(`${A} ${s.simA[i]} – ${s.simH[i]} ${Hm}`, 200 + (j % 3) * 340, cy0 + 325 + Math.floor(j / 3) * 50, 26, 700, '#64748b', 'center'); }
     X.globalAlpha = 1; return;
   }
   if (t < T1) {   // ---- what the model says
@@ -11928,7 +11950,8 @@ function clipOpen() {
   const play = onEnd => { stop(); const t0 = performance.now(); const step = () => { const t = (performance.now() - t0) / 1000; paint(Math.min(t, total)); if (t < total) CLIP.raf = requestAnimationFrame(step); else { CLIP.raf = 0; onEnd?.(); } }; step(); };
   (document.fonts?.ready || Promise.resolve()).then(() => paint(1.8));
   CLIP.logo.onload = () => { if (!CLIP.raf) paint(1.8); };
-  CLIP.redraw = () => { if (!CLIP.raf) paint(1.8); };   // team logos finished loading: refresh the still preview
+  CLIP.redraw = () => { if (!CLIP.raf) paint(1.8); };   // the intro font finished loading: refresh the still preview
+  clipFonts();
   const close = () => { stop(); try { CLIP.rec?.state === 'recording' && CLIP.rec.stop(); } catch {} CLIP.busy = false; box.remove(); };
   box.addEventListener('click', e => {
     if (e.target === box || e.target.closest('#clipClose')) { close(); return; }
