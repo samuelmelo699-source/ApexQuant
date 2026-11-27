@@ -590,6 +590,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 .clip-in{display:flex;flex-direction:column;gap:.55rem;align-items:center;max-width:min(560px,100%);max-height:100%;overflow:auto;padding:.8rem;border-radius:16px;background:#0b1222;border:1px solid var(--line-2)}
 .clip-hd{display:flex;gap:.6rem;align-items:center;width:100%}.clip-hd .sgp-x{margin-left:auto}
 .clip-in canvas{height:min(64vh,720px);width:auto;max-width:100%;aspect-ratio:9/16;border-radius:12px;background:#05070d}
+.clip-in canvas.land{width:100%;height:auto;max-height:none;aspect-ratio:16/9}
 .clip-bar{width:100%;height:5px;border-radius:4px;background:rgba(148,163,184,.2);overflow:hidden}.clip-bar i{display:block;height:100%;width:0;background:#34d399}
 .clip-act,.clip-out{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;width:100%}.clip-out a{text-decoration:none;display:inline-flex;align-items:center;padding:.4rem .8rem;border-radius:10px;border:1px solid #34d399}
 .sgp-pick{display:flex;flex-direction:column;gap:.45rem}.sgp-pick select{max-width:100%;padding:.45rem .5rem;border-radius:10px;background:var(--panel-2);color:inherit;border:1px solid var(--line-2)}
@@ -11486,19 +11487,19 @@ const clipWarpInv = (C, u) => { if (!C) return u; let lo = 0, hi = C.length - 1;
   const span = C[hi] - C[lo] || 1; return (lo + (u - C[lo]) / span) / (C.length - 1); };
 const clipWarpFwd = (C, x) => { if (!C) return x; const N = C.length - 1, i = Math.min(N - 1, Math.max(0, Math.floor(x * N))), r = x * N - i; return C[i] + (C[i + 1] - C[i]) * r; };
 // drawn on top of every game layout
-function clipHypeDraw(X, D, t) {
+function clipHypeDraw(X, D, t, CW = CLIP_W, CH = CLIP_H, CY = 860) {
   const hy = D.sc.hype; if (!hy?.length) return;
   const TT = D.times || CLIP_T, T2 = TT.hook + TT.model + TT.dist, T3 = T2 + TT.game; if (t < T2 || t >= T3) return;
   let it = null, age = 0;
   for (const hp of hy) { const vs = T2 + clipWarpFwd(D.warp, hp.t) / 1.03 * TT.game; if (t >= vs && t < vs + CLIP_HYPE_LEN) { it = hp; age = t - vs; } }
   if (!it) return;
-  const W = CLIP_W, F = CLIP_FONT, col = it.sd === 'a' ? D.colA : D.colH, cy = 860, big = it.pr >= 8;
+  const W = CW, F = CLIP_FONT, col = it.sd === 'a' ? D.colA : D.colH, cy = CY, big = it.pr >= 8;
   const lerp = (p, q, u) => p + (q - p) * Math.max(0, Math.min(1, u));
   const sc = age < 0.14 ? lerp(2.4, 0.92, age / 0.14) : age < 0.26 ? lerp(0.92, 1, (age - 0.14) / 0.12) : 1 + 0.035 * (age - 0.26);
   const fade = age > CLIP_HYPE_LEN - 0.3 ? Math.max(0, (CLIP_HYPE_LEN - age) / 0.3) : 1, shake = age < 0.4 ? (1 - age / 0.4) * (big ? 20 : 12) : 0;
   X.save();
   // flash
-  if (age < 0.22) { X.globalAlpha = (1 - age / 0.22) * (big ? 0.55 : 0.35); X.fillStyle = '#fff'; X.fillRect(0, 0, W, CLIP_H); }
+  if (age < 0.22) { X.globalAlpha = (1 - age / 0.22) * (big ? 0.55 : 0.35); X.fillStyle = '#fff'; X.fillRect(0, 0, W, CH); }
   X.globalAlpha = fade; X.translate(W / 2 + Math.sin(age * 95) * shake, cy + Math.cos(age * 77) * shake * 0.6);
   // light rays for the biggest moments
   if (big) { X.save(); X.rotate(age * 0.6); for (let i = 0; i < 16; i++) { X.rotate(Math.PI / 8); X.beginPath(); X.moveTo(0, 0); X.lineTo(900, -55); X.lineTo(900, 55); X.closePath();
@@ -12151,29 +12152,115 @@ function clipDraw(X, D, t) {
   if (u > 1) { const kk = eo((u - 1) / 0.5); X.globalAlpha = kk; cta(H - 236); }
   X.globalAlpha = 1;
 }
+// ---- 📺 16:9 landscape (owner, Nov 27 2026: X version; 1920×1080) ------------------------------------------------
+// Opening drawn natively for 16:9 (team wordmarks left / right, the sim slot machine in the middle). After that the game
+// plays in a vertical panel on the left (the 9:16 pages, scaled) and a broadcast panel on the right carries the team names,
+// the live score, quarter + clock, the model's win % and the latest plays. Hype callouts span the full width.
+const CLIP_LW = 1920, CLIP_LH = 1080;
+function clipStateAt(D, t) {   // the same score / clock the vertical pages compute
+  const TT = D.times || CLIP_T, T2 = TT.hook + TT.model + TT.dist, T3 = T2 + TT.game, sc = D.sc, per = sc.per;
+  if (t < T2) return { phase: 'pre', a: 0, h: 0, last: [] };
+  const gu = Math.max(0, Math.min(1, (t - T2) / TT.game)), tg = Math.min(1, clipWarpInv(D.warp, Math.min(1, gu * 1.03)));
+  let a = 0, h = 0; const last = []; for (const it of sc.items || []) { if (it.t > tg) break; if (it.side === 'a') a += it.pts; else h += it.pts; last.push(it); }
+  if (t >= T3) return { phase: 'final', a: sc.A, h: sc.H, last };
+  const n = per.n, len = per.len || 12, pq = tg * n, q = Math.min(n, Math.floor(pq) + 1), left = Math.max(0, (Math.min(q, n) - pq) * len);
+  return { phase: 'live', a, h, q, n, clock: `${Math.floor(left)}:${String(Math.floor((left % 1) * 60)).padStart(2, '0')}`, last };
+}
+function clipDrawLand(X, D, t) {
+  const W = CLIP_LW, H = CLIP_LH, F = CLIP_FONT, { ev, s } = D, A = ev.awayAbbr, Hm = ev.homeAbbr, cA = D.colA, cH = D.colH;
+  const TT = D.times || CLIP_T, T0 = TT.hook, clamp01 = u => Math.max(0, Math.min(1, u)), eo = u => 1 - Math.pow(1 - clamp01(u), 3);
+  const txt = (str, x, y, size, weight = 700, color = '#f1f5f9', align = 'left', maxW = 0) => { let sz = size; X.font = `${weight} ${sz}px ${F}`; if (maxW) while (sz > 10 && X.measureText(str).width > maxW) { sz -= 2; X.font = `${weight} ${sz}px ${F}`; } X.fillStyle = color; X.textAlign = align; X.fillText(str, x, y); X.textAlign = 'left'; };
+  const rr = (x, y, w, h, r) => { X.beginPath(); X.moveTo(x + r, y); X.arcTo(x + w, y, x + w, y + h, r); X.arcTo(x + w, y + h, x, y + h, r); X.arcTo(x, y + h, x, y, r); X.arcTo(x, y, x + w, y, r); X.closePath(); };
+  const card = (x, y, w, h) => { rr(x, y, w, h, 22); X.fillStyle = 'rgba(15,23,42,.84)'; X.fill(); X.strokeStyle = 'rgba(148,163,184,.18)'; X.lineWidth = 2; X.stroke(); };
+  X.setTransform(1, 0, 0, 1, 0, 0);
+  const g = X.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0b1222'); g.addColorStop(1, '#05070d'); X.fillStyle = g; X.fillRect(0, 0, W, H);
+  const sw = eo(t / 0.7); X.save(); X.globalAlpha = 0.2; X.fillStyle = cA; X.beginPath(); X.moveTo(0, 0); X.lineTo(W * 0.58 * sw, 0); X.lineTo(W * 0.42 * sw, H); X.lineTo(0, H); X.fill();
+  X.fillStyle = cH; X.beginPath(); X.moveTo(W, 0); X.lineTo(W - W * 0.42 * sw, 0); X.lineTo(W - W * 0.58 * sw, H); X.lineTo(W, H); X.fill(); X.restore();
+  if (CLIP.logo?.complete && CLIP.logo.naturalWidth) X.drawImage(CLIP.logo, 36, 28, 52, 52);
+  txt('ModelCitizens', 100, 68, 30, 800); txt(`${ev.sport} · ${s.n.toLocaleString()} SIMS`, W - 36, 68, 24, 700, '#94a3b8', 'right');
+  txt('Simulation by ModelCitizenApp · analytics, not betting advice', W / 2, H - 22, 18, 600, '#64748b', 'center');
+  const N = clipNames(D), fav = s.pHome >= s.pAway ? { ab: Hm, p: s.pHome, c: cH } : { ab: A, p: s.pAway, c: cA };
+  const when = ev.start ? new Date(ev.start).toLocaleString([], { weekday: 'long', hour: 'numeric', minute: '2-digit' }) : '';
+  if (t < T0) {   // ---- opening: wordmarks left/right, slot machine in the middle
+    clipWeather(X, D, t, W, H);
+    X.globalAlpha = eo(t / 0.3); txt(when.toUpperCase(), W / 2, 130, 28, 800, '#facc15', 'center'); X.globalAlpha = 1;
+    const side = (loc, nick, col, col2, cx, fromLeft, delay) => { const e = eo((t - delay) / 0.6); if (e <= 0) return; X.save(); X.globalAlpha = e; X.translate((fromLeft ? -1 : 1) * (1 - e) * 900, 0);
+      X.font = `400 150px ${CLIP_DISPLAY}`; let sz = 150; while (sz > 60 && X.measureText(nick).width > 560) { sz -= 6; X.font = `400 ${sz}px ${CLIP_DISPLAY}`; }
+      txt(String(loc || '').toUpperCase(), cx, 400 - sz - 22, 30, 800, '#cbd5e1', 'center', 560); clipWord(X, nick, cx, 400, sz, 560, col, col2, 0.1);
+      const p = fromLeft ? s.pAway : s.pHome, k2 = eo((t - 2.4) / 0.4); X.globalAlpha = e * k2; X.font = `400 96px ${CLIP_DISPLAY}`; X.textAlign = 'center'; X.lineWidth = 8; X.strokeStyle = '#05070d'; X.lineJoin = 'round';
+      X.strokeText(`${Math.round(p * 100)}%`, cx, 560); X.fillStyle = col; X.fillText(`${Math.round(p * 100)}%`, cx, 560); X.textAlign = 'left'; txt('TO WIN', cx, 600, 22, 900, '#94a3b8', 'center'); X.restore(); };
+    side(N.la, N.na, cA, D.colA2 || '#fff', 330, true, 0.05); side(N.lh, N.nh, cH, D.colH2 || '#fff', W - 330, false, 0.25);
+    // the machine (same reels as the vertical slot opening)
+    const M = clipModeScore(D), stop = [1.7, 2.05], fx = W / 2 - 300, fy = 250, fw = 600, fh = 400;
+    const simNo = Math.min(s.n, Math.round(s.n * Math.min(1, t / stop[1]))); txt(`SIM #${simNo.toLocaleString()}`, W / 2, 225, 40, 900, '#facc15', 'center');
+    rr(fx, fy, fw, fh, 32); X.fillStyle = '#0b1220'; X.fill(); X.lineWidth = 8; const gr = X.createLinearGradient(fx, 0, fx + fw, 0); gr.addColorStop(0, cA); gr.addColorStop(1, cH); X.strokeStyle = gr; X.stroke();
+    const reel = (cx, col, stopAt, final, arr, ab) => { X.save(); rr(cx - 135, fy + 26, 270, fh - 52, 20); X.clip(); X.fillStyle = '#111827'; X.fillRect(cx - 135, fy + 26, 270, fh - 52);
+      const rowH = 130, mid = fy + fh / 2 + 46; X.textAlign = 'center';
+      if (t < stopAt) { const off = (t * 2200) % rowH; X.globalAlpha = 0.55; X.font = `400 108px ${CLIP_DISPLAY}`; X.fillStyle = col; for (let j = -2; j <= 3; j++) { const i = (Math.floor(t * 2200 / rowH) * 13 + j * 7919) % s.n; X.fillText(String(arr[(i + s.n) % s.n]), cx, mid + j * rowH + off - rowH); } X.globalAlpha = 1; }
+      else { const e = easeBack((t - stopAt) / 0.25); X.font = `400 150px ${CLIP_DISPLAY}`; X.lineWidth = 10; X.strokeStyle = '#05070d'; X.strokeText(String(final), cx, mid - 30 * (1 - e)); X.fillStyle = col; X.fillText(String(final), cx, mid - 30 * (1 - e)); }
+      X.textAlign = 'left'; X.restore(); rr(cx - 50, fy + fh - 20, 100, 40, 20); X.fillStyle = col; X.fill(); txt(ab, cx, fy + fh + 10, 24, 900, inkOn(col), 'center'); };
+    reel(W / 2 - 145, cA, stop[0], M.a, s.simA, A); reel(W / 2 + 145, cH, stop[1], M.h, s.simH, Hm);
+    if (t >= stop[1]) { const k = eo((t - stop[1]) / 0.35); X.globalAlpha = k; txt('MOST LIKELY FINAL', W / 2, 720, 40, 900, '#f8fafc', 'center');
+      const k2 = eo((t - stop[1] - 0.45) / 0.35); X.globalAlpha = k2; rr(W / 2 - 330, 750, 660, 80, 40); X.fillStyle = fav.c; X.fill();
+      txt(`${fav.ab} WINS ${Math.round(fav.p * 100)}% OF ${s.n.toLocaleString()} SIMS`, W / 2, 803, 34, 900, inkOn(fav.c), 'center', 620); X.globalAlpha = 1; }
+    const vk = eo((t - 2.9) / 0.45); if ((D.venue || D.wx) && vk > 0) { X.globalAlpha = vk; card(W / 2 - 520, 880, 1040, 110);
+      txt(`📍 ${D.venue || 'Venue TBA'}`, W / 2, 925, 28, 800, '#e2e8f0', 'center', 980);
+      if (D.wx) { const icon = D.wx.indoor ? '🏟️' : D.wx.thunder ? '⛈️' : D.wx.snow ? '❄️' : D.wx.rain ? '🌧️' : D.wx.windy ? '🌬️' : D.wx.cold ? '🥶' : '⛅'; txt(`${icon} ${D.wx.text}${D.wx.inPlay ? '  ·  WEATHER GAME' : ''}`, W / 2, 970, 26, 800, D.wx.inPlay ? '#fbbf24' : '#94a3b8', 'center', 980); } X.globalAlpha = 1; }
+    const [sx2, sy2] = shakeAt(t, [stop[1]], 14); void sx2; void sy2; flashAt(X, t, [stop[1]], W, H, '250,204,21');
+    return;
+  }
+  // ---- after the opening: vertical pages on the left, broadcast panel on the right
+  const off = CLIP.off || (CLIP.off = document.createElement('canvas')); if (off.width !== CLIP_W) { off.width = CLIP_W; off.height = CLIP_H; }
+  const OX = off.getContext('2d'); OX.setTransform(1, 0, 0, 1, 0, 0); clipDraw(OX, D, t);
+  const ph = 940, pw = ph * CLIP_W / CLIP_H, px = 70, py = 100;
+  X.save(); rr(px, py, pw, ph, 26); X.clip(); X.drawImage(off, px, py, pw, ph); X.restore();
+  X.lineWidth = 4; const gp = X.createLinearGradient(0, py, 0, py + ph); gp.addColorStop(0, cA); gp.addColorStop(1, cH); X.strokeStyle = gp; rr(px, py, pw, ph, 26); X.stroke();
+  const st = clipStateAt(D, t), rx = px + pw + 60, rw = W - rx - 70;
+  // scoreboard
+  card(rx, 110, rw, 300);
+  const half = rw / 2, colX = [rx + half / 2, rx + half + half / 2];
+  [[N.la, N.na, cA, D.colA2, 0, st.a], [N.lh, N.nh, cH, D.colH2, 1, st.h]].forEach(([loc, nick, col, col2, i, sc2]) => {
+    txt(String(loc || '').toUpperCase(), colX[i], 150, 22, 800, '#cbd5e1', 'center', half - 40); clipWord(X, nick, colX[i], 255, 90, half - 60, col, col2 || '#fff', 0.08);
+    X.font = `400 120px ${CLIP_DISPLAY}`; X.textAlign = 'center'; X.lineWidth = 8; X.strokeStyle = '#05070d'; X.lineJoin = 'round'; X.strokeText(String(sc2), colX[i], 385); X.fillStyle = col; X.fillText(String(sc2), colX[i], 385); X.textAlign = 'left'; });
+  txt('@', rx + half, 230, 34, 900, '#64748b', 'center');
+  const status = st.phase === 'pre' ? 'PREGAME · WHAT THE MODEL SAYS' : st.phase === 'final' ? 'FINAL' : `${st.q > (SB_PERIODS(ev.sport).n) ? 'OT' : (SB_PERIODS(ev.sport).n === 2 ? `H${st.q}` : `Q${st.q}`)} · ${st.clock}`;
+  rr(rx + half - 190, 392, 380, 44, 22); X.fillStyle = st.phase === 'live' ? '#dc2626' : '#334155'; X.fill(); txt(status, rx + half, 423, 24, 900, '#fff', 'center', 360);
+  // model card
+  card(rx, 460, rw, 170); txt(`MODEL · ${s.n.toLocaleString()} SIMULATIONS`, rx + 30, 505, 22, 900, '#facc15');
+  const bw = rw - 60; rr(rx + 30, 525, bw, 40, 20); X.fillStyle = '#111827'; X.fill(); X.save(); rr(rx + 30, 525, bw, 40, 20); X.clip(); X.fillStyle = cA; X.fillRect(rx + 30, 525, bw * s.pAway, 40); X.fillStyle = cH; X.fillRect(rx + 30 + bw * s.pAway, 525, bw * (1 - s.pAway), 40); X.restore();
+  txt(`${A} ${Math.round(s.pAway * 100)}%`, rx + 46, 554, 24, 900, inkOn(cA)); txt(`${Math.round(s.pHome * 100)}% ${Hm}`, rx + 30 + bw - 16, 554, 24, 900, inkOn(cH), 'right');
+  const M = clipModeScore(D); txt(`Most likely final ${A} ${M.a} – ${M.h} ${Hm} · model average ${s.avgAway.toFixed(1)} – ${s.avgHome.toFixed(1)}`, rx + 30, 605, 22, 700, '#cbd5e1', 'left', rw - 60);
+  // latest plays
+  card(rx, 654, rw, 330); txt(st.phase === 'pre' ? 'TONIGHT' : 'LATEST PLAYS', rx + 30, 700, 22, 900, '#94a3b8');
+  if (st.phase === 'pre') { const lines = [D.venue ? `📍 ${D.venue}` : '', D.wx ? `${D.wx.indoor ? '🏟️' : '🌤️'} ${D.wx.text}` : '', `${fav.ab} favored: ${Math.round(fav.p * 100)}% to win`].filter(Boolean);
+    lines.forEach((l, i) => txt(l, rx + 30, 750 + i * 54, 30, 700, '#e2e8f0', 'left', rw - 60)); }
+  else st.last.slice(-4).reverse().forEach((it, i) => { const c = it.side === 'a' ? cA : cH, y = 740 + i * 60; X.globalAlpha = i ? 0.8 : 1;
+    rr(rx + 30, y, 10, 42, 5); X.fillStyle = c; X.fill(); txt(it.text || `${it.side === 'a' ? A : Hm} +${it.pts}`, rx + 56, y + 32, i ? 26 : 30, i ? 600 : 800, '#f1f5f9', 'left', rw - 90); X.globalAlpha = 1; });
+}
 const clipTotal = D => { const T = D?.times || CLIP_T; return T.hook + T.model + T.dist + T.game + T.final + (T.box || 0); };
 function clipMime() {
-  const c = ['video/mp4;codecs=avc1.42E01F', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  const c = ['video/mp4;codecs=avc1.640028', 'video/mp4;codecs=avc1.4D0028', 'video/mp4;codecs=avc1.42E028', 'video/mp4;codecs=avc1.42E01F', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
   return typeof MediaRecorder !== 'undefined' ? c.find(m => { try { return MediaRecorder.isTypeSupported(m); } catch { return false; } }) || '' : '';
 }
 function clipOpen() {
   const ev = sbEvent(), s = SB.sim; if (!ev || !s || CLIP.busy) return;
   if (!CLIP.logo) { CLIP.logo = new Image(); CLIP.logo.src = 'img/logo-192.png'; }
-  const D = clipData(ev, s), total = clipTotal(D), mime = clipMime();
+  const D = clipData(ev, s), total = clipTotal(D), mime = clipMime(), LAND = (STORE.clipFmt || 'x') === 'x';
   const box = document.createElement('div'); box.className = 'clip-modal'; box.id = 'clipModal';
-  box.innerHTML = `<div class="clip-in"><div class="clip-hd"><b>🎬 Export clip</b><span class="xs muted">${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)} · ${Math.round(total)} s · 1080×1920</span><button type="button" class="sgp-x" id="clipClose" aria-label="Close">✕</button></div>
-    <canvas id="clipCv" width="${CLIP_W}" height="${CLIP_H}"></canvas>
+  box.innerHTML = `<div class="clip-in"><div class="clip-hd"><b>🎬 Export clip</b><span class="xs muted">${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)} · ${Math.round(total)} s · ${LAND ? '1920×1080 (X)' : '1080×1920'}</span><button type="button" class="sgp-x" id="clipClose" aria-label="Close">✕</button></div>
+    <canvas id="clipCv" width="${LAND ? CLIP_LW : CLIP_W}" height="${LAND ? CLIP_LH : CLIP_H}" class="${LAND ? 'land' : ''}"></canvas>
     <div class="clip-bar"><i id="clipProg"></i></div>
-    <div class="clip-act"><label class="xs muted">Opening <select id="clipHook" class="xs">${Object.entries(CLIP_HOOK_NAMES).map(([k, v]) => `<option value="${k}"${(STORE.clipHook || 'slot') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label><button type="button" class="btn-soft xs" id="clipPlay">▶ Preview</button><button type="button" class="btn-go xs" id="clipRec" ${mime ? '' : 'disabled'}>⏺ Record video</button><span class="xs muted" id="clipMsg">${mime ? `Recording plays the clip once in real time (${Math.round(total)} s). Keep this tab open.` : "This browser can't record video. Try Chrome, Edge or Safari."}</span></div>
+    <div class="clip-act"><label class="xs muted">Format <select id="clipFmt" class="xs"><option value="x"${LAND ? ' selected' : ''}>📺 16:9 for X</option><option value="v"${LAND ? '' : ' selected'}>📱 9:16 vertical</option></select></label><label class="xs muted"${LAND ? ' hidden' : ''}>Opening <select id="clipHook" class="xs">${Object.entries(CLIP_HOOK_NAMES).map(([k, v]) => `<option value="${k}"${(STORE.clipHook || 'slot') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label><button type="button" class="btn-soft xs" id="clipPlay">▶ Preview</button><button type="button" class="btn-go xs" id="clipRec" ${mime ? '' : 'disabled'}>⏺ Record video</button><span class="xs muted" id="clipMsg">${mime ? `Recording plays the clip once in real time (${Math.round(total)} s). Keep this tab open.` : "This browser can't record video. Try Chrome, Edge or Safari."}</span></div>
     <div class="clip-out" id="clipOut"></div></div>`;
   document.body.appendChild(box);
   const cv = box.querySelector('#clipCv'), X = cv.getContext('2d');
-  const paint = t => { clipDraw(X, D, t); clipHypeDraw(X, D, t); const pr = box.querySelector('#clipProg'); if (pr) pr.style.width = `${Math.min(100, t / total * 100).toFixed(1)}%`; };
+  const paint = t => { if (LAND) { clipDrawLand(X, D, t); clipHypeDraw(X, D, t, CLIP_LW, CLIP_LH, 560); } else { clipDraw(X, D, t); clipHypeDraw(X, D, t); } const pr = box.querySelector('#clipProg'); if (pr) pr.style.width = `${Math.min(100, t / total * 100).toFixed(1)}%`; };
   const stop = () => { cancelAnimationFrame(CLIP.raf); CLIP.raf = 0; };
   const play = onEnd => { stop(); const t0 = performance.now(); const step = () => { const t = (performance.now() - t0) / 1000; paint(Math.min(t, total)); if (t < total) CLIP.raf = requestAnimationFrame(step); else { CLIP.raf = 0; onEnd?.(); } }; step(); };
   (document.fonts?.ready || Promise.resolve()).then(() => paint(1.8));
   CLIP.logo.onload = () => { if (!CLIP.raf) paint(1.8); };
   CLIP.redraw = () => { if (!CLIP.raf) paint(1.8); };
+  box.querySelector('#clipFmt')?.addEventListener('change', e => { STORE.clipFmt = e.target.value; save(); close(); clipOpen(); });
   box.querySelector('#clipHook')?.addEventListener('change', e => { STORE.clipHook = e.target.value; save(); if (!CLIP.raf) paint(1.8); });   // the intro font finished loading: refresh the still preview
   clipFonts();
   const close = () => { stop(); try { CLIP.rec?.state === 'recording' && CLIP.rec.stop(); } catch {} CLIP.busy = false; box.remove(); };
@@ -12192,7 +12279,7 @@ function clipOpen() {
         const ext = /mp4/.test(mime) ? 'mp4' : 'webm', blob = new Blob(chunks, { type: mime.split(';')[0] }), name = `${ev.sport}_${ev.awayAbbr}_at_${ev.homeAbbr}_sim.${ext}`.replace(/[^\w.@-]/g, '_'), url = URL.createObjectURL(blob);
         const file = typeof File !== 'undefined' ? new File([blob], name, { type: blob.type }) : null, canShare = !!(file && navigator.canShare?.({ files: [file] }));
         box.querySelector('#clipOut').innerHTML = `<a class="btn-go xs" href="${url}" download="${esc(name)}">⬇ Download ${ext.toUpperCase()} (${(blob.size / 1048576).toFixed(1)} MB)</a>${canShare ? '<button type="button" class="btn-soft xs" id="clipShare">📤 Share</button>' : ''}`;
-        msg.textContent = ext === 'webm' ? 'Done. TikTok accepts WebM uploads; if your app wants MP4, Safari and newer Chrome record MP4 directly.' : 'Done.';
+        msg.textContent = ext === 'webm' ? 'Done (WebM). X only takes MP4/MOV: record in Safari or a newer Chrome (they record MP4), or convert the file before posting.' : 'Done.';
         box.querySelector('#clipShare')?.addEventListener('click', () => navigator.share({ files: [file], title: `${ev.awayAbbr} @ ${ev.homeAbbr}: ${s.n.toLocaleString()} sims` }).catch(() => {}));
       };
       paint(0); rec.start(500); play(() => setTimeout(() => { try { rec.stop(); } catch {} }, 300));
