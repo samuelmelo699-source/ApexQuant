@@ -3640,11 +3640,12 @@ function gameSearchHits(evs) {
   return hit;
 }
 function renderTicker() {
-  const all = eventsForSport(), evs = all.filter(e => gameMatches(e)), q = gameQ(), hits = gameSearchHits(evs) || {};
+  // only games that haven't started: live and finished games drop off the Simulator's strip (owner, Nov 27 2026)
+  const all = eventsForSport().filter(e => e.state === 'pre'), evs = all.filter(e => gameMatches(e)), q = gameQ(), hits = gameSearchHits(evs) || {};
   $('slateLabel').textContent = `${APP.sport} SLATE (${all.length})`;
   $('gameSearchCount').textContent = q ? `${evs.length}/${all.length}` : '';
   $('gameSearchClear').classList.toggle('hidden', !q);
-  if (!all.length) { $('ticker').innerHTML = `<div class="xs rose">No ${APP.sport} games returned by ESPN right now.</div>`; return; }
+  if (!all.length) { $('ticker').innerHTML = eventsForSport().length ? `<div class="xs muted">Every ${APP.sport} game on the schedule has started or finished. The next ones show up here once ESPN lists them.</div>` : `<div class="xs rose">No ${APP.sport} games returned by ESPN right now.</div>`; return; }
   if (!evs.length) { $('ticker').innerHTML = `<div class="xs muted">No ${APP.sport} games match "${esc(APP.q)}". Try a team (BOS, Celtics, Boston) or a player.</div>`; return; }
   $('ticker').innerHTML = evs.map(e => {
     const L = linesFor(e);
@@ -6000,6 +6001,8 @@ async function syncSport(force = false, quiet = false) {
   renderNetBanner(schedErr);
   renderChrome();
   const evs = eventsForSport();
+  const cur = evs.find(e => e.eventId === APP.eventId);
+  if (APP.view === 'sim' && cur && cur.state !== 'pre' && evs.some(e => e.state === 'pre')) APP.eventId = null;   // the open game started: move to the next upcoming one (it's off the strip now)
   if (!evs.some(e => e.eventId === APP.eventId)) APP.eventId = (evs.find(e => e.state === 'pre') || evs.find(e => e.state === 'in') || evs[0])?.eventId || null;
   try {
     if (quiet) { renderTicker(); renderSetup(); runSelected(); }
