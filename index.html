@@ -951,7 +951,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <div class="pf-bar">
         <div class="pf-search"><span aria-hidden="true">🔍</span><input id="pfSearch" type="text" placeholder="Search player or team" autocomplete="off"></div>
         <select id="pfGame" aria-label="Game"></select>
-        <select id="pfSort" aria-label="Sort by"><option value="ev">Sort: best EV</option><option value="model">Sort: model %</option><option value="fair">Sort: books' fair %</option><option value="units">Sort: units</option><option value="hit">Sort: hit rate L10</option></select>
+        <select id="pfSort" aria-label="Sort by"><option value="ev">Sort: best EV</option><option value="model">Sort: model %</option><option value="fair">Sort: books' fair %</option><option value="units">Sort: units</option><option value="hit">Sort: hit rate L10</option><option value="real">Sort: real %</option></select>
         <select id="pfSide" aria-label="Show"><option value="all">Overs &amp; unders</option><option value="O">Overs only</option><option value="U">Unders only</option></select>
         <label class="pf-tog"><input type="checkbox" id="pfPriced"><span>Priced only</span></label>
         <label class="pf-tog" title="Only the most likely prop to hit in each category (points, rebounds…) for every game"><input type="checkbox" id="pfBestOnly"><span>🔥 Best per game</span></label>
@@ -5341,6 +5341,8 @@ function renderPropFinder() {
     const k = STORE.pf.sort, L = lean(r);
     if (k === 'model') return L.p;
     if (k === 'units') return pfUnits(r, L);
+    // real % (track-record calibrated, display only); ties broken by the model's own % so equal real % keep a sensible order
+    if (k === 'real') { if (r.binary) return null; const t = trueP(APP.sport, L.side, L.p); return t ? t.p + 1e-4 * L.p : null; }
     if (k === 'fair' && r.binary) { const o = STORE.tdBook[r.id]; return o ? implied(o) / ONE_SIDED_HOLD : null; }
     if (k === 'hit') return pfHit(r, STORE.pf.hitWin || 'L10', L.side)?.rate ?? null;
     if (k === 'fair') { const bk = STORE.propBook[r.id]; if (r.binary || !bk?.over || !bk?.under) return null; const f = devig(bk.over, bk.under); return L.side === 'O' ? f : 1 - f; }
