@@ -3971,19 +3971,21 @@ function fitTune() {
 // graded prediction log (last TRUE_DAYS days), fitted per side: real % = 50% + k × (model % − 50%), k = least squares of
 // (hit − ½) on (model − ½), clamped 0–1. Over and under leans get their own k (overs ran hotter than unders). Display only:
 // never feeds the model %, EV, units or tiers. Needs TRUE_MIN graded props on that side.
-const TRUE_DAYS = 30, TRUE_MIN = 40, TRUE_MEMO = { key: '', v: {} };
+const TRUE_DAYS = 30, TRUE_MIN = 40, TRUE_HALF = 7, TRUE_MEMO = { key: '', v: {} };   // TRUE_HALF: a result 7 days old counts half (owner, Nov 28: the Props check showed overs went from 48% in week 1 to 56% after the Nov 18–25 model fixes, so old misses shouldn't keep dragging the current model's real %)
 function trueCal(sport) {
   const key = `${PRED.list.length}|${PRED.list.filter(r => r.y === 0 || r.y === 1).length}`;
   if (TRUE_MEMO.key !== key) { TRUE_MEMO.key = key; TRUE_MEMO.v = {}; }
   if (TRUE_MEMO.v[sport]) return TRUE_MEMO.v[sport];
-  const cut = Date.now() - TRUE_DAYS * 864e5, acc = { O: { sxy: 0, sxx: 0, n: 0, w: 0 }, U: { sxy: 0, sxx: 0, n: 0, w: 0 } };
+  const now = Date.now(), cut = now - TRUE_DAYS * 864e5, acc = { O: { sxy: 0, sxx: 0, n: 0, w: 0, sw: 0 }, U: { sxy: 0, sxx: 0, n: 0, w: 0, sw: 0 } };
   for (const r of PRED.list) {
-    if (r.sport !== sport || r.kind !== 'ou' || !(r.y === 0 || r.y === 1) || !(Date.parse(r.start) >= cut)) continue;
+    const t = Date.parse(r.start);
+    if (r.sport !== sport || r.kind !== 'ou' || !(r.y === 0 || r.y === 1) || !(t >= cut)) continue;
     const side = r.p >= 0.5 ? 'O' : 'U', ps = side === 'O' ? r.p : 1 - r.p, ys = side === 'O' ? r.y : 1 - r.y, x = ps - 0.5;
     if (x < 0.02) continue;
-    const a = acc[side]; a.sxy += x * (ys - 0.5); a.sxx += x * x; a.n++; a.w += ys;
+    const wt = Math.pow(0.5, Math.max(0, now - t) / (TRUE_HALF * 864e5)), a = acc[side];
+    a.sxy += wt * x * (ys - 0.5); a.sxx += wt * x * x; a.n++; a.w += wt * ys; a.sw += wt;
   }
-  const fit = a => a.n >= TRUE_MIN && a.sxx > 0 ? { k: Math.max(0, Math.min(1, a.sxy / a.sxx)), n: a.n, hit: a.w / a.n } : null;
+  const fit = a => a.n >= TRUE_MIN && a.sxx > 0 ? { k: Math.max(0, Math.min(1, a.sxy / a.sxx)), n: a.n, hit: a.w / a.sw } : null;
   return (TRUE_MEMO.v[sport] = { O: fit(acc.O), U: fit(acc.U) });
 }
 function trueP(sport, side, p) { const c = trueCal(sport)?.[side]; return c ? { p: 0.5 + c.k * (p - 0.5), ...c } : null; }
@@ -5807,7 +5809,7 @@ function pfCard(r) {
       <div class="pf-sub">${esc(r.team)} · ${esc(r.slot)} · <b>${esc(r.label)}</b></div></div>
     <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
-    <div class="pf-pick"><span class="pf-pill ${tier.k}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2" title="the odds the model's chance is worth: a price longer than this is +EV">fair <b class="mono">${fmtOdds(toAmerican(L.p))}</b> · ${tier.t}</span>${(t => t ? `<span class="pf-true" title="Track record: the model's ${L.side === 'O' ? 'over' : 'under'} leans in ${esc(APP.sport)} props over the last ${TRUE_DAYS} days (${t.n} graded, ${pct(t.hit, 0)} hit) came true at about ${Math.round(t.k * 100)}% of the model's distance from 50%. Info only: the model % is unchanged.">real ≈ <b class="mono">${pct(t.p, 0)}</b></span>` : '')(trueP(APP.sport, L.side, L.p))}</div>
+    <div class="pf-pick"><span class="pf-pill ${tier.k}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2" title="the odds the model's chance is worth: a price longer than this is +EV">fair <b class="mono">${fmtOdds(toAmerican(L.p))}</b> · ${tier.t}</span>${(t => t ? `<span class="pf-true" title="Track record: the model's ${L.side === 'O' ? 'over' : 'under'} leans in ${esc(APP.sport)} props over the last ${TRUE_DAYS} days, recent games counting most (${t.n} graded, ${pct(t.hit, 0)} hit, recency-weighted) came true at about ${Math.round(t.k * 100)}% of the model's distance from 50%. Info only: the model % is unchanged.">real ≈ <b class="mono">${pct(t.p, 0)}</b></span>` : '')(trueP(APP.sport, L.side, L.p))}</div>
     <div class="pf-price">${price ? `<b class="mono">${fmtOdds(price)}</b><span>${esc(book || 'book')}</span><span class="mono nw" title="implied by this price (vig included)">implied ${pct(1 / (1 + payout(price)), 0)}</span>${nvSide != null ? `<span class="mono nw" title="the books' consensus chance with the vig taken out">no-vig ${pct(nvSide, 0)}</span>` : ''}` : '<span class="muted">no price yet</span>'}</div>
     <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span>${unitBadge(pfUnits(r))}</div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>L10 ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
