@@ -1231,6 +1231,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <div id="rcBody" class="stack"></div>
     </div>
       <div class="card stack" id="ttCard"><h2 class="sm xb">🎯 Totals check (NBA · NFL)</h2><div id="ttBody" class="stack"></div></div>
+      <div class="card stack" id="ocCard"><h2 class="sm xb">🔍 Props check: where overs and unders miss</h2><div id="ocBody" class="stack"><div class="row" style="gap:.5rem;align-items:center"><select id="ocSport"><option>NBA</option><option>NFL</option></select><button type="button" id="ocRun">▶ Run the check</button><span class="xs muted">Reads every graded prop on the server (all days). Free: no odds requests.</span></div><div id="ocOut"></div></div></div>
   </section>
 
   <!-- ===================== AUDIT ===================== -->
@@ -13091,13 +13092,76 @@ function logPredictions(sims = APP.simCache.values()) {
       } else {
         const bk = STORE.propBook[r.id]; if (!bk || bk.line === null || bk.line === undefined || (!bk.over && !bk.under)) continue;
         const pr = probAtLine(r, bk.line), d = pr.over + pr.under;
-        up({ k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
+        up({ k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
       }
     }
   }
   savePreds();
 }
 
+
+/* ---------- 🔍 Props check (Model Report): where the model's over / under leans miss ----------
+   Reads every graded player prop on the server (all days in the index), splits by the side the model leaned,
+   and compares the model's %, the real hit rate and the books' no-vig % across market, edge vs the books, line size,
+   price, week and (newer records) bench vs starter and projection gap. Info only; never feeds the model. 0 credits. */
+const OC = { busy: false, recs: null, msg: '' };
+async function ocLoad() {
+  let idx = {}; try { idx = await serverJSON('/api/data/predsindex') || {}; } catch {}
+  const days = Object.keys(idx).sort(), out = [];
+  for (let i = 0; i < days.length; i += 6) {
+    OC.msg = `Loading ${Math.min(i + 6, days.length)}/${days.length} days…`; ocPaint();
+    try { const recs = await serverJSON(`/api/data/preds?days=${days.slice(i, i + 6).join(',')}`); for (const r of recs || []) if (r && r.kind === 'ou' && (r.y === 0 || r.y === 1)) out.push(r); } catch {}
+  }
+  for (const r of PRED.list) if (r.kind === 'ou' && (r.y === 0 || r.y === 1) && !out.some(x => x.k === r.k)) out.push(r);
+  return out;
+}
+async function ocRun(sport) {
+  if (OC.busy) return; OC.busy = true; OC.sport = sport;
+  try { if (!OC.recs) OC.recs = await ocLoad(); OC.msg = ''; } finally { OC.busy = false; }
+  ocPaint();
+}
+function ocRows(recs) {
+  return recs.map(r => {
+    const side = r.p >= 0.5 ? 'O' : 'U', ps = side === 'O' ? r.p : 1 - r.p, hit = side === 'O' ? r.y : 1 - r.y;
+    const pms = r.pm == null ? null : side === 'O' ? r.pm : 1 - r.pm, price = side === 'O' ? r.oA : r.oB;
+    const act = typeof r.act === 'number' ? r.act : null, miss = act == null || r.line == null ? null : (side === 'O' ? act - r.line : r.line - act);
+    return { r, side, ps, hit, pms, price, miss, mkt: (r.lab || '').replace(/^\w+ /, ''), wk: r.start ? r.start.slice(5, 10) : '' };
+  }).filter(x => x.ps >= 0.52);
+}
+function ocTable(title, rows, keyFn, order) {
+  const g = new Map();
+  for (const x of rows) { const k = keyFn(x); if (k == null) continue; const id = k + '|' + x.side; if (!g.has(id)) g.set(id, { k, side: x.side, n: 0, p: 0, h: 0, m: 0, nm: 0, mi: 0, nmi: 0 }); const a = g.get(id); a.n++; a.p += x.ps; a.h += x.hit; if (x.pms != null) { a.m += x.pms; a.nm++; } if (x.miss != null) { a.mi += x.miss; a.nmi++; } }
+  let list = [...g.values()].filter(a => a.n >= 15);
+  list.sort((a, b) => (order ? order.indexOf(a.k) - order.indexOf(b.k) : b.n - a.n) || (a.side < b.side ? -1 : 1));
+  const be = 0.524;
+  return `<div class="stack" style="gap:.25rem"><b class="xs">${esc(title)}</b><div class="tbl-wrap"><table class="tbl xs"><thead><tr><th></th><th>Lean</th><th>Picks</th><th>Model said</th><th>Actually hit</th><th>Books said</th><th>Avg result vs line</th></tr></thead><tbody>${list.map(a => { const hr = a.h / a.n; return `<tr><td>${esc(String(a.k))}</td><td>${a.side === 'O' ? '⬆ Over' : '⬇ Under'}</td><td class="mono">${a.n}</td><td class="mono">${pct(a.p / a.n, 0)}</td><td class="mono" style="color:${hr >= be + 0.03 ? 'var(--good,#22c55e)' : hr < be ? 'var(--bad,#f43f5e)' : 'inherit'}"><b>${pct(hr, 1)}</b></td><td class="mono">${a.nm ? pct(a.m / a.nm, 0) : '—'}</td><td class="mono">${a.nmi ? (a.mi / a.nmi >= 0 ? '+' : '') + (a.mi / a.nmi).toFixed(1) : '—'}</td></tr>`; }).join('')}</tbody></table></div></div>`;
+}
+function ocPaint() {
+  const el = $('ocOut'); if (!el) return;
+  if (OC.busy || OC.msg) { el.innerHTML = `<span class="xs muted">${esc(OC.msg || 'Loading…')}</span>`; return; }
+  if (!OC.recs) { el.innerHTML = ''; return; }
+  const rows = ocRows(OC.recs.filter(r => r.sport === OC.sport));
+  if (!rows.length) { el.innerHTML = '<span class="xs muted">No graded props for this sport yet.</span>'; return; }
+  const days = [...new Set(rows.map(x => x.r.start?.slice(0, 10)))].sort();
+  const gapB = x => x.pms == null ? null : (d => d < 0 ? 'a ≤0 (books higher)' : d < 0.05 ? 'b 0–5 pts' : d < 0.10 ? 'c 5–10 pts' : d < 0.15 ? 'd 10–15 pts' : 'e 15+ pts')(x.ps - x.pms);
+  const lineB = x => x.r.line == null ? null : x.r.line <= 1.5 ? 'a ≤1.5' : x.r.line < 10 ? 'b 2–9.5' : x.r.line < 20 ? 'c 10–19.5' : 'd 20+';
+  const pB = x => x.ps < 0.6 ? 'a 52–60%' : x.ps < 0.7 ? 'b 60–70%' : x.ps < 0.8 ? 'c 70–80%' : 'd 80%+';
+  const prB = x => x.price == null ? null : x.price >= 100 ? 'a plus money' : x.price >= -130 ? 'b −101 to −130' : 'c −131 or more';
+  const wkB = x => { const d = x.r.start?.slice(0, 10); if (!d) return null; const t = Date.parse(d), w = Math.floor((t - Date.parse(days[0])) / (7 * 864e5)); return `week ${w + 1} (${new Date(Date.parse(days[0]) + w * 7 * 864e5).toISOString().slice(5, 10)})`; };
+  const slotB = x => x.r.slot ? (/^S/.test(x.r.slot) ? 'starter' : 'bench') : null;
+  const muB = x => x.r.mu == null || x.r.line == null ? null : (g => g < 0.05 ? 'a <5%' : g < 0.15 ? 'b 5–15%' : g < 0.3 ? 'c 15–30%' : 'd 30%+')(Math.abs(x.r.mu - x.r.line) / Math.max(1, x.r.line));
+  const strip = (f) => x => { const k = f(x); return k == null ? null : String(k).replace(/^[a-e] /, ''); };
+  const nO = rows.filter(x => x.side === 'O'), nU = rows.filter(x => x.side === 'U'), hr = a => a.reduce((s, x) => s + x.hit, 0) / Math.max(1, a.length);
+  el.innerHTML = `<div class="xs muted">${rows.length} graded ${esc(OC.sport)} props with a lean of 52%+ · ${days[0]} → ${days[days.length - 1]} · overs ${nO.length} (${pct(hr(nO), 1)} hit) · unders ${nU.length} (${pct(hr(nU), 1)} hit) · break-even at −110 = 52.4%. "Avg result vs line" = how far past the line the result landed on the model's side (negative = missed).</div>
+    ${ocTable('By how sure the model was', rows, strip(pB), ['52–60%', '60–70%', '70–80%', '80%+'])}
+    ${ocTable('By stat', rows, x => x.mkt)}
+    ${ocTable('By how far the model sat from the books', rows, strip(gapB), ['≤0 (books higher)', '0–5 pts', '5–10 pts', '10–15 pts', '15+ pts'])}
+    ${ocTable('By line size', rows, strip(lineB), ['≤1.5', '2–9.5', '10–19.5', '20+'])}
+    ${ocTable('By the price on the model\'s side', rows, strip(prB), ['plus money', '−101 to −130', '−131 or more'])}
+    ${ocTable('By week', rows, wkB)}
+    ${ocTable('Starter vs bench (records from Nov 28 on)', rows, slotB)}
+    ${ocTable('Projection vs line gap (records from Nov 28 on)', rows, strip(muB), ['<5%', '5–15%', '15–30%', '30%+'])}`;
+}
 /* ---------- grade everything that has finished ---------- */
 async function gradeAll(force = false) {
   if (GR.busy) return 0;
@@ -13795,6 +13859,7 @@ function bind() {
   try { calcTotCal(); } catch {}
   setInterval(() => { try { zoneBadge(); } catch {} }, 30e3);
   $('ttBody')?.addEventListener('click', e => { if (e.target.closest('#ttRun')) ttStart(); });
+  $('ocRun')?.addEventListener('click', () => ocRun($('ocSport')?.value || 'NBA'));
   $('viewSelect').addEventListener('change', e => document.querySelector(`#viewNav [data-view="${e.target.value}"]`)?.click());
   $('tabSelect').addEventListener('change', e => document.querySelector(`#simTabs [data-tab="${e.target.value}"]`)?.click());
   $('simTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { APP.tab = b.dataset.tab; renderChrome(); if (['props', 'td', 'td30'].includes(b.dataset.tab)) { refreshPlayerViews(); autoFillSoon(); } } });
