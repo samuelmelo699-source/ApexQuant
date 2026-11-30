@@ -6269,7 +6269,12 @@ function olCacheSave(c) {
 // NBA: Prop Finder (autofill) and Prop Outliers ask for the SAME market list, so one paid pull per game serves both tabs
 const nbaSharedMarkets = () => [...new Set([...OL_MARKETS.NBA.main, ...(STORE.ol.alt ? OL_MARKETS.NBA.alt : []), 'player_points_alternate',
   ...Object.entries(MODEL_TO_ODDS).filter(([m]) => m.startsWith('nba_')).map(([, k]) => k)])].sort();
-const olMarketsFor = sport => sport === 'NBA' ? nbaSharedMarkets() : [...OL_MARKETS[sport].main, ...(STORE.ol.alt ? OL_MARKETS[sport].alt : [])];
+// NFL works the same way (owner, Nov 30 2026: Parlay Pieces for the NFL needs the alternate lines, which Prop Finder's own NFL pull
+// didn't ask for): main + alt + every market the NFL model prices, one shared pull per game for Prop Finder and Prop Outliers
+const nflSharedMarkets = () => [...new Set([...OL_MARKETS.NFL.main, ...(STORE.ol.alt ? OL_MARKETS.NFL.alt : []),
+  ...Object.entries(MODEL_TO_ODDS).filter(([m]) => !/^(nba|nhl)_/.test(m)).map(([, k]) => k)])].sort();   // NFL model keys have no prefix (pass_yds, rush_rec_yds…)
+const sharedMarkets = sport => sport === 'NBA' ? nbaSharedMarkets() : sport === 'NFL' ? nflSharedMarkets() : null;
+const olMarketsFor = sport => sharedMarkets(sport) || [...OL_MARKETS[sport].main, ...(STORE.ol.alt ? OL_MARKETS[sport].alt : [])];
 const bookParams = () => STORE.ol.books === 'sharp' ? { bookmakers: SHARP_SET } : { regions: STORE.ol.books };
 const regionCount = () => STORE.ol.books === 'sharp' ? 1 : STORE.ol.books.split(',').length;
 
@@ -13697,7 +13702,7 @@ async function autoFillLines(sport, force = false, only = null) {
     const list = await oddsEventList(sport);
     const need = [...new Set(sims.flatMap(x => x.players.map(r => MODEL_TO_ODDS[r.market]).filter(Boolean)))];
     if (sport === 'NBA' && sims.some(x => x.players.some(r => r.market in AF_LADDER))) need.push('player_points_alternate');   // 20+/30+ points = Over 19.5/29.5 on the alternate ladder
-    const reqMk = sport === 'NBA' ? nbaSharedMarkets() : need;   // NBA: same list as Prop Outliers → one shared pull per game
+    const reqMk = sharedMarkets(sport) || need;   // NBA + NFL: same list as Prop Outliers → one shared pull per game
     const cache = olCacheLoad();
     const covers = mk => need.every(m => String(mk || '').split(',').includes(m));
     for (const sim of sims) {
