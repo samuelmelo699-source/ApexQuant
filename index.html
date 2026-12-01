@@ -721,6 +721,23 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .zone-row em { display: block; font-style: normal; font-size: .72rem; color: var(--muted); } .zone-n { display: flex; flex-direction: column; align-items: flex-end; font-size: .75rem; color: var(--muted); }
   .zone-tag { font-size: .62rem; font-weight: 800; padding: .05rem .35rem; border-radius: .3rem; margin-right: .35rem; letter-spacing: .03em; } .zone-tag.ov { background: rgba(52,211,153,.18); color: #6ee7b7; } .zone-tag.un { background: rgba(56,189,248,.18); color: #7dd3fc; }
   .zone-dot { margin-left: .35rem; background: var(--green-d); color: #04130d; border-radius: 999px; padding: 0 .4rem; font-size: .68rem; font-weight: 800; }
+
+/* ModelCitizen PRO gate (Whop memberships, Dec 2026) */
+#accChip{margin-left:.5rem;font-size:.75rem;padding:.25rem .55rem}
+.acc-pro{font-size:.7rem;font-weight:900;letter-spacing:.05em;padding:.08rem .38rem;border-radius:6px;background:linear-gradient(90deg,#facc15,#f59e0b);color:#1a1300}
+.acc-modal{position:fixed;inset:0;z-index:2100;background:rgba(2,6,15,.86);display:flex;align-items:center;justify-content:center;padding:14px;overflow:auto}
+.acc-modal.gate{background:radial-gradient(circle at 30% 20%,#13203a,#05070d 70%)}
+.acc-in{position:relative;width:min(560px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:.75rem;padding:1.2rem;border-radius:18px;background:#0b1222;border:1px solid var(--line-2)}
+.acc-in h3{margin:0;font-size:1.25rem}.acc-x{position:absolute;top:.6rem;right:.6rem;border:0;background:transparent;color:var(--muted);font-size:1rem;cursor:pointer}
+.acc-logo{display:flex;align-items:center;gap:.6rem}.acc-logo img{width:46px;height:46px;border-radius:50%}
+.acc-plans{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}.acc-plan{position:relative;display:flex;flex-direction:column;gap:.3rem;padding:.8rem;border-radius:14px;border:1px solid var(--line-2);background:rgba(15,23,42,.6)}
+.acc-plan.best{border-color:#facc15}.acc-price{font-size:1.6rem;font-weight:900}.acc-save{position:absolute;top:-.6rem;right:.6rem;font-size:.65rem;font-weight:900;padding:.1rem .4rem;border-radius:6px;background:#facc15;color:#1a1300}
+.acc-trial{font-size:.85rem;font-weight:800;color:#4ade80}
+.acc-buy{text-align:center;text-decoration:none;margin-top:.3rem}.acc-key{display:flex;flex-direction:column;gap:.35rem;padding-top:.4rem;border-top:1px solid var(--line-2)}
+.acc-key .row{gap:.4rem;flex-wrap:nowrap}.acc-key input{flex:1;min-width:0;padding:.5rem .6rem;border-radius:10px;border:1px solid var(--line-2);background:transparent;color:inherit}
+.acc-feats{margin:0;padding-left:1.1rem;font-size:.85rem;line-height:1.5}
+.acc-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:2200;max-width:min(520px,92vw);padding:.7rem 1rem;border-radius:12px;background:#0f172a;border:1px solid #facc15;color:#f8fafc;font-size:.9rem}
+@media (max-width:560px){.acc-plans{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -733,7 +750,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         <div>
           <div class="xb brand">Model<span class="gold">Citizen</span><span class="app">App</span></div>
           <div class="xs muted" id="statusText">Starting…</div>
-        </div></div>
+        </div><button type="button" id="accChip" class="btn-soft hidden" title="ModelCitizen PRO">🔒 Sign in</button></div>
         <div class="row" role="group" aria-label="Sport" id="sportPills" style="margin-left:.5rem">
           <button type="button" data-sport="NFL">🏈 NFL</button>
           <button type="button" data-sport="CFB">🏟️ CFB</button>
@@ -1282,6 +1299,112 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 /* =====================================================================
    CONFIG
    ===================================================================== */
+/* =====================================================================
+   ModelCitizen PRO (Whop memberships, owner Dec 1 2026: free trial, then the whole site is paid).
+   Dormant until the server says the paywall is on (Netlify env PAYWALL_ON=1): while it is off the page starts exactly
+   as before. When on, a visitor without an active membership sees the sign-up screen and the app doesn't start;
+   members sign in with the license key from their Whop order. The token is sent with every /api/ call (x-access),
+   and the paid endpoints check it on the server, so the data stays locked even if someone hides the screen.
+   One device at a time: signing in elsewhere signs this device out (re-checked every 5 min and on tab focus).
+   ===================================================================== */
+const ACC = { cfg: null, token: null, me: null, checking: null };
+try { ACC.token = localStorage.getItem('apexquant.access') || null; } catch {}
+const accSave = t => { ACC.token = t; try { t ? localStorage.setItem('apexquant.access', t) : localStorage.removeItem('apexquant.access'); } catch {} };
+const accOn = () => !!ACC.cfg?.paywall;
+(() => {   // every same-site /api/ call carries the member's token; a refusal because of another device signs this one out
+  const raw = window.fetch.bind(window);
+  window.fetch = async (input, init = {}) => {
+    const u = typeof input === 'string' ? input : input?.url || '';
+    const mine = /^\/api\//.test(u) || u.startsWith(location.origin + '/api/');
+    if (mine && ACC.token) { const h = new Headers(init.headers || (typeof input !== 'string' ? input.headers : undefined) || {}); h.set('x-access', ACC.token); init = { ...init, headers: h }; }
+    const r = await raw(input, init);
+    if (mine && accOn() && (r.status === 401 || r.status === 402) && !/\/api\/access\//.test(u))
+      r.clone().json().then(j => { if (j?.reason === 'elsewhere') accSignedOut('elsewhere'); else if (j?.error === 'pro_required') accCheck(); }).catch(() => {});
+    return r;
+  };
+})();
+// resolves true when the app may start (paywall off, or an active member)
+async function accInit() {
+  try { const r = await fetch('/api/access'); if (r.ok) ACC.cfg = await r.json(); } catch {}
+  if (!accOn()) return true;   // free for everyone (or the server couldn't say: paid data stays locked server-side anyway)
+  await accCheck();
+  accPaint();
+  setInterval(() => { if (ACC.me && document.visibilityState === 'visible') accCheck(); }, 5 * 60e3);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ACC.me) accCheck(); });
+  if (ACC.me) return true;
+  accOpen(true);
+  return false;
+}
+async function accCheck() {
+  if (ACC.checking) return ACC.checking;
+  ACC.checking = (async () => {
+    try {
+      const r = await fetch('/api/access/me'), j = await r.json().catch(() => ({}));
+      if (r.ok && j.ok) ACC.me = j; else if (r.status === 401) { if (ACC.me) accSignedOut(j.reason); else { ACC.me = null; if (ACC.token) accSave(null); } }
+    } catch {}   // offline: keep the current state
+    ACC.checking = null; accPaint();
+  })();
+  return ACC.checking;
+}
+function accSignedOut(reason) {
+  ACC.me = null; accSave(null);
+  const msg = reason === 'elsewhere' ? 'You signed in on another device, so this one was signed out. PRO works on one device at a time.'
+    : reason === 'inactive' ? 'Your membership is no longer active.' : 'You were signed out.';
+  try { sessionStorage.setItem('apexquant.accToast', msg); } catch {}
+  location.reload();
+}
+function accPaint() {
+  const chip = $('accChip'); if (!chip) return;
+  chip.classList.toggle('hidden', !accOn() || !ACC.me);
+  chip.innerHTML = ACC.me ? `<span class="acc-pro">PRO</span> ${esc(ACC.me.name || 'Member')}` : '';
+}
+function accToast(msg) { const d = document.createElement('div'); d.className = 'acc-toast'; d.textContent = msg; document.body.appendChild(d); setTimeout(() => d.remove(), 5800); }
+function accOpen(gate = false) {
+  if (!accOn()) return;
+  document.getElementById('accModal')?.remove();
+  const P = ACC.cfg.plans || {}, m = P.monthly || {}, a = P.annual || {};
+  const save = (() => { const pm = parseFloat(String(m.price).replace(/[^\d.]/g, '')), pa = parseFloat(String(a.price).replace(/[^\d.]/g, '')); return pm && pa ? Math.round((1 - pa / (pm * 12)) * 100) : 0; })();
+  const plan = (k, p, label, sub) => `<div class="acc-plan ${k === 'annual' ? 'best' : ''}">${k === 'annual' && save > 0 ? `<span class="acc-save">SAVE ${save}%</span>` : ''}
+      <div class="xs muted b">${label}</div><div class="acc-price mono">${esc(p.price || '—')}</div><div class="xs muted">${sub}</div>
+      ${p.url ? `<a class="btn-go acc-buy" href="${esc(p.url)}" target="_blank" rel="noopener">${P.trial ? 'Start free trial' : `Get ${label.toLowerCase()}`}</a>` : '<span class="xs muted">Checkout coming soon</span>'}</div>`;
+  const box = document.createElement('div'); box.id = 'accModal'; box.className = 'acc-modal' + (gate ? ' gate' : '');
+  box.innerHTML = ACC.me ? `<div class="acc-in"><button type="button" class="acc-x" aria-label="Close">✕</button>
+      <h3>ModelCitizen <span class="acc-pro">PRO</span></h3>
+      <div class="sm">Signed in${ACC.me.name ? ` as <b>${esc(ACC.me.name)}</b>` : ''} · ${esc(ACC.me.plan || '')} plan${ACC.me.expires ? ` · renews or ends ${new Date(ACC.me.expires).toLocaleDateString()}` : ''}.</div>
+      <div class="xs muted">Manage or cancel your membership in your Whop account. PRO works on one device at a time.</div>
+      <button type="button" class="btn-soft" id="accOut">Sign out</button></div>`
+    : `<div class="acc-in">${gate ? '' : '<button type="button" class="acc-x" aria-label="Close">✕</button>'}
+      <div class="acc-logo"><img src="img/logo-192.png" alt=""><h3>ModelCitizen <span class="acc-pro">PRO</span></h3></div>
+      <div class="sm">20,000 simulations of every game, built from real stats, never from the betting lines.</div>
+      <ul class="acc-feats"><li>Model win %, spreads and totals for NFL, NBA, NHL, college and soccer, with edges vs the books</li>
+        <li>Every player prop priced: Prop Finder, Prop Outliers, Parlay Pieces, hit rates and splits</li>
+        <li>Sim Breakdown game replays, X / TikTok video export, and the model's graded daily record</li></ul>
+      ${P.trial ? `<div class="acc-trial">🎁 ${esc(P.trial)}</div>` : ''}
+      <div class="acc-plans">${plan('monthly', m, 'Monthly', 'billed monthly · cancel anytime')}${plan('annual', a, 'Yearly', 'billed once a year')}</div>
+      <div class="acc-key"><label class="xs b" for="accKey">Already a member? Enter the license key from your Whop order</label>
+        <div class="row"><input id="accKey" autocomplete="off" spellcheck="false" placeholder="License key"><button type="button" class="btn-go" id="accGo">Sign in</button></div>
+        <div class="xs" id="accMsg"></div></div>
+      <div class="xs muted">One device at a time. 21+ only. Analytics and simulations, not betting advice; no outcome is guaranteed. If gambling stops being fun, call 1-800-GAMBLER.</div></div>`;
+  document.body.appendChild(box);
+  box.addEventListener('click', async e => {
+    if (!gate && (e.target === box || e.target.closest('.acc-x'))) return box.remove();
+    if (e.target.closest('#accOut')) { try { await fetch('/api/access/logout', { method: 'POST' }); } catch {} accSave(null); try { sessionStorage.setItem('apexquant.accToast', 'You signed out of PRO.'); } catch {} return location.reload(); }
+    if (e.target.closest('#accGo')) accLogin();
+  });
+  box.querySelector('#accKey')?.addEventListener('keydown', e => { if (e.key === 'Enter') accLogin(); });
+}
+async function accLogin() {
+  const key = ($('accKey')?.value || '').trim(), msg = $('accMsg'); if (!key) return;
+  msg.textContent = 'Checking…'; msg.className = 'xs muted';
+  try {
+    const r = await fetch('/api/access/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) }), j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.token) { msg.className = 'xs rose'; msg.textContent = j.error === 'too_many_tries' ? 'Too many tries. Wait a few minutes.' : j.error === 'inactive' ? 'That membership is no longer active.' : 'That key wasn’t recognized.'; return; }
+    accSave(j.token); msg.className = 'xs muted'; msg.textContent = 'Signed in. Loading…';
+    try { sessionStorage.setItem('apexquant.accToast', 'Welcome to ModelCitizen PRO.'); } catch {}
+    location.reload();
+  } catch { msg.className = 'xs rose'; msg.textContent = 'Couldn’t reach the server. Try again.'; }
+}
+
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports/';
 const ESPN_CORE = 'https://sports.core.api.espn.com/v2/sports/';
 
@@ -14174,7 +14297,10 @@ function bind() {
   });
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+  try { const t = sessionStorage.getItem('apexquant.accToast'); if (t) { sessionStorage.removeItem('apexquant.accToast'); setTimeout(() => accToast(t), 600); } } catch {}
+  $('accChip')?.addEventListener('click', () => accOpen());
+  if (!(await accInit())) return;   // paywall on and not a member: the sign-up screen is up, the app doesn't start
   loadRatings();
   bind();
   bindOutliers();

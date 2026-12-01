@@ -1,0 +1,73 @@
+// Memberships (ModelCitizen PRO). Everything here is OFF until the Netlify env var PAYWALL_ON is "1".
+//   PAYWALL_ON          "1" turns the paywall on (anything else: the whole site stays free, exactly as before)
+//   ACCESS_SECRET       32+ random characters; signs sign-in tokens (required when the paywall is on; shorter = PRO stays locked)
+//   ACCESS_ADMIN_TOKEN  24+ random characters; password for /api/access/admin (add, extend or revoke members by hand)
+//   PRICE_MONTHLY / PRICE_ANNUAL          shown on the upgrade screen, e.g. "$9.99" / "$79"
+//   TRIAL_TEXT          optional line under the prices, e.g. "1-day free trial" (the trial itself is set on the Whop plan)
+//   WHOP_API_KEY        Whop company API key (Developer → API keys, permission member:basic:read); checks license keys
+//   WHOP_PRODUCT_ID     optional prod_… id: only license keys of this product count
+//   WHOP_PLAN_ANNUAL    optional plan_… id of the yearly plan (to label members 'annual')
+//   CHECKOUT_URL_MONTHLY / CHECKOUT_URL_ANNUAL   the payment provider's checkout links (Whop, Stripe, …)
+// Members are stored in Netlify Blobs under members/<sha256 of their access key>. A member signs in with the access key
+// (a license key from the payment provider, or a code made with the admin endpoint). One device at a time: every sign-in
+// starts a new session id, and tokens carrying an older session id are refused ("signed in on another device").
+import { json } from './_shared.mjs';
+
+export const paywallOn = () => process.env.PAYWALL_ON === '1';
+const enc = new TextEncoder();
+const b64u = buf => Buffer.from(buf).toString('base64url');
+export const sha = async s => b64u(await crypto.subtle.digest('SHA-256', enc.encode(String(s).trim()))).slice(0, 32);
+async function hmac(data) {
+  const secret = process.env.ACCESS_SECRET; if (!secret || secret.length < 32) throw new Error('ACCESS_SECRET is not set (32+ random characters)');   // too short → every PRO check fails closed
+  const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64u(await crypto.subtle.sign('HMAC', k, enc.encode(data)));
+}
+const same = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
+export async function sign(payload) { const body = b64u(enc.encode(JSON.stringify(payload))); return `${body}.${await hmac(body)}`; }
+export async function unsign(token) {
+  const [body, sig] = String(token || '').split('.'); if (!body || !sig) return null;
+  if (!same(sig, await hmac(body))) return null;
+  try { return JSON.parse(Buffer.from(body, 'base64url').toString()); } catch { return null; }
+}
+export async function members() {
+  if (globalThis.__AQ_STORE__) return globalThis.__AQ_STORE__;
+  const { getStore } = await import('@netlify/blobs');
+  return getStore({ name: 'apexquant', consistency: 'strong' });   // a sign-in on one device must be seen at once by the others
+}
+export const memberKey = id => `members/${id}`;
+export async function getMember(id) { try { return await (await members()).get(memberKey(id), { type: 'json' }); } catch { return null; } }
+export async function putMember(id, m) { await (await members()).setJSON(memberKey(id), m); }
+export const activeNow = m => !!m && m.status === 'active' && (!m.expires || Date.parse(m.expires) > Date.now());
+export const newSid = () => b64u(crypto.getRandomValues(new Uint8Array(12)));
+// read and check the caller's token: { ok, member, id } or { ok: false, reason }
+// The token travels in the x-access header (API calls) and in an HttpOnly cookie, so the page's
+// <script src="/api/pro.js"> (which can't send headers) can be served the PRO code too.
+export const COOKIE = 'mc_acc';
+export const cookieTok = req => (req.headers.get('cookie') || '').split(/;\s*/).map(c => c.split('=')).find(([k]) => k === COOKIE)?.[1] || '';
+export const setCookie = (tok, days = 30) => `${COOKIE}=${tok}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${tok ? Math.round(days * 86400) : 0}`;
+export async function whoIs(req) {
+  const tok = req.headers.get('x-access') || cookieTok(req);
+  if (!tok) return { ok: false, reason: 'signed_out' };
+  let p; try { p = await unsign(tok); } catch { return { ok: false, reason: 'not_configured' }; }
+  if (!p?.m || !p?.s) return { ok: false, reason: 'bad_token' };
+  if (p.exp && p.exp < Date.now()) return { ok: false, reason: 'expired_session' };
+  const m = await getMember(p.m);
+  if (!m) return { ok: false, reason: 'no_member' };
+  if (!activeNow(m)) return { ok: false, reason: 'inactive' };
+  if (m.sid !== p.s) return { ok: false, reason: 'elsewhere' };   // signed in on another device since
+  return { ok: true, member: m, id: p.m };
+}
+// gate for paid endpoints: returns a Response to send back, or null when the caller may continue
+export async function requirePro(req) {
+  if (!paywallOn()) return null;
+  const w = await whoIs(req);
+  return w.ok ? null : json({ error: 'pro_required', reason: w.reason }, w.reason === 'signed_out' ? 402 : 401);
+}
+// what the upgrade screen shows
+export const plans = () => ({
+  monthly: { price: process.env.PRICE_MONTHLY || '', url: process.env.CHECKOUT_URL_MONTHLY || '' },
+  annual: { price: process.env.PRICE_ANNUAL || '', url: process.env.CHECKOUT_URL_ANNUAL || '' },
+  trial: process.env.TRIAL_TEXT || ''
+});
+// Owner, Dec 1 2026: free trial (set on Whop's plan), then the WHOLE site is PRO. 'all' = every tab is locked for signed-out visitors.
+export const PRO_VIEWS = 'all';

@@ -1,8 +1,10 @@
+import { requirePro } from './_access.mjs';
 // GET /api/scheme → the defense / scheme data the Why panel shows (built daily by scheme-cron.mjs).
 // If nothing is stored yet (first day after deploy), it builds the quick NBA part right away; the NFL part comes with the daily job.
 import { store, getJSON, json } from './_shared.mjs';
 import { buildNba, buildNflSeason } from './_scheme.mjs';
 export default async (req) => {
+  { const g = await requirePro(req); if (g) return g; }   // PRO only when PAYWALL_ON=1 (else no-op)
   const st = await store(); let d = await getJSON(st, 'scheme/v1', null);
   const want = new URL(req.url).searchParams.get('sport');
   if (!d || (want === 'NBA' && !d.nba) || (want === 'NFL' && !d.nfl)) {

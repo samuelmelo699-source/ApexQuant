@@ -1,8 +1,10 @@
+import { requirePro } from './_access.mjs';
 // GET /api/nbainj → the latest NBA official injury report, parsed (see _nbainj.mjs). Kept in Blobs; refreshed when
 // it is 5+ minutes old (reports come out every 15 min), so every visitor shares one read. Free, no key, no Odds API.
 import { store, getJSON, json } from './_shared.mjs';
 import { latestReport } from './_nbainj.mjs';
-export default async () => {
+export default async (req) => {
+  { const g = await requirePro(req); if (g) return g; }   // PRO only when PAYWALL_ON=1 (else no-op)
   const st = await store(); let d = await getJSON(st, 'nba/injrep', null);
   if (!d || Date.now() - Date.parse(d.checked || 0) > 5 * 60e3) {
     try {

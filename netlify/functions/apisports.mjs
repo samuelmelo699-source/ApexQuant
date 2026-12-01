@@ -1,3 +1,4 @@
+import { requirePro } from './_access.mjs';
 // /api/apisports/{leagues|games|odds}?... → API-Sports basketball (key APISPORTS_KEY stays on the server).
 // Answers are cached in Netlify Blobs so the free plan's ~100 requests/day go a long way.
 import { store, getJSON, sameSite, json } from './_shared.mjs';
@@ -14,6 +15,7 @@ export default async (req) => {
   if (path === 'ping') return json({ ok: true, key: Boolean(key) });
   if (!key) return json({ error: 'APISPORTS_KEY is not set' }, 500);
   if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
+  { const g = await requirePro(req); if (g) return g; }   // PRO only when PAYWALL_ON=1 (else no-op)
   if (!/^(leagues|games|odds)$/.test(path)) return json({ error: 'bad path' }, 400);
   const qs = new URLSearchParams(url.search);
   for (const k of [...qs.keys()]) if (!ALLOWED.includes(k)) qs.delete(k);

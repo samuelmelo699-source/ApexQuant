@@ -1,3 +1,4 @@
+import { requirePro } from './_access.mjs';
 // Read what the background job collected, and tell it which bets to watch.
 //   GET  /api/data/lines?sport=NBA&day=2026-11-02   game-line snapshots of that day
 //   GET  /api/data/close?event=<odds event id>        closing prices captured ~30 min before start
@@ -15,6 +16,7 @@ function mergePred(old, r) {
   return (r.t || 0) > (old.t || 0) ? { ...old, ...r } : old;
 }
 export default async (req) => {
+  { const g = await requirePro(req); if (g) return g; }   // PRO only when PAYWALL_ON=1 (else no-op)
   const url = new URL(req.url), st = await store(), what = url.pathname.split('/').pop();
   if (req.method === 'POST' && what === 'bets') {
     if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
