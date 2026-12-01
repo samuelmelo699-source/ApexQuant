@@ -65,9 +65,13 @@ export default async (req) => {
     const adm = process.env.ACCESS_ADMIN_TOKEN, who = ip(req);
     if (!adm || adm.length < 24) return json({ error: 'admin not configured (ACCESS_ADMIN_TOKEN needs 24+ characters)' }, 503);
     if ((await peek('admin', who, 5, 900e3)).n >= 5 || (await peek('admin', 'site', 30, 3600e3)).n >= 30) return json({ error: 'locked, try later' }, 429);
-    if (!sameSecret(req.headers.get('x-admin-token') || '', adm)) {
+    // tolerate copy/paste slips: spaces and the console's surrounding quotes, on either side
+    const clean = s => String(s || '').trim().replace(/^['"`]+|['"`]+$/g, '').trim();
+    const sent = clean(req.headers.get('x-admin-token'));
+    if (!sameSecret(sent, clean(adm))) {
       await Promise.all([count('admin', who, 5, 900e3), count('admin', 'site', 30, 3600e3)]);
-      return json({ error: 'forbidden' }, 403);
+      // lengths only (never the token): a pair of UUIDs is 72 characters
+      return json({ error: 'forbidden', sentLength: sent.length, savedLength: clean(adm).length }, 403);
     }
     const b = await req.json().catch(() => ({}));
     if (b.action === 'trace') {
