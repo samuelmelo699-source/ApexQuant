@@ -13535,30 +13535,36 @@ function recapPlays(recs) {
       const ev = price ? ps * amDec(price) - 1 : null;
       if (pfTier(ps, ev).k !== 'strong') continue;
       const lab = String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, '');
-      out.push({ r, type: 'prop', who: r.player, pick: `${over ? 'Over' : 'Under'} ${r.line} ${lab}`, p: ps, price, hit: (over ? r.y : 1 - r.y) === 1, had: r.act != null ? `had ${r.act}` : '' });
+      const a = Number(r.act);
+      out.push({ r, type: 'prop', who: r.player, pick: `${over ? 'Over' : 'Under'} ${r.line} ${lab}`, p: ps, price, hit: (over ? r.y : 1 - r.y) === 1, had: r.act != null ? `had ${r.act}` : '',
+        big: Number.isFinite(a) ? String(a) : '', unit: (WHY_UNIT[r.market] || lab).toUpperCase(), diff: Number.isFinite(a) ? `${+Math.abs(a - r.line).toFixed(1)} ${over ? 'over' : 'under'} the line` : '' });
     } else if (r.kind === 'yes') {
       const ev = r.oA ? r.p * amDec(r.oA) - 1 : null;
       if (pfTierRow({ binary: true }, r.p, ev).k !== 'strong') continue;
-      out.push({ r, type: 'prop', who: r.player, pick: String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, ''), p: r.p, price: r.oA, hit: r.y === 1, had: '' });
+      out.push({ r, type: 'prop', who: r.player, pick: String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, ''), p: r.p, price: r.oA, hit: r.y === 1, had: '', big: r.y === 1 ? 'YES' : 'NO', unit: '', diff: '' });
     } else if (r.kind === 'game' && r.pm != null) {
       const [aw, hm] = String(r.game).split(' @ '), cfg = SPORTS[r.sport] || {};
       if (r.mkt === 'tot') {
         const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, fair = over ? r.pm : 1 - r.pm;
         if (ps < ZONE.pLo || ps > ZONE.pHi || ps - fair < ZONE.edge) continue;
         if (cfg.kind !== 'poisson') { if (!Number.isFinite(r.mt)) continue; const g = over ? r.mt - r.line : r.line - r.mt; if (g < ZONE.gLo * cfg.totalSD || g > ZONE.gHi * cfg.totalSD) continue; }
-        out.push({ r, type: 'zone', who: r.game, pick: `${over ? 'Over' : 'Under'} ${r.line}`, p: ps, price: over ? r.oA : r.oB, hit: (over ? r.y : 1 - r.y) === 1, had: r.act ? `final ${String(r.act).replace('-', '–')}` : '' });
+        const [fa, fh] = String(r.act || '').split('-').map(Number), tt = fa + fh;
+        out.push({ r, type: 'zone', who: r.game, pick: `${over ? 'Over' : 'Under'} ${r.line}`, p: ps, price: over ? r.oA : r.oB, hit: (over ? r.y : 1 - r.y) === 1, had: r.act ? `final ${String(r.act).replace('-', '–')}` : '',
+          big: Number.isFinite(tt) ? String(tt) : '', unit: 'TOTAL', diff: Number.isFinite(tt) ? `final ${fa}–${fh} · ${+Math.abs(tt - r.line).toFixed(1)} ${over ? 'over' : 'under'}` : '' });
       } else if ((r.mkt === 'sp' || r.mkt === 'ml') && r.pd == null) {
         const home = r.p >= 0.5, ps = home ? r.p : 1 - r.p, fair = home ? r.pm : 1 - r.pm;
         if (ps < ALR_SIDE.pLo || ps > ALR_SIDE.pHi || ps - fair < ALR_SIDE.edge) continue;
         const team = home ? hm : aw, pick = r.mkt === 'ml' ? `${team} ML` : `${team} ${signed(home ? r.line : -r.line)}`;
-        out.push({ r, type: 'side', who: r.game, pick, p: ps, price: home ? r.oA : r.oB, hit: (home ? r.y : 1 - r.y) === 1, had: r.act ? `final ${String(r.act).replace('-', '–')}` : '' });
+        const [fa, fh] = String(r.act || '').split('-').map(Number), m = home ? fh - fa : fa - fh, by = r.mkt === 'sp' ? m + (home ? r.line : -r.line) : m;
+        out.push({ r, type: 'side', who: r.game, pick, p: ps, price: home ? r.oA : r.oB, hit: (home ? r.y : 1 - r.y) === 1, had: r.act ? `final ${String(r.act).replace('-', '–')}` : '',
+          big: Number.isFinite(m) ? `${fa}–${fh}` : '', unit: 'FINAL', diff: Number.isFinite(by) ? (r.mkt === 'sp' ? `covered by ${+Math.abs(by).toFixed(1)}` : m > 0 ? `won by ${m}` : '') : '' });
       }
     }
   }
   return out.sort((a, b) => b.hit - a.hit || b.p - a.p);
 }
 const RP = { wm: null };
-const RP_MAX = 15;   // hits listed on the X image (owner: 10–15)
+const RP_MAX = 8;   // hits listed on the X image (owner: 8, each with the real result)
 const RP_TYPES = { prop: '🟢 Strong props', zone: '🎯 Totals zone', side: '⚖️ Sides' };
 function rpRecord(plays) {
   const w = plays.filter(x => x.hit).length, by = {};
@@ -13601,13 +13607,22 @@ async function rpImage(rows, day) {
   rr(rx, 150, rw, 680, 24); X.fillStyle = 'rgba(15,23,42,.88)'; X.fill(); X.strokeStyle = 'rgba(148,163,184,.18)'; X.lineWidth = 2; X.stroke();
   txt('✅ WHAT HIT', rx + 34, 208, 30, 900, '#4ade80');
   const max = RP_MAX, show = hits.slice(0, max), more = hits.length > max;
-  const step = Math.min(52, (more ? 520 : 550) / Math.max(1, show.length)), k = Math.min(1, step / 46);   // up to 15 rows: shorter rows when there are more
-  show.forEach((x, i) => { const yy = 258 + i * step;
-    txt('✅', rx + 34, yy, Math.round(24 * k), 400); txt(x.who, rx + 78, yy, Math.round(26 * k), 800, '#f8fafc', 'left', 330);
-    txt(x.pick, rx + 420, yy, Math.round(25 * k), 600, '#e2e8f0', 'left', 300);
-    txt([x.had, x.price ? fmtOdds(x.price) : ''].filter(Boolean).join(' · '), rx + rw - 30, yy, Math.round(22 * k), 600, '#94a3b8', 'right', 190); });
+  const step = Math.min(70, (more ? 530 : 560) / Math.max(1, show.length)), k = Math.min(1, step / 66);   // RP_MAX rows; each shows the real result big on the right
+  show.forEach((x, i) => { const yy = 246 + i * step, mid = yy + step / 2;
+    if (i) { X.fillStyle = 'rgba(148,163,184,.12)'; X.fillRect(rx + 30, yy, rw - 60, 1); }
+    txt('✅', rx + 34, mid + 2, Math.round(24 * k), 400);
+    txt(x.who, rx + 76, mid - 4, Math.round(27 * k), 800, '#f8fafc', 'left', 420);
+    txt([x.pick, x.price ? fmtOdds(x.price) : ''].filter(Boolean).join(' · '), rx + 76, mid + 22 * k, Math.round(20 * k), 600, '#94a3b8', 'left', 440);
+    const bx = rx + rw - 34;
+    if (x.big) {
+      X.font = `400 ${Math.round(44 * k)}px ${CLIP_DISPLAY}`; X.textAlign = 'right'; X.fillStyle = '#4ade80'; X.fillText(x.big, bx - (x.unit ? 0 : 0), mid + 4 * k);
+      const bw = X.measureText(x.big).width; X.textAlign = 'left';
+      if (x.unit) txt(x.unit, bx - bw - 10, mid + 2 * k, Math.round(17 * k), 800, '#86efac', 'right');
+      if (x.diff) txt(x.diff, bx, mid + 26 * k, Math.round(17 * k), 600, '#94a3b8', 'right', 280);
+    } else if (x.had) txt(x.had, bx, mid + 6, Math.round(20 * k), 600, '#94a3b8', 'right', 220);
+  });
   if (!show.length) txt('No hits on this day.', rx + 34, 280, 28, 600, '#94a3b8');
-  if (more) txt(`+${hits.length - max} more`, rx + 34, 258 + max * step + 4, 22, 700, '#94a3b8');
+  if (more) txt(`+${hits.length - max} more in the app`, rx + 34, 246 + max * step + 26, 22, 700, '#94a3b8');
   txt('20,000 simulations per game · picks logged before tip-off · analytics, not betting advice', W / 2, H - 30, 22, 600, '#64748b', 'center');
   return cv;
 }
