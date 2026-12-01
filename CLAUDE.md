@@ -106,6 +106,7 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 - NBA: team threes follow the players' projected 3PM; steals and blocks are calibrated to the defense's projected totals; rebounds beyond the team's projected total are team rebounds (`x.reb.tm`, not credited); ~25% of empty possessions are turnovers.
 
 ## Full NBA prop board (Nov 2026)
+- **Grading (fixed Dec 1 2026)**: `STAT_OF.NBA` had no entries for the model keys `nba_pr` / `nba_pa` / `nba_ra` / `nba_stl` / `nba_blk` / `nba_sb` (nor NFL `rush_rec_yds`), so those props stayed pending ("market not gradable") and were voided after 3 days; they were missing from Daily Recap, the Props check and "real ≈ %". Added; `gradeAll` re-opens records voided only for that reason so they get graded (box scores fetched up to 40/80 games per run).
 - `playerMarkets` moves **Pts + Reb (`nba_pr`), Pts + Ast (`nba_pa`), Reb + Ast (`nba_ra`), Steals (`nba_stl`), Blocks (`nba_blk`)** from `players.derived` into the main rows, so Prop Finder, the Simulator's props tab, units, hit rates (`LOG_SUMS`) and ＋ Parlay cover them. 0 extra credits: their odds keys (`MODEL_TO_ODDS`) were already in `nbaSharedMarkets`. Double-double stays derived (binary).
 
 ## 📶 Lines on offer: model vs books (Why panel + Prop Outliers ▾, Nov 2026)

@@ -13018,12 +13018,14 @@ const STAT_OF_ = {
   NBA: { player_points: s => s.pts, player_rebounds: s => s.reb, player_assists: s => s.ast, player_threes: s => s.tpm, player_blocks: s => s.blk, player_steals: s => s.stl, player_blocks_steals: s => s.stl + s.blk,
          player_points_rebounds_assists: s => s.pts + s.reb + s.ast, player_points_rebounds: s => s.pts + s.reb, player_points_assists: s => s.pts + s.ast, player_rebounds_assists: s => s.reb + s.ast,
          player_double_double: s => ['pts', 'reb', 'ast', 'stl', 'blk'].filter(k => (s[k] || 0) >= 10).length >= 2 ? 1 : 0,
-         nba_pts: s => s.pts, nba_reb: s => s.reb, nba_ast: s => s.ast, nba_3pm: s => s.tpm, nba_pra: s => s.pts + s.reb + s.ast, nba_20: s => s.pts >= 20 ? 1 : 0, nba_30: s => s.pts >= 30 ? 1 : 0 },
+         nba_pts: s => s.pts, nba_reb: s => s.reb, nba_ast: s => s.ast, nba_3pm: s => s.tpm, nba_pra: s => s.pts + s.reb + s.ast, nba_20: s => s.pts >= 20 ? 1 : 0, nba_30: s => s.pts >= 30 ? 1 : 0,
+         // model keys of the full prop board (Dec 1 2026: these were missing, so the props stayed ungraded and were voided after 3 days)
+         nba_pr: s => s.pts + s.reb, nba_pa: s => s.pts + s.ast, nba_ra: s => s.reb + s.ast, nba_stl: s => s.stl, nba_blk: s => s.blk, nba_sb: s => s.stl + s.blk },
   NFL: { player_pass_yds: s => s.passYds ?? 0, player_pass_tds: s => s.passTD ?? 0, player_pass_completions: s => s.cmp ?? 0, player_pass_attempts: s => s.att ?? 0, player_pass_interceptions: s => s.int ?? 0,
          player_rush_yds: s => s.rushYds ?? 0, player_rush_attempts: s => s.rushAtt ?? 0, player_receptions: s => s.rec ?? 0, player_reception_yds: s => s.recYds ?? 0,
          player_rush_reception_yds: s => (s.rushYds ?? 0) + (s.recYds ?? 0), player_anytime_td: s => ((s.rushTD ?? 0) + (s.recTD ?? 0) + (s.retTD ?? 0)) > 0 ? 1 : 0,
          pass_yds: s => s.passYds ?? 0, pass_td: s => s.passTD ?? 0, pass_cmp: s => s.cmp ?? 0, pass_att: s => s.att ?? 0, pass_int: s => s.int ?? 0, rush_yds: s => s.rushYds ?? 0, rush_att: s => s.rushAtt ?? 0,
-         rec: s => s.rec ?? 0, rec_yds: s => s.recYds ?? 0, anytime_td: s => ((s.rushTD ?? 0) + (s.recTD ?? 0) + (s.retTD ?? 0)) > 0 ? 1 : 0 },
+         rec: s => s.rec ?? 0, rec_yds: s => s.recYds ?? 0, rush_rec_yds: s => (s.rushYds ?? 0) + (s.recYds ?? 0), anytime_td: s => ((s.rushTD ?? 0) + (s.recTD ?? 0) + (s.retTD ?? 0)) > 0 ? 1 : 0 },
   NHL: { player_points: s => (s.g ?? 0) + (s.a ?? 0), player_shots_on_goal: s => s.sog ?? 0, player_total_saves: s => s.sv ?? 0, player_goal_scorer_anytime: s => (s.g ?? 0) > 0 ? 1 : 0,
          player_assists: s => s.a ?? 0, player_blocked_shots: s => s.bs ?? 0,
          nhl_pts: s => (s.g ?? 0) + (s.a ?? 0), nhl_sog: s => s.sog ?? 0, nhl_saves: s => s.sv ?? 0, nhl_goal: s => (s.g ?? 0) > 0 ? 1 : 0 }
@@ -13196,6 +13198,7 @@ async function gradeAll(force = false) {
   try {
     const due = x => Date.now() > new Date(x.start).getTime() + (x.sport === 'NBA' || x.sport === 'NHL' ? 2.5 : 3.2) * 3600e3;
     const bets = STORE.bets.filter(b => b.status === 'open' && due(b) && b.sport && SPORTS[b.sport]);
+    for (const r of PRED.list) if (r.y === null && r.why === 'market not gradable' && STAT_OF[r.sport]?.[r.market]) { delete r.y; delete r.why; PRED.dirty = true; }   // markets added to STAT_OF later get graded after all
     const preds = PRED.list.filter(r => r.y === undefined && due(r));
     const need = new Map();
     for (const b of bets) { const id = await espnIdForBet(b).catch(() => null); if (id) need.set(`${b.sport}:${id}`, [b.sport, id]); }
