@@ -1,3 +1,4 @@
+import { requirePro } from './_access.mjs';
 // /api/odds/* → The Odds API with the key kept on the server (set ODDS_API_KEY in Netlify).
 // Opt-in shared cache: a request that adds `_c=<seconds>` is answered from Netlify Blobs when an identical request
 // (same path + params) was fetched within that many seconds, by any device. Only the Prop Outliers section and its
@@ -21,6 +22,7 @@ export default async (req) => {
   if (url.pathname.endsWith('/ping')) return json({ ok: true, key: Boolean(key) });
   if (!key) return json({ error: 'ODDS_API_KEY is not set' }, 500);
   if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
+  { const g = await requirePro(req); if (g) return g; }   // PRO only when PAYWALL_ON=1 (else no-op)
   const path = url.pathname.replace(/^.*\/api\/odds\//, '');
   if (path === 'usage') {                            // credit log, last 14 days (see logUsage in _shared.mjs)
     const st = globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({ name: 'apexquant', consistency: 'strong' }), out = {};

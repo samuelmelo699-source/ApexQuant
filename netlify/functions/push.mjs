@@ -1,3 +1,4 @@
+import { requirePro } from './_access.mjs';
 // /api/push/* : phone alerts (Web Push). No env vars needed: the VAPID key pair is made on first use and kept in Blobs.
 //   GET  key      → public key for subscribing
 //   POST sub      { sub, prefs }  save/update a phone (prefs: sports[], sides, quietFrom, quietTo (ET hours), cap per day)
@@ -24,6 +25,7 @@ async function send(sub, payload) {
 export default async (req) => {
   const url = new URL(req.url), what = url.pathname.replace(/^.*\/api\/push\//, '');
   if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
+  { const g = await requirePro(req); if (g) return g; }   // PRO only when PAYWALL_ON=1 (else no-op)
   const st = await store(), k = await keys(st);
   if (what === 'key') return json({ key: k.publicKey });
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);

@@ -1,0 +1,93 @@
+// /api/access          GET  → { paywall, plans, proViews }  (the page asks this once at start; paywall:false = all free)
+// /api/access/login    POST { key } → { token, plan, expires }   starts a new session: any other device gets signed out
+// /api/access/me       GET  (header x-access) → { ok, plan, expires } or 401 { reason }   ("elsewhere" = signed in on another device)
+// /api/access/logout   POST (header x-access) → ends this session
+// login and me set an HttpOnly cookie with the same token (it unlocks /api/pro.js); logout and a refused me clear it
+// /api/access/admin    POST (header x-admin-token = ACCESS_ADMIN_TOKEN)
+//      { action: 'add', key, plan: 'monthly'|'annual'|'comp', days?, name? }   add or extend a member (days → expiry)
+//      { action: 'revoke', key }   { action: 'get', key }   { action: 'reset', key }  (signs every device out)
+//      { action: 'trace', code }   who a leaked copy of the PRO code belongs to (code = the watermark found in it)
+// Brakes: sign-in 10 tries / 10 min per IP; admin 5 wrong passwords / 15 min per IP (and 30 site-wide per hour)
+// lock the admin endpoint for everyone. ACCESS_ADMIN_TOKEN must be 24+ characters or the admin endpoint stays shut.
+import { json, sameSite } from './_shared.mjs';
+import { paywallOn, plans, PRO_VIEWS, sha, sign, unsign, whoIs, getMember, putMember, activeNow, newSid, setCookie, cookieTok, members } from './_access.mjs';
+import { verifyWithProvider } from './_billing.mjs';
+import { ip, count, peek, sameSecret } from './_guard.mjs';
+const SESSION_DAYS = 30;
+// re-check a Whop member's license key (kept server-side, encrypted-at-rest by Netlify Blobs) and update the member
+async function recheck(req, w) {
+  const tok = req.headers.get('x-access') || cookieTok(req); let p = null; try { p = await unsign(tok); } catch {}
+  const m = p?.m && await getMember(p.m); if (!m || m.source !== 'whop' || !m.lk) return w;
+  const v = await verifyWithProvider(m.lk).catch(() => null); if (!v) return w;   // Whop unreachable: keep what we had
+  Object.assign(m, { status: v.active ? 'active' : 'inactive', plan: v.plan || m.plan, expires: v.expires || null, checked: new Date().toISOString() });
+  await putMember(p.m, m);
+  return whoIs(req);
+}
+const tries = new Map();   // light brute-force brake per instance: 10 sign-in attempts / 10 min / IP
+export default async (req) => {
+  const url = new URL(req.url), what = url.pathname.replace(/^.*\/api\/access\/?/, '');
+  if (!what) return json({ paywall: paywallOn(), plans: plans(), proViews: PRO_VIEWS, oneDevice: true });
+  if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
+  if (what === 'login' && req.method === 'POST') {
+    if (!paywallOn()) return json({ error: 'paywall_off' }, 400);
+    const who = ip(req), now = Date.now(), t = (tries.get(who) || []).filter(x => now - x < 600e3);
+    if (t.length >= 10) return json({ error: 'too_many_tries' }, 429); t.push(now); tries.set(who, t);
+    if (!(await count('login', who, 10, 600e3)).ok) return json({ error: 'too_many_tries' }, 429);   // across all server instances
+    const { key } = await req.json().catch(() => ({}));
+    if (!key || String(key).trim().length < 6) return json({ error: 'missing_key' }, 400);
+    const id = await sha(key);
+    let m = await getMember(id);
+    if (!activeNow(m)) {   // not in our list (or lapsed): ask the payment provider, if one is connected
+      const v = await verifyWithProvider(String(key).trim()).catch(() => null);
+      if (v?.active) { m = { ...(m || {}), plan: v.plan || 'monthly', status: 'active', expires: v.expires || null, source: v.source, name: v.name || m?.name || '', lk: v.source === 'whop' ? String(key).trim() : undefined, checked: new Date().toISOString() }; }
+    }
+    if (!activeNow(m)) return json({ error: m ? 'inactive' : 'unknown_key' }, 401);
+    m.sid = newSid(); m.lastLogin = new Date().toISOString(); m.logins = (m.logins || 0) + 1;
+    await putMember(id, m);
+    const token = await sign({ m: id, s: m.sid, iat: now, exp: now + SESSION_DAYS * 864e5 });
+    return json({ token, plan: m.plan, expires: m.expires || null, name: m.name || '' }, 200, { 'set-cookie': setCookie(token, SESSION_DAYS) });
+  }
+  if (what === 'me') {
+    if (!paywallOn()) return json({ ok: true, plan: 'free_for_all' });
+    let w = await whoIs(req);
+    // Whop members: ask Whop again every 12 h, and right away once the paid period ran out (renewal / cancel / refund)
+    if (!w.ok && w.reason === 'inactive' || w.ok && w.member.source === 'whop' && Date.now() - Date.parse(w.member.checked || 0) > 12 * 3600e3) w = await recheck(req, w);
+    // keep the cookie in step with the token the page holds (it's what unlocks /api/pro.js); drop a stale one
+    const tok = req.headers.get('x-access') || cookieTok(req);
+    return w.ok ? json({ ok: true, plan: w.member.plan, expires: w.member.expires || null, name: w.member.name || '' }, 200, { 'set-cookie': setCookie(tok, SESSION_DAYS) })
+      : json({ ok: false, reason: w.reason }, 401, cookieTok(req) ? { 'set-cookie': setCookie('') } : {});
+  }
+  if (what === 'logout' && req.method === 'POST') {
+    const w = await whoIs(req); if (w.ok) { w.member.sid = null; await putMember(w.id, w.member); }
+    return json({ ok: true }, 200, { 'set-cookie': setCookie('') });
+  }
+  if (what === 'admin' && req.method === 'POST') {
+    const adm = process.env.ACCESS_ADMIN_TOKEN, who = ip(req);
+    if (!adm || adm.length < 24) return json({ error: 'admin not configured (ACCESS_ADMIN_TOKEN needs 24+ characters)' }, 503);
+    if ((await peek('admin', who, 5, 900e3)).n >= 5 || (await peek('admin', 'site', 30, 3600e3)).n >= 30) return json({ error: 'locked, try later' }, 429);
+    if (!sameSecret(req.headers.get('x-admin-token') || '', adm)) {
+      await Promise.all([count('admin', who, 5, 900e3), count('admin', 'site', 30, 3600e3)]);
+      return json({ error: 'forbidden' }, 403);
+    }
+    const b = await req.json().catch(() => ({}));
+    if (b.action === 'trace') {
+      const id = b.code && await (await members()).get(`wm/${String(b.code).replace(/[^\w-]/g, '')}`, { type: 'json' }).catch(() => null);
+      const m = id && await getMember(id.id);
+      return json({ found: !!m, member: m ? { name: m.name || '', plan: m.plan, status: m.status, expires: m.expires || null, lastLogin: m.lastLogin || null, logins: m.logins || 0, servedAt: id.at } : null });
+    }
+    if (!b.key) return json({ error: 'missing_key' }, 400);
+    const id = await sha(b.key); let m = await getMember(id);
+    if (b.action === 'get') return json({ member: m ? { ...m, sid: m.sid ? 'set' : null, lk: m.lk ? 'set' : undefined } : null });
+    if (b.action === 'revoke') { if (m) { m.status = 'revoked'; m.sid = null; await putMember(id, m); } return json({ ok: true }); }
+    if (b.action === 'reset') { if (m) { m.sid = null; await putMember(id, m); } return json({ ok: true }); }
+    if (b.action === 'add') {
+      const base = m?.expires && Date.parse(m.expires) > Date.now() ? Date.parse(m.expires) : Date.now();
+      m = { ...(m || {}), plan: b.plan || 'comp', status: 'active', name: b.name || m?.name || '', source: 'admin',
+            expires: b.days ? new Date(base + b.days * 864e5).toISOString() : (b.plan === 'comp' ? null : m?.expires || null) };
+      await putMember(id, m); return json({ ok: true, member: { ...m, sid: undefined } });
+    }
+    return json({ error: 'bad_action' }, 400);
+  }
+  return json({ error: 'not_found' }, 404);
+};
+export const config = { path: ['/api/access', '/api/access/*'], rateLimit: { windowLimit: 40, windowSize: 60, aggregateBy: ['ip', 'domain'] } };
