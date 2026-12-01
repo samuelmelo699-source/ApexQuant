@@ -13557,6 +13557,8 @@ function recapPlays(recs) {
   }
   return out.sort((a, b) => b.hit - a.hit || b.p - a.p);
 }
+const RP = { wm: null };
+const RP_MAX = 15;   // hits listed on the X image (owner: 10–15)
 const RP_TYPES = { prop: '🟢 Strong props', zone: '🎯 Totals zone', side: '⚖️ Sides' };
 function rpRecord(plays) {
   const w = plays.filter(x => x.hit).length, by = {};
@@ -13576,12 +13578,14 @@ async function rpImage(rows, day) {
   const plays = recapPlays(rows), R = rpRecord(plays), hits = plays.filter(x => x.hit);
   await clipFonts().catch(() => {});
   if (!CLIP.logo) { CLIP.logo = new Image(); CLIP.logo.src = 'img/logo-192.png'; }
-  await new Promise(res => CLIP.logo.complete ? res() : (CLIP.logo.onload = CLIP.logo.onerror = res));
+  if (!RP.wm) { RP.wm = new Image(); RP.wm.src = 'img/icon-512.png'; }   // the MC crest, used as the background mark
+  await Promise.all([CLIP.logo, RP.wm].map(im => new Promise(res => im.complete ? res() : (im.onload = im.onerror = res))));
   const W = 1600, H = 900, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const X = cv.getContext('2d'), F = CLIP_FONT;
   const txt = (t, x, y, size, wt = 700, col = '#f1f5f9', al = 'left', maxW = 0, font = F) => { let sz = size; X.font = `${wt} ${sz}px ${font}`; if (maxW) while (sz > 10 && X.measureText(t).width > maxW) { sz -= 1; X.font = `${wt} ${sz}px ${font}`; } X.fillStyle = col; X.textAlign = al; X.fillText(t, x, y); X.textAlign = 'left'; };
   const rr = (x, y, w, h, r) => { X.beginPath(); X.roundRect(x, y, w, h, r); };
   const g = X.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0b1222'); g.addColorStop(1, '#05070d'); X.fillStyle = g; X.fillRect(0, 0, W, H);
-  X.fillStyle = 'rgba(34,197,94,.10)'; X.beginPath(); X.arc(260, 470, 330, 0, 7); X.fill();
+  if (RP.wm.naturalWidth) { X.save(); X.globalAlpha = 0.17; X.drawImage(RP.wm, 310 - 330, 480 - 330, 660, 660); X.restore(); }   // owner: model logo in the background
+  else { X.fillStyle = 'rgba(34,197,94,.10)'; X.beginPath(); X.arc(260, 470, 330, 0, 7); X.fill(); }
   if (CLIP.logo.naturalWidth) X.drawImage(CLIP.logo, 50, 36, 58, 58);
   txt('ModelCitizens', 122, 78, 36, 800);
   const dstr = new Date(day + 'T12:00:00').toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
@@ -13596,13 +13600,14 @@ async function rpImage(rows, day) {
   const rx = 640, rw = W - rx - 60;
   rr(rx, 150, rw, 680, 24); X.fillStyle = 'rgba(15,23,42,.88)'; X.fill(); X.strokeStyle = 'rgba(148,163,184,.18)'; X.lineWidth = 2; X.stroke();
   txt('✅ WHAT HIT', rx + 34, 208, 30, 900, '#4ade80');
-  const max = 11, show = hits.slice(0, max);
-  show.forEach((x, i) => { const yy = 262 + i * 52;
-    txt('✅', rx + 34, yy, 24, 400); txt(x.who, rx + 78, yy, 26, 800, '#f8fafc', 'left', 330);
-    txt(x.pick, rx + 420, yy, 25, 600, '#e2e8f0', 'left', 300);
-    txt([x.had, x.price ? fmtOdds(x.price) : ''].filter(Boolean).join(' · '), rx + rw - 30, yy, 22, 600, '#94a3b8', 'right', 190); });
+  const max = RP_MAX, show = hits.slice(0, max), more = hits.length > max;
+  const step = Math.min(52, (more ? 520 : 550) / Math.max(1, show.length)), k = Math.min(1, step / 46);   // up to 15 rows: shorter rows when there are more
+  show.forEach((x, i) => { const yy = 258 + i * step;
+    txt('✅', rx + 34, yy, Math.round(24 * k), 400); txt(x.who, rx + 78, yy, Math.round(26 * k), 800, '#f8fafc', 'left', 330);
+    txt(x.pick, rx + 420, yy, Math.round(25 * k), 600, '#e2e8f0', 'left', 300);
+    txt([x.had, x.price ? fmtOdds(x.price) : ''].filter(Boolean).join(' · '), rx + rw - 30, yy, Math.round(22 * k), 600, '#94a3b8', 'right', 190); });
   if (!show.length) txt('No hits on this day.', rx + 34, 280, 28, 600, '#94a3b8');
-  if (hits.length > max) txt(`+${hits.length - max} more`, rx + 34, 262 + max * 52, 24, 700, '#94a3b8');
+  if (more) txt(`+${hits.length - max} more`, rx + 34, 258 + max * step + 4, 22, 700, '#94a3b8');
   txt('20,000 simulations per game · picks logged before tip-off · analytics, not betting advice', W / 2, H - 30, 22, 600, '#64748b', 'center');
   return cv;
 }
