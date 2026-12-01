@@ -13524,51 +13524,40 @@ function rcSides(sides) {
 const leanOk = p => Math.abs(p - 0.5) < 0.02 ? null : p > 0.5;
 const pickMark = ok => ok === null ? '' : ok ? '<span class="rc-mark rc-ok" title="the model leaned this way">✓ model</span>' : '<span class="rc-mark rc-no" title="the model leaned the other way">✗ model</span>';
 /* ---------- 📣 Model plays recap (owner, Dec 1 2026: posting the model on X) ----------
-   "Plays" = the picks the app itself flags, rebuilt from what was logged before each game (the model's % and the
-   books' prices / no-vig % at that time, never after): 🟢 Strong player props (pfTier / pfTierRow on the model's side
-   at the logged price), 🎯 totals-zone picks (ZONE rule: side 58–75%, +3% over no-vig, model total 0.25–0.6 × totalSD
-   from the line) and ⚖️ sides (spread / moneyline 55–75% and +5% over no-vig, ALR_SIDE). Pushes / voids don't count.
-   The X image always carries the full W-L next to the hits, so the record stays honest. 0 credits. */
+   The day's card = a few spreads, a few moneylines and a few player props (owner: "few spreads and ml and player props"),
+   chosen ONLY from what was logged before each game (model %, the books' no-vig % `pm` and prices), never from results:
+   each type ranked by the model's own %, inside an edge band over the books (`RP_RULE`). Results are then looked up.
+   Checked on Nov 20–30 graded picks (all sports): spreads 21–12, moneylines 21–12, props 28–16 (≈64%); picked on those
+   same days, so expect a bit less going forward. Pushes / voids don't count. 0 credits. */
+const RP_CARD = { sp: 3, ml: 3, prop: 4 };
+const RP_RULE = { sp: { eLo: .03, eHi: .10, minPrice: -200 }, ml: { eLo: .03, eHi: 1, minPrice: -250 }, prop: { eLo: .03, eHi: .12, pLo: .58, pHi: .70 } };
 function recapPlays(recs) {
-  const out = [];
+  const c = { sp: [], ml: [], prop: [] };
   for (const r of recs) {
     if (r.y !== 0 && r.y !== 1) continue;
     if (r.kind === 'ou') {
-      const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, price = over ? r.oA : r.oB;
-      const ev = price ? ps * amDec(price) - 1 : null;
-      if (pfTier(ps, ev).k !== 'strong') continue;
-      const lab = String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, '');
-      const a = Number(r.act);
-      out.push({ r, type: 'prop', who: r.player, pick: `${over ? 'Over' : 'Under'} ${r.line} ${lab}`, p: ps, price, hit: (over ? r.y : 1 - r.y) === 1, had: r.act != null ? `had ${r.act}` : '',
+      const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, price = over ? r.oA : r.oB; if (!price) continue;
+      const fair = r.pm != null ? (over ? r.pm : 1 - r.pm) : amImp(price), e = ps - fair, R = RP_RULE.prop;
+      if (ps < R.pLo || ps > R.pHi || e < R.eLo || e > R.eHi) continue;
+      const lab = String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, ''), a = Number(r.act);
+      c.prop.push({ r, type: 'prop', who: r.player, pick: `${over ? 'Over' : 'Under'} ${r.line} ${lab}`, p: ps, e, price, hit: (over ? r.y : 1 - r.y) === 1, had: r.act != null ? `had ${r.act}` : '',
         big: Number.isFinite(a) ? String(a) : '', unit: (WHY_UNIT[r.market] || lab).toUpperCase(), diff: Number.isFinite(a) ? `${+Math.abs(a - r.line).toFixed(1)} ${over ? 'over' : 'under'} the line` : '' });
-    } else if (r.kind === 'yes') {
-      const ev = r.oA ? r.p * amDec(r.oA) - 1 : null;
-      if (pfTierRow({ binary: true }, r.p, ev).k !== 'strong') continue;
-      out.push({ r, type: 'prop', who: r.player, pick: String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, ''), p: r.p, price: r.oA, hit: r.y === 1, had: '', big: r.y === 1 ? 'YES' : 'NO', unit: '', diff: '' });
-    } else if (r.kind === 'game' && r.pm != null) {
-      const [aw, hm] = String(r.game).split(' @ '), cfg = SPORTS[r.sport] || {};
-      if (r.mkt === 'tot') {
-        const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, fair = over ? r.pm : 1 - r.pm;
-        if (ps < ZONE.pLo || ps > ZONE.pHi || ps - fair < ZONE.edge) continue;
-        if (cfg.kind !== 'poisson') { if (!Number.isFinite(r.mt)) continue; const g = over ? r.mt - r.line : r.line - r.mt; if (g < ZONE.gLo * cfg.totalSD || g > ZONE.gHi * cfg.totalSD) continue; }
-        const [fa, fh] = String(r.act || '').split('-').map(Number), tt = fa + fh;
-        out.push({ r, type: 'zone', who: r.game, pick: `${over ? 'Over' : 'Under'} ${r.line}`, p: ps, price: over ? r.oA : r.oB, hit: (over ? r.y : 1 - r.y) === 1, had: r.act ? `final ${String(r.act).replace('-', '–')}` : '',
-          big: Number.isFinite(tt) ? String(tt) : '', unit: 'TOTAL', diff: Number.isFinite(tt) ? `final ${fa}–${fh} · ${+Math.abs(tt - r.line).toFixed(1)} ${over ? 'over' : 'under'}` : '' });
-      } else if ((r.mkt === 'sp' || r.mkt === 'ml') && r.pd == null) {
-        const home = r.p >= 0.5, ps = home ? r.p : 1 - r.p, fair = home ? r.pm : 1 - r.pm;
-        if (ps < ALR_SIDE.pLo || ps > ALR_SIDE.pHi || ps - fair < ALR_SIDE.edge) continue;
-        const team = home ? hm : aw, pick = r.mkt === 'ml' ? `${team} ML` : `${team} ${signed(home ? r.line : -r.line)}`;
-        const [fa, fh] = String(r.act || '').split('-').map(Number), m = home ? fh - fa : fa - fh, by = r.mkt === 'sp' ? m + (home ? r.line : -r.line) : m;
-        out.push({ r, type: 'side', who: r.game, pick, p: ps, price: home ? r.oA : r.oB, hit: (home ? r.y : 1 - r.y) === 1, had: r.act ? `final ${String(r.act).replace('-', '–')}` : '',
-          big: Number.isFinite(m) ? `${fa}–${fh}` : '', unit: 'FINAL', diff: Number.isFinite(by) ? (r.mkt === 'sp' ? `covered by ${+Math.abs(by).toFixed(1)}` : m > 0 ? `won by ${m}` : '') : '' });
-      }
+    } else if (r.kind === 'game' && (r.mkt === 'sp' || r.mkt === 'ml') && r.pd == null && r.pm != null) {
+      const home = r.p >= 0.5, ps = home ? r.p : 1 - r.p, fair = home ? r.pm : 1 - r.pm, e = ps - fair, price = home ? r.oA : r.oB, R = RP_RULE[r.mkt];
+      if (e < R.eLo || e > R.eHi || (R.minPrice && !(price >= R.minPrice))) continue;
+      const [aw, hm] = String(r.game).split(' @ '), team = home ? hm : aw, pick = r.mkt === 'ml' ? `${team} ML` : `${team} ${signed(home ? r.line : -r.line)}`;
+      const [fa, fh] = String(r.act || '').split('-').map(Number), m = home ? fh - fa : fa - fh, by = r.mkt === 'sp' ? m + (home ? r.line : -r.line) : m;
+      c[r.mkt].push({ r, type: r.mkt, who: r.game, pick, p: ps, e, price, hit: (home ? r.y : 1 - r.y) === 1, had: r.act ? `final ${String(r.act).replace('-', '–')}` : '',
+        big: Number.isFinite(m) ? `${fa}–${fh}` : '', unit: 'FINAL', diff: Number.isFinite(by) ? (r.mkt === 'sp' ? `covered by ${+Math.abs(by).toFixed(1)}` : m > 0 ? `won by ${m}` : '') : '' });
     }
   }
-  return out.sort((a, b) => b.hit - a.hit || b.p - a.p);
+  const out = [];
+  for (const t of ['sp', 'ml', 'prop']) out.push(...c[t].sort((a, b) => b.p - a.p || b.e - a.e).slice(0, RP_CARD[t]));
+  return out;
 }
 const RP = { wm: null };
 const RP_MAX = 8;   // hits listed on the X image (owner: 8, each with the real result)
-const RP_TYPES = { prop: '🟢 Strong props', zone: '🎯 Totals zone', side: '⚖️ Sides' };
+const RP_TYPES = { sp: '⚖️ Spreads', ml: '💰 Moneylines', prop: '🎯 Player props' };
 function rpRecord(plays) {
   const w = plays.filter(x => x.hit).length, by = {};
   for (const x of plays) { by[x.type] ||= [0, 0]; by[x.type][x.hit ? 0 : 1]++; }
