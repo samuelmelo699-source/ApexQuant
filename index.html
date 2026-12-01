@@ -1106,6 +1106,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       </div>
       <div class="xs" id="recapStatus"></div>
       <div class="rc-tally" id="recapTally"></div>
+      <div id="recapPlays"></div>
       <div id="recapBody"></div>
       <p class="note" style="margin:0">Percentages are the model's last numbers before the game started. Player props appear when there was a real book line before the game (lines auto-fill from your Odds API key). Results come from ESPN about 3 hours after start while the app is open. Tap "Update results" to check now.</p>
     </div>
@@ -13519,6 +13520,106 @@ function rcSides(sides) {
 // p = the model's probability for the side that happened; within 2% of a coin flip there was no real lean
 const leanOk = p => Math.abs(p - 0.5) < 0.02 ? null : p > 0.5;
 const pickMark = ok => ok === null ? '' : ok ? '<span class="rc-mark rc-ok" title="the model leaned this way">✓ model</span>' : '<span class="rc-mark rc-no" title="the model leaned the other way">✗ model</span>';
+/* ---------- 📣 Model plays recap (owner, Dec 1 2026: posting the model on X) ----------
+   "Plays" = the picks the app itself flags, rebuilt from what was logged before each game (the model's % and the
+   books' prices / no-vig % at that time, never after): 🟢 Strong player props (pfTier / pfTierRow on the model's side
+   at the logged price), 🎯 totals-zone picks (ZONE rule: side 58–75%, +3% over no-vig, model total 0.25–0.6 × totalSD
+   from the line) and ⚖️ sides (spread / moneyline 55–75% and +5% over no-vig, ALR_SIDE). Pushes / voids don't count.
+   The X image always carries the full W-L next to the hits, so the record stays honest. 0 credits. */
+function recapPlays(recs) {
+  const out = [];
+  for (const r of recs) {
+    if (r.y !== 0 && r.y !== 1) continue;
+    if (r.kind === 'ou') {
+      const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, price = over ? r.oA : r.oB;
+      const ev = price ? ps * amDec(price) - 1 : null;
+      if (pfTier(ps, ev).k !== 'strong') continue;
+      const lab = String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, '');
+      out.push({ r, type: 'prop', who: r.player, pick: `${over ? 'Over' : 'Under'} ${r.line} ${lab}`, p: ps, price, hit: (over ? r.y : 1 - r.y) === 1, had: r.act != null ? `had ${r.act}` : '' });
+    } else if (r.kind === 'yes') {
+      const ev = r.oA ? r.p * amDec(r.oA) - 1 : null;
+      if (pfTierRow({ binary: true }, r.p, ev).k !== 'strong') continue;
+      out.push({ r, type: 'prop', who: r.player, pick: String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, ''), p: r.p, price: r.oA, hit: r.y === 1, had: '' });
+    } else if (r.kind === 'game' && r.pm != null) {
+      const [aw, hm] = String(r.game).split(' @ '), cfg = SPORTS[r.sport] || {};
+      if (r.mkt === 'tot') {
+        const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, fair = over ? r.pm : 1 - r.pm;
+        if (ps < ZONE.pLo || ps > ZONE.pHi || ps - fair < ZONE.edge) continue;
+        if (cfg.kind !== 'poisson') { if (!Number.isFinite(r.mt)) continue; const g = over ? r.mt - r.line : r.line - r.mt; if (g < ZONE.gLo * cfg.totalSD || g > ZONE.gHi * cfg.totalSD) continue; }
+        out.push({ r, type: 'zone', who: r.game, pick: `${over ? 'Over' : 'Under'} ${r.line}`, p: ps, price: over ? r.oA : r.oB, hit: (over ? r.y : 1 - r.y) === 1, had: r.act ? `final ${String(r.act).replace('-', '–')}` : '' });
+      } else if ((r.mkt === 'sp' || r.mkt === 'ml') && r.pd == null) {
+        const home = r.p >= 0.5, ps = home ? r.p : 1 - r.p, fair = home ? r.pm : 1 - r.pm;
+        if (ps < ALR_SIDE.pLo || ps > ALR_SIDE.pHi || ps - fair < ALR_SIDE.edge) continue;
+        const team = home ? hm : aw, pick = r.mkt === 'ml' ? `${team} ML` : `${team} ${signed(home ? r.line : -r.line)}`;
+        out.push({ r, type: 'side', who: r.game, pick, p: ps, price: home ? r.oA : r.oB, hit: (home ? r.y : 1 - r.y) === 1, had: r.act ? `final ${String(r.act).replace('-', '–')}` : '' });
+      }
+    }
+  }
+  return out.sort((a, b) => b.hit - a.hit || b.p - a.p);
+}
+const RP_TYPES = { prop: '🟢 Strong props', zone: '🎯 Totals zone', side: '⚖️ Sides' };
+function rpRecord(plays) {
+  const w = plays.filter(x => x.hit).length, by = {};
+  for (const x of plays) { by[x.type] ||= [0, 0]; by[x.type][x.hit ? 0 : 1]++; }
+  return { w, l: plays.length - w, by };
+}
+function rpHtml(rows) {
+  const plays = recapPlays(rows); if (!plays.length) return '';
+  const R = rpRecord(plays), hits = plays.filter(x => x.hit), miss = plays.filter(x => !x.hit);
+  const line = x => `<div class="rc-line"><span class="xs">${x.hit ? '✅' : '❌'} <b>${esc(x.who)}</b> ${esc(x.pick)} <span class="muted">· model ${pct(x.p, 0)}${x.price ? ` · ${fmtOdds(x.price)}` : ''}${x.had ? ` · ${esc(x.had)}` : ''}</span></span></div>`;
+  return `<div class="inset stack" style="margin-top:.5rem"><div class="row between"><div><div class="b">📣 Model plays · <span class="mono">${R.w}-${R.l}</span> <span class="xs muted">(${pct(R.w / plays.length, 0)})</span></div>
+    <div class="xs muted">${Object.entries(R.by).map(([k, [w, l]]) => `${RP_TYPES[k]} ${w}-${l}`).join(' · ')}</div></div><button type="button" class="btn-go" data-rpx="1">📣 Make X image</button></div>
+    ${hits.map(line).join('')}${miss.length ? `<details><summary class="xs muted">Misses (${miss.length}) ▾</summary>${miss.map(line).join('')}</details>` : ''}</div>`;
+}
+// 1600×900 image (X shows 16:9 in full): record on the left, what hit on the right
+async function rpImage(rows, day) {
+  const plays = recapPlays(rows), R = rpRecord(plays), hits = plays.filter(x => x.hit);
+  await clipFonts().catch(() => {});
+  if (!CLIP.logo) { CLIP.logo = new Image(); CLIP.logo.src = 'img/logo-192.png'; }
+  await new Promise(res => CLIP.logo.complete ? res() : (CLIP.logo.onload = CLIP.logo.onerror = res));
+  const W = 1600, H = 900, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const X = cv.getContext('2d'), F = CLIP_FONT;
+  const txt = (t, x, y, size, wt = 700, col = '#f1f5f9', al = 'left', maxW = 0, font = F) => { let sz = size; X.font = `${wt} ${sz}px ${font}`; if (maxW) while (sz > 10 && X.measureText(t).width > maxW) { sz -= 1; X.font = `${wt} ${sz}px ${font}`; } X.fillStyle = col; X.textAlign = al; X.fillText(t, x, y); X.textAlign = 'left'; };
+  const rr = (x, y, w, h, r) => { X.beginPath(); X.roundRect(x, y, w, h, r); };
+  const g = X.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0b1222'); g.addColorStop(1, '#05070d'); X.fillStyle = g; X.fillRect(0, 0, W, H);
+  X.fillStyle = 'rgba(34,197,94,.10)'; X.beginPath(); X.arc(260, 470, 330, 0, 7); X.fill();
+  if (CLIP.logo.naturalWidth) X.drawImage(CLIP.logo, 50, 36, 58, 58);
+  txt('ModelCitizens', 122, 78, 36, 800);
+  const dstr = new Date(day + 'T12:00:00').toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+  txt(`${STORE.recap.sport || 'All sports'} · ${dstr}`, W - 50, 76, 28, 700, '#94a3b8', 'right');
+  // left: the record
+  txt('MODEL PLAYS', 80, 220, 34, 900, '#facc15');
+  const rec = `${R.w}–${R.l}`; X.font = `400 200px ${CLIP_DISPLAY}`; let rs = 200; while (rs > 90 && X.measureText(rec).width > 470) { rs -= 6; X.font = `400 ${rs}px ${CLIP_DISPLAY}`; }
+  X.lineWidth = 10; X.strokeStyle = '#05070d'; X.lineJoin = 'round'; X.strokeText(rec, 80, 420); X.fillStyle = R.w >= R.l ? '#4ade80' : '#f8fafc'; X.fillText(rec, 80, 420);
+  txt(plays.length ? `${Math.round(R.w / plays.length * 100)}% hit` : 'no plays', 84, 480, 40, 800, '#e2e8f0');
+  let y = 570; for (const [k, [w, l]] of Object.entries(R.by)) { rr(80, y - 38, 460, 56, 14); X.fillStyle = 'rgba(15,23,42,.85)'; X.fill(); txt(RP_TYPES[k], 102, y, 26, 700, '#cbd5e1'); txt(`${w}–${l}`, 518, y, 30, 800, '#f8fafc', 'right', 0, 'ui-monospace, Menlo, monospace'); y += 72; }
+  // right: what hit
+  const rx = 640, rw = W - rx - 60;
+  rr(rx, 150, rw, 680, 24); X.fillStyle = 'rgba(15,23,42,.88)'; X.fill(); X.strokeStyle = 'rgba(148,163,184,.18)'; X.lineWidth = 2; X.stroke();
+  txt('✅ WHAT HIT', rx + 34, 208, 30, 900, '#4ade80');
+  const max = 11, show = hits.slice(0, max);
+  show.forEach((x, i) => { const yy = 262 + i * 52;
+    txt('✅', rx + 34, yy, 24, 400); txt(x.who, rx + 78, yy, 26, 800, '#f8fafc', 'left', 330);
+    txt(x.pick, rx + 420, yy, 25, 600, '#e2e8f0', 'left', 300);
+    txt([x.had, x.price ? fmtOdds(x.price) : ''].filter(Boolean).join(' · '), rx + rw - 30, yy, 22, 600, '#94a3b8', 'right', 190); });
+  if (!show.length) txt('No hits on this day.', rx + 34, 280, 28, 600, '#94a3b8');
+  if (hits.length > max) txt(`+${hits.length - max} more`, rx + 34, 262 + max * 52, 24, 700, '#94a3b8');
+  txt('20,000 simulations per game · picks logged before tip-off · analytics, not betting advice', W / 2, H - 30, 22, 600, '#64748b', 'center');
+  return cv;
+}
+async function rpOpen(rows, day) {
+  const cv = await rpImage(rows, day), box = document.createElement('div'); box.className = 'clip-modal'; box.id = 'rpModal';
+  box.innerHTML = `<div class="clip-in stack"><div class="row between"><b>📣 Model plays · image for X</b><button type="button" class="btn-ghost" data-rpclose>✕</button></div></div>`;
+  cv.className = 'land'; box.firstElementChild.appendChild(cv);
+  const act = document.createElement('div'); act.className = 'clip-act'; act.innerHTML = `<button type="button" class="btn-go" data-rpsave>⬇ Save image</button>${navigator.canShare ? '<button type="button" class="btn-ghost" data-rpshare>📤 Share</button>' : ''}`;
+  box.firstElementChild.appendChild(act); document.body.appendChild(box);
+  const name = `model-plays-${day}.png`, blob = () => new Promise(res => cv.toBlob(res, 'image/png'));
+  box.addEventListener('click', async e => {
+    if (e.target === box || e.target.closest('[data-rpclose]')) box.remove();
+    else if (e.target.closest('[data-rpsave]')) { const a = document.createElement('a'); a.href = URL.createObjectURL(await blob()); a.download = name; a.click(); }
+    else if (e.target.closest('[data-rpshare]')) { const f = new File([await blob()], name, { type: 'image/png' }); try { if (navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); } catch {} }
+  });
+}
+
 function renderRecap() {
   if (!$('recapBody')) return;
   const o = STORE.recap;
@@ -13540,6 +13641,7 @@ function renderRecap() {
   for (const r of rows) if ((r.y === 0 || r.y === 1) && !(r.mkt === 'ml' && r.pd != null) && Math.abs(r.p - 0.5) >= 0.02) bump(r.kind === 'game' ? (r.mkt === 'ml' ? 'Moneyline' : r.mkt === 'sp' ? 'Spread' : 'Total') : 'Player props', (r.p > 0.5) === (r.y === 1));
   const nGraded = rows.filter(r => r.y === 0 || r.y === 1).length, nPend = rows.filter(r => r.y === undefined).length;
   $('recapStatus').innerHTML = `${fmtDay(RECAP.day)} · ${games.size} game${games.size === 1 ? '' : 's'} · ${nGraded} results in${nPend ? ` · ${nPend} still pending (games not final yet)` : ''}${GR.busy ? ' · checking final scores…' : ''}`;
+  if ($('recapPlays')) { $('recapPlays').innerHTML = rpHtml(rows); $('recapPlays').onclick = e => { if (e.target.closest('[data-rpx]')) rpOpen(rows, RECAP.day); }; }
   $('recapTally').innerHTML = Object.keys(tally).length ? Object.entries(tally).map(([k, [w, l]]) => `<div class="inset"><div class="xs muted">${k}: model's pick</div><div class="lg b mono">${w}-${l} <span class="xs ${w / (w + l) >= 0.5 ? 'green' : 'rose'}">${pct(w / (w + l), 0)}</span></div></div>`).join('') : '';
   if (!games.size) {
     $('recapBody').innerHTML = `<div class="inset xs muted">No predictions logged for this day. The app records what the model says before every game while it's open on any of your devices (all sports in the background, about every 30 minutes) and posts the results here once games are final.${SERVER.on ? (PSYNC.loaded.has(RECAP.day) ? ' Your other devices had nothing for this day either.' : ' Checking your other devices…') : ' Shared history is off: the background job (GitHub deploy) isn\'t reachable, so this only shows what this device logged.'}</div>`;
