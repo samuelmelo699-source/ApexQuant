@@ -2514,6 +2514,44 @@ function nbaInjPresence(teamId, pid) {
   let w = 0, p = 0; gs.slice(0, 8).forEach((g, i) => { const wi = Math.pow(0.8, i); w += wi; if (did(g)) p += wi; });
   return 0.5 * season + 0.5 * (w ? p / w : season);
 }
+// share of the team's games this season he actually played (0 = none yet); null when there's no log to tell
+function nbaPlayedShare(teamId, pid) {
+  const lg = REG.logs[`NBA:${pid}`], gs = teamGames('NBA', teamId).filter(g => new Date(g.date).getTime() < Date.now() - 3 * 3600e3);
+  if (!lg || gs.length < 5) return null;
+  const played = (lg.games || []).filter(g => (statFrom(g.names, g.stats, ['minutes']) || 0) > 0).map(g => new Date(g.date).getTime());
+  const did = g => played.some(d => Math.abs(d - new Date(g.date).getTime()) < 0.75 * 864e5);
+  return gs.filter(did).length / gs.length;
+}
+// a returning player's value to the team (same scale as an injured player's cost), weighted by the games the ratings lack
+const BACK_MAX_SHARE = 0.6, BACK_MIN_PTS = 10;
+function nbaBackValue(teamId, r) {
+  const sh = nbaPlayedShare(teamId, r.playerId); if (sh === null || sh > BACK_MAX_SHARE) return null;
+  let pts = null, reb = 0, from = 'this season';
+  const ps = sh > 0 ? logSeries('NBA', r.playerId, 'nba_pts') : null;
+  if (ps && ps.n >= 5) { pts = ps.mean; reb = logSeries('NBA', r.playerId, 'nba_reb')?.mean ?? 0; }
+  else {   // no real sample this season: his last-season averages (free ESPN gamelog, fetched once)
+    // last season, or the one before when he missed last season too (Haliburton: Achilles, all of 2025-26)
+    const k = `NBA:${r.playerId}`, pl = L => (L || []).filter(g => (statFrom(g.names, g.stats, ['minutes']) || 0) > 0);
+    if (!SPL.prev[k]) { backWantPrev(r.playerId, 1); return null; }
+    let gp = pl(SPL.prev[k]);
+    if (gp.length < 10) { if (!SPL.prev2[k]) { backWantPrev(r.playerId, 2); return null; } gp = pl(SPL.prev2[k]); from = '2 seasons ago'; }
+    else from = 'last season';
+    if (gp.length < 10) return null;
+    const avg = m => { const xs = gp.map(g => logVal('NBA', g, m)).filter(x => x != null); return xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : 0; };
+    pts = avg('nba_pts'); reb = avg('nba_reb');
+  }
+  if (!(pts >= BACK_MIN_PTS)) return null;
+  const miss = 1 - sh, off = 0.2 * pts * miss, def = (r.group === 'C' || r.group === 'F' ? 0.12 : 0.05) * reb * miss;
+  return { name: r.playerName, pos: r.group, status: 'back', off, def, pts, from, played: sh, rates: !!nbaRates(r.playerId) };
+}
+function backWantPrev(pid, back = 1) {
+  const k = `NBA:${pid}`, tk = back === 1 ? k : `${k}:${back}`, store = back === 1 ? SPL.prev : SPL.prev2;
+  if (SPL.prevTried.has(tk)) return; SPL.prevTried.add(tk);
+  const S = AN_SP.NBA, cfg = SPORTS.NBA; if (!S) return;
+  fetchJson(`https://site.web.api.espn.com/apis/common/v3/sports/${cfg.sport}/${cfg.league}/athletes/${pid}/gamelog?season=${S.logSeason(S.start()) - back}`, 10000, 0)
+    .then(d => { store[k] = parseGamelog(d); }).catch(() => { store[k] = []; })
+    .then(() => { LINEUP_VER++; APP.simCache.clear(); try { runSelected(); } catch {} });
+}
 function teamInjuryImpact(sport, teamId) {
   const res = { off: 0, def: 0, list: [] };
   if (!SPORTS[sport]?.props) return res;
@@ -2552,11 +2590,25 @@ function teamInjuryImpact(sport, teamId) {
   const cap = { NFL: 8, CFB: 8, NBA: 12, CBB: 10, NHL: 0.6 }[sport] ?? 8;   // ceiling on total injury cost per side
   res.off = Math.min(cap, res.list.reduce((a, x) => a + x.off, 0));
   res.def = Math.min(cap, res.list.reduce((a, x) => a + x.def, 0));
+  // NBA players back from a long absence (owner, Dec 2026: Haliburton): the ratings were built from games without him, so a
+  // healthy regular who missed most of them gives the team back that missing share of his value
+  if (sport === 'NBA') {
+    res.back = [];
+    for (const r of roster) {
+      if (hurt.includes(r) || !PLAYABLE.has(effStatus(r))) continue;
+      const v = nbaBackValue(teamId, r); if (!v) continue;
+      res.back.push(v);
+    }
+    const bo = Math.min(cap, res.back.reduce((a, x) => a + x.off, 0)), bd = Math.min(cap, res.back.reduce((a, x) => a + x.def, 0));
+    res.off -= bo; res.def -= bd; res.backOff = bo; res.backDef = bd; res.backNoRates = res.back.filter(x => !x.rates).reduce((a, x) => a + x.off, 0);
+    res.back.sort((a, b) => (b.off + b.def) - (a.off + a.def));
+  }
   res.list.sort((a, b) => (b.off + b.def) - (a.off + a.def));
   return res;
 }
-const injSummary = (inj, sport) => !inj.list.length ? 'none listed'
-  : `${inj.list.slice(0, 4).map(x => `${x.name} (${x.status === 'questionable' ? 'Q' : 'Out'})`).join(', ')}${inj.list.length > 4 ? ` +${inj.list.length - 4}` : ''} → −${inj.off.toFixed(sport === 'NHL' ? 2 : 1)} off, +${inj.def.toFixed(sport === 'NHL' ? 2 : 1)} to opponent`;
+const injSummary = (inj, sport) => injSummary0(inj, sport) + (inj.back?.length ? ` · back: ${inj.back.slice(0, 3).map(x => `${x.name} (played ${Math.round(x.played * 100)}% of games, ${x.from} ${x.pts.toFixed(1)} ppg)`).join(', ')} → +${(inj.backOff ?? 0).toFixed(1)} off` : '');
+const injSummary0 = (inj, sport) => !inj.list.length ? 'none listed'
+  : `${inj.list.slice(0, 4).map(x => `${x.name} (${x.status === 'questionable' ? 'Q' : 'Out'})`).join(', ')}${inj.list.length > 4 ? ` +${inj.list.length - 4}` : ''} → −${(inj.off + (inj.backOff || 0)).toFixed(sport === 'NHL' ? 2 : 1)} off, +${(inj.def + (inj.backDef || 0)).toFixed(sport === 'NHL' ? 2 : 1)} to opponent`;
 
 /* ---------- totals calibration (owner, Nov 2026): NBA model totals ran low (Model Report: 38% average over-chance vs 55%
    real overs on 42 graded games). Measured from the model's OWN projected total vs the REAL final score in the prediction
@@ -3459,7 +3511,7 @@ function applyMatchupLayer(ev, sim, rows) {
     const D = defenseProfile(sport, oppId);
     const mine = rows.filter(r => r.team === abbr);
     if (sport === 'NBA') {
-      const teamAvg = REG.auto[teamKey('NBA', teamId)]?.pf ?? 114, pts = (side === 'away' ? sim.avgAway : sim.avgHome) - (sim.totCal || 0) / 2;   // props: without the game-total calibration
+      const teamAvg = REG.auto[teamKey('NBA', teamId)]?.pf ?? 114, pts = (side === 'away' ? sim.avgAway : sim.avgHome) - (sim.totCal || 0) / 2 - (teamInjuryImpact('NBA', teamId).backNoRates || 0);   // props: without the game-total calibration, nor a returning player's points when he has no projection of his own
       const env = s => Math.pow(clamp(pts / teamAvg, 0.7, 1.35), { pts: 0.6, reb: 0.3, ast: 0.5, tpm: 0.6 }[s]);
       const { plan } = nbaMinutesPlan(ev, teamId, sim);
       const byPlayer = new Map(); for (const r of mine) { if (!byPlayer.has(r.playerId)) byPlayer.set(r.playerId, []); byPlayer.get(r.playerId).push(r); }
@@ -4568,7 +4620,7 @@ function splOutMates(sport, teamId, pid) {
   return mates;
 }
 // last season's game logs (free ESPN, once per player per page load) for on/off splits across both seasons
-SPL.prev = {}; SPL.prevTried = new Set();
+SPL.prev = {}; SPL.prev2 = {}; SPL.prevTried = new Set();
 function splWantPrev(sport, ids) {
   const S = AN_SP[sport]; if (!S) return;
   const want = ids.map(String).filter(id => !SPL.prevTried.has(`${sport}:${id}`)).slice(0, 10); if (!want.length) return;
