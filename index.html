@@ -3811,7 +3811,7 @@ function renderTeamPanel(ev, side) {
   let lineup = '';
   if (SPORTS[ev.sport].props) {
     const slots = buildSlots(ev.sport, teamId, ev);
-    const opts = roster.filter(p => p.status !== 'inactive').sort((a, b) => a.group.localeCompare(b.group) || (a.depthRank ?? 999) - (b.depthRank ?? 999) || a.playerName.localeCompare(b.playerName));
+    const opts = roster.slice().sort((a, b) => a.group.localeCompare(b.group) || (a.depthRank ?? 999) - (b.depthRank ?? 999) || a.playerName.localeCompare(b.playerName));
     lineup = `<div class="stack">
       <div style="border-bottom:1px solid var(--line);padding-bottom:.4rem"><div class="xs muted">${side === 'away' ? 'AWAY' : 'HOME'}</div><h3 class="sm xb">${esc(name)} (${esc(abbr)})</h3></div>
       <div class="row between xs"><b class="muted">Lineup</b>
@@ -3823,7 +3823,7 @@ function renderTeamPanel(ev, side) {
           <b class="mono ${s.ok ? 'green' : 'muted'}">${s.slot}</b>
           <select data-pick="${side}" data-slot="${s.slot}" aria-label="${s.slot} player">
             <option value="">${p ? 'Auto' : '— empty —'}</option>
-            ${choices.map(o => `<option value="${esc(o.playerId)}" ${p && p.playerId === o.playerId && s.source === 'pick' ? 'selected' : ''}>${esc(o.playerName)}${o.depthRank ? ` (#${o.depthRank})` : ''}${effStatus(o) !== 'verified' ? ` · ${effStatus(o)}` : ''}</option>`).join('')}
+            ${choices.map(o => `<option value="${esc(o.playerId)}" ${p && p.playerId === o.playerId && s.source === 'pick' ? 'selected' : ''}>${esc(o.playerName)}${o.depthRank ? ` (#${o.depthRank})` : ''}${effStatus(o) !== 'verified' ? ` · ${effStatus(o)}${PLAYABLE.has(effStatus(o)) ? '' : ' (pick = playing)'}` : ''}</option>`).join('')}
           </select>
           ${p ? `<select data-status="${esc(playerKey(ev.sport, teamId, p.playerId))}" aria-label="status">
               ${['verified', 'questionable', 'out'].map(st => `<option value="${st}" ${effStatus(p) === st ? 'selected' : ''}>${st === 'verified' ? 'Active' : st[0].toUpperCase() + st.slice(1)}</option>`).join('')}
@@ -14181,6 +14181,9 @@ function bind() {
         const k = teamKey(APP.sport, teamIdFor(t.dataset.pick));
         const slot = ((STORE.picks[k] ||= {})[t.dataset.slot] ||= {});
         slot.playerId = t.value || null; slot.day = ovToday();
+        // Picking a player the feed still lists as out/inactive means he's playing today (e.g. back from injury before ESPN updates)
+        const pp = t.value && teamRoster(APP.sport, teamIdFor(t.dataset.pick)).find(r => r.playerId === t.value);
+        if (pp && !PLAYABLE.has(effStatus(pp))) { const pk = playerKey(APP.sport, teamIdFor(t.dataset.pick), pp.playerId); STORE.statusOv[pk] = 'verified'; (STORE.statusOvDay ||= {})[pk] = ovToday(); }
         save(); renderSetup(); lineupChanged();
       } else if (t.dataset.status) {
         STORE.statusOv[t.dataset.status] = t.value; (STORE.statusOvDay ||= {})[t.dataset.status] = ovToday(); save(); renderSetup(); lineupChanged();
