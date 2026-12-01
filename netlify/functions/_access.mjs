@@ -65,9 +65,10 @@ export async function requirePro(req) {
 }
 // what the upgrade screen shows
 export const plans = () => ({
-  monthly: { price: process.env.PRICE_MONTHLY || '', url: process.env.CHECKOUT_URL_MONTHLY || '' },
-  annual: { price: process.env.PRICE_ANNUAL || '', url: process.env.CHECKOUT_URL_ANNUAL || '' },
-  trial: process.env.TRIAL_TEXT || ''
+  // defaults = the Whop product set up Dec 1 2026 (ModelCitizen PRO); env vars override
+  monthly: { price: process.env.PRICE_MONTHLY || '$9.99', url: process.env.CHECKOUT_URL_MONTHLY || 'https://whop.com/checkout/plan_hrYB4zXf0q9Nq' },
+  annual: { price: process.env.PRICE_ANNUAL || '$79', url: process.env.CHECKOUT_URL_ANNUAL || 'https://whop.com/checkout/plan_le7C6v0z2LZxs' },
+  trial: process.env.TRIAL_TEXT ?? '1-day free trial'
 });
 // Owner, Dec 1 2026: free trial (set on Whop's plan), then the WHOLE site is PRO. 'all' = every tab is locked for signed-out visitors.
 export const PRO_VIEWS = 'all';
