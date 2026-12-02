@@ -1305,7 +1305,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
    as before. When on, a visitor without an active membership sees the sign-up screen and the app doesn't start;
    members sign in with the license key from their Whop order. The token is sent with every /api/ call (x-access),
    and the paid endpoints check it on the server, so the data stays locked even if someone hides the screen.
-   One device at a time: signing in elsewhere signs this device out (re-checked every 5 min and on tab focus).
+   Up to 3 devices per key: a 4th sign-in signs the oldest device out (re-checked every 5 min and on tab focus).
    ===================================================================== */
 const ACC = { cfg: null, token: null, me: null, checking: null };
 try { ACC.token = localStorage.getItem('apexquant.access') || null; } catch {}
@@ -1348,7 +1348,7 @@ async function accCheck() {
 }
 function accSignedOut(reason) {
   ACC.me = null; accSave(null);
-  const msg = reason === 'elsewhere' ? 'You signed in on another device, so this one was signed out. PRO works on one device at a time.'
+  const msg = reason === 'elsewhere' ? 'Your key was signed in on more devices than allowed, so this one was signed out. PRO works on up to 3 devices at a time.'
     : reason === 'inactive' ? 'Your membership is no longer active.' : 'You were signed out.';
   try { sessionStorage.setItem('apexquant.accToast', msg); } catch {}
   location.reload();
@@ -1371,7 +1371,7 @@ function accOpen(gate = false) {
   box.innerHTML = ACC.me ? `<div class="acc-in"><button type="button" class="acc-x" aria-label="Close">✕</button>
       <h3>ModelCitizen <span class="acc-pro">PRO</span></h3>
       <div class="sm">Signed in${ACC.me.name ? ` as <b>${esc(ACC.me.name)}</b>` : ''} · ${esc(ACC.me.plan || '')} plan${ACC.me.expires ? ` · renews or ends ${new Date(ACC.me.expires).toLocaleDateString()}` : ''}.</div>
-      <div class="xs muted">Manage or cancel your membership in your Whop account. PRO works on one device at a time.</div>
+      <div class="xs muted">Manage or cancel your membership in your Whop account. PRO works on up to 3 devices at a time.</div>
       <button type="button" class="btn-soft" id="accOut">Sign out</button></div>`
     : `<div class="acc-in">${gate ? '' : '<button type="button" class="acc-x" aria-label="Close">✕</button>'}
       <div class="acc-logo"><img src="img/logo-192.png" alt=""><h3>ModelCitizen <span class="acc-pro">PRO</span></h3></div>
@@ -1384,7 +1384,7 @@ function accOpen(gate = false) {
       <div class="acc-key"><label class="xs b" for="accKey">Already a member? Enter the license key from your Whop order</label>
         <div class="row"><input id="accKey" autocomplete="off" spellcheck="false" placeholder="License key"><button type="button" class="btn-go" id="accGo">Sign in</button></div>
         <div class="xs" id="accMsg"></div></div>
-      <div class="xs muted">One device at a time. 21+ only. Analytics and simulations, not betting advice; no outcome is guaranteed. If gambling stops being fun, call 1-800-GAMBLER.</div></div>`;
+      <div class="xs muted">Up to 3 devices per key. 21+ only. Analytics and simulations, not betting advice; no outcome is guaranteed. If gambling stops being fun, call 1-800-GAMBLER.</div></div>`;
   document.body.appendChild(box);
   box.addEventListener('click', async e => {
     if (!gate && (e.target === box || e.target.closest('.acc-x'))) return box.remove();

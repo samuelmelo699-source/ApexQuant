@@ -10,7 +10,7 @@
 // Brakes: sign-in 10 tries / 10 min per IP; admin 5 wrong passwords / 15 min per IP (and 30 site-wide per hour)
 // lock the admin endpoint for everyone. ACCESS_ADMIN_TOKEN must be 24+ characters or the admin endpoint stays shut.
 import { json, sameSite } from './_shared.mjs';
-import { paywallOn, plans, PRO_VIEWS, sha, sign, unsign, whoIs, getMember, putMember, activeNow, newSid, setCookie, cookieTok, members } from './_access.mjs';
+import { paywallOn, plans, PRO_VIEWS, sha, sign, unsign, whoIs, getMember, putMember, activeNow, newSid, setCookie, cookieTok, members, addSid, dropSid, memberSids } from './_access.mjs';
 import { verifyWithProvider } from './_billing.mjs';
 import { ip, count, peek, sameSecret } from './_guard.mjs';
 const SESSION_DAYS = 30;
@@ -42,9 +42,9 @@ export default async (req) => {
       if (v?.active) { m = { ...(m || {}), plan: v.plan || 'monthly', status: 'active', expires: v.expires || null, source: v.source, name: v.name || m?.name || '', lk: v.source === 'whop' ? String(key).trim() : undefined, checked: new Date().toISOString() }; }
     }
     if (!activeNow(m)) return json({ error: m ? 'inactive' : 'unknown_key' }, 401);
-    m.sid = newSid(); m.lastLogin = new Date().toISOString(); m.logins = (m.logins || 0) + 1;
+    const sid = newSid(); addSid(m, sid); m.lastLogin = new Date().toISOString(); m.logins = (m.logins || 0) + 1;
     await putMember(id, m);
-    const token = await sign({ m: id, s: m.sid, iat: now, exp: now + SESSION_DAYS * 864e5 });
+    const token = await sign({ m: id, s: sid, iat: now, exp: now + SESSION_DAYS * 864e5 });
     return json({ token, plan: m.plan, expires: m.expires || null, name: m.name || '' }, 200, { 'set-cookie': setCookie(token, SESSION_DAYS) });
   }
   if (what === 'me') {
@@ -58,7 +58,7 @@ export default async (req) => {
       : json({ ok: false, reason: w.reason }, 401, cookieTok(req) ? { 'set-cookie': setCookie('') } : {});
   }
   if (what === 'logout' && req.method === 'POST') {
-    const w = await whoIs(req); if (w.ok) { w.member.sid = null; await putMember(w.id, w.member); }
+    const w = await whoIs(req); if (w.ok) { const p = await unsign(req.headers.get('x-access') || cookieTok(req)).catch(() => null); dropSid(w.member, p?.s); await putMember(w.id, w.member); }
     return json({ ok: true }, 200, { 'set-cookie': setCookie('') });
   }
   if (what === 'admin' && req.method === 'POST') {
@@ -81,14 +81,14 @@ export default async (req) => {
     }
     if (!b.key) return json({ error: 'missing_key' }, 400);
     const id = await sha(b.key); let m = await getMember(id);
-    if (b.action === 'get') return json({ member: m ? { ...m, sid: m.sid ? 'set' : null, lk: m.lk ? 'set' : undefined } : null });
-    if (b.action === 'revoke') { if (m) { m.status = 'revoked'; m.sid = null; await putMember(id, m); } return json({ ok: true }); }
-    if (b.action === 'reset') { if (m) { m.sid = null; await putMember(id, m); } return json({ ok: true }); }
+    if (b.action === 'get') return json({ member: m ? { ...m, sid: undefined, sids: undefined, devices: memberSids(m).length, lk: m.lk ? 'set' : undefined } : null });
+    if (b.action === 'revoke') { if (m) { m.status = 'revoked'; delete m.sid; m.sids = []; await putMember(id, m); } return json({ ok: true }); }
+    if (b.action === 'reset') { if (m) { delete m.sid; m.sids = []; await putMember(id, m); } return json({ ok: true }); }
     if (b.action === 'add') {
       const base = m?.expires && Date.parse(m.expires) > Date.now() ? Date.parse(m.expires) : Date.now();
       m = { ...(m || {}), plan: b.plan || 'comp', status: 'active', name: b.name || m?.name || '', source: 'admin',
             expires: b.days ? new Date(base + b.days * 864e5).toISOString() : (b.plan === 'comp' ? null : m?.expires || null) };
-      await putMember(id, m); return json({ ok: true, member: { ...m, sid: undefined } });
+      await putMember(id, m); return json({ ok: true, member: { ...m, sid: undefined, sids: undefined } });
     }
     return json({ error: 'bad_action' }, 400);
   }
