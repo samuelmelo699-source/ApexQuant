@@ -8030,7 +8030,10 @@ const UE_CFG = {
   NCAA: { label: 'NCAA', icon: '🎓', min: 40, per: 2, plen: 20, ot: 5, inf: [8, 12], blowHT: 18, blow4: 18, dead: 7, deadQ4: false, buf: 5.0, sdK: 3.0, K: 10, last: 8 },
   NBA:  { label: 'NBA', icon: '🏀', min: 48, per: 4, plen: 12, ot: 5, inf: [11, 16], blowHT: 20, blow4: 18, dead: 8, deadQ4: true, buf: 6.5, sdK: 3.1, K: 12, last: 12 }
 };
-const UE_LAST_UP = 0.06, UE_TAKE = 0.57, UE_WATCH = 0.54, UE_TRAP_CAP = 0.539, UE_POLL_S = 20, UE_EURO_MS = 120e3;
+const UE_LAST_UP = 0.06, UE_TAKE = 0.57, UE_WATCH = 0.54, UE_TRAP_CAP = 0.539, UE_POLL_S = 10, UE_EURO_MS = 120e3;
+// live totals from The Odds API: totals only, the 10 usual books (= 1 credit per league per pull), one shared pull every
+// UE_ODDS_S for everyone (server cache), only for leagues with a game live or about to start, never while the tab is hidden
+const UE_ODDS_S = 120, UE_ODDS_KEY = { NBA: 'basketball_nba', NCAA: 'basketball_ncaab', FIBA: 'basketball_euroleague' };
 const UE = { games: [], euro: { games: [], t: 0, err: '', league: null }, err: '', busy: false, next: 0, timer: null, tick: null, prev: {}, open: null, sim: null, pending: false };
 const ueSt = () => {
   const s = (STORE.ue ||= {});
@@ -8057,7 +8060,7 @@ const ueParseClock = s => { const m = String(s || '').match(/(\d{1,2})(?::(\d{1,
 // ---- the rules engine (deterministic: same inputs, same answer)
 function ueEval(g) {
   const C = UE_CFG[g.lg], st = ueSt(), L = st.lines[g.id] || {};
-  const live = num(L.live), pre = num(L.pre) ?? g.pre ?? null, price = num(L.price) ?? -110;
+  const live = num(L.live) ?? g.liveAuto?.line ?? null, pre = num(L.pre) ?? g.pre ?? null, price = num(L.price) ?? (num(L.live) == null ? g.liveAuto?.under : null) ?? -110;
   const { el, rem, ot } = ueClock(g.lg, g.period, g.clock, g.state);
   const pts = (g.hs || 0) + (g.as || 0), margin = Math.abs((g.hs || 0) - (g.as || 0));
   const out = { g, live, pre, price, el, rem, ot, pts, margin, trig: [], traps: [], notes: [] };
@@ -8123,7 +8126,7 @@ async function ueEspn(sp, lg) {
     const ou = c.odds?.[0]?.overUnder;
     out.push({ id: `${lg}:${ev.id}`, lg, state, start: c.date || ev.date, period: st.period || 0, clock: state === 'in' ? ueParseClock(st.displayClock) : null,
       detail: st.type?.shortDetail || '', half: /half/i.test(st.type?.name || st.type?.description || ''),
-      h: H.team?.shortDisplayName || H.team?.displayName, a: A.team?.shortDisplayName || A.team?.displayName, ha: H.team?.abbreviation, aa: A.team?.abbreviation,
+      h: H.team?.shortDisplayName || H.team?.displayName, a: A.team?.shortDisplayName || A.team?.displayName, ha: H.team?.abbreviation, aa: A.team?.abbreviation, hf: H.team?.displayName, af: A.team?.displayName,
       hs: num(H.score), as: num(A.score), hq: (H.linescores || []).map(x => num(x.value)), aq: (A.linescores || []).map(x => num(x.value)),
       pre: typeof ou === 'number' ? ou : null });
   }
@@ -8168,6 +8171,56 @@ async function ueEuro(force = false) {
   } catch (e) { E.err = e.message; E.t = Date.now(); }
   return E.games;
 }
+// team names differ between feeds ("FC Barcelona" / "Barcelona", accents): match on shared name words
+const ueTok = n => new Set(String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !/^(fc|bc|kk|bk|club|basket|basketball|the|university|state)$/.test(w)));
+const ueSame = (a, b) => { const A = ueTok(a), B = ueTok(b); for (const w of A) if (B.has(w)) return true; return false; };
+// one book's main total = its line closest to even; the market's = the median line across books, with the best under price there
+function ueTotals(ev) {
+  const lines = [];
+  for (const bk of ev.bookmakers || []) {
+    const m = (bk.markets || []).find(x => x.key === 'totals'); if (!m) continue;
+    const by = new Map(); for (const o of m.outcomes || []) { if (o.point == null) continue; const x = by.get(o.point) || {}; x[/^over$/i.test(o.name) ? 'o' : 'u'] = o.price; by.set(o.point, x); }
+    let best = null; for (const [pt, x] of by) { if (x.o == null || x.u == null) continue; const d = Math.abs(implied(x.o) - implied(x.u)); if (!best || d < best.d) best = { pt, u: x.u, d }; }
+    if (best) lines.push({ pt: best.pt, u: best.u, bk: bk.title || bk.key, t: Date.parse(bk.last_update || '') || null });
+  }
+  if (!lines.length) return null;
+  const pts = lines.map(x => x.pt).sort((a, b) => a - b), med = pts[Math.floor((pts.length - 1) / 2)];
+  const at = lines.filter(x => x.pt === med).sort((a, b) => b.u - a.u)[0];
+  return { line: med, under: at.u, book: at.bk, books: lines.length, t: Math.max(...lines.map(x => x.t || 0)) || Date.now() };
+}
+async function ueOdds() {
+  if (!hasOdds() || document.hidden) return;
+  const now = Date.now(), want = Object.keys(UE_ODDS_KEY).filter(lg => UE.games.some(g => g.lg === lg && (g.state === 'in' || (g.state === 'pre' && Date.parse(g.start) - now < 90 * 60e3 && g.pre == null))));
+  for (const lg of want) {
+    try {
+      const list = await olOddsGet(`${UE_ODDS_KEY[lg]}/odds`, { bookmakers: SHARP_SET, markets: 'totals', oddsFormat: 'american' }, UE_ODDS_S);
+      for (const g of UE.games.filter(x => x.lg === lg && x.state !== 'post')) {
+        const ev = (list || []).find(e => ueSame(e.home_team, g.hf || g.h) && ueSame(e.away_team, g.af || g.a) && Math.abs(Date.parse(e.commence_time) - Date.parse(g.start)) < 8 * 3600e3);
+        const T = ev && ueTotals(ev); if (!T) continue;
+        if (g.state === 'in') g.liveAuto = T;
+        else { const L = ueSt().lines[g.id] ||= {}; if (L.preAuto == null) L.preAuto = T.line; g.pre ??= T.line; }   // the last pre-game number = the pre-game total
+      }
+      UE.oddsErr = '';
+    } catch (e) { if (!e.hidden) UE.oddsErr = `${UE_CFG[lg].label} live lines: ${e.message}`; }
+  }
+}
+// EuroLeague pre-game total when the Odds API didn't catch it before tip: API-Sports' pre-match odds, once per game
+async function ueEuroPre() {
+  if (!SERVER.aps) return;
+  const st = ueSt(), tried = (UE.euPreTried ||= new Set());
+  for (const g of UE.games.filter(x => x.lg === 'FIBA' && x.state !== 'post')) {
+    const L = st.lines[g.id] ||= {}; if (L.preAuto != null || tried.has(g.id)) continue; tried.add(g.id);
+    try {
+      const oj = await apsGet('odds', { game: g.id.split(':')[1] }), pts = [];
+      for (const o of oj.response || []) for (const b of o.bookmakers || []) for (const bet of b.bets || []) if (/^over\/under$/i.test(bet.name)) {
+        const by = new Map(); for (const v of bet.values || []) { const m = String(v.value).match(/^(over|under)\s+([\d.]+)/i); if (!m) continue; const x = by.get(+m[2]) || {}; x[m[1][0].toLowerCase()] = +v.odd; by.set(+m[2], x); }
+        let best = null; for (const [pt, x] of by) if (x.o && x.u) { const d = Math.abs(1 / x.o - 1 / x.u); if (!best || d < best.d) best = { pt, d }; }
+        if (best) pts.push(best.pt);
+      }
+      if (pts.length) { pts.sort((a, b) => a - b); L.preAuto = pts[Math.floor((pts.length - 1) / 2)]; g.pre = L.preAuto; }
+    } catch {}
+  }
+}
 async function ueRefresh(force = false) {
   if (UE.busy) return; UE.busy = true;
   const st = ueSt();
@@ -8177,6 +8230,7 @@ async function ueRefresh(force = false) {
       const [nba, cbb, eu] = await Promise.allSettled([ueEspn('NBA', 'NBA'), ueEspn('CBB', 'NCAA'), ueEuro(force)]);
       UE.games = [...(eu.value || []), ...(nba.value || []), ...(cbb.value || [])];
       UE.err = [nba, cbb].filter(r => r.status === 'rejected').map(r => r.reason?.message).join(' · ');
+      await ueOdds(); ueEuroPre().then(() => APP.view === 'ue' && renderUE()).catch(() => {});
     }
   } catch (e) { UE.err = e.message; }
   UE.busy = false; UE.next = Date.now() + UE_POLL_S * 1e3;
@@ -8283,7 +8337,7 @@ function openUE() {
 }
 function ueCard(e, hero = false) {
   const g = e.g, C = UE_CFG[g.lg], st = ueSt(), L = st.lines[g.id] || {};
-  const S = { TAKE: ['ue-take', 'TAKE NOW'], WATCH: ['ue-watch', 'WATCH'], TRAP: ['ue-trap', e.traps.length ? `TRAP: ${e.traps.map(t => t.k === 'dead' ? 'DEADLOCK' : 'ZERO BUFFER').join(' / ')}` : 'AVOID'], NOLINE: ['ue-noline', 'TYPE LIVE TOTAL'], PRE: ['ue-noline', 'PRE-GAME'], FINAL: ['ue-noline', 'FINAL'] }[e.status];
+  const S = { TAKE: ['ue-take', 'TAKE NOW'], WATCH: ['ue-watch', 'WATCH'], TRAP: ['ue-trap', e.traps.length ? `TRAP: ${e.traps.map(t => t.k === 'dead' ? 'DEADLOCK' : 'ZERO BUFFER').join(' / ')}` : 'AVOID'], NOLINE: ['ue-noline', 'NO LIVE LINE YET'], PRE: ['ue-noline', 'PRE-GAME'], FINAL: ['ue-noline', 'FINAL'] }[e.status];
   const clock = g.state === 'in' ? (g.half ? 'Halftime' : g.lg === 'FIBA' ? g.detail : `${g.period > C.per ? `OT${g.period - C.per > 1 ? g.period - C.per : ''}` : C.per === 2 ? `${g.period}H` : `Q${g.period}`} ${g.clock != null ? `${Math.floor(g.clock)}:${String(Math.round(g.clock % 1 * 60)).padStart(2, '0')}` : ''}`)
     : g.state === 'post' ? 'Final' : new Date(g.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const lead = g.hs === g.as ? 'tied' : `${g.hs > g.as ? g.ha || g.h : g.aa || g.a} +${e.margin}`;
@@ -8300,8 +8354,8 @@ function ueCard(e, hero = false) {
       <div class="b sm">${esc(g.a)} @ ${esc(g.h)}</div><div class="mono xs muted">${esc(clock)}</div></div>
     <div class="ue-c2 mono"><div class="b">${g.as ?? '–'}–${g.hs ?? '–'}</div><div class="xs muted ue-ell">${esc(lead)}</div></div>
     <div class="ue-c3 mono"><div>${e.pace ? e.pace.toFixed(2) : '–'}</div><div class="xs muted">pts/min</div></div>
-    <div class="ue-c4"><div class="row" style="gap:4px;flex-wrap:nowrap">${inp('pre', e.g.pre != null ? String(e.g.pre) : 'pre', 54)}<span class="xs muted">→</span>${inp('live', 'live', 58)}</div>
-      <div class="xs mono ${e.delta == null ? 'muted' : e.delta > 0 ? 'amber' : 'sky'}">${e.delta == null ? (L.live == null ? 'type the live total' : 'type the pre-game total') : `Δ ${signed(e.delta)}`}</div></div>
+    <div class="ue-c4"><div class="row" style="gap:4px;flex-wrap:nowrap">${inp('pre', e.g.pre != null ? String(e.g.pre) : 'pre', 54)}<span class="xs muted">→</span>${inp('live', g.liveAuto ? String(g.liveAuto.line) : 'live', 58)}</div>
+      <div class="xs mono ${e.delta == null ? 'muted' : e.delta > 0 ? 'amber' : 'sky'}">${e.delta == null ? (e.live == null ? (g.state === 'in' ? 'waiting for a live line' : '') : 'no pre-game total yet') : `Δ ${signed(e.delta)}`}</div>${g.liveAuto && L.live == null ? `<div class="xs muted">auto · ${g.liveAuto.books} books · ${Math.max(0, Math.round((Date.now() - g.liveAuto.t) / 60e3))}m</div>` : L.live != null ? '<div class="xs amber">your line</div>' : ''}</div>
     <div class="ue-c5 mono"><div class="b ${e.status === 'TAKE' ? 'green' : e.status === 'WATCH' ? 'amber' : e.status === 'TRAP' ? 'rose' : 'muted'}">${e.p != null ? `${(e.p * 100).toFixed(1)}%` : '–'}</div><div class="xs muted">${e.proj ? `proj ${e.proj.toFixed(1)}` : ''}</div></div>
     <div class="ue-c6 mono"><div>${e.status === 'TAKE' ? '<span class="green">now</span>' : e.wait != null ? `${e.wait}+` : e.traps.some(t => t.k === 'dead') ? '<span class="rose">—</span>' : '–'}</div><div class="xs muted">wait-for</div></div>
     <div class="ue-c7 xs">${e.trig.map(t => `<span class="ue-chip ue-chip-g">${esc(t.t)}</span>`).join('')}${e.traps.map(t => `<span class="ue-chip ue-chip-r">${esc(t.t)}</span>`).join('')}${e.notes.map(t => `<span class="ue-chip">${esc(t)}</span>`).join('')}${g.sim && g.state === 'in' ? `<span class="ue-simb"><button type="button" data-uesim="flurry" data-id="${esc(g.id)}">+9 shooting flurry</button><button type="button" data-uesim="blow" data-id="${esc(g.id)}">blowout run</button></span>` : ''}</div>
@@ -8338,10 +8392,10 @@ function renderUE() {
       <button type="button" class="ue-tab ${st.show === 'all' ? 'on' : ''}" data-ueshow="all">All games</button>
       <button type="button" class="ue-tab ${st.show === 'take' ? 'on' : ''}" data-ueshow="take">TAKE NOW only (57%+)</button>
       <button type="button" class="ue-tab ${st.hideTraps ? 'on' : ''}" data-ueact="traps">Hide traps</button></div>
-    ${st.mode === 'sim' ? '<div class="xs amber" style="margin-top:8px">🧪 Simulator: 8 made-up games with a ticking clock and a moving line. Use the buttons on each game to force a shooting flurry or a blowout and watch the flags change. Nothing here is logged.</div>' : `<div class="xs muted" style="margin-top:8px">Scores and clock update by themselves (free). Type the book's <b>live total</b> for a game (and the <b>pre-game total</b> when it's blank). 0 Odds API credits.${UE.euro.err ? ` <span class="amber">EuroLeague: ${esc(UE.euro.err)}</span>` : ''}${UE.err ? ` <span class="amber">${esc(UE.err)}</span>` : ''}</div>`}
+    ${st.mode === 'sim' ? '<div class="xs amber" style="margin-top:8px">🧪 Simulator: 8 made-up games with a ticking clock and a moving line. Use the buttons on each game to force a shooting flurry or a blowout and watch the flags change. Nothing here is logged.</div>' : `<div class="xs muted" style="margin-top:8px">Everything updates by itself: scores and clock every 10 s (free), live totals from the books every 2 min (one shared pull per league for everyone, 1 credit each), pre-game totals from ESPN / the books. Type in a box only to override a line.${UE.oddsErr ? ` <span class="amber">${esc(UE.oddsErr)}</span>` : ''}${UE.euro.err ? ` <span class="amber">EuroLeague: ${esc(UE.euro.err)}</span>` : ''}${UE.err ? ` <span class="amber">${esc(UE.err)}</span>` : ''}</div>`}
   </div>
   <div class="card ue-herowrap"><div class="ue-h3">✅ ACTIONABLE 57%+ UNDER SIGNALS</div>
-    ${takes.length ? `<div class="ue-heros">${takes.map(e => ueCard(e, true)).join('')}</div>` : `<div class="xs muted">No game clears 57% with a trigger and no trap right now.${evs.some(e => e.status === 'NOLINE') ? ' Type the live totals for the live games to check them.' : ''}</div>`}</div>
+    ${takes.length ? `<div class="ue-heros">${takes.map(e => ueCard(e, true)).join('')}</div>` : `<div class="xs muted">No game clears 57% with a trigger and no trap right now.${evs.some(e => e.status === 'NOLINE') ? ' Some live games have no line from the books yet.' : ''}</div>`}</div>
   <div class="card"><div class="ue-head xs muted"><span>Matchup &amp; clock</span><span>Score</span><span>Pace</span><span>Pre → Live total</span><span>Model %</span><span>Wait-for</span><span>Triggers / traps</span></div>
     ${rows.length ? rows.map(e => ueCard(e)).join('') : `<div class="xs muted" style="padding:10px 0">${UE.busy ? 'Loading games…' : 'No games for this filter today.'}</div>`}</div>
   <div class="card xs muted">📒 <b>UnderEdge record</b> (TAKE NOW signals, graded on the final score): <b class="mono">${wins}-${g.length - wins}</b>${g.length ? ` (${pct(wins / g.length, 0)})` : ''}${byLg ? ` · ${esc(byLg)}` : ''} · ${st.log.filter(x => x.y == null).length} pending. The rule thresholds are your settings, not fitted to results yet, so give it a few weeks before trusting the 57%.</div>
