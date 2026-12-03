@@ -301,6 +301,20 @@
   .arb-ctl { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
   .arb-chip { border: 1px solid var(--line, #2a3446); background: transparent; color: inherit; border-radius: 999px; padding: .18rem .6rem; font-size: .74rem; cursor: pointer; }
   .arb-chip.on { background: rgba(52,211,153,.14); border-color: rgba(52,211,153,.55); color: #6ee7b7; }
+  .tr-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: .5rem; }
+  .tr-s { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; padding: .55rem .75rem; border-radius: 12px; border: 1px solid var(--line, #2a3446); background: transparent; color: inherit; cursor: pointer; min-height: 44px; }
+  .tr-s i { font-style: normal; font-size: .72rem; opacity: .85; } .tr-s b { font-family: var(--mono, ui-monospace, monospace); font-size: 1.25rem; }
+  .tr-s.on { outline: 2px solid currentColor; outline-offset: -2px; }
+  .tr-fade { color: #fecaca; border-color: #7f1d1d; } .tr-avoid { color: #fde68a; border-color: #78350f; } .tr-edge { color: #a7f3d0; border-color: #065f46; }
+  .tr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: .7rem; }
+  .tr-card { display: flex; flex-direction: column; gap: .55rem; padding: .85rem; border-radius: 14px; border: 1px solid var(--line, #2a3446); background: var(--card, #111a2e); min-width: 0; }
+  .tr-game { font-size: .68rem; opacity: .75; text-transform: uppercase; letter-spacing: .05em; } .tr-bet { display: block; font-size: .95rem; overflow-wrap: anywhere; }
+  .tr-v { border-radius: 999px; padding: .15rem .65rem; font-size: .72rem; font-weight: 700; white-space: nowrap; border: 1px solid; }
+  .tr-v.tr-fade { background: #7f1d1d; } .tr-v.tr-avoid { background: #78350f; } .tr-v.tr-edge { background: #065f46; }
+  .tr-tag { align-self: flex-start; background: rgba(148,163,184,.14); color: #fcd34d; border-radius: 8px; padding: .15rem .55rem; font-size: .72rem; font-weight: 600; }
+  .tr-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .45rem; font-size: .8rem; line-height: 1.4; }
+  .tr-two > div { background: rgba(0,0,0,.18); border-radius: 10px; padding: .5rem .6rem; } .tr-two i, .tr-ben i { display: block; font-style: normal; font-size: .68rem; opacity: .7; margin-bottom: .15rem; }
+  .tr-ben { border-top: 1px solid var(--line, #2a3446); padding-top: .45rem; font-size: .8rem; color: #a7f3d0; }
   .arb-r { border: 1px solid var(--line, #2a3446); border-radius: .6rem; padding: .55rem .65rem; display: grid; gap: .3rem; }
   .arb-r.mid { border-style: dashed; }
   .arb-pct { font-size: 1.05rem; font-weight: 800; color: #34d399; }
@@ -797,6 +811,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
     <div class="nav-scroll" id="navScroll">
       <button type="button" data-view="sim">🎲 Simulator</button>
       <button type="button" data-view="slate">📅 Slate &amp; Edges</button>
+      <button type="button" data-view="trap">🪤 Trap Radar</button>
       <span class="nav-sep" aria-hidden="true"></span>
       <button type="button" data-view="props" data-needs-props>🎯 Prop Finder</button>
       <button type="button" data-view="outliers">🔥 Prop Outliers</button>
@@ -1274,6 +1289,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   </section>
 
   <section id="view-arb" class="stack hidden"><div id="arbWrap" class="stack"></div></section>
+  <section id="view-trap" class="stack hidden"><div id="trapWrap" class="stack"></div></section>
   <section id="view-coach" class="stack hidden"><div id="coachWrap" class="stack"></div></section>
   <section id="view-alerts" class="stack hidden"><div id="alrWrap" class="stack"></div></section>
 
@@ -3772,7 +3788,7 @@ function renderChrome() {
   document.querySelectorAll('[data-needs-props]').forEach(b => b.classList.toggle('hidden', !props));
   $('tdTabBtn').textContent = { NBA: '20+ points', NHL: 'Anytime goal',}[APP.sport] || 'Anytime TD';
   $('tickerCard').classList.toggle('hidden', APP.view !== 'sim');   // the game strip belongs to the Simulator only (owner, Nov 2026)
-  for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'tracker', 'audit', 'intl', 'coach', 'alerts', 'arb']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
+  for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'tracker', 'audit', 'intl', 'coach', 'alerts', 'arb', 'trap']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
   $('td30TabBtn').classList.toggle('hidden', APP.sport !== 'NBA');
   if (APP.tab === 'td30' && APP.sport !== 'NBA') APP.tab = 'summary';
   for (const t of ['summary', 'props', 'td', 'td30', 'roster']) $(`tab-${t}`).classList.toggle('hidden', t !== APP.tab);
@@ -7787,6 +7803,190 @@ function openArb() {
   renderArb();
   clearInterval(ARB.timer); ARB.timer = setInterval(() => { if (APP.view !== 'arb') { clearInterval(ARB.timer); return; } if (!document.hidden && document.activeElement?.id !== 'arbStake') renderArb(); }, 60e3);   // re-reads the cache, no fetch
 }
+/* =====================================================================
+   🪤 TRAP RADAR (owner, Dec 2026): bait lines, fatigue spots, vacated usage and the model's own blind spots,
+   checked before a bet. Built only from data the app already has (ESPN schedule/rosters/logs, the slate's game
+   lines, Prop Finder's book lines, the graded prediction log): 0 Odds API credits. Every card = trap name,
+   what the public sees, the real context, who benefits, and a verdict (Fade / Avoid / Edge).
+   ===================================================================== */
+const TRAP = { wired: false, ver: 0 };
+const TRAP_WEST = new Set(['SEA', 'SF', 'LAR', 'LAC', 'LV']);   // NFL teams on Pacific time (1 PM ET body-clock trap)
+const TRAP_ALT = new Set(['DEN', 'UTAH', 'UTA']);               // NBA altitude homes
+const TRAP_GAP = 0.25;                                          // model vs books no-vig gap that usually means missing news
+const trapSt = () => (STORE.trap = Object.assign({ tab: 'game', verdict: 'all' }, STORE.trap || {}));
+const trapFav = L => L.spread == null ? null : L.spread < 0 ? 'home' : L.spread > 0 ? 'away' : null;   // spread is the home team's
+const trapAbbr = (ev, side) => side === 'home' ? ev.homeAbbr : ev.awayAbbr;
+const trapTid = (ev, side) => String(side === 'home' ? ev.homeTeamId : ev.awayTeamId);
+function trapNvOver(bk) { if (!bk?.over || !bk?.under) return null; const o = implied(bk.over), u = implied(bk.under); return o && u ? o / (o + u) : null; }
+function trapSeason(sport, pid, market) { const s = logSeries(sport, pid, market); return s && s.ns >= 3 && s.sm > 0 ? s.sm : null; }
+function trapLastPlayed(sport, pid) { const g = REG.logs[`${sport}:${pid}`]?.games?.[0]; return g ? new Date(g.date).getTime() : null; }
+// NBA fatigue tags for a team on this game's day (schedule from the Schedules data; loads it once)
+function trapFatigue(ev, side) {
+  if (ev.sport !== 'NBA') return null;
+  if (!SC.data) { try { rfEnsureSched(); } catch {} return null; }
+  const tg = scTagged(trapTid(ev, side)), day = scDay(ev.start), g = tg.find(x => x.day === day); if (!g) return null;
+  const four = tg.filter(x => { const d = scGap(day, x.day); return d >= 0 && d <= 4; }).length >= 4;
+  return { b2b: g.b2b2, three: g.three, four, road: !g.home, rest: g.rest };
+}
+// NFL days since each team's last game
+function trapRestDays(ev, side) {
+  const t0 = new Date(ev.start).getTime(), last = teamGames(ev.sport, trapTid(ev, side)).find(g => new Date(g.date).getTime() < t0 - 6 * 3600e3);
+  return last ? Math.round((t0 - new Date(last.date).getTime()) / 864e5) : null;
+}
+const trapEtHour = d => +new Date(d).toLocaleString('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false });
+const trapEtDow = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short' });
+
+// Every trap on one game: [{ kind: 'game'|'nba'|'nfl'|'usage'|'blind', game, bet, trap, sees, real, ben, verdict, ev }]
+function trapScan(sim) {
+  const ev = sim.ev, L = sim.P.lines, sp = ev.sport, out = [], game = `${ev.awayAbbr} @ ${ev.homeAbbr}`;
+  const fav = trapFav(L), dog = fav === 'home' ? 'away' : fav === 'away' ? 'home' : null, spr = L.spread == null ? null : Math.abs(L.spread);
+  const ml = side => side === 'home' ? L.homeMl : L.awayMl;
+  const add = c => out.push({ game, ev, ...c });
+  const rows = sim.gate?.players ? (sim.players || []).filter(r => !r.binary) : [];
+  const priced = rows.map(r => ({ r, bk: STORE.propBook[r.id] })).filter(x => x.bk?.line != null);
+  const nameList = xs => xs.slice(0, 3).join(', ') || '—';
+
+  // --- who absorbs the work when a regular sits (both sports): teammates the model projects well above their season average
+  const gainers = (side, mkts) => rows.filter(r => r.team === trapAbbr(ev, side) && mkts.includes(r.market) && r.status !== 'questionable')
+    .map(r => { const s = trapSeason(sp, r.playerId, r.market); return s ? { r, up: r.mean / s - 1 } : null; })
+    .filter(x => x && x.up >= 0.12).sort((a, b) => b.up - a.up);
+  const benOf = (side, mkts) => nameList(gainers(side, mkts).map(x => `${x.r.name} (+${Math.round(x.up * 100)}% ${WHY_UNIT[x.r.market] || x.r.label})`));
+  const volMkts = sp === 'NBA' ? ['nba_pts', 'nba_ast'] : ['rec', 'rec_yds', 'rush_att', 'rush_yds'];
+
+  for (const side of ['away', 'home']) {
+    const abbr = trapAbbr(ev, side), tid = trapTid(ev, side);
+    for (const p of teamRoster(sp, tid)) {
+      const st = effStatus(p), role = sp === 'NBA' ? trapSeason(sp, p.playerId, 'nba_pts') : Math.max(trapSeason(sp, p.playerId, 'rec_yds') || 0, trapSeason(sp, p.playerId, 'rush_yds') || 0, (trapSeason(sp, p.playerId, 'pass_yds') || 0) / 4);
+      if (!role || role < (sp === 'NBA' ? 12 : 35)) continue;
+      const last = trapLastPlayed(sp, p.playerId), fresh = last && Date.now() - last < 21 * 864e5;
+      if (['out', 'inactive'].includes(st) && fresh) {
+        const g = gainers(side, volMkts);
+        add({ kind: 'usage', bet: `${p.playerName} OUT (${abbr})`, trap: sp === 'NBA' ? 'Vacated Usage' : 'Vacated Targets & Touches',
+          sees: `${p.playerName}'s ${sp === 'NBA' ? `${role.toFixed(1)} ppg` : 'volume'} is gone, so the next man up gets all of it.`,
+          real: g.length ? `The model moves the work to specific teammates, not 1:1. Biggest jumps over their season average are listed below.` : 'No teammate projects 12%+ above his season average yet (game logs may still be loading), so the work is spread thin.',
+          ben: benOf(side, volMkts), verdict: g.some(x => priced.some(y => y.r.id === x.r.id && (propEval(y.r).evO ?? -1) > 0)) ? 'Edge' : 'Avoid' });
+      }
+      if (st === 'questionable') {
+        const mine = priced.filter(x => x.r.playerId === p.playerId && (sp === 'NBA' ? ['nba_pts', 'nba_pra', 'nba_pr', 'nba_pa'] : ['rec_yds', 'rush_yds', 'pass_yds']).includes(x.r.market));
+        const main = mine[0], s = main ? trapSeason(sp, p.playerId, main.r.market) : null;
+        const cut = main && s ? s - main.bk.line : null;
+        add({ kind: sp === 'NBA' ? 'nba' : 'nfl', bet: main ? `${p.playerName} ${main.r.label} O${main.bk.line}` : `${p.playerName} (Q) props`,
+          trap: cut != null && cut >= 2 ? 'False Discount (Q Tag)' : 'Questionable Tag Minute Cap',
+          sees: cut != null && cut >= 2 ? `Line is ${cut.toFixed(1)} below his ${s.toFixed(1)} average, so the over looks cheap.` : 'He usually plays through a questionable tag.',
+          real: 'A questionable player can sit, or play on a minutes cap. The model assumes he plays near-normal minutes, and teammates\' props shift if he sits.',
+          ben: benOf(side, volMkts), verdict: 'Avoid' });
+      }
+    }
+  }
+
+  // --- game-level traps
+  if (sp === 'NBA') {
+    for (const side of ['away', 'home']) {
+      const F = trapFatigue(ev, side), abbr = trapAbbr(ev, side), opp = trapAbbr(ev, side === 'home' ? 'away' : 'home'); if (!F) continue;
+      const tags = [F.b2b && `2nd night of a back-to-back${F.road ? ' on the road' : ''}`, F.four ? '4 games in 5 nights' : F.three && '3 games in 4 nights'].filter(Boolean);
+      const o = ml(side), cheap = side === fav && o != null && o <= -125 && o >= -155;
+      if (cheap && tags.length) add({ kind: 'nba', bet: `${abbr} ML ${fmtOdds(o)}`, trap: 'Cheap Favorite ML Bait', sees: `${abbr} is the better team at a short price: an easy straight bet or parlay leg.`, real: `${abbr} is on the ${tags.join(', ')}. Tired legs hit 4th-quarter scoring and 3PT%.`, ben: `${opp} ML / +${spr ?? ''}`, verdict: 'Fade' });
+      else if (tags.length) add({ kind: 'nba', bet: `${abbr} team total / star overs`, trap: F.b2b ? 'Back-to-Back Fatigue' : 'Schedule Stretch Fatigue', sees: `${abbr}'s usual numbers.`, real: `${tags.join(', ')}. Late-game efficiency and 3PT% drop; stars may rest (see the 🛌 Rest forecast on Slate & Edges).`, ben: `${opp} spread`, verdict: side === fav ? 'Fade' : 'Avoid' });
+      if (side === 'away' && TRAP_ALT.has(ev.homeAbbr) && F.b2b) add({ kind: 'nba', bet: `${abbr} 2nd half / ML`, trap: 'Altitude Trap', sees: `${abbr} hangs around early.`, real: `Road team at altitude with zero rest: 2nd-half conditioning breaks down.`, ben: `${ev.homeAbbr} 2nd half`, verdict: 'Fade' });
+    }
+    if (spr != null && spr >= 10.5 && fav) {
+      const stars = priced.filter(x => x.r.team === trapAbbr(ev, fav) && ['nba_pts', 'nba_pra'].includes(x.r.market) && x.bk.line >= 18).map(x => `${x.r.name} ${x.r.label} O${x.bk.line}`);
+      add({ kind: 'nba', bet: stars.length ? stars.slice(0, 2).join(' · ') : `${trapAbbr(ev, fav)} star overs`, trap: 'Blowout / Garbage-Time Trap', sees: 'Stars against a weak team pile up stats.', real: `${trapAbbr(ev, fav)} is favored by ${spr}. If it gets out of hand, starters sit the 4th and counting-stat overs die.`, ben: `${trapAbbr(ev, fav)} bench players, unders on the stars`, verdict: 'Fade' });
+    }
+    const pa = sim.P.ratings.away?.pace ?? 50, ph = sim.P.ratings.home?.pace ?? 50, lg = REG.leagueTotal.NBA;
+    if (L.total != null && lg && L.total >= lg + 3 && Math.min(pa, ph) <= 42) {
+      const slow = pa <= ph ? ev.awayAbbr : ev.homeAbbr;
+      add({ kind: 'nba', bet: `Over ${L.total}`, trap: 'Pace Inversion', sees: 'A bad defense means points.', real: `${slow} plays at a bottom pace (rating ${Math.round(Math.min(pa, ph))}), so there are fewer possessions to score in. The total is ${(L.total - lg).toFixed(1)} above league average.`, ben: 'Unders on volume guards', verdict: 'Fade' });
+    }
+  }
+  if (sp === 'NFL') {
+    const dow = trapEtDow(ev.start), hr = trapEtHour(ev.start);
+    if (dow === 'Thu') {
+      const up = new Set(['away', 'home'].flatMap(s => gainers(s, volMkts).map(g => g.r.playerId)));
+      const bait = priced.filter(x => !up.has(x.r.playerId)).filter(x => ['rush_yds', 'rush_att'].includes(x.r.market) && /^RB/.test(x.r.slot) || x.r.market === 'rec_yds' && x.bk.line >= 60).map(x => `${x.r.name} ${x.r.label} O${x.bk.line}`);
+      add({ kind: 'nfl', bet: bait.length ? bait.slice(0, 2).join(' · ') : 'RB rushing / deep-ball WR overs', trap: 'Short-Week Mirage (TNF)', sees: 'Normal lines for normal workloads.', real: '3-day turnaround: backs coming off heavy work and deep-ball game plans suffer, road teams worst.', ben: 'Unders on those lines', verdict: 'Fade' });
+    }
+    if (fav) {
+      const rf = trapRestDays(ev, fav), rd = trapRestDays(ev, dog);
+      if (rf != null && rd != null && rd - rf >= 3) add({ kind: 'nfl', bet: `${trapAbbr(ev, fav)} ${signed(-spr)} / ML`, trap: 'Rest Asymmetry', sees: `${trapAbbr(ev, fav)} is the better team.`, real: `${trapAbbr(ev, dog)} has had ${rd} days to prepare vs ${rf} for ${trapAbbr(ev, fav)}.`, ben: `${trapAbbr(ev, dog)} +${spr}`, verdict: 'Fade' });
+      if (spr === 3.5 || spr === 7.5) add({ kind: 'nfl', bet: `${trapAbbr(ev, fav)} -${spr}`, trap: 'Hook on a Key Number', sees: `Just a half point over ${spr - 0.5}.`, real: `${spr - 0.5}-point wins are among the most common NFL margins; the hook turns a lot of them into losses.`, ben: `${trapAbbr(ev, dog)} +${spr}`, verdict: 'Avoid' });
+    }
+    if (hr === 13 && TRAP_WEST.has(ev.awayAbbr)) add({ kind: 'nfl', bet: `${ev.awayAbbr} 1st half / spread`, trap: 'Body Clock Trap', sees: `${ev.awayAbbr} at full strength.`, real: `West Coast team kicking off at 10 AM body time: sluggish first halves are common.`, ben: `${ev.homeAbbr} 1st half`, verdict: 'Avoid' });
+    if (dog && spr >= 5.5) {
+      const D = trapAbbr(ev, dog);
+      const rb = priced.filter(x => x.r.team === D && ['rush_yds', 'rush_att'].includes(x.r.market) && /^RB/.test(x.r.slot)).map(x => `${x.r.name} ${x.r.label} O${x.bk.line}`);
+      if (rb.length) add({ kind: 'nfl', bet: rb.slice(0, 2).join(' · '), trap: 'Negative Game Script (RB)', sees: 'Lead back, normal carries.', real: `${D} is a ${spr}-point underdog. Trailing teams abandon the run.`, ben: `${D} pass-catchers, RB receiving`, verdict: 'Fade' });
+      const qb = priced.filter(x => x.r.team === D && ['pass_att', 'pass_yds', 'pass_cmp'].includes(x.r.market)).map(x => `${x.r.name} ${x.r.label} U${x.bk.line}`);
+      if (qb.length) add({ kind: 'nfl', bet: qb.slice(0, 2).join(' · '), trap: 'Negative Game Script (QB unders)', sees: 'Low-volume QB, maybe wind or a tough defense.', real: `A ${spr}-point underdog that falls behind throws on every down late, and spikes count as attempts (Shough, Ward on Nov 29).`, ben: `${D} WR/TE overs, RB receiving`, verdict: 'Fade' });
+    }
+  }
+
+  // --- model blind spots
+  const T = sim.avgAway + sim.avgHome, lim = SPORTS[sp].kind === 'poisson' ? 0.6 : Math.max(5, 0.4 * SPORTS[sp].totalSD);
+  if (L.total != null && Math.abs(T - L.total) > lim) add({ kind: 'blind', bet: `${T < L.total ? 'Under' : 'Over'} ${L.total}`, trap: 'Model Total Gap', sees: `Model total ${T.toFixed(1)} vs the books' ${L.total}: a big edge on the ${T < L.total ? 'under' : 'over'}.`, real: 'The model doesn\'t use the line, so a gap this big is usually the ratings missing pace, injuries or lineup news.', ben: '—', verdict: 'Avoid' });
+  const tc = trueCal(sp), skew = [], bias = [];
+  for (const { r, bk } of priced) {
+    const E = propEval(r), nv = trapNvOver(bk); if (!E.p0 || nv == null) continue;
+    const pO = E.p0.over / Math.max(1e-9, E.p0.over + E.p0.under), gap = pO - nv;
+    if (Math.abs(gap) >= TRAP_GAP) add({ kind: 'blind', bet: `${r.name} ${r.label} ${gap > 0 ? 'O' : 'U'}${bk.line}`, trap: `Model vs Books Gap ${Math.round(Math.abs(gap) * 100)} pts`, sees: `Model ${Math.round((gap > 0 ? pO : 1 - pO) * 100)}% vs books ${Math.round((gap > 0 ? nv : 1 - nv) * 100)}%: looks like free money.`, real: 'A 25+ point gap usually means the model is missing news: a role change, minutes, a QB change or an injury.', ben: '—', verdict: 'Avoid' });
+    else if (sp === 'NFL' && gap > 0.05 && tc?.over && trueP(sp, 'over', pO).p < 0.5) bias.push({ t: `${r.name} ${r.label} O${bk.line} (model ${Math.round(pO * 100)}%, real ≈ ${Math.round(trueP(sp, 'over', pO).p * 100)}%)`, g: gap });
+    else if (sp === 'NBA' && gap > 0.05 && pO >= 0.55 && ['nba_pts', 'nba_pra'].includes(r.market) && bk.line >= 10) skew.push({ t: `${r.name} ${r.label} O${bk.line} (model ${Math.round(pO * 100)}%)`, g: gap });
+  }
+  // one card per game, not one per prop (a full slate would bury the other cards)
+  const many = xs => { const s = xs.sort((a, b) => b.g - a.g).map(x => x.t); return s.slice(0, 4).join(' · ') + (s.length > 4 ? ` · +${s.length - 4} more` : ''); };
+  if (bias.length) add({ kind: 'blind', bet: `${bias.length} NFL over${bias.length === 1 ? '' : 's'} the model likes`, trap: 'NFL Over Bias', sees: 'The model leans over on these lines.', real: 'Graded record: NFL overs at these confidence levels have hit under 50% for real. Treat them as no-bets unless something else backs them.', ben: many(bias), benLabel: 'Lines affected', verdict: 'Avoid' });
+  if (skew.length) add({ kind: 'blind', bet: `${skew.length} points/PRA over${skew.length === 1 ? '' : 's'} on 10+ lines`, trap: 'Big-Line Over Skew', sees: 'The model likes these overs.', real: 'Points and PRA overs on lines of 10+ have hit only ~49%: real stat lines are lopsided (more low games than high), and the model treats them as even.', ben: many(skew), benLabel: 'Lines affected', verdict: 'Avoid' });
+  return out;
+}
+
+function trapCard(c) {
+  const vc = { Fade: 'tr-fade', Avoid: 'tr-avoid', Edge: 'tr-edge' }[c.verdict] || '';
+  const when = c.ev.state === 'pre' ? new Date(c.ev.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : esc(c.ev.statusText || 'Live');
+  return `<article class="tr-card"><div class="row between" style="gap:.5rem;align-items:flex-start"><div style="min-width:0"><div class="tr-game mono">${esc(c.game)} · ${when}</div><b class="tr-bet">${esc(c.bet)}</b></div><span class="tr-v ${vc}">${esc(c.verdict)}</span></div>
+    <span class="tr-tag">${esc(c.trap)}</span>
+    <div class="tr-two"><div><i>Public sees</i>${esc(c.sees)}</div><div><i>Real context</i>${esc(c.real)}</div></div>
+    ${c.ben && c.ben !== '—' ? `<div class="tr-ben"><i>${esc(c.benLabel || 'Who benefits')}</i><span>${esc(c.ben)}</span></div>` : ''}
+    <button type="button" class="arb-chip" data-open="${esc(c.ev.eventId)}" style="align-self:flex-start">Open game</button></article>`;
+}
+function renderTrap() {
+  const wrap = $('trapWrap'); if (!wrap) return;
+  const S = trapSt(), sp = APP.sport;
+  const evs = eventsForSport().filter(e => e.state === 'pre' && new Date(e.start) - Date.now() < 36 * 3600e3);
+  const sims = evs.map(ev => { const k = `${ev.sport}:${ev.eventId}`; let s = APP.simCache.get(k); if (!s) { s = simulate(ev, paramsFor(ev, 10000)); APP.simCache.set(k, s); } return s; });
+  const all = sims.flatMap(s => { try { return trapScan(s); } catch { return []; } });
+  const tabs = [['game', sp === 'NFL' ? 'NFL Traps' : sp === 'NBA' ? 'NBA Traps' : 'Game Traps', c => c.kind === 'nba' || c.kind === 'nfl'], ['usage', 'Usage Shifts', c => c.kind === 'usage'], ['blind', 'Model Blind Spots', c => c.kind === 'blind']];
+  const cur = tabs.find(t => t[0] === S.tab) || tabs[0];
+  const list = all.filter(cur[2]).filter(c => S.verdict === 'all' || c.verdict === S.verdict).sort((a, b) => ({ Fade: 0, Avoid: 1, Edge: 2 }[a.verdict] - { Fade: 0, Avoid: 1, Edge: 2 }[b.verdict]) || new Date(a.ev.start) - new Date(b.ev.start));
+  const inTab = all.filter(cur[2]), n = v => inTab.filter(c => c.verdict === v).length;
+  const chip = (attr, v, on, label) => `<button type="button" class="arb-chip ${on ? 'on' : ''}" ${attr}="${esc(v)}">${label}</button>`;
+  const nm = sp === 'CBB' ? 'NCAAB' : sp;
+  wrap.innerHTML = `<div class="card stack">
+    <div class="row between" style="flex-wrap:wrap;gap:.5rem"><div><h2 style="margin:0">🪤 Trap Radar</h2><div class="xs muted">Bait lines, fatigue spots and the model's blind spots on the ${esc(nm)} slate, checked before you bet.</div></div><span class="xs muted mono">${evs.length} game${evs.length === 1 ? '' : 's'} in the next 36 h</span></div>
+    <div class="arb-ctl">${tabs.map(([id, l, f]) => chip('data-trtab', id, cur[0] === id, `${esc(l)} <span class="mono">${all.filter(f).length}</span>`)).join('')}</div>
+    <div class="tr-sum"><button type="button" data-trv="Fade" class="tr-s tr-fade ${S.verdict === 'Fade' ? 'on' : ''}"><i>Fade</i><b>${n('Fade')}</b></button><button type="button" data-trv="Avoid" class="tr-s tr-avoid ${S.verdict === 'Avoid' ? 'on' : ''}"><i>Avoid</i><b>${n('Avoid')}</b></button><button type="button" data-trv="Edge" class="tr-s tr-edge ${S.verdict === 'Edge' ? 'on' : ''}"><i>Edge</i><b>${n('Edge')}</b></button><button type="button" data-trv="all" class="tr-s ${S.verdict === 'all' ? 'on' : ''}"><i>All verdicts</i><b>${inTab.length}</b></button></div>
+    <p class="note" style="margin:0">Fade = bet against the bait or skip it. Avoid = the model can't be trusted here. Edge = a beneficiary the model prices above the book. Prop cards need book lines: open Prop Finder first to load them (0 credits if they're cached). ${['NBA', 'NFL'].includes(sp) ? '' : '<b>Schedule and script traps are built for NBA and NFL</b>; other sports show usage shifts and blind spots only.'}</p></div>
+  <div class="tr-grid">${list.length ? list.map(trapCard).join('') : `<div class="card xs muted">Nothing flagged here right now${S.verdict !== 'all' ? ' for this verdict' : ''}. That's normal on a quiet slate; check back after injury reports and book lines update.</div>`}</div>`;
+}
+function openTrap() {
+  if (!TRAP.wired) {
+    TRAP.wired = true;
+    $('trapWrap').addEventListener('click', e => {
+      const t = e.target.closest('button'); if (!t) return; const S = trapSt();
+      if (t.dataset.trtab) S.tab = t.dataset.trtab;
+      else if (t.dataset.trv) S.verdict = S.verdict === t.dataset.trv ? 'all' : t.dataset.trv;
+      else if (t.dataset.open) { APP.view = 'sim'; renderChrome(); selectEvent(t.dataset.open); return; }
+      else return;
+      save(); renderTrap();
+    });
+  }
+  try { if (APP.sport === 'NBA') rfEnsureSched(); } catch {}
+  renderTrap();
+  // game logs (free ESPN) drive usage shifts and Q-tag discounts: load them for these games, then re-scan
+  const evs = eventsForSport().filter(e => e.state === 'pre' && new Date(e.start) - Date.now() < 36 * 3600e3);
+  if (evs.length) ensureLogs(evs).then(() => { if (APP.view === 'trap') renderTrap(); }).catch(() => {});
+  clearInterval(TRAP.timer); TRAP.timer = setInterval(() => { if (APP.view !== 'trap') { clearInterval(TRAP.timer); return; } if (!document.hidden) renderTrap(); }, 60e3);   // picks up the schedule, lineups and Prop Finder lines as they arrive
+}
+
 const coachUnit = () => Math.round((STORE.bank.unitPct || 1) / 100 * STORE.bank.bankroll * 100) / 100;
 const usd = x => `$${(Math.round(x * 100) / 100).toLocaleString(undefined, { minimumFractionDigits: x % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const coachOdds = v => { const x = num(String(v || '').replace(/[−–]/g, '-')); return x !== null && Math.abs(x) >= 100 ? x : null; };
@@ -14165,6 +14365,7 @@ function bind() {
     if (APP.view === 'coach') renderCoach();
     if (APP.view === 'alerts') renderAlerts();
     if (APP.view === 'arb') openArb();
+    if (APP.view === 'trap') openTrap();
   });
   sbInit();
   intlInit();
