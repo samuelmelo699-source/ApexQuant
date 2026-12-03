@@ -8068,10 +8068,15 @@ function renderTrap() {
    score (`STORE.ue.log`), so the record shows whether the 57% holds up. Simulator mode = 8 made-up games for testing.
    ===================================================================== */
 const UE_CFG = {
-  FIBA: { label: 'EuroLeague', icon: '🇪🇺', min: 40, per: 4, plen: 10, ot: 5, inf: [7, 11], blowHT: 15, blow4: 15, dead: 4, deadQ4: false, buf: 5.0, sdK: 2.9, K: 10, last: 10 },
-  NCAA: { label: 'NCAA', icon: '🎓', min: 40, per: 2, plen: 20, ot: 5, inf: [8, 12], blowHT: 18, blow4: 18, dead: 7, deadQ4: false, buf: 5.0, sdK: 3.0, K: 10, last: 8 },
+  FIBA: { label: 'EuroLeague', icon: '🇪🇺', min: 40, per: 4, plen: 10, ot: 5, inf: [7, 11], blowHome: 18, blowRoad: 20, dead: 4, deadQ4: false, buf: 5.0, sdK: 2.9, K: 10, last: 10 },
+  NCAA: { label: 'NCAA', icon: '🎓', min: 40, per: 2, plen: 20, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 3.0, K: 10, last: 8 },
   NBA:  { label: 'NBA', icon: '🏀', min: 48, per: 4, plen: 12, ot: 5, inf: [11, 16], blowHT: 20, blow4: 18, dead: 8, deadQ4: true, buf: 6.5, sdK: 3.1, K: 12, last: 12 }
 };
+// owner's rules after the Dec 3 2026 review: blowouts need 18+ when the HOME team leads, 20+ when the ROAD team leads
+// (EuroLeague + NCAA; the NBA keeps 20 at half / 18 entering the 4th); the blowout rule only counts in tier-1 basketball —
+// NCAA = the leading team is in a high-major conference (ESPN conferenceId: ACC 2, Big East 4, Big Ten 7, Big 12 8, SEC 23);
+// lower-tier games only qualify on an extreme inflation spike (`infLow`, +12 or more)
+const UE_HIGH_MAJOR = new Set(['2', '4', '7', '8', '23']);
 const UE_LAST_UP = 0.06, UE_TAKE = 0.57, UE_WATCH = 0.54, UE_TRAP_CAP = 0.539, UE_POLL_S = 10, UE_EURO_MS = 120e3;
 // live totals from The Odds API: totals only, the 10 usual books (= 1 credit per league per pull), one shared pull every
 // UE_ODDS_S for everyone (server cache), only for leagues with a game live or about to start, never while the tab is hidden
@@ -8111,10 +8116,15 @@ function ueEval(g) {
   const secondHalf = el >= C.min / 2 - 1e-6, enter4 = el >= C.min * 0.75 - 1e-6, inQ4 = C.per === 4 ? (g.period >= 4) : secondHalf;
   // triggers
   const delta = live != null && pre != null ? live - pre : null;
-  if (delta != null && delta >= C.inf[0] && delta <= C.inf[1]) out.trig.push({ k: 'inf', t: `Peak Inflation Fade ${signed(delta)}` });
-  const blowThr = g.lg === 'NBA' ? (enter4 ? C.blow4 : C.blowHT) : C.blowHT;
-  const blow = secondHalf && margin >= blowThr;
-  if (blow) out.trig.push({ k: 'blow', t: `${enter4 ? 'Entering 4Q' : 'Halftime'} Blowout +${margin}` });
+  const homeLeads = (g.hs || 0) > (g.as || 0), leadConf = homeLeads ? g.hc : g.ac;
+  const tier1 = g.lg !== 'NCAA' || g.sim || UE_HIGH_MAJOR.has(String(leadConf));
+  const band = tier1 ? C.inf : C.infLow;
+  if (delta != null && delta >= band[0] && delta <= band[1]) out.trig.push({ k: 'inf', t: `Peak Inflation Fade ${signed(delta)}` });
+  const blowThr = g.lg === 'NBA' ? (enter4 ? C.blow4 : C.blowHT) : homeLeads ? C.blowHome : C.blowRoad;
+  const blow = tier1 && secondHalf && margin >= blowThr;
+  if (blow) out.trig.push({ k: 'blow', t: `${enter4 ? 'Entering 4Q' : 'Halftime'} Blowout +${margin}${g.lg === 'NBA' ? '' : homeLeads ? ' (home)' : ' (road)'}` });
+  if (!tier1) out.notes.push('Lower-tier: blowout rule off, needs a +12 spike');
+  else if (g.lg !== 'NBA' && secondHalf && !homeLeads && margin >= C.blowHome && margin < C.blowRoad) out.notes.push(`Road lead +${margin}: needs 20+`);
   // pace bleed: a blowout's 2nd half slows down (bench minutes, clock running, no fouling)
   const bleed = blow ? Math.min(0.12, 0.06 + 0.004 * (margin - blowThr)) : 0;
   const raw = pts + pace * rem, rawAdj = pts + pace * rem * (1 - bleed);
@@ -8168,7 +8178,7 @@ async function ueEspn(sp, lg) {
     const ou = c.odds?.[0]?.overUnder;
     out.push({ id: `${lg}:${ev.id}`, lg, state, start: c.date || ev.date, period: st.period || 0, clock: state === 'in' ? ueParseClock(st.displayClock) : null,
       detail: st.type?.shortDetail || '', half: /half/i.test(st.type?.name || st.type?.description || ''),
-      h: H.team?.shortDisplayName || H.team?.displayName, a: A.team?.shortDisplayName || A.team?.displayName, ha: H.team?.abbreviation, aa: A.team?.abbreviation, hf: H.team?.displayName, af: A.team?.displayName,
+      h: H.team?.shortDisplayName || H.team?.displayName, a: A.team?.shortDisplayName || A.team?.displayName, ha: H.team?.abbreviation, aa: A.team?.abbreviation, hf: H.team?.displayName, af: A.team?.displayName, hc: H.team?.conferenceId != null ? String(H.team.conferenceId) : null, ac: A.team?.conferenceId != null ? String(A.team.conferenceId) : null,
       hs: num(H.score), as: num(A.score), hq: (H.linescores || []).map(x => num(x.value)), aq: (A.linescores || []).map(x => num(x.value)),
       pre: typeof ou === 'number' ? ou : null });
   }
