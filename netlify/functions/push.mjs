@@ -7,7 +7,10 @@ import { requirePro } from './_access.mjs';
 //   POST alert    { items: [{ id, sport, kind: 'total'|'side', title, body, url }] }  sent by an open copy of the site
 //                 (the model runs in the browser); each id goes out once per day, filtered by every phone's prefs.
 import webpush from 'web-push';
-import { store, getJSON, sameSite, json } from './_shared.mjs';
+import { sameSite, json } from './_shared.mjs';
+// strong consistency: a phone saved a second ago must be readable right away (the default is eventual, up to ~60 s stale)
+async function store() { if (globalThis.__AQ_STORE__) return globalThis.__AQ_STORE__; const { getStore } = await import('@netlify/blobs'); return getStore({ name: 'apexquant', consistency: 'strong' }); }
+async function getJSON(st, key, fb) { try { const v = await st.get(key, { type: 'json', consistency: 'strong' }); return v ?? fb; } catch { return fb; } }
 const MAX_ITEMS = 20;
 const etDay = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t);
 const etHour = t => +new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(t) % 24;
