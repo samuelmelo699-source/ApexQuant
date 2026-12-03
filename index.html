@@ -7850,7 +7850,8 @@ function trapScan(sim) {
   const gainers = (side, mkts) => rows.filter(r => r.team === trapAbbr(ev, side) && mkts.includes(r.market) && r.status !== 'questionable')
     .map(r => { const s = trapSeason(sp, r.playerId, r.market); return s ? { r, up: r.mean / s - 1 } : null; })
     .filter(x => x && x.up >= 0.12).sort((a, b) => b.up - a.up);
-  const benOf = (side, mkts) => nameList(gainers(side, mkts).map(x => `${x.r.name} (+${Math.round(x.up * 100)}% ${WHY_UNIT[x.r.market] || x.r.label})`));
+  // one entry per player (his markets merged), so the 3 names shown are 3 different teammates
+  const benOf = (side, mkts) => { const by = new Map(); for (const x of gainers(side, mkts)) { const k = x.r.playerId, t = `+${Math.round(x.up * 100)}% ${WHY_UNIT[x.r.market] || x.r.label}`; by.has(k) ? by.get(k).t.push(t) : by.set(k, { n: x.r.name, t: [t] }); } return nameList([...by.values()].map(v => `${v.n} (${v.t.join(', ')})`)); };
   const volMkts = sp === 'NBA' ? ['nba_pts', 'nba_ast'] : ['rec', 'rec_yds', 'rush_att', 'rush_yds'];
 
   for (const side of ['away', 'home']) {
@@ -7901,10 +7902,11 @@ function trapScan(sim) {
   }
   if (sp === 'NFL') {
     const dow = trapEtDow(ev.start), hr = trapEtHour(ev.start);
-    if (dow === 'Thu') {
+    const shortRest = ['away', 'home'].filter(s => { const d = trapRestDays(ev, s); return d != null && d <= 4; });   // a Thursday after a Thanksgiving/TNF game isn't a short week
+    if (dow === 'Thu' && shortRest.length) {
       const up = new Set(['away', 'home'].flatMap(s => gainers(s, volMkts).map(g => g.r.playerId)));
       const bait = priced.filter(x => !up.has(x.r.playerId)).filter(x => ['rush_yds', 'rush_att'].includes(x.r.market) && /^RB/.test(x.r.slot) || x.r.market === 'rec_yds' && x.bk.line >= 60).map(x => `${x.r.name} ${x.r.label} O${x.bk.line}`);
-      add({ kind: 'nfl', bet: bait.length ? bait.slice(0, 2).join(' · ') : 'RB rushing / deep-ball WR overs', trap: 'Short-Week Mirage (TNF)', sees: 'Normal lines for normal workloads.', real: '3-day turnaround: backs coming off heavy work and deep-ball game plans suffer, road teams worst.', ben: 'Unders on those lines', verdict: 'Fade' });
+      add({ kind: 'nfl', bet: bait.length ? bait.slice(0, 2).join(' · ') : 'RB rushing / deep-ball WR overs', trap: 'Short-Week Mirage (TNF)', sees: 'Normal lines for normal workloads.', real: `${shortRest.map(s => `${trapAbbr(ev, s)} (${trapRestDays(ev, s)} days)`).join(' and ')} on a short turnaround: backs coming off heavy work and deep-ball game plans suffer, road teams worst.`, ben: 'Unders on those lines', verdict: 'Fade' });
     }
     if (fav) {
       const rf = trapRestDays(ev, fav), rd = trapRestDays(ev, dog);
@@ -7941,7 +7943,9 @@ function trapScan(sim) {
 
 function trapCard(c) {
   const vc = { Fade: 'tr-fade', Avoid: 'tr-avoid', Edge: 'tr-edge' }[c.verdict] || '';
-  const when = c.ev.state === 'pre' ? new Date(c.ev.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : esc(c.ev.statusText || 'Live');
+  // Eastern Time, with the weekday when it isn't today (the tab covers 36 h, so tomorrow's games mustn't read as tonight's)
+  const et = o => new Date(c.ev.start).toLocaleString('en-US', { timeZone: 'America/New_York', ...o });
+  const when = c.ev.state === 'pre' ? `${scDay(c.ev.start) === scDay(Date.now()) ? '' : et({ weekday: 'short' }) + ' '}${et({ hour: 'numeric', minute: '2-digit' })} ET` : esc(c.ev.statusText || 'Live');
   return `<article class="tr-card"><div class="row between" style="gap:.5rem;align-items:flex-start"><div style="min-width:0"><div class="tr-game mono">${esc(c.game)} · ${when}</div><b class="tr-bet">${esc(c.bet)}</b></div><span class="tr-v ${vc}">${esc(c.verdict)}</span></div>
     <span class="tr-tag">${esc(c.trap)}</span>
     <div class="tr-two"><div><i>Public sees</i>${esc(c.sees)}</div><div><i>Real context</i>${esc(c.real)}</div></div>
