@@ -173,6 +173,7 @@ A sports-betting model and simulator, live at https://modelcitizenapp.netlify.ap
 - NBA: Cheap Favorite ML Bait (fav −125…−155 on a B2B / 3-in-4 / 4-in-5), schedule fatigue, Altitude Trap (road B2B at DEN/UTAH), Blowout trap (spread ≥ 10.5, fav's 18+ pt/PRA lines), Pace Inversion (total ≥ league avg + 3 and a pace rating ≤ 42). NFL: TNF short week, rest asymmetry (≥ 3 days), hook on 3.5/7.5, body clock (`TRAP_WEST` away at 1 PM ET), negative script for a 5.5+ dog (RB rushing overs and QB attempts/yards unders: the Nov 29 Shough/Ward lesson).
 - Usage Shifts: a regular (NBA 12+ ppg, NFL 35+ yds) out who played in the last 21 days → teammates the model projects 12%+ over their season average (`gainers`); Edge when one of them is priced +EV. Questionable regulars → "Questionable Tag Minute Cap" or "False Discount" (book line 2+ below his average).
 - Model Blind Spots: model total gap (same rule as the Simulator banner), prop model-vs-books no-vig gap ≥ 25 pts (`TRAP_GAP`), NFL overs whose real % (`trueP`) is under 50%, NBA points/PRA overs on lines 10+.
+- Over-bias blind spots are one card per game ("Lines affected" lists up to 4), not one per prop. Verdict counts follow the open sub-tab. Opening the tab loads the games' ESPN logs (`ensureLogs`, free) and re-scans; it also re-renders every 60 s while open (no fetch). TNF bait skips players flagged as usage gainers.
 - Display only: never changes the model %, sims or EV.
 
 ## ⚖️ Arbitrage (More menu, Nov 2026)

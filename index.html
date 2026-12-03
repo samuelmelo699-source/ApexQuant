@@ -7902,7 +7902,8 @@ function trapScan(sim) {
   if (sp === 'NFL') {
     const dow = trapEtDow(ev.start), hr = trapEtHour(ev.start);
     if (dow === 'Thu') {
-      const bait = priced.filter(x => ['rush_yds', 'rush_att'].includes(x.r.market) && /^RB/.test(x.r.slot) || x.r.market === 'rec_yds' && x.bk.line >= 60).map(x => `${x.r.name} ${x.r.label} O${x.bk.line}`);
+      const up = new Set(['away', 'home'].flatMap(s => gainers(s, volMkts).map(g => g.r.playerId)));
+      const bait = priced.filter(x => !up.has(x.r.playerId)).filter(x => ['rush_yds', 'rush_att'].includes(x.r.market) && /^RB/.test(x.r.slot) || x.r.market === 'rec_yds' && x.bk.line >= 60).map(x => `${x.r.name} ${x.r.label} O${x.bk.line}`);
       add({ kind: 'nfl', bet: bait.length ? bait.slice(0, 2).join(' · ') : 'RB rushing / deep-ball WR overs', trap: 'Short-Week Mirage (TNF)', sees: 'Normal lines for normal workloads.', real: '3-day turnaround: backs coming off heavy work and deep-ball game plans suffer, road teams worst.', ben: 'Unders on those lines', verdict: 'Fade' });
     }
     if (fav) {
@@ -7923,14 +7924,18 @@ function trapScan(sim) {
   // --- model blind spots
   const T = sim.avgAway + sim.avgHome, lim = SPORTS[sp].kind === 'poisson' ? 0.6 : Math.max(5, 0.4 * SPORTS[sp].totalSD);
   if (L.total != null && Math.abs(T - L.total) > lim) add({ kind: 'blind', bet: `${T < L.total ? 'Under' : 'Over'} ${L.total}`, trap: 'Model Total Gap', sees: `Model total ${T.toFixed(1)} vs the books' ${L.total}: a big edge on the ${T < L.total ? 'under' : 'over'}.`, real: 'The model doesn\'t use the line, so a gap this big is usually the ratings missing pace, injuries or lineup news.', ben: '—', verdict: 'Avoid' });
-  const tc = trueCal(sp);
+  const tc = trueCal(sp), skew = [], bias = [];
   for (const { r, bk } of priced) {
     const E = propEval(r), nv = trapNvOver(bk); if (!E.p0 || nv == null) continue;
     const pO = E.p0.over / Math.max(1e-9, E.p0.over + E.p0.under), gap = pO - nv;
     if (Math.abs(gap) >= TRAP_GAP) add({ kind: 'blind', bet: `${r.name} ${r.label} ${gap > 0 ? 'O' : 'U'}${bk.line}`, trap: `Model vs Books Gap ${Math.round(Math.abs(gap) * 100)} pts`, sees: `Model ${Math.round((gap > 0 ? pO : 1 - pO) * 100)}% vs books ${Math.round((gap > 0 ? nv : 1 - nv) * 100)}%: looks like free money.`, real: 'A 25+ point gap usually means the model is missing news: a role change, minutes, a QB change or an injury.', ben: '—', verdict: 'Avoid' });
-    else if (sp === 'NFL' && gap > 0.05 && tc?.over && trueP(sp, 'over', pO).p < 0.5) add({ kind: 'blind', bet: `${r.name} ${r.label} O${bk.line}`, trap: 'NFL Over Bias', sees: `Model ${Math.round(pO * 100)}% on the over.`, real: `Graded record: NFL overs like this hit about ${Math.round(trueP(sp, 'over', pO).p * 100)}% for real.`, ben: '—', verdict: 'Avoid' });
-    else if (sp === 'NBA' && gap > 0.05 && ['nba_pts', 'nba_pra'].includes(r.market) && bk.line >= 10 && sp === 'NBA') add({ kind: 'blind', bet: `${r.name} ${r.label} O${bk.line}`, trap: 'Big-Line Over Skew', sees: `Model ${Math.round(pO * 100)}% on the over.`, real: 'Points and PRA overs on lines of 10+ have hit only ~49%: real stat lines are lopsided (more low games than high), and the model treats them as even.', ben: '—', verdict: 'Avoid' });
+    else if (sp === 'NFL' && gap > 0.05 && tc?.over && trueP(sp, 'over', pO).p < 0.5) bias.push({ t: `${r.name} ${r.label} O${bk.line} (model ${Math.round(pO * 100)}%, real ≈ ${Math.round(trueP(sp, 'over', pO).p * 100)}%)`, g: gap });
+    else if (sp === 'NBA' && gap > 0.05 && pO >= 0.55 && ['nba_pts', 'nba_pra'].includes(r.market) && bk.line >= 10) skew.push({ t: `${r.name} ${r.label} O${bk.line} (model ${Math.round(pO * 100)}%)`, g: gap });
   }
+  // one card per game, not one per prop (a full slate would bury the other cards)
+  const many = xs => { const s = xs.sort((a, b) => b.g - a.g).map(x => x.t); return s.slice(0, 4).join(' · ') + (s.length > 4 ? ` · +${s.length - 4} more` : ''); };
+  if (bias.length) add({ kind: 'blind', bet: `${bias.length} NFL over${bias.length === 1 ? '' : 's'} the model likes`, trap: 'NFL Over Bias', sees: 'The model leans over on these lines.', real: 'Graded record: NFL overs at these confidence levels have hit under 50% for real. Treat them as no-bets unless something else backs them.', ben: many(bias), benLabel: 'Lines affected', verdict: 'Avoid' });
+  if (skew.length) add({ kind: 'blind', bet: `${skew.length} points/PRA over${skew.length === 1 ? '' : 's'} on 10+ lines`, trap: 'Big-Line Over Skew', sees: 'The model likes these overs.', real: 'Points and PRA overs on lines of 10+ have hit only ~49%: real stat lines are lopsided (more low games than high), and the model treats them as even.', ben: many(skew), benLabel: 'Lines affected', verdict: 'Avoid' });
   return out;
 }
 
@@ -7940,7 +7945,7 @@ function trapCard(c) {
   return `<article class="tr-card"><div class="row between" style="gap:.5rem;align-items:flex-start"><div style="min-width:0"><div class="tr-game mono">${esc(c.game)} · ${when}</div><b class="tr-bet">${esc(c.bet)}</b></div><span class="tr-v ${vc}">${esc(c.verdict)}</span></div>
     <span class="tr-tag">${esc(c.trap)}</span>
     <div class="tr-two"><div><i>Public sees</i>${esc(c.sees)}</div><div><i>Real context</i>${esc(c.real)}</div></div>
-    <div class="tr-ben"><i>Who benefits</i><span>${esc(c.ben)}</span></div>
+    ${c.ben && c.ben !== '—' ? `<div class="tr-ben"><i>${esc(c.benLabel || 'Who benefits')}</i><span>${esc(c.ben)}</span></div>` : ''}
     <button type="button" class="arb-chip" data-open="${esc(c.ev.eventId)}" style="align-self:flex-start">Open game</button></article>`;
 }
 function renderTrap() {
@@ -7952,13 +7957,13 @@ function renderTrap() {
   const tabs = [['game', sp === 'NFL' ? 'NFL Traps' : sp === 'NBA' ? 'NBA Traps' : 'Game Traps', c => c.kind === 'nba' || c.kind === 'nfl'], ['usage', 'Usage Shifts', c => c.kind === 'usage'], ['blind', 'Model Blind Spots', c => c.kind === 'blind']];
   const cur = tabs.find(t => t[0] === S.tab) || tabs[0];
   const list = all.filter(cur[2]).filter(c => S.verdict === 'all' || c.verdict === S.verdict).sort((a, b) => ({ Fade: 0, Avoid: 1, Edge: 2 }[a.verdict] - { Fade: 0, Avoid: 1, Edge: 2 }[b.verdict]) || new Date(a.ev.start) - new Date(b.ev.start));
-  const n = v => all.filter(c => c.verdict === v).length;
+  const inTab = all.filter(cur[2]), n = v => inTab.filter(c => c.verdict === v).length;
   const chip = (attr, v, on, label) => `<button type="button" class="arb-chip ${on ? 'on' : ''}" ${attr}="${esc(v)}">${label}</button>`;
   const nm = sp === 'CBB' ? 'NCAAB' : sp;
   wrap.innerHTML = `<div class="card stack">
     <div class="row between" style="flex-wrap:wrap;gap:.5rem"><div><h2 style="margin:0">🪤 Trap Radar</h2><div class="xs muted">Bait lines, fatigue spots and the model's blind spots on the ${esc(nm)} slate, checked before you bet.</div></div><span class="xs muted mono">${evs.length} game${evs.length === 1 ? '' : 's'} in the next 36 h</span></div>
     <div class="arb-ctl">${tabs.map(([id, l, f]) => chip('data-trtab', id, cur[0] === id, `${esc(l)} <span class="mono">${all.filter(f).length}</span>`)).join('')}</div>
-    <div class="tr-sum"><button type="button" data-trv="Fade" class="tr-s tr-fade ${S.verdict === 'Fade' ? 'on' : ''}"><i>Fade</i><b>${n('Fade')}</b></button><button type="button" data-trv="Avoid" class="tr-s tr-avoid ${S.verdict === 'Avoid' ? 'on' : ''}"><i>Avoid</i><b>${n('Avoid')}</b></button><button type="button" data-trv="Edge" class="tr-s tr-edge ${S.verdict === 'Edge' ? 'on' : ''}"><i>Edge</i><b>${n('Edge')}</b></button><button type="button" data-trv="all" class="tr-s ${S.verdict === 'all' ? 'on' : ''}"><i>All verdicts</i><b>${all.length}</b></button></div>
+    <div class="tr-sum"><button type="button" data-trv="Fade" class="tr-s tr-fade ${S.verdict === 'Fade' ? 'on' : ''}"><i>Fade</i><b>${n('Fade')}</b></button><button type="button" data-trv="Avoid" class="tr-s tr-avoid ${S.verdict === 'Avoid' ? 'on' : ''}"><i>Avoid</i><b>${n('Avoid')}</b></button><button type="button" data-trv="Edge" class="tr-s tr-edge ${S.verdict === 'Edge' ? 'on' : ''}"><i>Edge</i><b>${n('Edge')}</b></button><button type="button" data-trv="all" class="tr-s ${S.verdict === 'all' ? 'on' : ''}"><i>All verdicts</i><b>${inTab.length}</b></button></div>
     <p class="note" style="margin:0">Fade = bet against the bait or skip it. Avoid = the model can't be trusted here. Edge = a beneficiary the model prices above the book. Prop cards need book lines: open Prop Finder first to load them (0 credits if they're cached). ${['NBA', 'NFL'].includes(sp) ? '' : '<b>Schedule and script traps are built for NBA and NFL</b>; other sports show usage shifts and blind spots only.'}</p></div>
   <div class="tr-grid">${list.length ? list.map(trapCard).join('') : `<div class="card xs muted">Nothing flagged here right now${S.verdict !== 'all' ? ' for this verdict' : ''}. That's normal on a quiet slate; check back after injury reports and book lines update.</div>`}</div>`;
 }
@@ -7976,6 +7981,10 @@ function openTrap() {
   }
   try { if (APP.sport === 'NBA') rfEnsureSched(); } catch {}
   renderTrap();
+  // game logs (free ESPN) drive usage shifts and Q-tag discounts: load them for these games, then re-scan
+  const evs = eventsForSport().filter(e => e.state === 'pre' && new Date(e.start) - Date.now() < 36 * 3600e3);
+  if (evs.length) ensureLogs(evs).then(() => { if (APP.view === 'trap') renderTrap(); }).catch(() => {});
+  clearInterval(TRAP.timer); TRAP.timer = setInterval(() => { if (APP.view !== 'trap') { clearInterval(TRAP.timer); return; } if (!document.hidden) renderTrap(); }, 60e3);   // picks up the schedule, lineups and Prop Finder lines as they arrive
 }
 
 const coachUnit = () => Math.round((STORE.bank.unitPct || 1) / 100 * STORE.bank.bankroll * 100) / 100;
