@@ -2872,6 +2872,7 @@ function simulate(ev, P) {
   };
   res.gate = runGate(ev);
   res.players = res.gate.players ? playerMarkets(ev, res) : [];
+  try { honestSim(res); } catch (e) { console.warn('honest %', e); }   // ⚖️ honest model % (raw kept in res.raw / r.probRaw)
   res.ms = performance.now() - t0;
   return res;
 }
@@ -2995,7 +2996,16 @@ const PROJ_ERR = { nba_pts: 0.20, nba_reb: 0.25, nba_ast: 0.28, nba_pra: 0.17, n
   pass_yds: 0.18, pass_cmp: 0.15, pass_att: 0.13, rush_yds: 0.30, rush_att: 0.22, rec_yds: 0.32, rush_rec_yds: 0.28, nhl_saves: 0.15 };
 const POIS_MIX = { nba_3pm: 0.35, nba_blk: 0.4, nba_stl: 0.4, nba_sb: 0.35, rec: 0.25, pass_td: 0.3, pass_int: 0.3, nhl_pts: 0.3, nhl_sog: 0.25, nhl_ast: 0.3 };
 const sdEff = row => Math.hypot(row.sd || 0, (PROJ_ERR[row.market] ?? 0.2) * Math.max(row.mean, 0));
+// ⚖️ the line chance the app shows and bets on = the honest %, re-mapped from the raw one by the model's own track record
 function probAtLine(row, line) {
+  const r = probAtLineRaw(row, line);
+  if (!HON.on || !row.label) return r;
+  const sp = row.sport || String(row.id || '').split(':')[0], d = r.over + r.under;
+  if (!SPORTS[sp] || !(d > 0)) return r;
+  const o = honP(sp, 'ou', `${sp} ${row.label}`, r.over / d) * d;
+  return { over: o, under: d - o, push: r.push };
+}
+function probAtLineRaw(row, line) {
   // Integer-valued stats: over = P(X >= floor(L)+1), under = P(X <= ceil(L)-1); whole-number lines can push.
   const hiK = Math.floor(line) + 1, loK = Math.ceil(line) - 1;
   let over, under;
@@ -4074,6 +4084,9 @@ function gameMarketRows(sim) {
     const decided = r.p + r.q;
     r.pNoPush = decided > 0 ? r.p / decided : 0.5;
     r.ev = evPerDollar(r.p, r.q, r.odds);
+    // ⚖️ no edge on a side the model itself calls under 50% (it just shrank toward 50% while the price is long): those went
+    // 9% down raw and 18% down after the honest re-map (Nov 18 – Dec 3), so they're never shown as plays
+    if (!SPORTS[ev.sport].draws && r.pNoPush < 0.5 && r.ev > 0) { r.evOff = r.ev; r.ev = 0; }
     const be = r.odds ? implied(r.odds) : null;
     r.edge = r.nv !== undefined && r.nv !== null ? r.pNoPush - r.nv : be !== null ? r.pNoPush - be : null; // vs no-vig when we have both MLs, else vs break-even
   }
@@ -4284,6 +4297,119 @@ function trueCal(sport) {
   return (TRUE_MEMO.v[sport] = { O: fit(acc.O), U: fit(acc.U) });
 }
 function trueP(sport, side, p) { const c = trueCal(sport)?.[side]; return c ? { ...c, p: clamp(0.5 + c.base + c.k * (p - 0.5), 0.3, 0.8) } : null; }
+/* =====================================================================
+   ⚖️ HONEST MODEL % (owner, Dec 4 2026: "just make the model % honest")
+   The Model Report showed the model far too sure of itself: picks it called 64% hit 52%, 74% hit 62%, 26% hit 39%
+   (11,245 graded, Nov 18 – Dec 3). This re-maps every model % through its OWN track record: per market, a weighted
+   logistic fit of what actually happened on the model's raw % — real = σ(a + k · logit(raw)), k ≤ 1 (never makes the
+   model bolder), |a| ≤ 0.5 — from the graded prediction log (last HON_DAYS days, a result HON_HALF days old counts
+   half). Each market is pulled toward its sport + kind fit, which is pulled toward HON_DEFAULT (fitted on the owner's
+   log, so a fresh browser with no history is honest too). Uses only the model's raw % and the final results:
+   never the betting lines. Applied in simulate() (moneyline / spread / total), probAtLine() (player prop lines) and
+   binary props (anytime TD, 20+ pts…). The raw % is logged as `pr`, and fits use `pr ?? p`, so it never feeds on itself.
+   ===================================================================== */
+const HON = { on: true, memo: null, at: 0 };
+const HON_DAYS = 45, HON_HALF = 14, HON_N0 = { root: 300, parent: 200, mkt: 150 }, HON_KMIN = 0.1, HON_AMAX = 0.5;
+const HON_DEFAULT = {   // fitted on the owner's log, Dec 4 2026 (11–14k graded, Nov 18 – Dec 3)
+  'game': { a: 0.034, k: 0.613 },
+  'ou': { a: -0.038, k: 0.309 },
+  'yes': { a: -0.013, k: 0.98 },
+  'NBA|game': { a: -0.071, k: 0.73 },
+  'NHL|game': { a: -0.074, k: 0.946 },
+  'CBB|game': { a: 0.049, k: 0.583 },
+  'NBA|ou': { a: -0.03, k: 0.327 },
+  'NBA|yes': { a: -0.007, k: 0.976 },
+  'NFL|game': { a: 0.042, k: 0.982 },
+  'NFL|ou': { a: -0.07, k: 0.36 },
+  'NFL|yes': { a: -0.008, k: 0.995 },
+  'CFB|game': { a: 0.09, k: 0.931 },
+  'NBA|game|Moneyline': { a: -0.056, k: 0.683 },
+  'NBA|game|Spread': { a: -0.107, k: 0.604 },
+  'NBA|game|Total': { a: -0.12, k: 0.513 },
+  'NHL|game|Moneyline': { a: -0.093, k: 0.905 },
+  'NHL|game|Puck line': { a: -0.103, k: 0.978 },
+  'NHL|game|Total goals': { a: -0.081, k: 0.5 },
+  'CBB|game|Moneyline': { a: 0.303, k: 0.581 },
+  'CBB|game|Spread': { a: -0.136, k: 0.111 },
+  'CBB|game|Total': { a: 0.045, k: 0.116 },
+  'NBA|ou|NBA Points': { a: -0.048, k: 0.255 },
+  'NBA|ou|NBA Rebounds': { a: -0.057, k: 0.297 },
+  'NBA|ou|NBA Assists': { a: -0.002, k: 0.51 },
+  'NBA|ou|NBA Pts + Reb + Ast': { a: -0.034, k: 0.171 },
+  'NBA|ou|NBA Threes made': { a: -0.047, k: 0.409 },
+  'NBA|yes|NBA 20+ points': { a: -0.003, k: 0.951 },
+  'NBA|yes|NBA 30+ points': { a: -0.046, k: 0.97 },
+  'NBA|ou|NBA Pts + Reb': { a: -0.035, k: 0.1 },
+  'NBA|ou|NBA Pts + Ast': { a: -0.082, k: 0.157 },
+  'NBA|ou|NBA Reb + Ast': { a: 0.038, k: 0.189 },
+  'NBA|ou|NBA Steals': { a: -0.043, k: 0.466 },
+  'NBA|ou|NBA Stl + Blk': { a: 0.009, k: 0.418 },
+  'NFL|ou|NFL Rush yards': { a: -0.039, k: 0.202 },
+  'NFL|yes|NFL Anytime TD': { a: -0.017, k: 0.989 },
+  'NFL|ou|NFL Rush attempts': { a: -0.092, k: 0.245 },
+  'NFL|ou|NFL Receptions': { a: -0.095, k: 0.381 },
+  'NFL|ou|NFL Receiving yards': { a: -0.11, k: 0.273 },
+  'NBA|ou|NBA Blocks': { a: -0.043, k: 0.332 },
+  'CFB|game|Moneyline': { a: 0.093, k: 0.976 },
+  'CFB|game|Spread': { a: 0.167, k: 0.865 },
+  'CFB|game|Total': { a: 0.098, k: 0.666 }
+};
+const honLogit = p => { p = clamp(p, 0.002, 0.998); return Math.log(p / (1 - p)); };
+const honSig = z => 1 / (1 + Math.exp(-z));
+// weighted logistic y ~ a + k·z, ridge toward the prior worth n0 results
+function honFit(xs, prior, n0) {
+  let a = prior.a, k = prior.k;
+  const sw = xs.reduce((s, x) => s + x.w, 0) || 1, zz = xs.reduce((s, x) => s + x.w * x.z * x.z, 0) / sw || 0.3;
+  const la = 0.25 * n0, lk = 0.25 * n0 * zz;
+  for (let it = 0; it < 25; it++) {
+    let g0 = la * (prior.a - a), g1 = lk * (prior.k - k), h00 = la, h01 = 0, h11 = lk;
+    for (const x of xs) { const q = honSig(a + k * x.z), e = x.w * (x.y - q), v = x.w * q * (1 - q); g0 += e; g1 += e * x.z; h00 += v; h01 += v * x.z; h11 += v * x.z * x.z; }
+    const det = h00 * h11 - h01 * h01; if (!(det > 0)) break;
+    const da = (h11 * g0 - h01 * g1) / det, dk = (h00 * g1 - h01 * g0) / det;
+    a += da; k += dk; if (Math.abs(da) + Math.abs(dk) < 1e-7) break;
+  }
+  return { a: +clamp(a, -HON_AMAX, HON_AMAX).toFixed(3), k: +clamp(k, HON_KMIN, 1).toFixed(3), n: xs.length };
+}
+const honKey = (sp, kind, lab) => [kind, `${sp}|${kind}`, `${sp}|${kind}|${lab}`];
+function honTable(force = false) {
+  if (!force && HON.memo && Date.now() - HON.at < 120e3) return HON.memo;
+  const now = Date.now(), cut = now - HON_DAYS * 864e5, B = new Map();
+  for (const r of PRED.list) {
+    if (!(r.y === 0 || r.y === 1) || !['game', 'ou', 'yes'].includes(r.kind)) continue;
+    if (r.kind === 'game' && (r.pd != null || r.mkt === 'ml' && SPORTS[r.sport]?.draws)) continue;   // 3-way soccer moneylines stay raw
+    const t = Date.parse(r.start); if (!(t >= cut)) continue;
+    const x = { z: honLogit(r.pr ?? r.p), y: r.y, w: Math.pow(0.5, Math.max(0, now - t) / (HON_HALF * 864e5)) };
+    for (const k of honKey(r.sport, r.kind, r.lab)) { if (!B.has(k)) B.set(k, []); B.get(k).push(x); }
+  }
+  const T = { ...HON_DEFAULT }, id = { a: 0, k: 1 };
+  const keys = [...new Set([...B.keys(), ...Object.keys(HON_DEFAULT)])].sort((a, b) => a.split('|').length - b.split('|').length);
+  for (const key of keys) {
+    const lv = key.split('|').length, parent = lv === 1 ? null : key.split('|').slice(0, lv - 1).join('|');
+    const prior = HON_DEFAULT[key] || (parent && T[parent]) || id, xs = B.get(key);
+    T[key] = xs?.length ? honFit(xs, prior, lv === 1 ? HON_N0.root : lv === 2 ? HON_N0.parent : HON_N0.mkt) : (HON_DEFAULT[key] || (parent && T[parent]) || null);
+  }
+  HON.memo = T; HON.at = now;
+  return T;
+}
+function honCal(sp, kind, lab) { const T = honTable(); return T[`${sp}|${kind}|${lab}`] || T[`${sp}|${kind}`] || null; }
+function honP(sp, kind, lab, p) {
+  if (!HON.on || !Number.isFinite(p)) return p;
+  const c = honCal(sp, kind, lab);
+  return c ? honSig(c.a + c.k * honLogit(p)) : p;
+}
+// game markets in a fresh sim: the raw % stays in sim.raw (logged as `pr`)
+function honestSim(res) {
+  const ev = res.ev, sp = ev.sport, cfg = SPORTS[sp], nm = MARKET_NAMES[sp];
+  res.raw = { pHome: res.pHome, pAway: res.pAway, pHomeCover: res.pHomeCover, pAwayCover: res.pAwayCover, pOver: res.pOver, pUnder: res.pUnder };
+  if (!HON.on || cfg.draws || !nm) return;
+  const ph = honP(sp, 'game', 'Moneyline', res.pHome); res.pHome = ph; res.pAway = 1 - ph;
+  const dc = res.pHomeCover + res.pAwayCover;
+  if (dc > 0) { const c = honP(sp, 'game', nm[0], res.pHomeCover / dc) * dc; res.pHomeCover = c; res.pAwayCover = dc - c; }
+  const dt = res.pOver + res.pUnder;
+  if (dt > 0) { const o = honP(sp, 'game', nm[1], res.pOver / dt) * dt; res.pOver = o; res.pUnder = dt - o; }
+  for (const r of res.players || []) if (r.binary && Number.isFinite(r.prob)) { r.probRaw = r.prob; r.prob = honP(sp, 'yes', `${sp} ${r.label}`, r.prob); }
+}
+
 // model weight to use for a market (1 = model only, today's behaviour)
 function tuneW(key) { return 1; }   // the model % is never mixed with the books (the tuning table is shown for information only)
 const blendP = (pModel, pMkt, w) => pMkt === null || pMkt === undefined || w >= 0.999 ? pModel : w * pModel + (1 - w) * pMkt;
@@ -4306,8 +4432,9 @@ function propEval(row) {
       p = { over: pO * dec, under: (1 - pO) * dec, push: p0.push };
     }
   }
-  const evO = bk?.over ? evPerDollar(p.over, p.under, bk.over) : null;
-  const evU = bk?.under ? evPerDollar(p.under, p.over, bk.under) : null;
+  let evO = bk?.over ? evPerDollar(p.over, p.under, bk.over) : null;
+  let evU = bk?.under ? evPerDollar(p.under, p.over, bk.under) : null;
+  if (p.over < p.under && evO > 0) evO = 0; else if (p.under < p.over && evU > 0) evU = 0;   // ⚖️ no edge against the model's own lean
   let best = null;
   if (evO !== null || evU !== null) best = (evU === null || (evO !== null && evO >= evU)) ? { side: 'Over', ev: evO } : { side: 'Under', ev: evU };
   return { line, p, p0, tw, evO, evU, best, priced: Boolean(bk && (bk.over || bk.under)), bk };
@@ -14103,20 +14230,20 @@ function logPredictions(sims = APP.simCache.values()) {
     const real = !(ev.odds.assumed && !L.edited);
     const snap = r => ({ o1: r.o1, o2: r.o2, d1: r.d1, d2: r.d2, pace: r.pace, sch: r.sch, i1: r.i1, i2: r.i2, i3: r.i3 });
     const sl = { mode: sim.P.anchor ? 'anchored' : 'stats', a: snap(sim.P.ratings.away), h: snap(sim.P.ratings.home), hfa: sim.P.hfa, inj: Boolean(sim.P.autoInj) };
-    if (mlH && mlA) { const pr = mlH.odds && mlA.odds; up({ k: `${ev.sport}:${ev.eventId}:ml`, kind: 'game', mkt: 'ml', lab: 'Moneyline', sideKey: 'home', line: null, p: mlH.pNoPush, ...(SPORTS[ev.sport].draws ? { pd: +sim.pDraw.toFixed(4) } : {}), pm: pr ? mlH.nv ?? null : null, oA: pr ? mlH.odds : null, oB: pr ? mlA.odds : null, sl, proj: [+sim.avgAway.toFixed(1), +sim.avgHome.toFixed(1)] }); }
+    if (mlH && mlA) { const pr = mlH.odds && mlA.odds; up({ k: `${ev.sport}:${ev.eventId}:ml`, kind: 'game', mkt: 'ml', lab: 'Moneyline', sideKey: 'home', line: null, p: mlH.pNoPush, pr: sim.raw ? +sim.raw.pHome.toFixed(4) : undefined, ...(SPORTS[ev.sport].draws ? { pd: +sim.pDraw.toFixed(4) } : {}), pm: pr ? mlH.nv ?? null : null, oA: pr ? mlH.odds : null, oB: pr ? mlA.odds : null, sl, proj: [+sim.avgAway.toFixed(1), +sim.avgHome.toFixed(1)] }); }
     const spH = byKey('sp', 'home'), spA = byKey('sp', 'away');
-    if (spH && spA && spH.line !== null && spH.line !== undefined) { const pr = real && spH.odds && spA.odds; up({ k: `${ev.sport}:${ev.eventId}:sp`, kind: 'game', mkt: 'sp', lab: MARKET_NAMES[ev.sport][0], sideKey: 'home', line: spH.line, p: spH.pNoPush, pm: pr ? spH.nv ?? devig(spH.odds, spA.odds) : null, oA: pr ? spH.odds : null, oB: pr ? spA.odds : null }); }
+    if (spH && spA && spH.line !== null && spH.line !== undefined) { const pr = real && spH.odds && spA.odds; up({ k: `${ev.sport}:${ev.eventId}:sp`, kind: 'game', mkt: 'sp', lab: MARKET_NAMES[ev.sport][0], sideKey: 'home', line: spH.line, p: spH.pNoPush, pr: sim.raw && sim.raw.pHomeCover + sim.raw.pAwayCover > 0 ? +(sim.raw.pHomeCover / (sim.raw.pHomeCover + sim.raw.pAwayCover)).toFixed(4) : undefined, pm: pr ? spH.nv ?? devig(spH.odds, spA.odds) : null, oA: pr ? spH.odds : null, oB: pr ? spA.odds : null }); }
     const ov = byKey('tot', 'over'), un = byKey('tot', 'under');
-    if (ov && un && ov.line !== null && ov.line !== undefined) { const pr = real && ov.odds && un.odds; up({ k: `${ev.sport}:${ev.eventId}:tot`, kind: 'game', mkt: 'tot', lab: MARKET_NAMES[ev.sport][1], sideKey: 'over', line: ov.line, p: ov.pNoPush, mt: +(sim.avgAway + sim.avgHome).toFixed(1), tc: +(sim.totCal || 0).toFixed(2), pm: pr ? ov.nv ?? devig(ov.odds, un.odds) : null, oA: pr ? ov.odds : null, oB: pr ? un.odds : null }); }
+    if (ov && un && ov.line !== null && ov.line !== undefined) { const pr = real && ov.odds && un.odds; up({ k: `${ev.sport}:${ev.eventId}:tot`, kind: 'game', mkt: 'tot', lab: MARKET_NAMES[ev.sport][1], sideKey: 'over', line: ov.line, p: ov.pNoPush, pr: sim.raw && sim.raw.pOver + sim.raw.pUnder > 0 ? +(sim.raw.pOver / (sim.raw.pOver + sim.raw.pUnder)).toFixed(4) : undefined, mt: +(sim.avgAway + sim.avgHome).toFixed(1), tc: +(sim.totCal || 0).toFixed(2), pm: pr ? ov.nv ?? devig(ov.odds, un.odds) : null, oA: pr ? ov.odds : null, oB: pr ? un.odds : null }); }
     for (const r of sim.players || []) {
       const market = r.market;
       if (r.binary) {
         const o = STORE.tdBook[r.id]; if (!o) continue;
-        up({ k: r.id, kind: 'yes', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, line: null, side: 'Yes', p: r.prob, pm: null, oA: o, oB: null });
+        up({ k: r.id, kind: 'yes', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, line: null, side: 'Yes', p: r.prob, pr: r.probRaw != null ? +r.probRaw.toFixed(4) : undefined, pm: null, oA: o, oB: null });
       } else {
         const bk = STORE.propBook[r.id]; if (!bk || bk.line === null || bk.line === undefined || (!bk.over && !bk.under)) continue;
-        const pr = probAtLine(r, bk.line), d = pr.over + pr.under;
-        up({ k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
+        const pr = probAtLine(r, bk.line), d = pr.over + pr.under, rw = probAtLineRaw(r, bk.line), dr = rw.over + rw.under;
+        up({ k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pr: dr > 0 ? +(rw.over / dr).toFixed(4) : undefined, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
       }
     }
   }
@@ -14416,6 +14543,7 @@ function renderReport() {
       ${tile('ROI on edge bets', `<span class="${roi > 0 ? 'green' : roi < 0 ? 'rose' : ''}">${sgn(roi)}</span>`, bets.length ? `${profit >= 0 ? '+' : '−'}$${Math.abs(profit).toFixed(2)} on $${bets.length}` : '')}
     </div>
     <div class="xs">${verdict}</div>
+    <div class="xs muted">⚖️ Since Dec 4 2026 every model % in the app is the <b>honest %</b>: the raw % re-mapped per market by how often the model's own picks actually hit (results only, never the lines), and no edge is shown on a side the model calls under 50%. Older predictions here are raw.</div>
     <div class="grid g2" style="align-items:start">
       <div class="inset stack"><b class="xs">Calibration</b><div class="xs muted">Each dot groups predictions by what the model said. On the dashed line = the model's percentages came true at the rate it claimed. Dots below the line = the model was too confident.</div>${svg}</div>
       <div class="inset stack"><b class="xs">Calibration table</b><div class="table-wrap"><table>
