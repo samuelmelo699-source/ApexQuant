@@ -8123,6 +8123,9 @@ function ueEval(g) {
   const out = { g, live, pre, price, el, rem, ot, pts, margin, trig: [], traps: [], notes: [] };
   if (g.state !== 'in' || el < 1) { out.status = g.state === 'post' ? 'FINAL' : 'PRE'; return out; }
   const pace = pts / el, prePace = pre ? pre / C.min : null;
+  // no pre-game total = no model (Dec 3 2026: Jazz–Blazers 15–10 in the 1st read as a 149-point game, 99.9% under 217.5);
+  // early pace alone says almost nothing, so wait for the opener (ESPN pickcenter / Odds API) instead of guessing
+  if (!pre) { Object.assign(out, { pace, raw: pts + pace * rem, status: 'NOPRE' }); out.notes.push('Waiting for the pre-game total'); return out; }
   const secondHalf = el >= C.min / 2 - 1e-6, enter4 = el >= C.min * 0.75 - 1e-6, inQ4 = C.per === 4 ? (g.period >= 4) : secondHalf;
   // triggers
   const delta = live != null && pre != null ? live - pre : null;
@@ -8280,6 +8283,18 @@ async function ueOdds() {
   }
 }
 // EuroLeague pre-game total when the Odds API didn't catch it before tip: API-Sports' pre-match odds, once per game
+// ESPN drops the odds from the scoreboard once a game tips, so a tab opened after tip-off had no pre-game total.
+// The game's summary still carries it (pickcenter[].overUnder): free, one call per game, retried every 10 min if empty.
+const UE_PC_TRY = {};
+async function ueEspnPre() {
+  const st = ueSt(), q = UE.games.filter(g => g.state === 'in' && !g.sim && g.pre == null && st.lines[g.id]?.preAuto == null && /^(NBA|NCAA|WNCAA)$/.test(g.lg) && Date.now() - (UE_PC_TRY[g.id] || 0) > 600e3);
+  await Promise.all(Array.from({ length: 4 }, async () => { while (q.length) { const g = q.shift(); UE_PC_TRY[g.id] = Date.now();
+    const eid = g.id.split(':')[1], url = g.lg === 'WNCAA' ? `${ESPN}basketball/womens-college-basketball/summary?event=${eid}` : urlFor(g.lg === 'NBA' ? 'NBA' : 'CBB', `summary?event=${eid}`);
+    try { const d = await fetchJson(url, 12000, 0);
+      const ts = (d.pickcenter || []).map(x => num(x.overUnder)).filter(x => x > 50).sort((a, b) => a - b);
+      if (ts.length) { const L = st.lines[g.id] ||= {}; L.preAuto = ts[Math.floor((ts.length - 1) / 2)]; g.pre = L.preAuto; }
+    } catch {} } }));
+}
 async function ueEuroPre() {
   if (!SERVER.aps) return;
   const st = ueSt(), tried = (UE.euPreTried ||= new Set());
@@ -8305,7 +8320,7 @@ async function ueRefresh(force = false) {
       const [nba, cbb, wcbb, eu] = await Promise.allSettled([ueEspn('NBA', 'NBA'), ueEspn('CBB', 'NCAA'), ueEspn('WCBB', 'WNCAA'), ueEuro(force)]);
       UE.games = [...(eu.value || []), ...(nba.value || []), ...(cbb.value || []), ...(wcbb.value || [])];
       UE.err = [nba, cbb, wcbb].filter(r => r.status === 'rejected').map(r => r.reason?.message).join(' · ');
-      await ueOdds(); ueEuroPre().then(() => APP.view === 'ue' && renderUE()).catch(() => {});
+      await ueEspnPre(); await ueOdds(); ueEuroPre().then(() => APP.view === 'ue' && renderUE()).catch(() => {});
     }
   } catch (e) { UE.err = e.message; }
   UE.busy = false; UE.next = Date.now() + UE_POLL_S * 1e3;
@@ -8419,7 +8434,7 @@ function ueClockTxt(g) {
   const per = g.period > C.per ? `OT${g.period - C.per > 1 ? g.period - C.per : ''}` : C.per === 2 ? `${g.period}H` : `Q${g.period}`;
   return `${per} ${g.clock != null ? `${Math.floor(g.clock)}:${String(Math.round(g.clock % 1 * 60)).padStart(2, '0')}` : ''}`.trim();
 }
-const UE_STAT = { TAKE: ['take', 'TAKE NOW'], WATCH: ['watch', 'WATCH'], TRAP: ['trap', 'TRAP'], NOLINE: ['idle', 'NO LINE YET'], PRE: ['idle', 'PRE-GAME'], FINAL: ['idle', 'FINAL'] };
+const UE_STAT = { TAKE: ['take', 'TAKE NOW'], WATCH: ['watch', 'WATCH'], TRAP: ['trap', 'TRAP'], NOLINE: ['idle', 'NO LINE YET'], NOPRE: ['idle', 'NO PRE-GAME TOTAL'], PRE: ['idle', 'PRE-GAME'], FINAL: ['idle', 'FINAL'] };
 function ueTeams(g) {
   const lead = s => (s === 'a' ? g.as > g.hs : g.hs > g.as) ? ' ue-lead' : '';
   return `<div class="ue-teams"><div class="ue-tm${lead('a')}"><span>${esc(g.a)}</span><b class="mono">${g.as ?? ''}</b></div><div class="ue-tm${lead('h')}"><span>${esc(g.h)}</span><b class="mono">${g.hs ?? ''}</b></div></div>`;
@@ -8456,7 +8471,7 @@ function renderUE() {
   UE.pending = false;
   const st = ueSt(), evs = UE.games.map(ueEval);
   const lgOk = e => st.lg === 'ALL' || e.g.lg === st.lg;
-  const order = { TAKE: 0, WATCH: 1, NOLINE: 2, TRAP: 3, PRE: 4, FINAL: 5 };
+  const order = { TAKE: 0, WATCH: 1, NOLINE: 2, NOPRE: 2, TRAP: 3, PRE: 4, FINAL: 5 };
   let rows = evs.filter(lgOk).filter(e => e.status !== 'FINAL' || Date.now() - Date.parse(e.g.start) < 5 * 3600e3);
   if (st.show === 'take') rows = rows.filter(e => e.status === 'TAKE');
   if (st.hideTraps) rows = rows.filter(e => e.status !== 'TRAP');
@@ -8505,7 +8520,7 @@ function ueDrawer(e) {
   const X = t => P + (t / maxT) * (W - P - 8), Y = v => H - P - (v / top) * (H - P - 10);
   const path = pts.map(([t, v], i) => `${i ? 'L' : 'M'}${X(t).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
   const end = maxT;
-  const svg = e.el ? `<svg viewBox="0 0 ${W} ${H}" class="ue-chart" role="img" aria-label="Pace projection chart">
+  const svg = e.el && e.proj != null ? `<svg viewBox="0 0 ${W} ${H}" class="ue-chart" role="img" aria-label="Pace projection chart">
     <line x1="${P}" y1="${H - P}" x2="${W - 8}" y2="${H - P}" stroke="var(--line-2)"/>
     ${e.live != null ? `<line x1="${P}" y1="${Y(e.live)}" x2="${W - 8}" y2="${Y(e.live)}" stroke="#fbbf24" stroke-dasharray="5 4"/>` : ''}
     <path d="${path}" fill="none" stroke="#38bdf8" stroke-width="2.5"/>
@@ -8526,7 +8541,7 @@ function ueDrawer(e) {
       <tr><td>${esc(g.aa || g.a)}</td>${cols.map((_, i) => `<td>${g.aq[i] ?? ''}</td>`).join('')}<td class="b">${g.as ?? ''}</td></tr>
       <tr><td>${esc(g.ha || g.h)}</td>${cols.map((_, i) => `<td>${g.hq[i] ?? ''}</td>`).join('')}<td class="b">${g.hs ?? ''}</td></tr></table>
     ${svg}
-    ${e.el && e.status !== 'PRE' ? `<table class="ue-math">
+    ${e.el && e.proj != null ? `<table class="ue-math">
       ${r('Minutes played / left', `${e.el.toFixed(2)} / ${e.rem.toFixed(2)}`)}
       ${r('Live pace', `${e.pts} ÷ ${e.el.toFixed(2)} = ${e.pace.toFixed(3)} pts/min`)}
       ${r('Raw pace projection', `${e.pts} + ${e.pace.toFixed(3)} × ${e.rem.toFixed(2)} = ${e.raw.toFixed(1)}`)}
@@ -8539,7 +8554,7 @@ function ueDrawer(e) {
       ${e.live != null ? r('Under chance', `Φ((${e.live % 1 ? Math.floor(e.live) + 0.5 : e.live - 0.5} − ${e.proj.toFixed(1)}) ÷ ${e.sd.toFixed(1)}) = ${pct(e.pRaw)}${e.traps.length ? ` → capped at ${pct(UE_TRAP_CAP)} by the trap` : ''}`) : ''}
       ${r('Wait-for line', e.wait == null ? 'none: a deadlock can\'t be fixed by a higher line' : `max(57%: ${e.proj.toFixed(1)} + ${z.toFixed(3)} × ${e.sd.toFixed(1)} + 0.5, buffer: ${e.rawAdj.toFixed(1)} + ${C.buf}) → ${e.wait}+`)}
     </table>` : '<div class="xs muted">The breakdown starts once the game is live.</div>'}
-    ${e.live != null && e.status !== 'PRE' ? `<div class="xs muted">${esc(ueWhy(e))}</div>` : ''}
+    ${e.live != null && e.proj != null ? `<div class="xs muted">${esc(ueWhy(e))}</div>` : ''}
   </aside>`;
 }
 function ueInit() {
