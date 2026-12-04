@@ -1068,9 +1068,9 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <div id="pfStrongBar" class="pf-strongbar hidden"><span>🚀 Players the model projects well past tonight's Vegas line, every stat, all games.</span>
         <label>Projection at least <select id="pfStrongPct"><option value="15">15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option></select> over the line</label>
         <label class="chk"><input type="checkbox" id="pfStrongUnder"> also unders (that far below)</label></div>
-      <div id="pfPiecesBar" class="pf-strongbar hidden"><span>🧱 Heavy favorites the model rates even higher than the price: steady legs for bankroll-builder parlays (main and alternate lines, best book).</span>
+      <div id="pfPiecesBar" class="pf-strongbar hidden"><span>🧱 Heavy favorites the model projects well past the line: steady legs for bankroll-builder parlays (main and alternate lines, best book).</span>
         <label>Odds <select id="ppLo"><option value="-600">−600</option><option value="-500">−500</option><option value="-400">−400</option><option value="-350">−350</option><option value="-300">−300</option></select> to <select id="ppHi"><option value="-250">−250</option><option value="-200">−200</option><option value="-175">−175</option><option value="-150">−150</option></select></label>
-        <label>Model at least <select id="ppMinP"><option value="70">70%</option><option value="75">75%</option><option value="80">80%</option><option value="85">85%</option></select></label>
+        <label>Projection past the line <select id="ppMinCush"><option value="10">10%+</option><option value="15">15%+</option><option value="20">20%+</option><option value="30">30%+</option><option value="50">50%+</option></select></label>
         <label>L10 at least <select id="ppMinHit"><option value="0">any</option><option value="60">6/10</option><option value="70">7/10</option><option value="80">8/10</option><option value="90">9/10</option></select></label>
         <label>Sort <select id="ppSort"><option value="safe">Safest (careful %)</option><option value="edge">Biggest edge</option><option value="cush">Projection cushion</option></select></label></div>
       <div id="dvpWrap" class="hidden"><div class="row between" style="flex-wrap:wrap;gap:.4rem"><span class="xs muted">What each defense allows per game to a position, from this season's ESPN box scores — tonight's games first.</span><span class="xs muted" id="dvpMeta"></span></div><div id="dvpBody"></div></div>
@@ -6164,7 +6164,11 @@ function pfStrongCards(rows, markets, gap) {
 // 0 credits. A piece needs: price in range, model % ≥ the minimum and ≥ the price's implied % + 2, the model within 15 pts
 // of the market (else it's usually news), and the L10 at that line if asked. One piece per player + stat (best one).
 const PP = { list: [] };
-const ppOpts = () => (STORE.pf.pp = { lo: -400, hi: -200, minP: 70, minHit: 0, sort: 'safe', ...(STORE.pf.pp || {}) });
+// owner, Dec 4 2026: after the honest re-map almost no −400…−200 leg reached "model 70%+ and above the price", so the tab
+// was empty. Pieces are now picked by how far the projection clears the line (`minCush`, default 15%) and the L10, with the
+// model % shown but only required to lean the same way (≥ 50%); sorted by cushion by default.
+const ppOpts = () => { const o = STORE.pf.pp = { lo: -400, hi: -200, minCush: 15, minHit: 0, sort: 'cush', ...(STORE.pf.pp || {}) };
+  if (!o.v2) { o.v2 = 1; o.sort = 'cush'; o.minCush ??= 15; delete o.minP; } return o; };
 function ppHit(r, line, ou) {
   try { const lg = logAll(APP.sport, r.playerId, r.market); if (!lg?.length || line == null) return null;
     const xs = lg.slice(0, 10).map(g => g.v).filter(v => v !== line), h = xs.filter(v => ou === 'o' ? v > line : v < line).length;
@@ -6178,20 +6182,21 @@ function ppPieces(ids) {
     for (const l of L.legs) {
       if (l.ou === 'y' || l.line == null || !ids.has(l.r.id) || !(l.price >= o.lo && l.price <= o.hi)) continue;
       const imp = 1 / pbDec(l.price), cons = l.cons ?? l.fair ?? imp * 0.955;
-      if (!(l.p >= o.minP / 100) || l.p < imp + 0.02 || Math.abs(l.p - cons) > 0.15) continue;
+      const cush = l.line > 0 ? (l.ou === 'o' ? l.r.mean - l.line : l.line - l.r.mean) / l.line : 0;
+      if (!(l.p >= 0.5) || cush * 100 < o.minCush - 1e-9) continue;
       const hit = ppHit(l.r, l.line, l.ou); if (o.minHit && (!hit || hit.rate * 100 < o.minHit - 1e-9)) continue;
-      const careful = cons + 0.5 * (l.p - cons), cush = l.line > 0 ? (l.ou === 'o' ? l.r.mean - l.line : l.line - l.r.mean) / l.line : 0;
+      const careful = cons + 0.5 * (l.p - cons);
       const x = { ...l, imp, careful, cush, hit, edge: careful - imp, game: l.r.game, ev: sim.ev }, k = `${l.r.id}`;
-      if (!best.has(k) || x.careful - x.imp > best.get(k).careful - best.get(k).imp) best.set(k, x);
+      if (!best.has(k) || x.cush > best.get(k).cush) best.set(k, x);   // one piece per player + stat: the line with the most cushion
     }
   }
-  const key = { safe: x => x.careful, edge: x => x.edge, cush: x => x.cush }[o.sort] || (x => x.careful);
+  const key = { safe: x => x.careful, edge: x => x.edge, cush: x => x.cush }[o.sort] || (x => x.cush);
   return [...best.values()].sort((a, b) => key(b) - key(a));
 }
 function ppHtml(ids) {
-  const o = ppOpts(); for (const [id, v] of [['ppLo', o.lo], ['ppHi', o.hi], ['ppMinP', o.minP], ['ppMinHit', o.minHit], ['ppSort', o.sort]]) if ($(id)) $(id).value = String(v);
+  const o = ppOpts(); for (const [id, v] of [['ppLo', o.lo], ['ppHi', o.hi], ['ppMinCush', o.minCush], ['ppMinHit', o.minHit], ['ppSort', o.sort]]) if ($(id)) $(id).value = String(v);
   const list = PP.list = ppPieces(ids).slice(0, 60);
-  if (!list.length) return `<div class="pf-empty">No pieces between ${fmtOdds(o.hi)} and ${fmtOdds(o.lo)} the model rates ${o.minP}%+ right now. Load book lines (alternate lines give the most pieces), widen the odds or lower the model %.</div>`;
+  if (!list.length) return `<div class="pf-empty">No pieces between ${fmtOdds(o.hi)} and ${fmtOdds(o.lo)} with a projection ${o.minCush}%+ past the line right now. Load book lines (alternate lines give the most pieces), widen the odds or lower the cushion.</div>`;
   // a ready-made stack: the top pieces from different games, chances multiplied (different games ≈ independent)
   const stack = n => { const pick = [], gs = new Set(); for (const x of list) { if (gs.has(x.game)) continue; pick.push(x); gs.add(x.game); if (pick.length === n) break; }
     if (pick.length < n) return ''; const dec = pick.reduce((a, x) => a * pbDec(x.price), 1), pm = pick.reduce((a, x) => a * x.p, 1), pc = pick.reduce((a, x) => a * x.careful, 1);
@@ -15455,7 +15460,7 @@ function bind() {
   $('pfStrongUnder').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), strongUnder: e.target.checked }; save(); renderPropFinder(); });
   document.querySelector('.pf-sub').addEventListener('click', e => { const b = e.target.closest('[data-pfsub]'); if (!b) return; STORE.pf = { ...(STORE.pf || {}), sub: b.dataset.pfsub }; save(); pfSubPaint(); if (b.dataset.pfsub === 'dvp') openDvp(); else renderPropFinder(); });
   $('pbWrap').addEventListener('click', pbClick); $('pbWrap').addEventListener('change', pbChange);
-  for (const [id, k] of [['ppLo', 'lo'], ['ppHi', 'hi'], ['ppMinP', 'minP'], ['ppMinHit', 'minHit'], ['ppSort', 'sort']])
+  for (const [id, k] of [['ppLo', 'lo'], ['ppHi', 'hi'], ['ppMinCush', 'minCush'], ['ppMinHit', 'minHit'], ['ppSort', 'sort']])
     $(id).addEventListener('change', e => { ppOpts()[k] = k === 'sort' ? e.target.value : +e.target.value; save(); renderPropFinder(); });
   $('pfSort').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), sort: e.target.value }; save(); renderPropFinder(); });
   $('pfSide').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), side: e.target.value }; save(); renderPropFinder(); });
