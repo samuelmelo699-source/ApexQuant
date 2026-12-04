@@ -5718,10 +5718,13 @@ function renderSlate() {
 }
 
 
+// owner, Dec 4 2026: steals / blocks / Stl + Blk are off Prop Finder (all its sub-tabs): books post them at 0.5 with heavy juice
+// (−400…−900), so the 25%+ "Strongest" gaps were mostly those and lost money. They stay in the Simulator, Prop Outliers and grading.
+const PF_HIDE = new Set(['nba_stl', 'nba_blk', 'nba_sb']);
 function propFinderRows() {
   const rows = [];
   // Stl + Blk only once the books have posted its main (base) line — no model-only Stl + Blk rows
-  for (const sim of APP.simCache.values()) if (sim.ev.sport === APP.sport && sim.gate.players) rows.push(...sim.players.filter(r => (!r.binary || r.market === 'anytime_td') && (r.market !== 'nba_sb' || STORE.propBook[r.id]?.auto === true)));
+  for (const sim of APP.simCache.values()) if (sim.ev.sport === APP.sport && sim.gate.players) rows.push(...sim.players.filter(r => (!r.binary || r.market === 'anytime_td') && !PF_HIDE.has(r.market)));
   return rows;
 }
 // Prop Finder sections: 🎯 Props (the list) | 🛡️ Defense vs Position (renderDvp)
