@@ -8500,6 +8500,8 @@ async function ueSync(pull = false) {
           if (r.at < o.at) { const fin = o.fin ?? r.fin; Object.assign(o, { ...r, fin }); if (fin != null) { o.y = fin < o.line ? 1 : fin > o.line ? 0 : null; o.push = fin === o.line || undefined; } ch = true; }
           if (o.y == null && r.y != null) { o.y = r.y; o.fin = r.fin; if (r.push) o.push = true; ch = true; }
         }
+        const have = new Set(list.map(r => r?.id));
+        if (st.log.some(x => !have.has(x.id) && now - x.at < 14 * 864e5)) UE.dirty = true;   // plays this device logged before the server copy existed (tonight's iPad plays)
         if (ch) { st.log.sort((a, b) => a.at - b.at); if (st.log.length > 1000) st.log.splice(0, st.log.length - 1000); save(); if (APP.view === 'ue') renderUE(); }
       }
     }
