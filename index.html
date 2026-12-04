@@ -842,10 +842,18 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 /* 🧪 Stacked players (Prop Finder → Stacked) */
 .st-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:1rem;margin-top:.4rem}
 .st-card{background:linear-gradient(180deg,#ffffff07,#ffffff02);border:1px solid var(--line,#26324d);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
-.st-card header{display:flex;align-items:center;gap:.75rem;padding:.9rem 1.1rem;border-bottom:1px solid #ffffff10}
-.st-rk{flex:0 0 30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:.8rem;background:#ffffff0d}
-.st-rk.top{background:linear-gradient(135deg,#a78bfa,#7c3aed);color:#fff}
-.st-who{flex:1;min-width:0;display:flex;flex-direction:column}.st-who b{font-size:1.05rem;line-height:1.2}.st-who em{font-style:normal;font-size:.75rem;opacity:.55}
+.st-card header{position:relative;display:flex;align-items:flex-end;gap:.9rem;padding:.9rem 1.1rem 0;border-bottom:1px solid #ffffff10;
+  background:radial-gradient(120% 140% at 0% 100%,color-mix(in srgb,var(--tc) 45%,transparent),transparent 65%),linear-gradient(180deg,color-mix(in srgb,var(--tc) 14%,transparent),transparent)}
+.st-card header::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:linear-gradient(90deg,var(--tc),transparent 80%)}
+.st-pic{position:relative;flex:0 0 92px;height:78px;display:grid;place-items:end center}
+.st-pic>span{width:64px;height:64px;margin-bottom:7px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:1.3rem;color:#fff;background:color-mix(in srgb,var(--tc) 55%,#0b1220)}
+.st-pic>img{position:absolute;bottom:0;left:50%;transform:translateX(-50%);height:78px;width:auto;max-width:108px;object-fit:contain;object-position:bottom;filter:drop-shadow(0 4px 10px #0009)}
+.st-pic>img~span,.st-pic:has(>img)>span{display:none}
+.st-rk{position:absolute;top:0;left:-4px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:.72rem;background:#111827;border:1px solid #ffffff25;z-index:2}
+.st-rk.top{background:linear-gradient(135deg,#fde68a,#f59e0b);color:#111;border:0}
+.st-who{padding-bottom:.85rem}.st-ct{margin-bottom:.85rem}
+.st-logo{width:16px;height:16px;object-fit:contain;vertical-align:-3px;margin-right:.3rem}
+.st-who{flex:1;min-width:0;display:flex;flex-direction:column}.st-who b{font-size:1.05rem;line-height:1.2}.st-who em{font-style:normal;font-size:.75rem;color:#ffffff8c;display:flex;align-items:center}
 .st-ct{display:flex;flex-direction:column;align-items:center;background:#7c3aed22;border:1px solid #7c3aed66;border-radius:12px;padding:.2rem .6rem;line-height:1}
 .st-ct b{font-size:1.25rem;color:#c4b5fd}.st-ct em{font-style:normal;font-size:.62rem;opacity:.7;text-transform:uppercase;letter-spacing:.06em}
 .st-legs{display:flex;flex-direction:column;padding:.4rem .6rem}
@@ -5798,9 +5806,15 @@ function stHtml(rows) {
     .sort((a, b) => b.legs.length - a.legs.length || b.avg - a.avg);
   if (!list.length) return `<div class="pf-empty">No player has ${minN}+ overs at ${Math.round(minP * 100)}%+ right now. Lines may not be loaded yet (↻ Refresh book lines), or try 58% / 3 stats.</div>`;
   const tone = p => p >= 0.7 ? 'hi' : p >= 0.64 ? 'md' : 'lo';
+  const lg = APP.sport === 'NFL' ? 'nfl' : APP.sport === 'NCAAB' ? 'mens-college-basketball' : 'nba';
   return `<div class="st-grid">${list.map((o, i) => { const r = o.r, legs = o.legs.sort((a, b) => b.p - a.p);
-    return `<section class="st-card">
-      <header><span class="st-rk ${i < 3 ? 'top' : ''}">${i + 1}</span><span class="st-who"><b>${esc(r.name)}</b><em>${esc(r.team || '')} · ${esc(r.game || '')}</em></span>
+    const ev = APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev, home = ev && r.team === ev.homeAbbr, P = ev ? teamPal(ev) : null;
+    const col = P ? (home ? P.h.c : P.a.c) : '#7c3aed', logo = ev ? (home ? ev.homeLogo : ev.awayLogo) : '';
+    const ini = String(r.name || '').split(/\s+/).map(w => w[0] || '').slice(0, 2).join('');
+    return `<section class="st-card" style="--tc:${col}">
+      <header><div class="st-pic"><span>${esc(ini)}</span><img src="https://a.espncdn.com/i/headshots/${lg}/players/full/${esc(r.playerId)}.png" alt="" loading="lazy" onerror="this.remove()">
+          <i class="st-rk ${i < 3 ? 'top' : ''}">${i + 1}</i></div>
+        <span class="st-who"><b>${esc(r.name)}</b><em>${logo ? `<img class="st-logo" src="${esc(logo)}" alt="" loading="lazy" onerror="this.remove()">` : ''}${esc(r.team || '')} · ${esc(r.game || '')}</em></span>
         <span class="st-ct"><b>${legs.length}</b><em>overs</em></span></header>
       <div class="st-legs">${legs.map(l => `<button type="button" class="st-leg ${tone(l.p)}" data-lbfind="${esc(r.name)}" title="Show ${esc(r.name)} in Prop Finder">
         <span class="st-stat">${esc(l.r.label)}</span><span class="st-line">o${l.ln}${l.price != null ? ` <i>${fmtOdds(l.price)}</i>` : ''}</span>
