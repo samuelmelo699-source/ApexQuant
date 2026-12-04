@@ -222,6 +222,7 @@
   .ms-head { display: flex; justify-content: space-between; align-items: center; gap: .4rem; flex-wrap: wrap; } .ms-abbr { font-size: 1.05rem; }
   .ms-chips { display: flex; gap: .25rem; flex-wrap: wrap; } .ms-chips span { display: inline-flex; gap: .25rem; align-items: baseline; padding: .1rem .4rem; border-radius: .35rem; border: 1px solid #1f2937; font-family: ui-monospace, monospace; font-size: .74rem; } .ms-chips i { font-style: normal; color: var(--muted); font-size: .62rem; font-family: inherit; }
   .pf-sub { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: #0b1220; border: 1px solid #1f2937; width: max-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .pf-sub { position: relative; }
   .pf-sub button { flex: 0 0 auto; white-space: nowrap; }
   .pf-sub-ol { margin-bottom: .2rem; }
   .pf-sub button { padding: .45rem .9rem; border-radius: 9px; font-weight: 800; font-size: .82rem; color: var(--muted); background: transparent; border: 0; cursor: pointer; }
@@ -511,7 +512,7 @@ body.hdr-min #hdrGate{display:none}
   #sportPills>button{flex:0 0 auto;padding:.38rem .7rem;font-size:.85rem}
   #statusText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62vw}
   .pf-head>div>p{display:none}
-  #view-outliers .card>.row.between .note{display:none}
+  #view-outliers .card>.row.between .note,#view-testing .card>.row.between .note{display:none}
   .pf-head{align-items:center}.pf-actions button{padding:.35rem .6rem;font-size:.78rem}
   .pf-bar{gap:.35rem}.pf-search{flex-basis:100%}
   .pf-bar>select{flex:1 1 40%;min-width:0}.pf-bar>.pf-view{flex:0 0 auto}.pf-morebtn{flex:1 1 auto}
@@ -982,7 +983,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <button type="button" data-view="props" data-needs-props>🎯 Prop Finder</button>
       <button type="button" data-view="outliers" class="hidden" data-merged>🔥 Prop Outliers</button><!-- owner, Dec 4 2026: Prop Outliers lives inside Prop Finder (🔥 Outliers sub-tab); the hidden button keeps the view switch working -->
       <!-- 🧩 Parlay Builder: taken off the tab bar (owner, Nov 2026: lines weren't loading, not used; revisit later). Code + #view-analyzer kept. -->
-      <button type="button" data-view="testing">🧪 Player Lab</button>
+      <button type="button" data-view="testing" class="hidden" data-merged>🧪 Player Lab</button><!-- owner, Dec 4 2026: Player Lab is a Prop Finder sub-tab too -->
     </div>
     <div class="nav-more" id="navMore">
       <button type="button" class="nav-more-btn" id="navMoreBtn" aria-haspopup="true" aria-expanded="false"><span id="navMoreLabel">More</span> ▾</button>
@@ -1144,7 +1145,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         </div>
         <div class="pf-actions"><button type="button" id="pfAutoBtn" class="btn-soft">↻ Refresh book lines</button><button type="button" id="csvBtn" class="btn-soft">⬇ CSV</button></div>
       </div>
-      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">🎯 Props</button><button type="button" role="tab" data-pfsub="strong">🚀 Strongest</button><button type="button" role="tab" data-pfsub="stacked">🧪 Stacked</button><button type="button" role="tab" data-pfsub="pieces">🧱 Parlay Pieces</button><button type="button" role="tab" data-pfsub="outliers">🔥 Outliers</button><button type="button" role="tab" data-pfsub="dvp">🛡️ Defense vs Position</button></div>
+      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">🎯 Props</button><button type="button" role="tab" data-pfsub="strong">🚀 Strongest</button><button type="button" role="tab" data-pfsub="stacked">🧪 Stacked</button><button type="button" role="tab" data-pfsub="pieces">🧱 Parlay Pieces</button><button type="button" role="tab" data-pfsub="outliers">🔥 Outliers</button><button type="button" role="tab" data-pfsub="lab">🧪 Player Lab</button><button type="button" role="tab" data-pfsub="dvp">🛡️ Defense vs Position</button></div>
       <div id="pfStrongBar" class="pf-strongbar hidden"><span>🚀 Players the model projects well past tonight's Vegas line, every stat, all games.</span>
         <span class="seg lb-seg"><button type="button" data-lbview="board">🏆 Leaderboard</button><button type="button" data-lbview="cards">🃏 Cards</button></span>
         <label id="pfLbNL">Show <select id="pfLbN"><option value="10">top 10</option><option value="15">top 15</option></select> per stat</label>
@@ -1215,7 +1216,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 
   <!-- ===================== PROP OUTLIERS ===================== -->
   <section id="view-outliers" class="stack hidden">
-    <div class="pf-sub pf-sub-ol" role="tablist" aria-label="Prop Finder sections"></div>
+    <div class="pf-sub pf-sub-ol" data-pfon="outliers" role="tablist" aria-label="Prop Finder sections"></div>
     <div class="card stack">
       <div class="row between">
         <div>
@@ -1362,6 +1363,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   </section>
 
   <section id="view-testing" class="stack hidden">
+    <div class="pf-sub pf-sub-ol" data-pfon="lab" role="tablist" aria-label="Prop Finder sections"></div>
     <div class="card stack">
       <div class="row between" style="flex-wrap:wrap;gap:.5rem">
         <div>
@@ -3962,7 +3964,7 @@ function setStatus(t) { $('statusText').textContent = t; }
 function renderChrome() {
   document.querySelectorAll('#sportPills button').forEach(b => b.classList.toggle('pill-on', b.dataset.sport === APP.sport || (b.dataset.sport === 'SOC' && isSoc(APP.sport))));
   $('socLeague').classList.toggle('hidden', !isSoc(APP.sport)); if (isSoc(APP.sport)) $('socLeague').value = APP.sport;
-  document.querySelectorAll('#viewNav button').forEach(b => b.classList.toggle('on', b.dataset.view === APP.view || (b.dataset.view === 'props' && APP.view === 'outliers')));   // Outliers is a Prop Finder sub-tab
+  document.querySelectorAll('#viewNav button').forEach(b => b.classList.toggle('on', b.dataset.view === APP.view || (b.dataset.view === 'props' && Object.values(PF_MERGED).includes(APP.view))));   // Outliers is a Prop Finder sub-tab
   { const wp = $('slateWx'); if (wp) wp.classList.toggle('hidden', !['NFL', 'CFB'].includes(APP.sport)); }
   { const sp = $('slateSched'); if (sp) { sp.classList.toggle('hidden', APP.sport !== 'NBA'); if (APP.sport === 'NBA' && APP.view === 'slate' && sp.open && !SC.data && !SC.busy) openSched(); } }
   { // a page under More: light up the More button and show that page's name on it; keep the active tab in view on narrow screens
@@ -3984,6 +3986,8 @@ function renderChrome() {
   if (APP.tab === 'td30' && APP.sport !== 'NBA') APP.tab = 'summary';
   for (const t of ['summary', 'props', 'td', 'td30', 'roster']) $(`tab-${t}`).classList.toggle('hidden', t !== APP.tab);
   $('schedSync').textContent = timeStr(REG.schedSync[APP.sport]);
+  // phones: keep the lit Prop Finder sub-tab in view (the strip scrolls sideways)
+  setTimeout(() => document.querySelectorAll(`#view-${APP.view} .pf-sub`).forEach(sc => { const b = sc.querySelector('.on'); if (b && (b.offsetLeft + b.offsetWidth > sc.scrollLeft + sc.clientWidth || b.offsetLeft < sc.scrollLeft)) sc.scrollLeft = b.offsetLeft - 12; }), 0);
 }
 
 // Mirror a row of buttons into a <select> (only the buttons that are currently shown).
@@ -5897,6 +5901,7 @@ function propFinderRows() {
   return rows;
 }
 // Prop Finder sections: 🎯 Props (the list) | 🛡️ Defense vs Position (renderDvp)
+const PF_MERGED = { outliers: 'outliers', lab: 'testing' };   // Prop Finder sub-tab → the page it opens
 function pfSubPaint() {
   const sub = ['dvp', 'strong', 'pieces', 'stacked'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props';
   $('pfStrongBar').classList.toggle('hidden', sub !== 'strong');
@@ -15664,13 +15669,15 @@ function bind() {
   $('syncMini').addEventListener('click', () => $('syncBtn').click());
   if (innerWidth > 700) $('olSet').open = true;   // phones start folded (owner, Dec 4 2026: more compact)
   $('pfStrongUnder').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), strongUnder: e.target.checked }; save(); renderPropFinder(); });
-  { // 🔥 Outliers = Prop Outliers' own page, shown under Prop Finder's sub-tab strip (same buttons, Outliers lit)
-    const ol = document.querySelector('.pf-sub-ol'); ol.innerHTML = document.querySelector('#view-props .pf-sub').innerHTML;
-    ol.querySelectorAll('[data-pfsub]').forEach(b => { const on = b.dataset.pfsub === 'outliers'; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
-    ol.addEventListener('click', e => { const b = e.target.closest('[data-pfsub]'); if (!b || b.dataset.pfsub === 'outliers') return;
-      STORE.pf = { ...(STORE.pf || {}), sub: b.dataset.pfsub }; save(); document.querySelector('#viewNav [data-view="props"]').click(); }); }
+  // 🔥 Outliers / 🧪 Player Lab = their own pages (`PF_MERGED`), shown under a copy of Prop Finder's sub-tab strip with
+  // their button lit; the Prop Finder nav button stays lit there (owner, Dec 4 2026: fewer tabs)
+  document.querySelectorAll('.pf-sub-ol').forEach(ol => { const me = ol.dataset.pfon; ol.innerHTML = document.querySelector('#view-props .pf-sub').innerHTML;
+    ol.querySelectorAll('[data-pfsub]').forEach(b => { const on = b.dataset.pfsub === me; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+    ol.addEventListener('click', e => { const b = e.target.closest('[data-pfsub]'); if (!b || b.dataset.pfsub === me) return;
+      if (PF_MERGED[b.dataset.pfsub]) { document.querySelector(`#viewNav [data-view="${PF_MERGED[b.dataset.pfsub]}"]`).click(); return; }
+      STORE.pf = { ...(STORE.pf || {}), sub: b.dataset.pfsub }; save(); document.querySelector('#viewNav [data-view="props"]').click(); }); });
   document.querySelector('#view-props .pf-sub').addEventListener('click', e => { const b = e.target.closest('[data-pfsub]'); if (!b) return;
-    if (b.dataset.pfsub === 'outliers') { document.querySelector('#viewNav [data-view="outliers"]').click(); return; }
+    if (PF_MERGED[b.dataset.pfsub]) { document.querySelector(`#viewNav [data-view="${PF_MERGED[b.dataset.pfsub]}"]`).click(); return; }
     STORE.pf = { ...(STORE.pf || {}), sub: b.dataset.pfsub }; save(); pfSubPaint(); if (b.dataset.pfsub === 'dvp') openDvp(); else renderPropFinder(); });
   $('pbWrap').addEventListener('click', pbClick); $('pbWrap').addEventListener('change', pbChange);
   for (const [id, k] of [['ppLo', 'lo'], ['ppHi', 'hi'], ['ppMinCush', 'minCush'], ['ppMinHit', 'minHit'], ['ppSort', 'sort']])
