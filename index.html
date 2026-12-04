@@ -502,6 +502,7 @@
 .pf-view{display:inline-flex;border:1px solid var(--line-2);border-radius:10px;overflow:hidden;margin-left:auto}.pf-view button{background:none;border:0;color:var(--muted);padding:.4rem .7rem;font-size:.78rem;cursor:pointer}.pf-view button.on{background:var(--line-2);color:var(--text);font-weight:700}
 .pf-chips{display:flex;gap:.35rem;overflow-x:auto;padding-bottom:.1rem;scrollbar-width:thin}.pf-chip{flex:0 0 auto;border:1px solid var(--line-2);background:none;color:var(--muted);border-radius:999px;padding:.32rem .75rem;font-size:.78rem;cursor:pointer;white-space:nowrap}.pf-chip.on{background:var(--text);color:#0b1220;border-color:var(--text);font-weight:800}
 .pf-summary{display:flex;flex-wrap:wrap;gap:.35rem .9rem;font-size:.78rem;color:var(--muted)}.pf-summary b{color:var(--text)}.pf-s-strong b{color:#4ade80}.pf-s-best b{color:#facc15}
+@keyframes pfspin{to{transform:rotate(360deg)}}.pf-spin{display:inline-block;width:14px;height:14px;border:2px solid #ffffff30;border-top-color:#34d399;border-radius:50%;animation:pfspin .8s linear infinite;vertical-align:-2px;margin-right:.4rem}
 .pf-empty{padding:1.4rem;text-align:center;color:var(--muted);border:1px dashed var(--line-2);border-radius:14px}
 .pf-game{display:flex;flex-direction:column;gap:.4rem;margin-bottom:.9rem}.pf-gh{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;padding:.2rem .15rem;border-bottom:1px solid var(--line)}.pf-gh b{font-size:.92rem}.pf-gh span{font-size:.72rem;color:var(--muted)}
 .pf-row{display:grid;grid-template-columns:minmax(150px,1.5fr) minmax(130px,1.1fr) 112px minmax(92px,.8fr) 64px minmax(96px,.9fr) auto;gap:.4rem .8rem;align-items:center;padding:.6rem .75rem;border:1px solid var(--line);border-left:4px solid var(--line-2);border-radius:12px;background:var(--panel-2);transition:border-color .15s,background .15s}
@@ -4924,7 +4925,7 @@ function splWantPrev(sport, ids) {
   want.forEach(id => SPL.prevTried.add(`${sport}:${id}`));
   Promise.all(want.map(id => fetchJson(`https://site.web.api.espn.com/apis/common/v3/sports/${cfg.sport}/${cfg.league}/athletes/${id}/gamelog?season=${y}`, 10000, 0)
     .then(d => { SPL.prev[`${sport}:${id}`] = parseGamelog(d); }).catch(() => { SPL.prev[`${sport}:${id}`] = []; })))
-    .then(() => { if (APP.view === 'props' && APP.whyOpen?.size) renderPropFinder(); });
+    .then(() => { if (APP.view === 'props' && APP.whyOpen?.size) renderPropFinder(false); });
 }
 // this season's first day (NBA/NHL/CBB: Oct 1, football: Aug 1), from his latest game, so last season's games never count
 function splSeasonStart(sport, logs) {
@@ -4946,7 +4947,7 @@ function splWantLogs(sport, mates) {
   if (!want.length) return;
   want.forEach(m => SPL.tried.add(`${sport}:${m.playerId}`));
   Promise.all(want.map(m => fetchGamelog(sport, m.playerId).catch(() => { REG.logs[`${sport}:${m.playerId}`] = { t: Date.now(), games: [] }; })))
-    .then(() => { if (APP.view === 'props' && APP.whyOpen?.size) renderPropFinder(); });
+    .then(() => { if (APP.view === 'props' && APP.whyOpen?.size) renderPropFinder(false); });
 }
 function splitsHtml(r, ev, logs, cut, Y) {
   const sport = ev?.sport || APP.sport;
@@ -5088,7 +5089,7 @@ async function schemeLoad(sport) {
   if (!v.cur && !v.cover && !v.pt) { SCH.fail[sport] = Date.now(); return; }
   SCH.d[sport] = { t: Date.now(), v };
   try { localStorage.setItem(`${SCH_KEY}.${sport}`, JSON.stringify(SCH.d[sport])); } catch {}
-  if (APP.view === 'props' && APP.whyOpen.size) renderPropFinder();   // open Why panels pick up the new data
+  if (APP.view === 'props' && APP.whyOpen.size) renderPropFinder(false);   // open Why panels pick up the new data
 }
 // NBA defense from pbpstats opponent totals (the whole season), same metric names as the box-score read
 function nbaDefFromPbp(t, Lg) {
@@ -5511,7 +5512,7 @@ function runSelected() {
   renderSummary(sim);
   renderPlayerTabs(sim);
   renderRosterTab(sim);
-  if (APP.view === 'props') renderPropFinder();
+  if (APP.view === 'props') renderPropFinder(false);
   if (APP.view === 'slate') renderSlate();
 }
 
@@ -5877,7 +5878,26 @@ function pfSubPaint() {
   document.querySelectorAll('[data-pfsub]').forEach(b => { b.classList.toggle('on', b.dataset.pfsub === sub); b.setAttribute('aria-selected', String(b.dataset.pfsub === sub)); });
   $('dvpWrap').classList.toggle('hidden', sub !== 'dvp'); document.querySelector('.pf-main').classList.toggle('hidden', sub === 'dvp');
 }
-function renderPropFinder() {
+// Prop Finder redraws (lines arriving, lineup checks, the 1-min price watch) used to rebuild the whole list every time:
+// the page jumped, photos flashed and a card under your finger could move. `pfPaint` skips a redraw that changes nothing,
+// waits while you're scrolling / touching / typing in the list, and keeps the card at the top of the screen in place.
+const PFP = { html: '', touch: 0, timer: null };
+function pfBusy() { const a = document.activeElement; return Date.now() - PFP.touch < 1500 || (a && $('pfBody').contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName)); }
+function pfPaint(html, now = false) {
+  const body = $('pfBody'); if (html === PFP.html && body.innerHTML) return;
+  if (!now && PFP.html && pfBusy()) { clearTimeout(PFP.timer); PFP.timer = setTimeout(() => pfPaint(html), 800); return; }
+  clearTimeout(PFP.timer);
+  // scroll anchor: the first card whose top is on screen keeps its position after the redraw
+  let anc = null, top = 0;
+  for (const el of body.querySelectorAll('[data-pfrow],.st-card,.lb-card,.pf-gh')) { const r = el.getBoundingClientRect(); if (r.bottom > 60) { anc = el; top = r.top; break; } }
+  const key = anc && (anc.dataset.pfrow ? `[data-pfrow="${CSS.escape(anc.dataset.pfrow)}"]` : null);
+  PFP.html = html; body.innerHTML = html;
+  if (key) { const n = body.querySelector(key); if (n) { const d = n.getBoundingClientRect().top - top; if (Math.abs(d) > 1) window.scrollBy(0, d); } }
+}
+['touchstart', 'wheel', 'pointerdown', 'keydown'].forEach(t => window.addEventListener(t, () => { PFP.touch = Date.now(); }, { passive: true, capture: true }));
+window.addEventListener('scroll', () => { PFP.touch = Date.now(); }, { passive: true });
+function renderPropFinder(now = true) {   // user actions draw at once; background refreshes pass false
+
   pfSubPaint();
   if (STORE.pf?.sub === 'dvp') return openDvp();
   PF_HITC.clear();
@@ -5946,10 +5966,10 @@ function renderPropFinder() {
   document.querySelectorAll('[data-pfview]').forEach(b => b.classList.toggle('on', b.dataset.pfview === view));
   const priced = rows.filter(r => propEval(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = propEval(r); return pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k === 'strong'; }).length;
   $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> 🔥 best in game</span>` : '';
-  if (strongTab && all.length) { $('pfBody').innerHTML = lbView ? slBoard(preStrong, sPct) : pfStrongCards(rows, markets, sGap); return; }
-  if (STORE.pf.sub === 'stacked' && all.length) { $('pfBody').innerHTML = stHtml(all.filter(r => (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)))); return; }
-  if (STORE.pf.sub === 'pieces' && all.length) { $('pfBody').innerHTML = ppHtml(new Set(all.filter(r => (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q))).map(r => r.id))); return; }
-  $('pfBody').innerHTML = !all.length ? '<div class="pf-empty">Open a game with loaded rosters to fill the Prop Finder.</div>' : view === 'table' ? propTable(rows.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(rows.filter(r => r.binary), true)}` : '') : t10 ? propCardsByStat(rows, markets) : propCards(rows);
+  if (strongTab && all.length) { pfPaint(lbView ? slBoard(preStrong, sPct) : pfStrongCards(rows, markets, sGap), now); return; }
+  if (STORE.pf.sub === 'stacked' && all.length) { pfPaint(stHtml(all.filter(r => (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)))), now); return; }
+  if (STORE.pf.sub === 'pieces' && all.length) { pfPaint(ppHtml(new Set(all.filter(r => (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q))).map(r => r.id))), now); return; }
+  pfPaint(!all.length ? `<div class="pf-empty">${APP.loading || !eventsForSport().length ? '<span class="pf-spin"></span> Loading tonight\'s slate…' : 'No games with loaded rosters yet. They fill in by themselves as the rosters load.'}</div>` : view === 'table' ? propTable(rows.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(rows.filter(r => r.binary), true)}` : '') : t10 ? propCardsByStat(rows, markets) : propCards(rows), now);
 }
 /* =====================================================================
    🧩 PARLAY BUILDER (Prop Finder sub-tab, Nov 2026)
@@ -6501,7 +6521,7 @@ async function preloadSlate(force = false) {
     if (!ch || APP.sport !== sport) return;
     LINEUP_VER++; APP.simCache.clear(); runSelected(); renderTicker();
     if (APP.view === 'slate') renderSlate();
-    if (APP.view === 'props') { refreshAllSims(); renderPropFinder(); }
+    if (APP.view === 'props') { refreshAllSims(); renderPropFinder(false); }
     if (APP.view === 'audit') renderAudit();
     return;
   }
@@ -6531,7 +6551,7 @@ async function preloadSlate(force = false) {
   setStatus(`ESPN live · ${eventsForSport().length} games · ${REG.players.size} players loaded`);
   renderTicker();
   if (APP.view === 'slate') renderSlate();
-  if (APP.view === 'props') { refreshAllSims(); renderPropFinder(); autoFillSoon(); }
+  if (APP.view === 'props') { refreshAllSims(); renderPropFinder(false); autoFillSoon(); }
   if (APP.view === 'audit') renderAudit();
 }
 
@@ -6571,7 +6591,7 @@ async function syncSport(force = false, quiet = false) {
     ensureDailyRatings([sp]).then(async changed => {
       if (changed && APP.sport === sp && !STORE.anchor) { APP.simCache.clear(); renderSetup(); runSelected(); }
       if (changed && APP.view === 'ratings') renderRatings();
-      if (APP.sport === sp && await ensureBoxes(eventsForSport()).catch(() => 0)) { APP.simCache.clear(); runSelected(); if (APP.view === 'props') { refreshAllSims(); renderPropFinder(); } }
+      if (APP.sport === sp && await ensureBoxes(eventsForSport()).catch(() => 0)) { APP.simCache.clear(); runSelected(); if (APP.view === 'props') { refreshAllSims(); renderPropFinder(false); } }
     }).catch(() => {});
     updateGameCloses();
     setStatus(n ? `ESPN live · ${n} ${spLabel(APP.sport)} games` : `ESPN returned no ${spLabel(APP.sport)} games in the next 30 days — details under Roster audit › ESPN request log`);
@@ -6950,6 +6970,11 @@ function renderServerPanel() {
 // memory for `ttl` seconds, and through the server proxy the answer comes from the shared Netlify cache when any
 // device fetched the same thing within `ttl` (x-cache: HIT → no credit spent).
 const OLQ = { inflight: new Map(), mem: new Map(), live: 0, hits: 0 };
+// Dec 4 2026 (owner: "a lot of glitching with props … having to keep reloading"): odds requests had no time limit, so one
+// that stalled (phone locked mid-request, network switch) never finished, `AF.busy` stayed true, and every later line load
+// just queued behind it: lines never came back until a page reload. Now each request gives up after `ODDS_TIMEOUT_MS`.
+const ODDS_TIMEOUT_MS = 25e3;
+function oddsSignal() { try { return AbortSignal.timeout(ODDS_TIMEOUT_MS); } catch { const c = new AbortController(); setTimeout(() => c.abort(), ODDS_TIMEOUT_MS); return c.signal; } }
 async function olOddsGet(path, params, ttl) {
   if (document.hidden && /\/odds$/.test(path)) throw Object.assign(new Error('paused while the site is in the background (saves credits)'), { hidden: true });
   const key = `${path}?${new URLSearchParams(params)}`, m = OLQ.mem.get(key);
@@ -6958,7 +6983,7 @@ async function olOddsGet(path, params, ttl) {
   const job = (async () => {
     let data;
     if (SERVER.proxy) {
-      const res = await fetch(`/api/odds/${path}?${new URLSearchParams({ ...params, _c: String(ttl), _s: APP.view || '' })}`, { cache: 'no-store' });
+      const res = await fetch(`/api/odds/${path}?${new URLSearchParams({ ...params, _c: String(ttl), _s: APP.view || '' })}`, { cache: 'no-store', signal: oddsSignal() });
       const rem = res.headers.get('x-requests-remaining'), hit = res.headers.get('x-cache') === 'HIT';
       if (rem) OL.credits = +rem;
       const paid = /\/odds$/.test(path);   // the event list is free; only odds requests cost credits
@@ -6979,7 +7004,7 @@ async function oddsGet(path, params) {
   if (document.hidden && /\/odds$/.test(path)) throw Object.assign(new Error('paused while the site is in the background (saves credits)'), { hidden: true });
   // server key (Netlify) first: no key needed on this device; otherwise the key saved in this browser
   const url = SERVER.proxy ? `/api/odds/${path}?${new URLSearchParams({ ...params, _s: APP.view || '' })}` : `${ODDS_API}${path}?${new URLSearchParams({ ...params, apiKey: STORE.ol.key })}`;
-  const res = await fetch(url, { cache: 'no-store' });
+  const res = await fetch(url, { cache: 'no-store', signal: oddsSignal() });
   const rem = res.headers.get('x-requests-remaining');
   if (rem !== null) OL.credits = +rem;
   logReq(`odds-api ${path}${params.markets ? ' (' + params.markets.split(',').length + ' mkts)' : ''}`, res.status, rem !== null ? `${rem} credits left` : '');
@@ -15260,6 +15285,7 @@ function playerIndex(groups, roster = []) {
 const AF_LADDER = { nba_20: 19.5, nba_30: 29.5 };   // "20+ / 30+ points" = Over 19.5 / 29.5 on the points ladder
 async function autoFillLines(sport, force = false, only = null) {
   if (!hasOdds() || !OL_SPORTS[sport] || !SPORTS[sport].props) return 0;
+  if (AF.busy && Date.now() - (AF.busyAt || 0) > 120e3) AF.busy = false;   // a load stuck for 2 min is dead: start over
   if (AF.busy) { AF.pending = true; AF.pendingOnly = AF.pendingOnly === undefined ? only : AF.pendingOnly && AF.pendingOnly === only ? only : null; return 0; }
   const ttl = ttlMin(sport) * 60e3, now = Date.now();
   AF.evAt ||= {}; AF.miss ||= {};
@@ -15271,7 +15297,7 @@ async function autoFillLines(sport, force = false, only = null) {
     (force || only || new Date(x.ev.start).getTime() - now < soonMs) &&
     (force || !AF.evAt[`${sport}:${x.ev.eventId}`] || now - AF.evAt[`${sport}:${x.ev.eventId}`] > propTtlMin(sport, Date.parse(x.ev.start)) * 60e3));
   if (!sims.length) return 0;
-  AF.busy = true; AF.msg = 'Loading sportsbook lines…'; renderAfStatus();
+  AF.busy = true; AF.busyAt = Date.now(); AF.msg = 'Loading sportsbook lines…'; renderAfStatus();
   let filled = 0, games = 0, errs = 0, notPosted = 0, unmatchedGames = 0, noBoard = 0;
   try {
     const list = await oddsEventList(sport);
@@ -15360,7 +15386,7 @@ function renderAfStatus() {
 function refreshPlayerViews() {
   const sim = APP.simCache.get(`${APP.sport}:${APP.eventId}`);
   if (sim) renderPlayerTabs(sim);
-  if (APP.view === 'props') renderPropFinder();
+  if (APP.view === 'props') renderPropFinder(false);
   renderAfStatus();
 }
 let afTimer = null;
