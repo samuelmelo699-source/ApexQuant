@@ -14791,6 +14791,136 @@ async function rpOpen(rows, day) {
   });
 }
 
+/* ---------- 🚀 Strongest highlights for X (owner, Dec 4 2026) ----------
+   Owner: "only monitor the close misses or the hits, not the overall report card" — highlights of Prop Finder's
+   🚀 Strongest list (model projection 25%+ over tonight's book line), e.g. Anthony Black o4.5 assists, finished 8.
+   Last night = Strongest overs from the prediction log (projection `mu`, line, team, slot, model % — all logged before
+   tip-off) that hit, ranked by how far past the line he finished vs the line's size (so a 1 on a 0.5 line ranks low),
+   plus "SO CLOSE" misses (½–1 short, ≤ 12% of the line). Tonight = the same rule on the Strongest list now.
+   The "how it looked in the app" panel redraws the left half of the Strongest card (rank tag, name, chip, projection vs
+   line, OVER pill) from those logged numbers; price / EV are left off on purpose (owner). Steals / blocks are out
+   (PF_HIDE). 0 credits. */
+const RS_PCT = 0.25, RS_CARDS = 3, RS_CLOSE = 2;
+const rsUnit = r => (WHY_UNIT[r.market] || String(r.lab || r.label || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, '')).toUpperCase();
+const rsLab = r => String(r.lab || r.label || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, '');
+const rsStrong = (mu, line) => line > 0 && Number.isFinite(mu) && (mu - line) / line >= RS_PCT && (line >= 2 || mu - line >= 0.75);
+function rsColor(sport, eid, team) {
+  const ev = REG.events.get(`${sport}:${eid}`); if (!ev) return '#34d399';
+  const c = (team === ev.awayAbbr ? ev.awayColors : team === ev.homeAbbr ? ev.homeColors : null)?.[0];
+  return c ? (c.startsWith('#') ? c : '#' + c) : '#34d399';
+}
+// last night's Strongest overs from the log
+function rsHits(recs) {
+  const s = recs.filter(r => r.kind === 'ou' && !PF_HIDE.has(r.market) && rsStrong(r.mu, r.line) && Number.isFinite(Number(r.act)));
+  const one = r => ({ who: r.player, team: r.team, slot: r.slot, sport: r.sport, eid: r.eid, lab: rsLab(r), unit: rsUnit(r), line: r.line, mu: r.mu, p: r.pr == null ? honP(r.sport, 'ou', r.lab, r.p) : r.p,
+    price: r.oA, act: Number(r.act), gap: (r.mu - r.line) / r.line, col: rsColor(r.sport, r.eid, r.team) });
+  const hits = s.filter(r => r.y === 1).map(one).sort((a, b) => (b.act - b.line) / Math.max(b.line, 1.5) - (a.act - a.line) / Math.max(a.line, 1.5));
+  const close = s.filter(r => r.y === 0 && r.line - Number(r.act) <= 1 && (r.line - Number(r.act)) / r.line <= 0.12).map(one).sort((a, b) => (a.line - a.act) - (b.line - b.act));
+  return { hits, close };
+}
+// tonight's Strongest overs (Prop Finder's list, current sport)
+function rsTonight() {
+  const out = [], now = Date.now();
+  for (const r of propFinderRows()) {
+    if (r.binary) continue; const sim = APP.simCache.get(`${APP.sport}:${r.eventId}`); if (!sim || !(new Date(sim.ev.start).getTime() > now)) continue;
+    const x = propEval(r), bk = x.bk; if (bk?.line == null || !rsStrong(r.mean, bk.line)) continue;
+    out.push({ who: r.name, team: r.team, slot: r.slot, sport: APP.sport, eid: r.eventId, lab: r.label, unit: rsUnit(r), line: bk.line, mu: r.mean, p: x.p.over / Math.max(1e-9, x.p.over + x.p.under),
+      price: bk.over, gap: (r.mean - bk.line) / bk.line, col: rsColor(APP.sport, r.eventId, r.team), game: r.game });
+  }
+  return out.sort((a, b) => b.gap - a.gap);
+}
+function rsHtml(recs) {
+  const { hits, close } = rsHits(recs);
+  if (!hits.length && !close.length) return `<div class="inset row between" style="margin-top:.5rem"><span class="xs muted">🚀 Strongest highlights · no graded Strongest hits for this day</span><button type="button" class="btn-soft" data-rsx="tonight">🚀 Tonight's image</button></div>`;
+  const line = (x, ok) => `<div class="rc-line"><span class="xs">${ok ? '✅' : '🤏'} <b>${esc(x.who)}</b> o${x.line} ${esc(x.lab)} <span class="muted">· proj ${x.mu.toFixed(1)} (+${Math.round(x.gap * 100)}%) · finished ${x.act}</span></span></div>`;
+  return `<div class="inset stack" style="margin-top:.5rem"><div class="row between"><div><div class="b">🚀 Strongest highlights</div><div class="xs muted">projected 25%+ over the line · hits and close misses only</div></div>
+    <div class="row" style="gap:.35rem;flex-wrap:wrap"><button type="button" class="btn-go" data-rsx="hits">🚀 Make X image</button><button type="button" class="btn-soft" data-rsx="tonight">🚀 Tonight's image</button></div></div>
+    ${hits.slice(0, 8).map(x => line(x, true)).join('')}${close.length ? close.slice(0, RS_CLOSE).map(x => line(x, false)).join('') : ''}</div>`;
+}
+async function rsImage(mode, recs, day) {
+  const T = mode === 'tonight', D = T ? { hits: rsTonight(), close: [] } : rsHits(recs), main = D.hits.slice(0, RS_CARDS), rest = D.hits.slice(RS_CARDS, RS_CARDS + 4), top = D.hits[0];
+  await clipFonts().catch(() => {});
+  if (!RP.wm) { RP.wm = new Image(); RP.wm.src = 'img/icon-512.png'; }
+  await new Promise(res => RP.wm.complete ? res() : (RP.wm.onload = RP.wm.onerror = res));
+  const W = 1600, H = 900, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const X = cv.getContext('2d'), F = CLIP_FONT, DSP = CLIP_DISPLAY, MONO = 'ui-monospace, Menlo, monospace';
+  const font = (sz, wt = 700, f = F) => (X.font = `${wt} ${sz}px ${f}`);
+  const txt = (t, x, y, sz, wt = 700, col = '#eef2ff', al = 'left', maxW = 0, f = F) => { let s = sz; font(s, wt, f); if (maxW) while (s > 10 && X.measureText(t).width > maxW) font(--s, wt, f); X.fillStyle = col; X.textAlign = al; X.fillText(t, x, y); X.textAlign = 'left'; return X.measureText(t).width; };
+  const rr = (x, y, w, h, r, fill, stroke) => { X.beginPath(); X.roundRect(x, y, w, h, r); if (fill) { X.fillStyle = fill; X.fill(); } if (stroke) { X.strokeStyle = stroke; X.lineWidth = 2; X.stroke(); } };
+  // background
+  let g = X.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#07110d'); g.addColorStop(0.55, '#0b1512'); g.addColorStop(1, '#060a09'); X.fillStyle = g; X.fillRect(0, 0, W, H);
+  g = X.createRadialGradient(1280, -40, 10, 1280, -40, 900); g.addColorStop(0, 'rgba(16,185,129,.22)'); g.addColorStop(1, 'rgba(16,185,129,0)'); X.fillStyle = g; X.fillRect(0, 0, W, H);
+  // header
+  const sp = top?.sport || STORE.recap.sport || APP.sport || 'NBA';
+  const dstr = new Date((T ? dayKey(new Date().toISOString()) : day) + 'T12:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  font(86, 400, DSP); const h1 = T ? "TONIGHT'S " : "LAST NIGHT'S "; X.fillStyle = '#fff'; X.fillText(h1, 70, 122); const w1 = X.measureText(h1).width;
+  X.fillStyle = '#34d399'; X.fillText(T ? '🚀 STRONGEST PLAYS' : '🚀 STRONGEST HITS', 70 + w1, 122);
+  txt(`${sp} · ${dstr} · our model ${T ? 'projects' : 'projected'} each of these 25%+ over the line`, 72, 160, 24, 500, '#9fb7ad', 'left', 1080);
+  if (RP.wm.naturalWidth) { X.save(); rr(W - 350, 44, 96, 96, 22); X.clip(); X.drawImage(RP.wm, W - 350, 44, 96, 96); X.restore(); }
+  font(34, 400, DSP); X.fillStyle = '#fff'; X.fillText('MODEL', W - 236, 84); X.fillText('CITIZEN', W - 236, 120);
+  txt(T ? 'SIMS · NOT VIBES' : 'RECEIPTS', W - 236, 142, 15, 600, '#9fb7ad');
+  // the three cards
+  const cw = (W - 140 - 44) / 3, cy = 192, ch = 220;
+  if (!main.length) txt(T ? "No Strongest plays yet — open Prop Finder → 🚀 Strongest once tonight's lines are in." : 'No Strongest hits on this day.', 72, 300, 30, 600, '#9fb7ad');
+  main.forEach((x, i) => { const cx = 70 + i * (cw + 22);
+    rr(cx, cy, cw, ch, 20, '#101d18', '#1f3a2f'); X.save(); rr(cx, cy, cw, ch, 20); X.clip(); X.fillStyle = x.col; X.fillRect(cx, cy, 8, ch); X.restore();
+    const nw = txt(x.who, cx + 26, cy + 50, 27, 800, '#eef2ff', 'left', cw - 120); txt(x.team || '', cx + 34 + nw, cy + 50, 16, 600, '#8fb0a3');
+    txt(`OVER ${x.line} ${x.lab.toUpperCase()}${x.price ? ' · ' + fmtOdds(x.price) : ''}`, cx + 26, cy + 84, 21, 700, '#cfe7dc', 'left', cw - 50);
+    const big = T ? x.mu.toFixed(1) : String(x.act); font(92, 400, DSP); X.fillStyle = '#34d399'; X.fillText(big, cx + 26, cy + 192); const bw = X.measureText(big).width;
+    txt(T ? 'PROJ' : x.unit.toLowerCase(), cx + 34 + bw, cy + 188, 20, 700, '#8fb0a3');
+    txt(T ? 'the line' : 'model said', cx + cw - 24, cy + 128, 18, 500, '#8fb0a3', 'right');
+    font(34, 400, DSP); X.fillStyle = '#fff'; X.textAlign = 'right'; X.fillText(T ? String(x.line) : x.mu.toFixed(1), cx + cw - 24, cy + 166); X.textAlign = 'left';
+    txt(T ? `+${Math.round(x.gap * 100)}% vs line` : `+${+(x.act - x.line).toFixed(1)} over the line`, cx + cw - 24, cy + 194, 20, 800, '#fbbf24', 'right');
+  });
+  // 📱 how it looked in the app: the left half of the Strongest card, redrawn from the logged numbers
+  let y = cy + ch + 24;
+  if (top) {
+    const px = 70, pw = W - 140, ph = 270; rr(px, y, pw, ph, 20, '#0c1411', '#1f3a2f');
+    txt('📱 HOW IT LOOKED IN THE APP', px + 24, y + 38, 20, 800, '#7dd3fc'); txt('Prop Finder → 🚀 Strongest · before tip-off', px + pw - 24, y + 38, 17, 500, '#8fb0a3', 'right');
+    const ax = px + 24, ay = y + 58, aw = 980, ah = 186; rr(ax, ay, aw, ah, 14, '#0b1020', '#22304a');
+    txt(`🚀 ${top.lab}`, ax + 22, ay + 40, 22, 800, '#eef2ff'); X.fillStyle = '#22304a'; X.fillRect(ax + 18, ay + 56, aw - 36, 1);
+    const kx = ax + 22, ky = ay + 72, kw = aw - 44, kh = 96; rr(kx, ky, kw, kh, 12, '#0f1629', '#26324d'); X.fillStyle = '#e11d48'; X.fillRect(kx, ky + 4, 4, kh - 8);
+    txt(`+${Math.round(top.gap * 100)}% vs line`, kx + 22, ky + 26, 17, 800, '#facc15');
+    txt(top.who, kx + 22, ky + 52, 22, 800, '#eef2ff', 'left', 260);
+    const chip = [top.team, top.slot, top.lab].filter(Boolean).join(' · '); font(15, 600); const cwid = X.measureText(chip).width + 24; rr(kx + 20, ky + 62, cwid, 26, 13, '#121a2e', '#2a3655'); txt(chip, kx + 32, ky + 80, 15, 600, '#aab6d3');
+    const mx = kx + 330; font(28, 700, MONO); X.fillStyle = '#eef2ff'; X.fillText(top.mu.toFixed(1), mx, ky + 56); let w = X.measureText(top.mu.toFixed(1)).width;
+    txt('vs', mx + w + 10, ky + 56, 16, 600, '#8b9bc0'); font(28, 700, MONO); X.fillStyle = '#eef2ff'; X.fillText(String(top.line), mx + w + 40, ky + 56); w += 40 + X.measureText(String(top.line)).width;
+    rr(mx + w + 10, ky + 36, 74, 24, 6, '#facc15'); txt('VEGAS', mx + w + 47, ky + 54, 14, 900, '#1a1a1a', 'center');
+    const bx = mx, by2 = ky + 72, bw2 = 200; rr(bx, by2, bw2, 6, 3, '#1e293b'); const gr = X.createLinearGradient(bx, 0, bx + bw2, 0); gr.addColorStop(0, '#7f1d1d'); gr.addColorStop(1, '#14532d'); rr(bx, by2, bw2, 6, 3, gr);
+    const sc = v => bx + clamp(v / Math.max(top.mu * 1.25, top.line * 1.5), 0, 1) * bw2; X.fillStyle = '#e2e8f0'; X.fillRect(sc(top.line) - 1, by2 - 6, 2, 18); X.fillStyle = '#34d399'; X.beginPath(); X.arc(sc(top.mu), by2 + 3, 5, 0, 7); X.fill();
+    const pill = `OVER ${Math.round(top.p * 100)}%`; font(17, 800); const pwid = X.measureText(pill).width + 30; rr(mx + 300, ky + 30, pwid, 34, 17, 'rgba(225,29,72,.18)', 'rgba(225,29,72,.45)'); txt(pill, mx + 315, ky + 53, 17, 800, '#fda4af');
+    // the result next to the card
+    const rx = ax + aw + 40, rw2 = px + pw - 24 - rx;
+    if (T) { txt('Projects', rx + rw2, y + 120, 26, 500, '#cfe7dc', 'right'); font(96, 400, DSP); X.fillStyle = '#34d399'; X.textAlign = 'right'; X.fillText(top.mu.toFixed(1), rx + rw2, y + 210); X.textAlign = 'left'; txt(`${top.unit.toLowerCase()} · line ${top.line}`, rx + rw2, y + 246, 24, 600, '#cfe7dc', 'right'); }
+    else { txt('Finished with', rx + rw2, y + 120, 26, 500, '#cfe7dc', 'right'); font(96, 400, DSP); X.fillStyle = '#34d399'; X.textAlign = 'right'; X.fillText(String(top.act), rx + rw2, y + 210); X.textAlign = 'left'; txt(`${top.unit.toLowerCase()} ✅`, rx + rw2, y + 246, 26, 600, '#cfe7dc', 'right'); }
+    y += ph + 18;
+  }
+  // SO CLOSE (last night) / more on the list (tonight)
+  const strip = T ? rest.map(x => `${x.who} o${x.line} ${x.lab} · proj ${x.mu.toFixed(1)}`) : D.close.slice(0, RS_CLOSE).map(x => `${x.who} o${x.line} ${x.lab} · model ${x.mu.toFixed(1)} · finished ${x.act} (${x.line - x.act === 0.5 ? '½' : +(x.line - x.act).toFixed(1)} short)`);
+  const also = T ? [] : rest.map(x => `${x.who} o${x.line} ${x.unit.toLowerCase()} (${x.act})`);
+  if (strip.length && y < H - 120) {
+    X.save(); X.setLineDash([8, 6]); rr(70, y, W - 140, 64, 16, T ? '#0f1a16' : '#1a1712', T ? '#1f3a2f' : '#6b5a2e'); X.restore();
+    font(30, 400, DSP); X.fillStyle = T ? '#34d399' : '#fbbf24'; X.fillText(T ? 'ALSO ON THE LIST' : 'SO CLOSE', 94, y + 43); const sw = X.measureText(T ? 'ALSO ON THE LIST' : 'SO CLOSE').width;
+    txt(strip.join('   ·   '), 94 + sw + 24, y + 41, 21, 600, T ? '#cfe7dc' : '#e7dcc2', 'left', W - 140 - sw - 72);
+    y += 80;
+  }
+  txt(also.length ? `Also cashed: ${also.join(' · ')}` : T ? 'Results posted tomorrow' : "Tonight's Strongest plays drop before tip-off", 70, H - 26, 18, 500, '#7f9a8f', 'left', 1100);
+  txt('Not betting advice · 21+ · 1-800-GAMBLER', W - 70, H - 26, 18, 500, '#7f9a8f', 'right');
+  return cv;
+}
+async function rsOpen(mode, recs, day) {
+  const cv = await rsImage(mode, recs, day), box = document.createElement('div'); box.className = 'clip-modal'; box.id = 'rsModal';
+  box.innerHTML = `<div class="clip-in stack"><div class="row between"><b>🚀 ${mode === 'tonight' ? "Tonight's Strongest" : 'Strongest hits'} · image for X</b><button type="button" class="btn-ghost" data-rsclose>✕</button></div></div>`;
+  cv.className = 'land'; box.firstElementChild.appendChild(cv);
+  const act = document.createElement('div'); act.className = 'clip-act'; act.innerHTML = `<button type="button" class="btn-go" data-rssave>⬇ Save image</button>${navigator.canShare ? '<button type="button" class="btn-ghost" data-rsshare>📤 Share</button>' : ''}`;
+  box.firstElementChild.appendChild(act); document.body.appendChild(box);
+  const name = `strongest-${mode}-${mode === 'tonight' ? dayKey(new Date().toISOString()) : day}.png`, blob = () => new Promise(res => cv.toBlob(res, 'image/png'));
+  box.addEventListener('click', async e => {
+    if (e.target === box || e.target.closest('[data-rsclose]')) box.remove();
+    else if (e.target.closest('[data-rssave]')) { const a = document.createElement('a'); a.href = URL.createObjectURL(await blob()); a.download = name; a.click(); }
+    else if (e.target.closest('[data-rsshare]')) { const f = new File([await blob()], name, { type: 'image/png' }); try { if (navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); } catch {} }
+  });
+}
+
 function renderRecap() {
   if (!$('recapBody')) return;
   const o = STORE.recap;
@@ -14812,7 +14942,7 @@ function renderRecap() {
   for (const r of rows) if ((r.y === 0 || r.y === 1) && !(r.mkt === 'ml' && r.pd != null) && Math.abs(r.p - 0.5) >= 0.02) bump(r.kind === 'game' ? (r.mkt === 'ml' ? 'Moneyline' : r.mkt === 'sp' ? 'Spread' : 'Total') : 'Player props', (r.p > 0.5) === (r.y === 1));
   const nGraded = rows.filter(r => r.y === 0 || r.y === 1).length, nPend = rows.filter(r => r.y === undefined).length;
   $('recapStatus').innerHTML = `${fmtDay(RECAP.day)} · ${games.size} game${games.size === 1 ? '' : 's'} · ${nGraded} results in${nPend ? ` · ${nPend} still pending (games not final yet)` : ''}${GR.busy ? ' · checking final scores…' : ''}`;
-  if ($('recapPlays')) { $('recapPlays').innerHTML = rpHtml(rows); $('recapPlays').onclick = e => { if (e.target.closest('[data-rpx]')) rpOpen(rows, RECAP.day); }; }
+  if ($('recapPlays')) { $('recapPlays').innerHTML = rpHtml(rows) + rsHtml(rows); $('recapPlays').onclick = e => { const rs = e.target.closest('[data-rsx]'); if (rs) rsOpen(rs.dataset.rsx, rows, RECAP.day); else if (e.target.closest('[data-rpx]')) rpOpen(rows, RECAP.day); }; }
   $('recapTally').innerHTML = Object.keys(tally).length ? Object.entries(tally).map(([k, [w, l]]) => `<div class="inset"><div class="xs muted">${k}: model's pick</div><div class="lg b mono">${w}-${l} <span class="xs ${w / (w + l) >= 0.5 ? 'green' : 'rose'}">${pct(w / (w + l), 0)}</span></div></div>`).join('') : '';
   if (!games.size) {
     $('recapBody').innerHTML = `<div class="inset xs muted">No predictions logged for this day. The app records what the model says before every game while it's open on any of your devices (all sports in the background, about every 30 minutes) and posts the results here once games are final.${SERVER.on ? (PSYNC.loaded.has(RECAP.day) ? ' Your other devices had nothing for this day either.' : ' Checking your other devices…') : ' Shared history is off: the background job (GitHub deploy) isn\'t reachable, so this only shows what this device logged.'}</div>`;
