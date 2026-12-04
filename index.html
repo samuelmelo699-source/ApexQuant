@@ -2997,9 +2997,11 @@ const PROJ_ERR = { nba_pts: 0.20, nba_reb: 0.25, nba_ast: 0.28, nba_pra: 0.17, n
 const POIS_MIX = { nba_3pm: 0.35, nba_blk: 0.4, nba_stl: 0.4, nba_sb: 0.35, rec: 0.25, pass_td: 0.3, pass_int: 0.3, nhl_pts: 0.3, nhl_sog: 0.25, nhl_ast: 0.3 };
 const sdEff = row => Math.hypot(row.sd || 0, (PROJ_ERR[row.market] ?? 0.2) * Math.max(row.mean, 0));
 // ⚖️ the line chance the app shows and bets on = the honest %, re-mapped from the raw one by the model's own track record
+// owner, Dec 4 2026 (13:11): "have it how it was before with the lines" — the honest squeeze flattened every ladder
+// (Flagg 20.5 vs 28.5 both ≈ 50%), so player prop lines are back on the model's own %. HON.props = true turns it back on.
 function probAtLine(row, line) {
   const r = probAtLineRaw(row, line);
-  if (!HON.on || !row.label) return r;
+  if (!HON.on || !HON.props || !row.label) return r;
   const sp = row.sport || String(row.id || '').split(':')[0], d = r.over + r.under;
   if (!SPORTS[sp] || !(d > 0)) return r;
   const o = honP(sp, 'ou', `${sp} ${row.label}`, r.over / d) * d;
@@ -4281,7 +4283,7 @@ function trueCal(sport) {
   for (const r of PRED.list) {
     const t = Date.parse(r.start);
     if (r.sport !== sport || r.kind !== 'ou' || !(r.y === 0 || r.y === 1) || !(t >= cut)) continue;
-    const ph = r.pr != null ? r.p : honP(r.sport, 'ou', r.lab, r.p);   // older records hold the raw %: put them on the honest scale the cards now show
+    const ph = r.pr != null ? r.pr : r.p;   // prop records hold the model's own % (raw) again   // older records hold the raw %: put them on the honest scale the cards now show
     const side = ph >= 0.5 ? 'O' : 'U', ps = side === 'O' ? ph : 1 - ph, ys = side === 'O' ? r.y : 1 - r.y, x = ps - 0.5;
     if (x < 0.02) continue;
     const wt = Math.pow(0.5, Math.max(0, now - t) / (TRUE_HALF * 864e5)), a = acc[side], yy = ys - 0.5;
@@ -4309,7 +4311,7 @@ function trueP(sport, side, p) { const c = trueCal(sport)?.[side]; return c ? { 
    never the betting lines. Applied in simulate() (moneyline / spread / total), probAtLine() (player prop lines) and
    binary props (anytime TD, 20+ pts…). The raw % is logged as `pr`, and fits use `pr ?? p`, so it never feeds on itself.
    ===================================================================== */
-const HON = { on: true, memo: null, at: 0 };
+const HON = { on: true, props: false, memo: null, at: 0 };
 const HON_DAYS = 45, HON_HALF = 14, HON_N0 = { root: 300, parent: 200, mkt: 150 }, HON_KMIN = 0.1, HON_AMAX = 0.5;
 const HON_DEFAULT = {   // fitted on the owner's log, Dec 4 2026 (11–14k graded, Nov 18 – Dec 3)
   'game': { a: 0.034, k: 0.613 },
@@ -5297,8 +5299,9 @@ function pfTierRow(r, p, ev) {
   return [{ k: 'pass', t: '🔴 Pass' }, { k: 'lean', t: '🟡 Lean' }, { k: 'strong', t: '🟢 Strong' }][k];
 }
 function pfTier(p, ev) {
-  const tp = p >= PF_TIER.strong ? 2 : p >= PF_TIER.lean ? 1 : 0;
-  return [{ k: 'pass', t: '🔴 Pass' }, { k: 'lean', t: '🟡 Lean' }, { k: 'strong', t: '🟢 Strong' }][tp];
+  // back to the pre-Dec-4 rule with the lines (owner): model ≥ 58% and EV ≥ +8% green, the lower of the two wins
+  const tp = p >= 0.58 ? 2 : p >= 0.52 ? 1 : 0, te = ev == null ? tp : ev >= 0.08 ? 2 : ev >= 0.03 ? 1 : 0;
+  return [{ k: 'pass', t: '🔴 Pass' }, { k: 'lean', t: '🟡 Lean' }, { k: 'strong', t: '🟢 Strong' }][Math.min(tp, te)];
 }
 // Prop Finder hit rates: how often the model's side at this line would have won over L5 / L10 / L15 / the season
 const PF_HITC = new Map();
@@ -14833,7 +14836,7 @@ function rsColor(sport, eid, team) {
 // last night's Strongest overs from the log
 function rsHits(recs) {
   const s = recs.filter(r => r.kind === 'ou' && !PF_HIDE.has(r.market) && rsStrong(r.mu, r.line) && Number.isFinite(Number(r.act)));
-  const one = r => ({ who: r.player, team: r.team, slot: r.slot, sport: r.sport, eid: r.eid, lab: rsLab(r), unit: rsUnit(r), line: r.line, mu: r.mu, p: r.pr == null ? honP(r.sport, 'ou', r.lab, r.p) : r.p,
+  const one = r => ({ who: r.player, team: r.team, slot: r.slot, sport: r.sport, eid: r.eid, lab: rsLab(r), unit: rsUnit(r), line: r.line, mu: r.mu, p: r.pr ?? r.p,
     price: r.oA, act: Number(r.act), gap: (r.mu - r.line) / r.line, col: rsColor(r.sport, r.eid, r.team) });
   const hits = s.filter(r => r.y === 1).map(one).sort((a, b) => (b.act - b.line) / Math.max(b.line, 1.5) - (a.act - a.line) / Math.max(a.line, 1.5));
   const close = s.filter(r => r.y === 0 && r.line - Number(r.act) <= 1 && (r.line - Number(r.act)) / r.line <= 0.12).map(one).sort((a, b) => (a.line - a.act) - (b.line - b.act));
