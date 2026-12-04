@@ -6714,6 +6714,16 @@ async function serverJSON(path, opt) {
   if (!r.ok || !(r.headers.get('content-type') || '').includes('json')) throw new Error(`HTTP ${r.status}`);
   return r.json();
 }
+// does the server have APISPORTS_KEY? serverInit sets SERVER.aps, but a tab that loads first (UnderEdge, 🌏) could ask
+// before that check finished and wrongly say the key is missing (owner, Dec 4 2026). Ask the server directly then; a "no"
+// is re-checked after 10 min.
+async function apsReady() {
+  if (SERVER.aps) return true;
+  if (SERVER.apsAt && Date.now() - SERVER.apsAt < 600e3) return false;
+  try { SERVER.aps = Boolean((await serverJSON('/api/apisports/ping')).key); } catch { SERVER.aps = false; }
+  if (!SERVER.aps) SERVER.apsAt = Date.now();
+  return SERVER.aps;
+}
 async function serverInit() {
   if (!/^https?:$/.test(location.protocol)) return;
   try { const j = await serverJSON('/api/odds/ping'); if (!j.ok) return; SERVER.on = true; SERVER.proxy = Boolean(j.key); } catch { renderServerPanel(); return; }
@@ -8360,7 +8370,8 @@ async function ueEuroLeague() {
 const UE_APS_LIVE = /^(Q[1-4]|OT|BT|HT)$/;
 async function ueEuro(force = false) {
   const E = UE.euro, now = Date.now();
-  if (!SERVER.aps) { E.err = 'EuroLeague scores need APISPORTS_KEY in Netlify.'; return E.games; }
+  if (!(await apsReady())) { E.err = 'EuroLeague scores need APISPORTS_KEY in Netlify.'; return E.games; }
+  E.err = '';
   // only poll while a game is live or due (or once to find today's games)
   const due = E.games.some(g => g.state === 'in' || (g.state === 'pre' && Date.parse(g.start) - now < 10 * 60e3));
   if (!force && E.t && (now - E.t < (due ? UE_EURO_MS : 30 * 60e3))) return E.games;
@@ -8430,7 +8441,7 @@ async function ueEspnPre() {
     } catch {} } }));
 }
 async function ueEuroPre() {
-  if (!SERVER.aps) return;
+  if (!(await apsReady())) return;
   const st = ueSt(), tried = (UE.euPreTried ||= new Set());
   for (const g of UE.games.filter(x => x.lg === 'FIBA' && x.state !== 'post')) {
     const L = st.lines[g.id] ||= {}; if (L.preAuto != null || tried.has(g.id)) continue; tried.add(g.id);
@@ -9159,7 +9170,7 @@ async function gloScan(force = false) {
     if (BOOKS_ONLY[sport]) {
       const k = hasOdds() && !BOOKS_ONLY[sport].apsOnly ? await booksOnlyKey(sport).catch(() => ({ key: null, bball: [] })) : { key: null, bball: [] };
       if (!k.key) {
-        if (!SERVER.aps && BOOKS_ONLY[sport].apsOnly) throw new Error(`${BOOKS_ONLY[sport].name} odds come from API-Sports: add APISPORTS_KEY in Netlify (and use the GitHub deploy).`);
+        if (!(await apsReady()) && BOOKS_ONLY[sport].apsOnly) throw new Error(`${BOOKS_ONLY[sport].name} odds come from API-Sports: add APISPORTS_KEY in Netlify (and use the GitHub deploy).`);
         if (!SERVER.aps) throw new Error(`The Odds API doesn't carry the ${BOOKS_ONLY[sport].name}${k.bball?.length ? ` (its basketball leagues: ${k.bball.join(', ')})` : ''}. ${SERVER.on ? 'Add APISPORTS_KEY in Netlify (then redeploy) to use API-Sports for these odds.' : 'These odds come from API-Sports through the background server, which needs the GitHub deploy.'}`);
         const cc = GL.data[sport];
         if (!force && cc?.src === 'API-Sports' && Date.now() - cc.t < 30 * 60e3) c = cc;
