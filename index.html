@@ -223,6 +223,7 @@
   .ms-chips { display: flex; gap: .25rem; flex-wrap: wrap; } .ms-chips span { display: inline-flex; gap: .25rem; align-items: baseline; padding: .1rem .4rem; border-radius: .35rem; border: 1px solid #1f2937; font-family: ui-monospace, monospace; font-size: .74rem; } .ms-chips i { font-style: normal; color: var(--muted); font-size: .62rem; font-family: inherit; }
   .pf-sub { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: #0b1220; border: 1px solid #1f2937; width: max-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   .pf-sub button { flex: 0 0 auto; white-space: nowrap; }
+  .pf-sub-ol { margin-bottom: .2rem; }
   .pf-sub button { padding: .45rem .9rem; border-radius: 9px; font-weight: 800; font-size: .82rem; color: var(--muted); background: transparent; border: 0; cursor: pointer; }
   .pp-r { display: grid; grid-template-columns: minmax(9rem, 1.3fr) minmax(9rem, 1.3fr) 7.5rem 7rem auto; gap: .6rem; align-items: center; padding: .55rem .4rem; border-top: 1px solid #1f2937; }
   .pp-who .pf-rank { margin-left: .3rem; }
@@ -496,6 +497,25 @@
 .pf-card{gap:.75rem}.pf-head{display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;flex-wrap:wrap}.pf-title{margin:0;font-size:1.15rem;font-weight:900;letter-spacing:.01em}
 .pf-actions{display:flex;gap:.4rem;flex-wrap:wrap}
 .pf-bar{display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;padding:.5rem;border:1px solid var(--line);border-radius:14px;background:var(--panel-2)}
+.pf-more{display:contents}.pf-more.hidden{display:none}
+.pf-morebtn{border:1px solid var(--line-2);background:var(--panel);color:var(--text);border-radius:10px;padding:.42rem .7rem;font-size:.8rem;font-weight:700;cursor:pointer;white-space:nowrap}
+.pf-morebtn.act{border-color:#34d39988;color:#6ee7b7}.pf-morebtn b{font-weight:800}
+.sync-mini{display:none}
+.ol-set>summary{cursor:pointer;font-weight:800;font-size:.85rem;padding:.5rem .7rem;border:1px solid var(--line-2);border-radius:12px;background:var(--panel-2);list-style:none}.ol-set>summary::-webkit-details-marker{display:none}.ol-set[open]>summary{margin-bottom:.5rem}.ol-set>summary span{font-weight:400;margin-left:.3rem}
+body.hdr-min #hdrGate{display:none}
+@media (max-width:700px){
+  body.hdr-min #hdrTools{display:none}
+  body.hdr-min .sync-mini{display:inline-grid;place-items:center;width:34px;height:34px;padding:0;border-radius:10px;border:1px solid var(--line-2);background:var(--panel);color:var(--text);font-size:1rem;flex:0 0 auto}
+  .row:has(>#sportPills){min-width:0;max-width:100%;flex-wrap:wrap}
+  #sportPills{max-width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-left:0!important;width:100%;gap:.35rem}
+  #sportPills>button{flex:0 0 auto;padding:.38rem .7rem;font-size:.85rem}
+  #statusText{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62vw}
+  .pf-head>div>p{display:none}
+  #view-outliers .card>.row.between .note{display:none}
+  .pf-head{align-items:center}.pf-actions button{padding:.35rem .6rem;font-size:.78rem}
+  .pf-bar{gap:.35rem}.pf-search{flex-basis:100%}
+  .pf-bar>select{flex:1 1 40%;min-width:0}.pf-bar>.pf-view{flex:0 0 auto}.pf-morebtn{flex:1 1 auto}
+}
 .pf-bar select{background:var(--panel);border:1px solid var(--line-2);border-radius:10px;color:var(--text);padding:.42rem .6rem;font-size:.8rem}
 .pf-search{flex:1 1 220px;display:flex;align-items:center;gap:.4rem;background:var(--panel);border:1px solid var(--line-2);border-radius:10px;padding:0 .6rem}.pf-search input{flex:1;background:none;border:0;color:var(--text);padding:.45rem 0;font-size:.85rem;outline:none}
 .pf-tog{display:inline-flex;align-items:center;gap:.35rem;font-size:.78rem;padding:.38rem .6rem;border:1px solid var(--line-2);border-radius:999px;cursor:pointer;user-select:none}.pf-tog{white-space:nowrap;align-self:center;margin:0;line-height:1.2}.pf-tog input{margin:0;width:15px;height:15px;min-height:0;padding:0}@media (max-width:600px){.pf-bar select{flex:1 1 40%}}.pf-tog:has(input:checked){border-color:#facc15;background:rgba(250,204,21,.1);color:#fde68a}
@@ -917,9 +937,10 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
           <button type="button" data-sport="CBB">🎓 NCAAB</button>
           <button type="button" data-sport="SOC">⚽ Soccer</button>
           <select id="socLeague" aria-label="Soccer league" class="hidden"></select>
+          <button type="button" id="syncMini" class="sync-mini" title="Refresh schedule &amp; rosters" aria-label="Refresh schedule and rosters">↻</button>
         </div>
       </div>
-      <div class="row">
+      <div class="row" id="hdrTools">
         <label class="xs muted" for="simCount">Sims</label>
         <select id="simCount" class="mono">
           <option value="10000">10,000</option>
@@ -935,7 +956,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       </div>
     </div>
 
-    <div class="inset row between xs">
+    <div class="inset row between xs" id="hdrGate">
       <div class="row">
         <span class="b muted">ROSTER GATE</span>
         <span id="gateBadge" class="badge mono">—</span>
@@ -959,7 +980,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <button type="button" data-view="ue">📉 UnderEdge</button>
       <span class="nav-sep" aria-hidden="true"></span>
       <button type="button" data-view="props" data-needs-props>🎯 Prop Finder</button>
-      <button type="button" data-view="outliers">🔥 Prop Outliers</button>
+      <button type="button" data-view="outliers" class="hidden" data-merged>🔥 Prop Outliers</button><!-- owner, Dec 4 2026: Prop Outliers lives inside Prop Finder (🔥 Outliers sub-tab); the hidden button keeps the view switch working -->
       <!-- 🧩 Parlay Builder: taken off the tab bar (owner, Nov 2026: lines weren't loading, not used; revisit later). Code + #view-analyzer kept. -->
       <button type="button" data-view="testing">🧪 Player Lab</button>
     </div>
@@ -1123,7 +1144,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         </div>
         <div class="pf-actions"><button type="button" id="pfAutoBtn" class="btn-soft">↻ Refresh book lines</button><button type="button" id="csvBtn" class="btn-soft">⬇ CSV</button></div>
       </div>
-      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">🎯 Props</button><button type="button" role="tab" data-pfsub="strong">🚀 Strongest</button><button type="button" role="tab" data-pfsub="stacked">🧪 Stacked</button><button type="button" role="tab" data-pfsub="pieces">🧱 Parlay Pieces</button><button type="button" role="tab" data-pfsub="dvp">🛡️ Defense vs Position</button></div>
+      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">🎯 Props</button><button type="button" role="tab" data-pfsub="strong">🚀 Strongest</button><button type="button" role="tab" data-pfsub="stacked">🧪 Stacked</button><button type="button" role="tab" data-pfsub="pieces">🧱 Parlay Pieces</button><button type="button" role="tab" data-pfsub="outliers">🔥 Outliers</button><button type="button" role="tab" data-pfsub="dvp">🛡️ Defense vs Position</button></div>
       <div id="pfStrongBar" class="pf-strongbar hidden"><span>🚀 Players the model projects well past tonight's Vegas line, every stat, all games.</span>
         <span class="seg lb-seg"><button type="button" data-lbview="board">🏆 Leaderboard</button><button type="button" data-lbview="cards">🃏 Cards</button></span>
         <label id="pfLbNL">Show <select id="pfLbN"><option value="10">top 10</option><option value="15">top 15</option></select> per stat</label>
@@ -1144,6 +1165,9 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         <select id="pfGame" aria-label="Game"></select>
         <select id="pfSort" aria-label="Sort by"><option value="ev">Sort: best EV</option><option value="model">Sort: model %</option><option value="fair">Sort: books' fair %</option><option value="units">Sort: units</option><option value="hit">Sort: hit rate L10</option><option value="real">Sort: real %</option></select>
         <select id="pfSide" aria-label="Show"><option value="all">Overs &amp; unders</option><option value="O">Overs only</option><option value="U">Unders only</option></select>
+        <div class="pf-view" role="group" aria-label="Layout"><button type="button" data-pfview="cards">Cards</button><button type="button" data-pfview="table">Table</button></div>
+        <button type="button" id="pfMoreBtn" class="pf-morebtn" aria-expanded="false">⚙︎ Filters<b id="pfMoreN"></b></button>
+        <div class="pf-more hidden" id="pfMore">
         <label class="pf-tog"><input type="checkbox" id="pfPriced"><span>Priced only</span></label>
         <label class="pf-tog" title="Only the most likely prop to hit in each category (points, rebounds…) for every game"><input type="checkbox" id="pfBestOnly"><span>🔥 Best per game</span></label>
         <label class="pf-tog" title="The 10 best props in each category (points, rebounds, passing yards…) across the whole slate, ranked by the Sort choice"><input type="checkbox" id="pfTop10"><span>🏆 Top 10 per stat</span></label>
@@ -1152,7 +1176,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         <label class="pf-num">Min games<input id="pfMinGames" type="number" min="0" step="1" class="mono" placeholder="0"></label>
         <select id="pfMinUnits" aria-label="Min units" title="Units = fractional Kelly on the lower of the model's % and the books' no-vig %"><option value="0">Units: any</option><option value="0.25">0.25u+</option><option value="0.5">0.5u+</option><option value="1">1u+</option><option value="1.5">1.5u+</option><option value="2">2u</option></select>
         <label class="pf-num">Odds<input id="pfMinOdds" type="number" step="10" class="mono" placeholder="min"><span>to</span><input id="pfMaxOdds" type="number" step="10" class="mono" placeholder="max"></label>
-        <div class="pf-view" role="group" aria-label="Layout"><button type="button" data-pfview="cards">Cards</button><button type="button" data-pfview="table">Table</button></div>
+        </div>
       </div>
       <select id="pfMarket" class="hidden" aria-hidden="true"></select>
       <div class="pf-chips" id="pfChips"></div>
@@ -1191,6 +1215,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 
   <!-- ===================== PROP OUTLIERS ===================== -->
   <section id="view-outliers" class="stack hidden">
+    <div class="pf-sub pf-sub-ol" role="tablist" aria-label="Prop Finder sections"></div>
     <div class="card stack">
       <div class="row between">
         <div>
@@ -1204,6 +1229,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         <button type="button" data-oltab="NBA">🏀 NBA <span class="xs muted" data-olcount="NBA"></span></button>
         <select id="olSocLeague" aria-label="Soccer league" class="hidden" disabled></select>
       </nav>
+      <details class="ol-set" id="olSet"><summary>⚙︎ Filters &amp; settings <span class="xs muted">odds range, min EV, hit rate, books, market, sort, search</span></summary>
       <div class="inset grid g4 xs">
         <div><label class="muted" for="olKey">The Odds API key</label><input id="olKey" type="password" autocomplete="off" placeholder="paste key" style="width:100%">
           <div class="note" id="olKeyNote">Free key at the-odds-api.com. It's stored only in this browser.</div></div>
@@ -1237,6 +1263,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
           <div><label class="muted" for="olSearch">Search</label><input id="olSearch" type="text" placeholder="Player or team" style="width:100%"></div>
         </div>
       </div>
+      </details>
       <div class="note" id="olCost"></div>
       <div class="ol-bookbar"><span class="xs muted">Bet at:</span><div class="ol-books" id="olBookChips"></div></div>
       <div class="xs" id="olStatus"></div>
@@ -3935,7 +3962,7 @@ function setStatus(t) { $('statusText').textContent = t; }
 function renderChrome() {
   document.querySelectorAll('#sportPills button').forEach(b => b.classList.toggle('pill-on', b.dataset.sport === APP.sport || (b.dataset.sport === 'SOC' && isSoc(APP.sport))));
   $('socLeague').classList.toggle('hidden', !isSoc(APP.sport)); if (isSoc(APP.sport)) $('socLeague').value = APP.sport;
-  document.querySelectorAll('#viewNav button').forEach(b => b.classList.toggle('on', b.dataset.view === APP.view));
+  document.querySelectorAll('#viewNav button').forEach(b => b.classList.toggle('on', b.dataset.view === APP.view || (b.dataset.view === 'props' && APP.view === 'outliers')));   // Outliers is a Prop Finder sub-tab
   { const wp = $('slateWx'); if (wp) wp.classList.toggle('hidden', !['NFL', 'CFB'].includes(APP.sport)); }
   { const sp = $('slateSched'); if (sp) { sp.classList.toggle('hidden', APP.sport !== 'NBA'); if (APP.sport === 'NBA' && APP.view === 'slate' && sp.open && !SC.data && !SC.busy) openSched(); } }
   { // a page under More: light up the More button and show that page's name on it; keep the active tab in view on narrow screens
@@ -3950,7 +3977,8 @@ function renderChrome() {
   const props = SPORTS[APP.sport].props;
   document.querySelectorAll('[data-needs-props]').forEach(b => b.classList.toggle('hidden', !props));
   $('tdTabBtn').textContent = { NBA: '20+ points', NHL: 'Anytime goal',}[APP.sport] || 'Anytime TD';
-  $('tickerCard').classList.toggle('hidden', APP.view !== 'sim');   // the game strip belongs to the Simulator only (owner, Nov 2026)
+  $('tickerCard').classList.toggle('hidden', APP.view !== 'sim');
+  document.body.classList.toggle('hdr-min', APP.view !== 'sim');   // roster gate + sim settings belong to the Simulator (owner, Dec 4 2026: more compact)   // the game strip belongs to the Simulator only (owner, Nov 2026)
   for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'tracker', 'audit', 'intl', 'coach', 'alerts', 'arb', 'trap', 'ue']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
   $('td30TabBtn').classList.toggle('hidden', APP.sport !== 'NBA');
   if (APP.tab === 'td30' && APP.sport !== 'NBA') APP.tab = 'summary';
@@ -5875,7 +5903,7 @@ function pfSubPaint() {
   $('pfStackBar').classList.toggle('hidden', sub !== 'stacked');
   $('pfPiecesBar').classList.toggle('hidden', sub !== 'pieces');
   for (const id of ['pfBestOnly', 'pfTop10']) $(id)?.closest('label')?.classList.toggle('hidden', sub === 'strong' || sub === 'pieces' || sub === 'stacked');   // not used on the Strongest tab
-  document.querySelectorAll('[data-pfsub]').forEach(b => { b.classList.toggle('on', b.dataset.pfsub === sub); b.setAttribute('aria-selected', String(b.dataset.pfsub === sub)); });
+  document.querySelectorAll('#view-props [data-pfsub]').forEach(b => { b.classList.toggle('on', b.dataset.pfsub === sub); b.setAttribute('aria-selected', String(b.dataset.pfsub === sub)); });
   $('dvpWrap').classList.toggle('hidden', sub !== 'dvp'); document.querySelector('.pf-main').classList.toggle('hidden', sub === 'dvp');
 }
 // Prop Finder redraws (lines arriving, lineup checks, the 1-min price watch) used to rebuild the whole list every time:
@@ -5939,6 +5967,8 @@ function renderPropFinder(now = true) {   // user actions draw at once; backgrou
   for (const r of all) { const L = lean(r); leanOf.set(r.id, L); if (!eligible(r)) continue; const k = `${r.game}|${r.market}`, cur = bestBy.get(k); if (!cur || L.p > leanOf.get(cur.id).p) bestBy.set(k, r); }
   PF_HL = { best: new Set([...bestBy.values()].map(r => r.id)), lean: leanOf };
   $('pfBestOnly').checked = Boolean(STORE.pf.best);
+  { const f = STORE.pf, n = [$('pfPriced').checked, f.best, f.top10, (f.hitWin || 'L10') !== 'L10', +f.minHit > 0, +f.minGames > 0, +f.minUnits > 0, f.minOdds != null && f.minOdds !== '', f.maxOdds != null && f.maxOdds !== ''].filter(Boolean).length;
+    $('pfMoreN').textContent = n ? ` · ${n}` : ''; $('pfMoreBtn').classList.toggle('act', n > 0); }
   let rows = all.filter(r => (!STORE.pf.best || STORE.pf.sub === 'strong' || PF_HL.best.has(r.id)) && (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) &&
     (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)) && (!$('pfPriced').checked || propEval(r).priced) &&
     (STORE.pf.side === 'all' || lean(r).side === STORE.pf.side) && pfHitOK(r, lean(r).side) && pfOddsOK(r, lean(r).side) && (!STORE.pf.minUnits || (pfUnits(r, lean(r)) ?? 0) >= STORE.pf.minUnits))
@@ -15630,8 +15660,18 @@ function bind() {
   $('stMinN').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), stMinN: +e.target.value }; save(); renderPropFinder(); });
   $('pfLbN').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), lbN: +e.target.value }; save(); renderPropFinder(); });
   $('pfBody').addEventListener('click', e => { const b = e.target.closest('[data-lbfind]'); if (!b) return; STORE.pf = { ...(STORE.pf || {}), sub: 'props' }; save(); pfSubPaint(); $('pfSearch').value = b.dataset.lbfind; renderPropFinder(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  $('pfMoreBtn').addEventListener('click', () => { const m = $('pfMore'), open = m.classList.toggle('hidden') === false; $('pfMoreBtn').setAttribute('aria-expanded', String(open)); });
+  $('syncMini').addEventListener('click', () => $('syncBtn').click());
+  if (innerWidth > 700) $('olSet').open = true;   // phones start folded (owner, Dec 4 2026: more compact)
   $('pfStrongUnder').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), strongUnder: e.target.checked }; save(); renderPropFinder(); });
-  document.querySelector('.pf-sub').addEventListener('click', e => { const b = e.target.closest('[data-pfsub]'); if (!b) return; STORE.pf = { ...(STORE.pf || {}), sub: b.dataset.pfsub }; save(); pfSubPaint(); if (b.dataset.pfsub === 'dvp') openDvp(); else renderPropFinder(); });
+  { // 🔥 Outliers = Prop Outliers' own page, shown under Prop Finder's sub-tab strip (same buttons, Outliers lit)
+    const ol = document.querySelector('.pf-sub-ol'); ol.innerHTML = document.querySelector('#view-props .pf-sub').innerHTML;
+    ol.querySelectorAll('[data-pfsub]').forEach(b => { const on = b.dataset.pfsub === 'outliers'; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+    ol.addEventListener('click', e => { const b = e.target.closest('[data-pfsub]'); if (!b || b.dataset.pfsub === 'outliers') return;
+      STORE.pf = { ...(STORE.pf || {}), sub: b.dataset.pfsub }; save(); document.querySelector('#viewNav [data-view="props"]').click(); }); }
+  document.querySelector('#view-props .pf-sub').addEventListener('click', e => { const b = e.target.closest('[data-pfsub]'); if (!b) return;
+    if (b.dataset.pfsub === 'outliers') { document.querySelector('#viewNav [data-view="outliers"]').click(); return; }
+    STORE.pf = { ...(STORE.pf || {}), sub: b.dataset.pfsub }; save(); pfSubPaint(); if (b.dataset.pfsub === 'dvp') openDvp(); else renderPropFinder(); });
   $('pbWrap').addEventListener('click', pbClick); $('pbWrap').addEventListener('change', pbChange);
   for (const [id, k] of [['ppLo', 'lo'], ['ppHi', 'hi'], ['ppMinCush', 'minCush'], ['ppMinHit', 'minHit'], ['ppSort', 'sort']])
     $(id).addEventListener('change', e => { ppOpts()[k] = k === 'sort' ? e.target.value : +e.target.value; save(); renderPropFinder(); });
