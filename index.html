@@ -502,6 +502,7 @@
 .pf-morebtn{border:1px solid var(--line-2);background:var(--panel);color:var(--text);border-radius:10px;padding:.42rem .7rem;font-size:.8rem;font-weight:700;cursor:pointer;white-space:nowrap}
 .pf-morebtn.act{border-color:#34d39988;color:#6ee7b7}.pf-morebtn b{font-weight:800}
 .sync-mini{display:none}
+.hw>summary{cursor:pointer;list-style:none}.hw>summary::-webkit-details-marker{display:none}.hw-t{width:100%;border-collapse:collapse;margin:.35rem 0}.hw-t th,.hw-t td{padding:.3rem .45rem;text-align:right;border-bottom:1px solid var(--line)}.hw-t th:first-child,.hw-t td:first-child{text-align:left}
 .ol-set>summary{cursor:pointer;font-weight:800;font-size:.85rem;padding:.5rem .7rem;border:1px solid var(--line-2);border-radius:12px;background:var(--panel-2);list-style:none}.ol-set>summary::-webkit-details-marker{display:none}.ol-set[open]>summary{margin-bottom:.5rem}.ol-set>summary span{font-weight:400;margin-left:.3rem}
 body.hdr-min #hdrGate{display:none}
 @media (max-width:700px){
@@ -1449,6 +1450,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         <div class="xs muted" style="align-self:end">Games are graded automatically about 3 hours after they start, while the app is open.</div>
       </div>
       <div class="xs" id="rcStatus"></div>
+      <div id="honWkCard"></div>
       <div id="rcBody" class="stack"></div>
     </div>
       <div class="card stack" id="ttCard"><h2 class="sm xb">🎯 Totals check (NBA · NFL)</h2><div id="ttBody" class="stack"></div></div>
@@ -4408,6 +4410,14 @@ function trueP(sport, side, p) { const c = trueCal(sport)?.[side]; return c ? { 
    binary props (anytime TD, 20+ pts…). The raw % is logged as `pr`, and fits use `pr ?? p`, so it never feeds on itself.
    ===================================================================== */
 const HON = { on: true, props: false, memo: null, at: 0 };
+// Lighter reset (owner, Dec 4 2026 14:35: "a lot less signals … a lighter reset of the previous method"): game lines use
+// the fitted re-map at HON_STRENGTH of its full pull, measured in log-odds: a' = s·a, k' = 1 − s·(1 − k). 1 = full honest
+// (this morning), 0 = the old raw model. 0.5 = halfway: a raw 65% NBA spread side reads 61% (full: 57%, raw: 65%).
+const HON_STRENGTH = 0.5;
+// Weekly schedule (owner: "keep backtesting weekly … run the backtest to rework formulas"): the re-map table is refit once
+// a week (Mondays, or 7 days after the last fit) and frozen in between (`STORE.honWk`), so numbers don't drift day to day.
+// Each refit first grades the week just played with the table that was live during it (out of sample) → `STORE.honHist`.
+const HON_WEEK_MS = 7 * 864e5, HON_MIN_GRADED = 300;
 const HON_DAYS = 45, HON_HALF = 14, HON_N0 = { root: 300, parent: 200, mkt: 150 }, HON_KMIN = 0.1, HON_AMAX = 0.5;
 const HON_DEFAULT = {   // fitted on the owner's log, Dec 4 2026 (11–14k graded, Nov 18 – Dec 3)
   'game': { a: 0.034, k: 0.613 },
@@ -4472,11 +4482,32 @@ function honFit(xs, prior, n0) {
 const honKey = (sp, kind, lab) => [kind, `${sp}|${kind}`, `${sp}|${kind}|${lab}`];
 function honTable(force = false) {
   if (!force && HON.memo && Date.now() - HON.at < 120e3) return HON.memo;
-  const now = Date.now(), cut = now - HON_DAYS * 864e5, B = new Map();
+  const wk = STORE.honWk;
+  if (!force && wk?.T && Date.now() - wk.at < HON_WEEK_MS && !(honMonday() && wk.at < honMonday())) { HON.memo = wk.T; HON.at = Date.now(); return wk.T; }
+  const graded = PRED.list.filter(r => r.y === 0 || r.y === 1).length;
+  if (graded < HON_MIN_GRADED) { HON.memo = wk?.T || honFitTable(Date.now()); HON.at = Date.now(); return HON.memo; }   // log not loaded yet: don't freeze
+  return honWeekly();
+}
+// the latest Monday 6 AM Eastern (the weekly refit time)
+function honMonday() { const et = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' })), off = Date.now() - et.getTime();
+  const d = new Date(et); d.setHours(6, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); if (d > et) d.setDate(d.getDate() - 7); return d.getTime() + off; }
+// The weekly job: grade the past 7 days with the table that was live (or, first time, one fit only on games before them),
+// then refit on everything up to now and freeze it for the next week.
+function honWeekly() {
+  const now = Date.now(), from = now - HON_WEEK_MS;
+  const before = STORE.honWk?.T || honFitTable(from);
+  const rep = honBacktest(from, now, before);
+  const T = honFitTable(now);
+  STORE.honWk = { at: now, T }; (STORE.honHist ||= []).unshift({ at: now, from, ...rep }); STORE.honHist.length = Math.min(STORE.honHist.length, 26); save();
+  HON.memo = T; HON.at = now;   // new sims pick it up as they're rebuilt
+  return T;
+}
+function honFitTable(until) {
+  const now = until, cut = now - HON_DAYS * 864e5, B = new Map();
   for (const r of PRED.list) {
     if (!(r.y === 0 || r.y === 1) || !['game', 'ou', 'yes'].includes(r.kind)) continue;
     if (r.kind === 'game' && (r.pd != null || r.mkt === 'ml' && SPORTS[r.sport]?.draws)) continue;   // 3-way soccer moneylines stay raw
-    const t = Date.parse(r.start); if (!(t >= cut)) continue;
+    const t = Date.parse(r.start); if (!(t >= cut && t < now)) continue;
     const x = { z: honLogit(r.pr ?? r.p), y: r.y, w: Math.pow(0.5, Math.max(0, now - t) / (HON_HALF * 864e5)) };
     for (const k of honKey(r.sport, r.kind, r.lab)) { if (!B.has(k)) B.set(k, []); B.get(k).push(x); }
   }
@@ -4487,14 +4518,58 @@ function honTable(force = false) {
     const prior = HON_DEFAULT[key] || (parent && T[parent]) || id, xs = B.get(key);
     T[key] = xs?.length ? honFit(xs, prior, lv === 1 ? HON_N0.root : lv === 2 ? HON_N0.parent : HON_N0.mkt) : (HON_DEFAULT[key] || (parent && T[parent]) || null);
   }
-  HON.memo = T; HON.at = now;
   return T;
 }
-function honCal(sp, kind, lab) { const T = honTable(); return T[`${sp}|${kind}|${lab}`] || T[`${sp}|${kind}`] || null; }
+function honCal(sp, kind, lab, T = honTable()) { return T[`${sp}|${kind}|${lab}`] || T[`${sp}|${kind}`] || null; }
+const honMap = (c, p, st) => c ? honSig(st * c.a + (1 - st * (1 - c.k)) * honLogit(p)) : p;
 function honP(sp, kind, lab, p) {
   if (!HON.on || !Number.isFinite(p)) return p;
-  const c = honCal(sp, kind, lab);
-  return c ? honSig(c.a + c.k * honLogit(p)) : p;
+  return honMap(honCal(sp, kind, lab), p, HON_STRENGTH);
+}
+// 📅 Weekly backtest: game lines graded in [from, to), each scored three ways from the logged RAW model % with the table
+// `T`: raw (no re-map), light (HON_STRENGTH, what the site uses now) and full (this morning's). Results only, never lines
+// as an input; the book's no-vig % and price are used only to count "edge bets" (+3 pts over the books on the model's
+// own side) and their profit. Props are shown raw (their lines stay the model's own %).
+function honBacktest(from, to, T) {
+  const V = { raw: 0, light: HON_STRENGTH, full: 1 }, out = { n: 0, v: {}, props: null, bySport: {} };
+  for (const k in V) out.v[k] = { br: 0, bets: 0, w: 0, u: 0, lean: 0, leanW: 0 };
+  for (const r of PRED.list) {
+    if (!(r.y === 0 || r.y === 1)) continue;
+    const t = Date.parse(r.start); if (!(t >= from && t < to)) continue;
+    if (r.kind === 'game' && r.pd == null && !SPORTS[r.sport]?.draws) {
+      out.n++; out.bySport[r.sport] = (out.bySport[r.sport] || 0) + 1;
+      const raw = r.pr ?? r.p, c = honCal(r.sport, 'game', r.lab, T);
+      for (const [k, st] of Object.entries(V)) {
+        const q = st ? honMap(c, raw, st) : raw, o = out.v[k];
+        o.br += (q - r.y) ** 2;
+        if (Math.max(q, 1 - q) >= 0.58) { o.lean++; if ((q >= 0.5) === (r.y === 1)) o.leanW++; }
+        for (const [p, nv, price, win] of [[q, r.pm, r.oA, r.y === 1], [1 - q, r.pm == null ? null : 1 - r.pm, r.oB, r.y === 0]]) {
+          if (nv == null || !price || p < 0.5 || p - nv < 0.03) continue;
+          o.bets++; if (win) { o.w++; o.u += payout(price); } else o.u -= 1;
+        }
+      }
+    } else if (r.kind === 'ou') {
+      const q = r.pr ?? r.p, P = out.props ||= { n: 0, lean: 0, leanW: 0 }; P.n++;
+      if (Math.max(q, 1 - q) >= 0.58) { P.lean++; if ((q >= 0.5) === (r.y === 1)) P.leanW++; }
+    }
+  }
+  for (const o of Object.values(out.v)) { o.br = out.n ? +(o.br / out.n).toFixed(4) : null; o.u = +o.u.toFixed(2); }
+  return out;
+}
+function honWkHtml() {
+  const H = STORE.honHist || [], wk = STORE.honWk, f = x => x == null ? '—' : x;
+  const next = wk ? Math.max(honMonday() + HON_WEEK_MS, 0) : null;
+  const row = (lab, o, n) => `<tr><td>${lab}</td><td class="mono">${f(o.br)}</td><td class="mono">${o.lean} · ${o.lean ? Math.round(o.leanW / o.lean * 100) + '%' : '—'}</td>
+    <td class="mono">${o.bets}</td><td class="mono">${o.bets ? `${o.w}-${o.bets - o.w}` : '—'}</td><td class="mono ${o.u > 0 ? 'green' : o.u < 0 ? 'rose' : ''}">${o.bets ? (o.u > 0 ? '+' : '') + o.u + 'u · ' + (o.u / o.bets * 100).toFixed(1) + '%' : '—'}</td></tr>`;
+  const last = H[0];
+  return `<details class="inset hw" ${H.length ? 'open' : ''}><summary class="row between"><b class="sm">📅 Weekly backtest &amp; re-fit</b><span class="xs muted">${wk ? `last fit ${new Date(wk.at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} · next ${new Date(next).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} 6 AM ET` : 'not run yet'}</span></summary>
+    <p class="xs muted" style="margin:.4rem 0">Every Monday the app grades the week just played with the formulas that were live during it, then re-fits them on the last ${HON_DAYS} days of results and holds them for the next 7 days. Game lines use the re-map at ${Math.round(HON_STRENGTH * 100)}% strength (light); <b>raw</b> = the model with no re-map, <b>full</b> = this morning's version. Edge bets = the model's side is 3+ pts over the books' no-vig %.</p>
+    ${last ? `<div class="xs muted">Week of ${new Date(last.from).toLocaleDateString([], { month: 'short', day: 'numeric' })} – ${new Date(last.at).toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${last.n} graded game lines (${Object.entries(last.bySport).map(([k, v]) => `${k} ${v}`).join(', ')})</div>
+    <div class="tblwrap"><table class="xs hw-t"><thead><tr><th></th><th>Brier ↓</th><th>58%+ leans · hit</th><th>Edge bets</th><th>W-L</th><th>Profit</th></tr></thead><tbody>
+    ${row('Raw', last.v.raw)}${row('<b>Light (live)</b>', last.v.light)}${row('Full', last.v.full)}</tbody></table></div>
+    ${last.props ? `<div class="xs">Player props (model's own %): ${last.props.lean} leans at 58%+ hit <b>${last.props.lean ? Math.round(last.props.leanW / last.props.lean * 100) : 0}%</b> of ${last.props.n} graded.</div>` : ''}
+    ${H.length > 1 ? `<div class="xs muted" style="margin-top:.3rem">Earlier weeks (light): ${H.slice(1, 8).map(h => `${new Date(h.from).toLocaleDateString([], { month: 'numeric', day: 'numeric' })} ${h.v.light.bets ? `${h.v.light.w}-${h.v.light.bets - h.v.light.w} ${h.v.light.u > 0 ? '+' : ''}${h.v.light.u}u` : '—'}`).join(' · ')}</div>` : ''}` : '<div class="xs muted">The first report appears after the first weekly run.</div>'}
+    <div style="margin-top:.4rem"><button type="button" id="honRunBtn" class="btn-soft">Run backtest &amp; re-fit now</button></div></details>`;
 }
 // game markets in a fresh sim: the raw % stays in sim.raw (logged as `pr`)
 function honestSim(res) {
@@ -14746,6 +14821,7 @@ function renderTT() {
 }
 function renderReport() {
   if (!$('rcBody')) return;
+  try { $('honWkCard').innerHTML = honWkHtml(); } catch (e) { $('honWkCard').innerHTML = ''; }
   const o = STORE.rc;
   $('rcSport').value = o.sport; $('rcDays').value = String(o.days); $('rcEdge').value = o.edge;
   $('rcGradeBtn').disabled = GR.busy;
@@ -15665,6 +15741,9 @@ function bind() {
   $('stMinN').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), stMinN: +e.target.value }; save(); renderPropFinder(); });
   $('pfLbN').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), lbN: +e.target.value }; save(); renderPropFinder(); });
   $('pfBody').addEventListener('click', e => { const b = e.target.closest('[data-lbfind]'); if (!b) return; STORE.pf = { ...(STORE.pf || {}), sub: 'props' }; save(); pfSubPaint(); $('pfSearch').value = b.dataset.lbfind; renderPropFinder(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+  $('honWkCard').addEventListener('click', e => { if (!e.target.closest('#honRunBtn')) return;
+    if (PRED.list.filter(r => r.y === 0 || r.y === 1).length < HON_MIN_GRADED) { e.target.textContent = 'Not enough graded results yet'; return; }
+    honWeekly(); renderReport(); refreshAllSims?.(); });
   $('pfMoreBtn').addEventListener('click', () => { const m = $('pfMore'), open = m.classList.toggle('hidden') === false; $('pfMoreBtn').setAttribute('aria-expanded', String(open)); });
   $('syncMini').addEventListener('click', () => $('syncBtn').click());
   if (innerWidth > 700) $('olSet').open = true;   // phones start folded (owner, Dec 4 2026: more compact)
