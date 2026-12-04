@@ -8070,6 +8070,8 @@ function renderTrap() {
 const UE_CFG = {
   FIBA: { label: 'EuroLeague', icon: '🇪🇺', min: 40, per: 4, plen: 10, ot: 5, inf: [7, 11], blowHome: 18, blowRoad: 20, dead: 4, deadQ4: false, buf: 5.0, sdK: 2.9, K: 10, last: 10 },
   NCAA: { label: 'NCAA', icon: '🎓', min: 40, per: 2, plen: 20, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 3.0, K: 10, last: 8 },
+  // women's college (owner, Dec 3 2026): 4 × 10-min quarters; same college rules as the men (tier rule, home/road blowout, deadlock)
+  WNCAA: { label: 'NCAA W', icon: '🎓', min: 40, per: 4, plen: 10, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 2.9, K: 10, last: 10 },
   NBA:  { label: 'NBA', icon: '🏀', min: 48, per: 4, plen: 12, ot: 5, inf: [11, 16], blowHT: 20, blow4: 18, dead: 8, deadQ4: true, buf: 6.5, sdK: 3.1, K: 12, last: 12 }
 };
 // owner's rules after the Dec 3 2026 review: blowouts need 18+ when the HOME team leads, 20+ when the ROAD team leads
@@ -8080,7 +8082,7 @@ const UE_HIGH_MAJOR = new Set(['2', '4', '7', '8', '23']);
 const UE_LAST_UP = 0.06, UE_TAKE = 0.57, UE_WATCH = 0.54, UE_TRAP_CAP = 0.539, UE_POLL_S = 10, UE_EURO_MS = 120e3;
 // live totals from The Odds API: totals only, the 10 usual books (= 1 credit per league per pull), one shared pull every
 // UE_ODDS_S for everyone (server cache), only for leagues with a game live or about to start, never while the tab is hidden
-const UE_ODDS_S = 120, UE_ODDS_KEY = { NBA: 'basketball_nba', NCAA: 'basketball_ncaab', FIBA: 'basketball_euroleague' };
+const UE_ODDS_S = 120, UE_ODDS_KEY = { NBA: 'basketball_nba', NCAA: 'basketball_ncaab', WNCAA: 'basketball_wncaab', FIBA: 'basketball_euroleague' };
 const UE = { games: [], euro: { games: [], t: 0, err: '', league: null }, err: '', busy: false, next: 0, timer: null, tick: null, prev: {}, open: null, sim: null, pending: false };
 const ueSt = () => {
   const s = (STORE.ue ||= {});
@@ -8117,7 +8119,7 @@ function ueEval(g) {
   // triggers
   const delta = live != null && pre != null ? live - pre : null;
   const homeLeads = (g.hs || 0) > (g.as || 0), leadConf = homeLeads ? g.hc : g.ac;
-  const tier1 = g.lg !== 'NCAA' || g.sim || UE_HIGH_MAJOR.has(String(leadConf));
+  const tier1 = !/NCAA/.test(g.lg) || g.sim || UE_HIGH_MAJOR.has(String(leadConf));
   const band = tier1 ? C.inf : C.infLow;
   if (delta != null && delta >= band[0] && delta <= band[1]) out.trig.push({ k: 'inf', t: `Peak Inflation Fade ${signed(delta)}` });
   const blowThr = g.lg === 'NBA' ? (enter4 ? C.blow4 : C.blowHT) : homeLeads ? C.blowHome : C.blowRoad;
@@ -8169,9 +8171,12 @@ function ueWhy(e) {
 const ueEtDay = (off = 0) => { const d = new Date(Date.now() + off * 864e5); return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(d).replace(/-/g, ''); };
 async function ueEspn(sp, lg) {
   const days = [ueEtDay(0)]; if (new Date().getUTCHours() < 9) days.push(ueEtDay(-1));
-  const res = await Promise.allSettled(days.map(d => fetchJson(`${urlFor(sp, 'scoreboard')}?dates=${d}&limit=400${grp(sp)}`, 12000, 0)));
+  const base = sp === 'WCBB' ? `${ESPN}basketball/womens-college-basketball/scoreboard` : urlFor(sp, 'scoreboard'), g50 = sp === 'WCBB' ? '&groups=50' : grp(sp);
+  const res = await Promise.allSettled(days.map(d => fetchJson(`${base}?dates=${d}&limit=400${g50}`, 12000, 0)));
   const out = [];
+  const seen = new Set();
   for (const r of res) if (r.status === 'fulfilled') for (const ev of r.value.events || []) {
+    if (seen.has(ev.id)) continue; seen.add(ev.id);   // a game can show up in both days' boards
     const c = ev.competitions?.[0]; if (!c) continue;
     const H = (c.competitors || []).find(x => x.homeAway === 'home'), A = (c.competitors || []).find(x => x.homeAway === 'away'); if (!H || !A) continue;
     const st = ev.status || c.status || {}, state = st.type?.state || 'pre';
@@ -8247,7 +8252,7 @@ async function ueOdds() {
     try {
       const list = await olOddsGet(`${UE_ODDS_KEY[lg]}/odds`, { bookmakers: SHARP_SET, markets: 'totals', oddsFormat: 'american' }, UE_ODDS_S);
       for (const g of UE.games.filter(x => x.lg === lg && x.state !== 'post')) {
-        const ev = (list || []).find(e => ueSame(e.home_team, g.hf || g.h) && ueSame(e.away_team, g.af || g.a) && Math.abs(Date.parse(e.commence_time) - Date.parse(g.start)) < 8 * 3600e3);
+        const ev = (Array.isArray(list) ? list : []).find(e => ueSame(e.home_team, g.hf || g.h) && ueSame(e.away_team, g.af || g.a) && Math.abs(Date.parse(e.commence_time) - Date.parse(g.start)) < 8 * 3600e3);
         const T = ev && ueTotals(ev); if (!T) continue;
         if (g.state === 'in') g.liveAuto = T;
         else { const L = ueSt().lines[g.id] ||= {}; if (L.preAuto == null) L.preAuto = T.line; g.pre ??= T.line; }   // the last pre-game number = the pre-game total
@@ -8279,9 +8284,9 @@ async function ueRefresh(force = false) {
   try {
     if (st.mode === 'sim') { ueSimEnsure(); UE.games = UE.sim.games; UE.err = ''; }
     else {
-      const [nba, cbb, eu] = await Promise.allSettled([ueEspn('NBA', 'NBA'), ueEspn('CBB', 'NCAA'), ueEuro(force)]);
-      UE.games = [...(eu.value || []), ...(nba.value || []), ...(cbb.value || [])];
-      UE.err = [nba, cbb].filter(r => r.status === 'rejected').map(r => r.reason?.message).join(' · ');
+      const [nba, cbb, wcbb, eu] = await Promise.allSettled([ueEspn('NBA', 'NBA'), ueEspn('CBB', 'NCAA'), ueEspn('WCBB', 'WNCAA'), ueEuro(force)]);
+      UE.games = [...(eu.value || []), ...(nba.value || []), ...(cbb.value || []), ...(wcbb.value || [])];
+      UE.err = [nba, cbb, wcbb].filter(r => r.status === 'rejected').map(r => r.reason?.message).join(' · ');
       await ueOdds(); ueEuroPre().then(() => APP.view === 'ue' && renderUE()).catch(() => {});
     }
   } catch (e) { UE.err = e.message; }
@@ -8448,7 +8453,7 @@ function renderUE() {
   <div class="ue-top">
     <div class="ue-title-row">
       <div><h2 class="ue-title">📉 UnderEdge <span>Live</span></h2>
-        <div class="ue-subt"><span class="ue-dot ${live ? 'on' : ''}"></span>${live} live · EuroLeague · NCAA · NBA</div></div>
+        <div class="ue-subt"><span class="ue-dot ${live ? 'on' : ''}"></span>${live} live · EuroLeague · NCAA · NCAA W · NBA</div></div>
       <div class="ue-actions">
         <span class="mono ue-cd" id="ueCd">${st.mode === 'sim' ? 'simulating' : `${Math.max(0, Math.ceil((UE.next - Date.now()) / 1000))}s`}</span>
         <button type="button" class="ue-ico" data-ueact="refresh" title="Refresh now" aria-label="Refresh now">↻</button>
@@ -8457,7 +8462,7 @@ function renderUE() {
       </div>
     </div>
     <div class="ue-filters">
-      ${seg('data-uelg', st.lg, [['ALL', 'All'], ['FIBA', 'EuroLeague'], ['NCAA', 'NCAA'], ['NBA', 'NBA']])}
+      ${seg('data-uelg', st.lg, [['ALL', 'All'], ['FIBA', 'EuroLeague'], ['NCAA', 'NCAA'], ['WNCAA', 'NCAA W'], ['NBA', 'NBA']])}
       ${seg('data-ueshow', st.show, [['all', 'All games'], ['take', 'Take now']])}
       <button type="button" class="ue-pill ${st.hideTraps ? 'on' : ''}" data-ueact="traps">Hide traps</button>
     </div>
