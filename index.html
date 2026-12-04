@@ -5285,17 +5285,20 @@ function onWhyClick(e) {
   b.outerHTML = whyBtn(id);
 }
 
-// Prop Finder highlights: tier from the model's chance (and EV when the book is priced), the lower of the two wins
-//   🟢 strong: model ≥ 58% or EV ≥ +8%   🟡 lean: in between   🔴 pass: model < 52% or EV < +3%
+// Prop Finder highlights: tier from the model's honest % alone (owner, Dec 4 2026, after the honest re-map)
+//   🟢 strong: ≥ 56%   🟡 lean: 53–56%   🔴 pass: < 53%   — EV still shows on the card, it just doesn't set the color.
+//   Nov 18–30 NBA props (7,090 graded, honest %): 57.3% / 55.6% / 51.8% hit; the old 58% + EV ≥ 8% rule put 83% in red and
+//   its green / yellow hit less than the red. Binary props (TD, 20+) keep the EV rule below.
 let PF_HL = null;
+const PF_TIER = { strong: 0.56, lean: 0.53 };
 function pfTierRow(r, p, ev) {
   if (!r.binary) return pfTier(p, ev);
   const k = ev == null ? (p >= 0.5 ? 2 : p >= 0.35 ? 1 : 0) : ev >= 0.08 && p >= 0.25 ? 2 : ev >= 0.03 ? 1 : 0;
   return [{ k: 'pass', t: '🔴 Pass' }, { k: 'lean', t: '🟡 Lean' }, { k: 'strong', t: '🟢 Strong' }][k];
 }
 function pfTier(p, ev) {
-  const tp = p >= 0.58 ? 2 : p >= 0.52 ? 1 : 0, te = ev == null ? tp : ev >= 0.08 ? 2 : ev >= 0.03 ? 1 : 0;
-  return [{ k: 'pass', t: '🔴 Pass' }, { k: 'lean', t: '🟡 Lean' }, { k: 'strong', t: '🟢 Strong' }][Math.min(tp, te)];
+  const tp = p >= PF_TIER.strong ? 2 : p >= PF_TIER.lean ? 1 : 0;
+  return [{ k: 'pass', t: '🔴 Pass' }, { k: 'lean', t: '🟡 Lean' }, { k: 'strong', t: '🟢 Strong' }][tp];
 }
 // Prop Finder hit rates: how often the model's side at this line would have won over L5 / L10 / L15 / the season
 const PF_HITC = new Map();
