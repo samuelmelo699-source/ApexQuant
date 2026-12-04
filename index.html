@@ -8466,16 +8466,44 @@ function ueAfterData(quiet = false) {
       if (was && was !== 'TAKE') chime = true;
       if (st.mode !== 'sim' && !st.log.some(x => x.id === e.g.id)) {   // first TAKE NOW per game only, so the record isn't padded
         st.log.push({ id: e.g.id, lg: e.g.lg, m: `${e.g.a} @ ${e.g.h}`, line: e.live, price: e.price, p: +e.p.toFixed(3), trig: e.trig.map(x => x.k).join('+'), at: now, score: e.pts, el: +e.el.toFixed(1), y: null });
-        if (st.log.length > 400) st.log.splice(0, st.log.length - 400);
+        if (st.log.length > 1000) st.log.splice(0, st.log.length - 1000);
+        UE.dirty = true;
       }
     }
-    if (e.g.state === 'post') for (const x of st.log) if (x.id === e.g.id && x.y == null && e.pts > 0) { x.fin = e.pts; x.y = e.pts < x.line ? 1 : e.pts > x.line ? 0 : null; if (e.pts === x.line) x.push = true; }
+    if (e.g.state === 'post') for (const x of st.log) if (x.id === e.g.id && x.y == null && !x.push && e.pts > 0) { x.fin = e.pts; x.y = e.pts < x.line ? 1 : e.pts > x.line ? 0 : null; if (e.pts === x.line) x.push = true; UE.dirty = true; }
   }
   if (chime && st.sound && !quiet) ueChime();
+  ueSync();
   // drop typed lines for games gone 2+ days
   for (const id of Object.keys(st.lines)) if (!UE.games.some(g => g.id === id) && (st.lines[id].t || 0) < now - 2 * 864e5) delete st.lines[id];
   save();
   if (APP.view === 'ue') { if (document.activeElement?.closest?.('#ueWrap input')) UE.pending = true; else renderUE(); }
+}
+// ☁️ the TAKE NOW record lives on the server too, so every device shows the same plays (owner, Dec 4 2026)
+async function ueSync(pull = false) {
+  if (!/^https?:$/.test(location.protocol) || UE.syncing) return;
+  const st = ueSt(), now = Date.now(); UE.syncing = true;
+  try {
+    if (UE.dirty && now - (UE.pushAt || 0) > 20e3) {
+      UE.dirty = false; UE.pushAt = now;
+      await serverJSON('/api/data/ue', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ log: st.log.filter(x => now - x.at < 14 * 864e5) }) }).catch(() => { UE.dirty = true; });
+    }
+    if (pull || now - (UE.pullAt || 0) > 300e3) {
+      UE.pullAt = now;
+      const list = await serverJSON('/api/data/ue').catch(() => null);
+      if (Array.isArray(list)) {
+        let ch = false;
+        for (const r of list) {
+          if (!r?.id) continue;
+          const o = st.log.find(x => x.id === r.id);
+          if (!o) { st.log.push({ ...r }); ch = true; continue; }
+          if (r.at < o.at) { const fin = o.fin ?? r.fin; Object.assign(o, { ...r, fin }); if (fin != null) { o.y = fin < o.line ? 1 : fin > o.line ? 0 : null; o.push = fin === o.line || undefined; } ch = true; }
+          if (o.y == null && r.y != null) { o.y = r.y; o.fin = r.fin; if (r.push) o.push = true; ch = true; }
+        }
+        if (ch) { st.log.sort((a, b) => a.at - b.at); if (st.log.length > 1000) st.log.splice(0, st.log.length - 1000); save(); if (APP.view === 'ue') renderUE(); }
+      }
+    }
+  } finally { UE.syncing = false; }
 }
 function ueChime() {
   try {
@@ -8543,6 +8571,7 @@ function ueSimSpike(id, kind) {
 // ---- page
 function openUE() {
   const st = ueSt();
+  ueSync(true);
   if (!UE.games.length || st.mode === 'sim') ueRefresh(true); else renderUE();
   clearInterval(UE.timer);
   UE.timer = setInterval(() => {

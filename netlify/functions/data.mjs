@@ -5,6 +5,7 @@ import { requirePro } from './_access.mjs';
 //   GET  /api/data/alerts                             latest outlier alerts
 //   GET  /api/data/status                             last run, credits left, settings
 //   POST /api/data/bets   { bets: [{ eventId, sportKey, market, alt, start }] }
+//   GET/POST /api/data/ue                             UnderEdge TAKE NOW record (shared)
 import { store, getJSON, sameSite, json } from './_shared.mjs';
 const etDay = t => Number.isFinite(t) ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t) : null;
 // a graded record wins; otherwise the one logged closest to the start (latest t); grades are never lost
@@ -64,6 +65,32 @@ export default async (req) => {
     const out = [];
     for (const d of days) out.push(...Object.values(await getJSON(st, `preds/${d}`, {})));
     return json(out);
+  }
+  // UnderEdge TAKE NOW record shared by every device (owner, Dec 4 2026: plays were only on the iPad that saw them)
+  //   POST /api/data/ue { log: [...] }   merge by game id: the earliest signal is kept, a grade fills in when it arrives
+  //   GET  /api/data/ue                  every logged play (last 120 days)
+  if (what === 'ue') {
+    if (req.method === 'POST') {
+      if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
+      const body = await req.json().catch(() => ({}));
+      const cur = await getJSON(st, 'ue/log', {}), KEYS = ['id', 'lg', 'm', 'line', 'price', 'p', 'trig', 'at', 'score', 'el', 'y', 'fin', 'push'];
+      let n = 0;
+      for (const r0 of (Array.isArray(body.log) ? body.log : []).slice(0, 500)) {
+        if (!r0 || typeof r0.id !== 'string' || r0.id.length > 80 || !Number.isFinite(r0.at)) continue;
+        const r = Object.fromEntries(KEYS.filter(k => r0[k] !== undefined).map(k => [k, typeof r0[k] === 'string' ? r0[k].slice(0, 120) : r0[k]]));
+        const o = cur[r.id];
+        if (!o) { cur[r.id] = r; n++; continue; }
+        const m = o.at <= r.at ? { ...r, ...o } : { ...o, ...r };
+        if (o.y == null && r.y != null) { m.y = r.y; m.fin = r.fin; if (r.push) m.push = true; }
+        if (JSON.stringify(m) !== JSON.stringify(o)) { cur[r.id] = m; n++; }
+      }
+      if (n) {
+        const keep = Object.values(cur).filter(r => Date.now() - r.at < 120 * 864e5).sort((a, b) => b.at - a.at).slice(0, 3000);
+        await st.setJSON('ue/log', Object.fromEntries(keep.map(r => [r.id, r])));
+      }
+      return json({ ok: true, merged: n });
+    }
+    return json(Object.values(await getJSON(st, 'ue/log', {})));
   }
   if (what === 'lines') return json(await getJSON(st, `lines/${url.searchParams.get('sport')}/${url.searchParams.get('day')}`, []));
   if (what === 'close') return json(await getJSON(st, `close/${url.searchParams.get('event')}`, null));
