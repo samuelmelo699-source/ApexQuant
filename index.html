@@ -837,6 +837,20 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 .acc-feats{margin:0;padding-left:1.1rem;font-size:.85rem;line-height:1.5}
 .acc-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:2200;max-width:min(520px,92vw);padding:.7rem 1rem;border-radius:12px;background:#0f172a;border:1px solid #facc15;color:#f8fafc;font-size:.9rem}
 @media (max-width:560px){.acc-plans{grid-template-columns:1fr}}
+
+/* 🔥 Props & Edges (Slate & Edges) */
+.pe-chips{display:flex;gap:.35rem;overflow-x:auto;padding-bottom:.1rem}
+.pe-chips button{flex:0 0 auto;border:1px solid var(--line,#26324d);background:transparent;color:inherit;border-radius:999px;padding:.3rem .75rem;font-size:.8rem;font-weight:700;cursor:pointer}
+.pe-chips button.on{background:#10b98122;border-color:#10b981;color:#34d399}
+.pe-grp{border:1px solid var(--line,#26324d);border-radius:14px;overflow:hidden;margin-top:.6rem}
+.pe-gh{display:flex;justify-content:space-between;align-items:center;padding:.5rem .8rem;background:#ffffff08;font-weight:800}
+.pe-r{display:grid;grid-template-columns:28px minmax(140px,1.4fr) minmax(120px,1fr) 90px 80px 80px 70px;gap:.5rem;align-items:center;padding:.45rem .8rem;border-top:1px solid #ffffff0d;cursor:pointer;width:100%;background:none;color:inherit;border-left:0;border-right:0;border-bottom:0;text-align:left;font:inherit}
+.pe-r:hover{background:#ffffff08}
+.pe-r em{display:block;font-style:normal;font-size:.72rem;opacity:.65}
+.pe-gap{color:#facc15;font-weight:800}
+.pe-hd{cursor:default;font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;opacity:.55;padding-top:.3rem;padding-bottom:.3rem}
+.pe-hd:hover{background:none}
+@media (max-width:700px){.pe-r{grid-template-columns:20px minmax(0,1fr) auto auto;gap:.45rem;padding:.45rem .6rem}.pe-r .pe-hide{display:none}.pe-hd{display:none}}
 </style>
 </head>
 <body>
@@ -1050,6 +1064,17 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
         </div>
       </div>
       <div id="slateBody"></div>
+    </div>
+    <div class="card stack" id="peCard">
+      <div class="row between" style="flex-wrap:wrap;gap:.5rem">
+        <div>
+          <h2 class="sm xb">🔥 Props &amp; Edges</h2>
+          <p class="note" style="margin:0">Players the model projects furthest past tonight's book line, top of each stat. Tap a row for the full card in Prop Finder.</p>
+        </div>
+        <div class="row" style="gap:.4rem;flex-wrap:wrap"><select id="peN" aria-label="How many per stat"><option value="10">Top 10</option><option value="15">Top 15</option></select><button type="button" id="peLoad" class="btn-soft">↻ Load prop lines</button></div>
+      </div>
+      <div id="peChips" class="pe-chips"></div>
+      <div id="peBody"></div>
     </div>
   </section>
 
@@ -5721,8 +5746,62 @@ function renderSlate() {
             <span class="se-n green b" data-l="EV / $1">$${p.evd.toFixed(3)}</span>
           </button>`; }).join('')}
       </div>`);
+  try { renderPE(); } catch (e) { console.warn('props & edges', e); }
 }
 
+// 🔥 Props & Edges (owner, Dec 4 2026: "players that are killing their projections today"): for each key stat, the players
+// whose projection clears tonight's book line by the most (main line, best price), top 10/15. Binary anytime TD ranks by
+// the model's chance. Same rows as Prop Finder (propFinderRows: steals / blocks hidden), so 0 extra credits; the
+// ↻ button runs Prop Finder's own line load (autoFillLines, shared cache).
+const PE_MKTS = {
+  NBA: [['nba_pts', 'Points'], ['nba_reb', 'Rebounds'], ['nba_ast', 'Assists'], ['nba_3pm', 'Threes'], ['nba_pr', 'Pts + Reb'], ['nba_pa', 'Pts + Ast'], ['nba_ra', 'Reb + Ast'], ['nba_pra', 'Pts + Reb + Ast']],
+  NFL: [['pass_yds', 'Passing yards'], ['pass_td', 'Passing TDs'], ['anytime_td', 'Anytime TD'], ['rec_yds', 'Receiving yards'], ['rec', 'Receptions'], ['rush_yds', 'Rushing yards'], ['rush_rec_yds', 'Rush + Rec yards']],
+};
+const PE = { stat: 'all' };
+function peRows() {
+  const M = PE_MKTS[APP.sport]; if (!M) return null;
+  const now = Date.now(), out = new Map(M.map(([k]) => [k, []]));
+  for (const r of propFinderRows()) {
+    if (!out.has(r.market)) continue;
+    const sim = APP.simCache.get(`${APP.sport}:${r.eventId}`); if (!sim || !(new Date(sim.ev.start).getTime() > now)) continue;
+    if (r.binary) { const o = STORE.tdBook?.[r.id] ?? null; out.get(r.market).push({ r, sim, bin: true, p: r.prob, price: o, score: r.prob }); continue; }
+    const x = propEval(r), bk = x.bk; if (bk?.line == null || !(bk.line > 0)) continue;
+    const gap = (r.mean - bk.line) / bk.line; if (!(gap > 0)) continue;
+    const d = x.p.over + x.p.under;
+    out.get(r.market).push({ r, sim, line: bk.line, gap, p: d > 0 ? x.p.over / d : null, price: bk.over ?? null, score: gap });
+  }
+  for (const v of out.values()) v.sort((a, b) => b.score - a.score);
+  return out;
+}
+function renderPE() {
+  const card = $('peCard'); if (!card) return;
+  const M = PE_MKTS[APP.sport]; card.classList.toggle('hidden', !M); if (!M) return;
+  const n = +(STORE.pe?.n || 10); $('peN').value = String(n);
+  const R = peRows(), total = [...R.values()].reduce((a, v) => a + v.length, 0);
+  if (PE.stat !== 'all' && !R.has(PE.stat)) PE.stat = 'all';
+  $('peChips').innerHTML = [['all', 'All stats'], ...M].map(([k, l]) => `<button type="button" data-pestat="${k}" class="${PE.stat === k ? 'on' : ''}">${esc(l)}${k !== 'all' && R.get(k)?.length ? ` · ${Math.min(n, R.get(k).length)}` : ''}</button>`).join('');
+  if (!total) { $('peBody').innerHTML = `<div class="se-empty">No priced props yet for tonight.<div class="xs muted">Tap ↻ Load prop lines (or open Prop Finder) so tonight's book lines are in; the list fills in by itself.</div></div>`; return; }
+  const hitTxt = x => { if (x.bin) return ''; const h = pfHit(x.r, 'L10', 'O'); return h ? `<span class="${h.rate >= 0.7 ? 'green' : h.rate >= 0.5 ? '' : 'amber'}">${h.hits}/${h.n}</span>` : '—'; };
+  const grp = ([k, l]) => { const rows = (R.get(k) || []).slice(0, n); if (!rows.length) return '';
+    return `<div class="pe-grp"><div class="pe-gh"><span>${esc(l)}</span><span class="xs muted">top ${rows.length}${R.get(k).length > rows.length ? ` of ${R.get(k).length}` : ''}</span></div>
+      <div class="pe-r pe-hd"><span>#</span><span>Player</span><span>Play</span><span class="pe-hide">Model</span><span class="pe-hide">Price</span><span>${rows[0].bin ? 'Chance' : 'vs line'}</span><span class="pe-hide">L10</span></div>
+      ${rows.map((x, i) => `<button type="button" class="pe-r" data-pefind="${esc(x.r.name)}" title="Open in Prop Finder">
+        <span class="mono xs muted">${i + 1}</span>
+        <span><b>${esc(x.r.name)}</b><em>${esc(x.r.team || '')} · ${esc(x.r.game || '')}</em></span>
+        <span>${x.bin ? '<b>Scores a TD</b>' : `<b>Over ${x.line}</b><em>proj <b class="mono">${x.r.mean.toFixed(1)}</b></em>`}</span>
+        <span class="pe-hide mono">${x.p != null ? pct(x.p, 0) : '—'}</span>
+        <span class="pe-hide mono">${x.price != null ? fmtOdds(x.price) : '—'}</span>
+        <span class="${x.bin ? 'green b mono' : 'pe-gap mono'}">${x.bin ? pct(x.p, 0) : '+' + Math.round(x.gap * 100) + '%'}</span>
+        <span class="pe-hide mono xs">${hitTxt(x)}</span></button>`).join('')}</div>`; };
+  $('peBody').innerHTML = (PE.stat === 'all' ? M : M.filter(([k]) => k === PE.stat)).map(grp).join('') || '<div class="se-empty">No priced props in this stat yet.</div>';
+}
+function peInit() {
+  $('peChips').addEventListener('click', e => { const b = e.target.closest('[data-pestat]'); if (!b) return; PE.stat = b.dataset.pestat; renderPE(); });
+  $('peN').addEventListener('change', e => { STORE.pe = { ...(STORE.pe || {}), n: +e.target.value }; save(); renderPE(); });
+  $('peLoad').addEventListener('click', async () => { const b = $('peLoad'); b.disabled = true; b.textContent = 'Loading…'; try { await autoFillLines(APP.sport); } catch {} b.disabled = false; b.textContent = '↻ Load prop lines'; renderPE(); });
+  $('peBody').addEventListener('click', e => { const b = e.target.closest('[data-pefind]'); if (!b) return;
+    STORE.pf = { ...(STORE.pf || {}), sub: 'props' }; APP.view = 'props'; renderChrome(); if ($('pfSearch')) { $('pfSearch').value = b.dataset.pefind; $('pfSearch').dispatchEvent(new Event('input')); } });
+}
 
 // owner, Dec 4 2026: steals / blocks / Stl + Blk are off Prop Finder (all its sub-tabs): books post them at 0.5 with heavy juice
 // (−400…−900), so the 25%+ "Strongest" gaps were mostly those and lost money. They stay in the Simulator, Prop Outliers and grading.
@@ -15331,6 +15410,7 @@ function bind() {
   document.addEventListener('keydown', e => { if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { e.preventDefault(); $('gameSearch').focus(); } });
   $('ticker').addEventListener('click', e => { const b = e.target.closest('[data-ev]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.ev); } });
   $('slateBody').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.open); } });
+  peInit();
   $('slateWxBody').addEventListener('click', e => { const b = e.target.closest('[data-wxopen]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.wxopen); } });
   $('wxRefresh').addEventListener('click', async () => { const b = $('wxRefresh'); b.disabled = true; b.textContent = 'Loading…';
     await wxRefresh(true); b.disabled = false; b.textContent = '↻ Refresh'; renderWxPanel(); });
