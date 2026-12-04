@@ -8442,9 +8442,11 @@ async function ueEspnPre() {
 }
 async function ueEuroPre() {
   if (!(await apsReady())) return;
-  const st = ueSt(), tried = (UE.euPreTried ||= new Set());
+  // retried every 10 min (was once per session: a first try that failed — e.g. on the free API-Sports plan, or before the
+  // books posted — left the game on "waiting for the pre-game total" until a reload; owner, Dec 4 2026)
+  const st = ueSt(), tried = (UE.euPreAt ||= {});
   for (const g of UE.games.filter(x => x.lg === 'FIBA' && x.state !== 'post')) {
-    const L = st.lines[g.id] ||= {}; if (L.preAuto != null || tried.has(g.id)) continue; tried.add(g.id);
+    const L = st.lines[g.id] ||= {}; if (L.preAuto != null || Date.now() - (tried[g.id] || 0) < 600e3) continue; tried[g.id] = Date.now();
     try {
       const oj = await apsGet('odds', { game: g.id.split(':')[1] }), pts = [];
       for (const o of oj.response || []) for (const b of o.bookmakers || []) for (const bet of b.bets || []) if (/^over\/under$/i.test(bet.name)) {
