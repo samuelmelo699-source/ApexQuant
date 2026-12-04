@@ -838,19 +838,33 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 .acc-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:2200;max-width:min(520px,92vw);padding:.7rem 1rem;border-radius:12px;background:#0f172a;border:1px solid #facc15;color:#f8fafc;font-size:.9rem}
 @media (max-width:560px){.acc-plans{grid-template-columns:1fr}}
 
-/* 🔥 Props & Edges (Slate & Edges) */
-.pe-chips{display:flex;gap:.35rem;overflow-x:auto;padding-bottom:.1rem}
-.pe-chips button{flex:0 0 auto;border:1px solid var(--line,#26324d);background:transparent;color:inherit;border-radius:999px;padding:.3rem .75rem;font-size:.8rem;font-weight:700;cursor:pointer}
-.pe-chips button.on{background:#10b98122;border-color:#10b981;color:#34d399}
-.pe-grp{border:1px solid var(--line,#26324d);border-radius:14px;overflow:hidden;margin-top:.6rem}
-.pe-gh{display:flex;justify-content:space-between;align-items:center;padding:.5rem .8rem;background:#ffffff08;font-weight:800}
-.pe-r{display:grid;grid-template-columns:28px minmax(140px,1.4fr) minmax(120px,1fr) 90px 80px 80px 70px;gap:.5rem;align-items:center;padding:.45rem .8rem;border-top:1px solid #ffffff0d;cursor:pointer;width:100%;background:none;color:inherit;border-left:0;border-right:0;border-bottom:0;text-align:left;font:inherit}
-.pe-r:hover{background:#ffffff08}
-.pe-r em{display:block;font-style:normal;font-size:.72rem;opacity:.65}
-.pe-gap{color:#facc15;font-weight:800}
-.pe-hd{cursor:default;font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;opacity:.55;padding-top:.3rem;padding-bottom:.3rem}
-.pe-hd:hover{background:none}
-@media (max-width:700px){.pe-r{grid-template-columns:20px minmax(0,1fr) auto auto;gap:.45rem;padding:.45rem .6rem}.pe-r .pe-hide{display:none}.pe-hd{display:none}}
+/* 🏆 Strongest leaderboard (Prop Finder → Strongest) */
+.lb-seg{display:inline-flex;border:1px solid var(--line,#26324d);border-radius:999px;overflow:hidden}
+.lb-seg button{background:none;border:0;color:inherit;padding:.3rem .8rem;font-weight:700;font-size:.8rem;cursor:pointer;opacity:.7}
+.lb-seg button.on{background:#10b98122;color:#34d399;opacity:1}
+.lb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:1rem;margin-top:.4rem}
+.lb-card{background:linear-gradient(180deg,#ffffff07,#ffffff02);border:1px solid var(--line,#26324d);border-radius:18px;overflow:hidden}
+.lb-card header{display:flex;align-items:center;gap:.55rem;padding:.85rem 1.1rem;border-bottom:1px solid #ffffff10}
+.lb-card header b{font-size:1.02rem;letter-spacing:.01em}
+.lb-ic{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:#10b98118;font-size:1rem}
+.lb-ct{margin-left:auto;font-size:.75rem;opacity:.55}
+.lb-row{display:flex;align-items:center;gap:.85rem;width:100%;padding:.8rem 1.1rem;background:none;border:0;border-top:1px solid #ffffff08;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background .15s}
+.lb-row:first-of-type{border-top:0}
+.lb-row:hover{background:#ffffff08}
+.lb-rk{flex:0 0 28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:.78rem;font-weight:800;background:#ffffff0d;opacity:.8}
+.lb-rk.top{background:linear-gradient(135deg,#facc15,#f59e0b);color:#111;opacity:1}
+.lb-who{flex:1;min-width:0;display:flex;flex-direction:column;gap:.15rem}
+.lb-who b{font-size:.98rem;line-height:1.2}
+.lb-who em{font-style:normal;font-size:.74rem;opacity:.55}
+.lb-line{font-size:.82rem;opacity:.9}
+.lb-rocket{font-style:normal;font-size:.85rem}
+.lb-num{display:flex;flex-direction:column;align-items:flex-end;gap:.35rem;flex:0 0 auto}
+.lb-gap{font-weight:900;font-size:1.15rem;color:#111;background:linear-gradient(135deg,#facc15,#fbbf24);padding:.18rem .6rem;border-radius:999px;font-variant-numeric:tabular-nums}
+.lb-gap.td{background:linear-gradient(135deg,#34d399,#10b981)}
+.lb-meta{display:flex;gap:.3rem;flex-wrap:wrap;justify-content:flex-end}
+.lb-chip{font-size:.72rem;font-weight:700;padding:.12rem .45rem;border-radius:6px;background:#ffffff0d;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lb-chip.g{color:#34d399;background:#10b98118}.lb-chip.r{color:#f87171;background:#ef444418}
+@media (max-width:700px){.lb-grid{grid-template-columns:1fr;gap:.8rem}.lb-row{padding:.75rem .85rem;gap:.65rem}.lb-card header{padding:.75rem .85rem}}
 </style>
 </head>
 <body>
@@ -1065,17 +1079,6 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       </div>
       <div id="slateBody"></div>
     </div>
-    <div class="card stack" id="peCard">
-      <div class="row between" style="flex-wrap:wrap;gap:.5rem">
-        <div>
-          <h2 class="sm xb">🔥 Props &amp; Edges</h2>
-          <p class="note" style="margin:0">Players the model projects furthest past tonight's book line, top of each stat. Tap a row for the full card in Prop Finder.</p>
-        </div>
-        <div class="row" style="gap:.4rem;flex-wrap:wrap"><select id="peN" aria-label="How many per stat"><option value="10">Top 10</option><option value="15">Top 15</option></select><button type="button" id="peLoad" class="btn-soft">↻ Load prop lines</button></div>
-      </div>
-      <div id="peChips" class="pe-chips"></div>
-      <div id="peBody"></div>
-    </div>
   </section>
 
   <!-- ===================== PROP FINDER ===================== -->
@@ -1091,6 +1094,8 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       </div>
       <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">🎯 Props</button><button type="button" role="tab" data-pfsub="strong">🚀 Strongest</button><button type="button" role="tab" data-pfsub="pieces">🧱 Parlay Pieces</button><button type="button" role="tab" data-pfsub="dvp">🛡️ Defense vs Position</button></div>
       <div id="pfStrongBar" class="pf-strongbar hidden"><span>🚀 Players the model projects well past tonight's Vegas line, every stat, all games.</span>
+        <span class="seg lb-seg"><button type="button" data-lbview="board">🏆 Leaderboard</button><button type="button" data-lbview="cards">🃏 Cards</button></span>
+        <label id="pfLbNL">Show <select id="pfLbN"><option value="10">top 10</option><option value="15">top 15</option></select> per stat</label>
         <label>Projection at least <select id="pfStrongPct"><option value="15">15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option></select> over the line</label>
         <label class="chk"><input type="checkbox" id="pfStrongUnder"> also unders (that far below)</label></div>
       <div id="pfPiecesBar" class="pf-strongbar hidden"><span>🧱 Heavy favorites the model projects well past the line: steady legs for bankroll-builder parlays (main and alternate lines, best book).</span>
@@ -5746,61 +5751,41 @@ function renderSlate() {
             <span class="se-n green b" data-l="EV / $1">$${p.evd.toFixed(3)}</span>
           </button>`; }).join('')}
       </div>`);
-  try { renderPE(); } catch (e) { console.warn('props & edges', e); }
 }
 
-// 🔥 Props & Edges (owner, Dec 4 2026: "players that are killing their projections today"): for each key stat, the players
-// whose projection clears tonight's book line by the most (main line, best price), top 10/15. Binary anytime TD ranks by
-// the model's chance. Same rows as Prop Finder (propFinderRows: steals / blocks hidden), so 0 extra credits; the
-// ↻ button runs Prop Finder's own line load (autoFillLines, shared cache).
+// 🏆 Strongest leaderboard (owner, Dec 4 2026: "players that are killing their projections today", then "have it under Prop
+// Finder → Strongest … make the UI look nice and easy"): for each key stat, the players whose projection clears tonight's
+// book main line by the most (overs, pre-game), top 10/15 (`STORE.pf.lbN`). Uses Prop Finder's own filtered rows (search,
+// game, market chips; PF_HIDE), so 0 credits. Plays at or past the Strongest % get a 🚀 tag. Anytime TD ranks by chance.
 const PE_MKTS = {
-  NBA: [['nba_pts', 'Points'], ['nba_reb', 'Rebounds'], ['nba_ast', 'Assists'], ['nba_3pm', 'Threes'], ['nba_pr', 'Pts + Reb'], ['nba_pa', 'Pts + Ast'], ['nba_ra', 'Reb + Ast'], ['nba_pra', 'Pts + Reb + Ast']],
-  NFL: [['pass_yds', 'Passing yards'], ['pass_td', 'Passing TDs'], ['anytime_td', 'Anytime TD'], ['rec_yds', 'Receiving yards'], ['rec', 'Receptions'], ['rush_yds', 'Rushing yards'], ['rush_rec_yds', 'Rush + Rec yards']],
+  NBA: [['nba_pts', 'Points', '🏀'], ['nba_reb', 'Rebounds', '🧱'], ['nba_ast', 'Assists', '🎯'], ['nba_3pm', 'Threes', '👌'], ['nba_pr', 'Pts + Reb', '➕'], ['nba_pa', 'Pts + Ast', '➕'], ['nba_ra', 'Reb + Ast', '➕'], ['nba_pra', 'Pts + Reb + Ast', '🔥']],
+  NFL: [['pass_yds', 'Passing yards', '🎯'], ['pass_td', 'Passing TDs', '🏈'], ['anytime_td', 'Anytime TD', '🔥'], ['rec_yds', 'Receiving yards', '🙌'], ['rec', 'Receptions', '🙌'], ['rush_yds', 'Rushing yards', '🏃'], ['rush_rec_yds', 'Rush + Rec yards', '➕']],
 };
-const PE = { stat: 'all' };
-function peRows() {
-  const M = PE_MKTS[APP.sport]; if (!M) return null;
-  const now = Date.now(), out = new Map(M.map(([k]) => [k, []]));
-  for (const r of propFinderRows()) {
-    if (!out.has(r.market)) continue;
-    const sim = APP.simCache.get(`${APP.sport}:${r.eventId}`); if (!sim || !(new Date(sim.ev.start).getTime() > now)) continue;
-    if (r.binary) { const o = STORE.tdBook?.[r.id] ?? null; out.get(r.market).push({ r, sim, bin: true, p: r.prob, price: o, score: r.prob }); continue; }
-    const x = propEval(r), bk = x.bk; if (bk?.line == null || !(bk.line > 0)) continue;
-    const gap = (r.mean - bk.line) / bk.line; if (!(gap > 0)) continue;
+function slBoard(rows, sPct) {
+  const M = PE_MKTS[APP.sport]; if (!M) return '';
+  const n = +(STORE.pf.lbN || 10), now = Date.now(), by = new Map(M.map(([k]) => [k, []]));
+  for (const r of rows) {
+    if (!by.has(r.market)) continue;
+    const sim = APP.simCache.get(`${APP.sport}:${r.eventId}`); if (sim && !(new Date(sim.ev.start).getTime() > now)) continue;
+    if (r.binary) { by.get(r.market).push({ r, bin: true, p: r.prob, price: STORE.tdBook?.[r.id] ?? null, score: r.prob }); continue; }
+    const x = propEval(r), ln = x.bk?.line; if (ln == null || !(ln > 0)) continue;
+    const gap = (r.mean - ln) / ln; if (!(gap > 0)) continue;
     const d = x.p.over + x.p.under;
-    out.get(r.market).push({ r, sim, line: bk.line, gap, p: d > 0 ? x.p.over / d : null, price: bk.over ?? null, score: gap });
+    by.get(r.market).push({ r, line: ln, gap, p: d > 0 ? x.p.over / d : null, price: x.bk.over ?? null, score: gap, rocket: gap >= sPct && (ln >= 2 || r.mean - ln >= 0.75) });
   }
-  for (const v of out.values()) v.sort((a, b) => b.score - a.score);
-  return out;
-}
-function renderPE() {
-  const card = $('peCard'); if (!card) return;
-  const M = PE_MKTS[APP.sport]; card.classList.toggle('hidden', !M); if (!M) return;
-  const n = +(STORE.pe?.n || 10); $('peN').value = String(n);
-  const R = peRows(), total = [...R.values()].reduce((a, v) => a + v.length, 0);
-  if (PE.stat !== 'all' && !R.has(PE.stat)) PE.stat = 'all';
-  $('peChips').innerHTML = [['all', 'All stats'], ...M].map(([k, l]) => `<button type="button" data-pestat="${k}" class="${PE.stat === k ? 'on' : ''}">${esc(l)}${k !== 'all' && R.get(k)?.length ? ` · ${Math.min(n, R.get(k).length)}` : ''}</button>`).join('');
-  if (!total) { $('peBody').innerHTML = `<div class="se-empty">No priced props yet for tonight.<div class="xs muted">Tap ↻ Load prop lines (or open Prop Finder) so tonight's book lines are in; the list fills in by itself.</div></div>`; return; }
-  const hitTxt = x => { if (x.bin) return ''; const h = pfHit(x.r, 'L10', 'O'); return h ? `<span class="${h.rate >= 0.7 ? 'green' : h.rate >= 0.5 ? '' : 'amber'}">${h.hits}/${h.n}</span>` : '—'; };
-  const grp = ([k, l]) => { const rows = (R.get(k) || []).slice(0, n); if (!rows.length) return '';
-    return `<div class="pe-grp"><div class="pe-gh"><span>${esc(l)}</span><span class="xs muted">top ${rows.length}${R.get(k).length > rows.length ? ` of ${R.get(k).length}` : ''}</span></div>
-      <div class="pe-r pe-hd"><span>#</span><span>Player</span><span>Play</span><span class="pe-hide">Model</span><span class="pe-hide">Price</span><span>${rows[0].bin ? 'Chance' : 'vs line'}</span><span class="pe-hide">L10</span></div>
-      ${rows.map((x, i) => `<button type="button" class="pe-r" data-pefind="${esc(x.r.name)}" title="Open in Prop Finder">
-        <span class="mono xs muted">${i + 1}</span>
-        <span><b>${esc(x.r.name)}</b><em>${esc(x.r.team || '')} · ${esc(x.r.game || '')}</em></span>
-        <span>${x.bin ? '<b>Scores a TD</b>' : `<b>Over ${x.line}</b><em>proj <b class="mono">${x.r.mean.toFixed(1)}</b></em>`}</span>
-        <span class="pe-hide mono">${x.p != null ? pct(x.p, 0) : '—'}</span>
-        <span class="pe-hide mono">${x.price != null ? fmtOdds(x.price) : '—'}</span>
-        <span class="${x.bin ? 'green b mono' : 'pe-gap mono'}">${x.bin ? pct(x.p, 0) : '+' + Math.round(x.gap * 100) + '%'}</span>
-        <span class="pe-hide mono xs">${hitTxt(x)}</span></button>`).join('')}</div>`; };
-  $('peBody').innerHTML = (PE.stat === 'all' ? M : M.filter(([k]) => k === PE.stat)).map(grp).join('') || '<div class="se-empty">No priced props in this stat yet.</div>';
-}
-function peInit() {
-  $('peChips').addEventListener('click', e => { const b = e.target.closest('[data-pestat]'); if (!b) return; PE.stat = b.dataset.pestat; renderPE(); });
-  $('peN').addEventListener('change', e => { STORE.pe = { ...(STORE.pe || {}), n: +e.target.value }; save(); renderPE(); });
-  $('peLoad').addEventListener('click', async () => { const b = $('peLoad'); b.disabled = true; b.textContent = 'Loading…'; try { await autoFillLines(APP.sport); } catch {} b.disabled = false; b.textContent = '↻ Load prop lines'; renderPE(); });
-  $('peBody').addEventListener('click', e => { const b = e.target.closest('[data-pefind]'); if (!b) return;
-    STORE.pf = { ...(STORE.pf || {}), sub: 'props' }; APP.view = 'props'; renderChrome(); if ($('pfSearch')) { $('pfSearch').value = b.dataset.pefind; $('pfSearch').dispatchEvent(new Event('input')); } });
+  const hit = x => { if (x.bin) return ''; const h = pfHit(x.r, 'L10', 'O'); if (!h) return '';
+    return `<span class="lb-chip ${h.rate >= 0.7 ? 'g' : h.rate >= 0.5 ? '' : 'r'}">L10 ${h.hits}/${h.n}</span>`; };
+  const card = ([k, l, ic]) => { const all = (by.get(k) || []).sort((a, b) => b.score - a.score), list = all.slice(0, n); if (!list.length) return '';
+    return `<section class="lb-card"><header><span class="lb-ic">${ic}</span><b>${esc(l)}</b><span class="lb-ct">top ${list.length}${all.length > list.length ? ` of ${all.length}` : ''}</span></header>
+      ${list.map((x, i) => `<button type="button" class="lb-row" data-lbfind="${esc(x.r.name)}" title="Show ${esc(x.r.name)} in Prop Finder">
+        <span class="lb-rk ${i < 3 ? 'top' : ''}">${i + 1}</span>
+        <span class="lb-who"><b>${esc(x.r.name)}${x.rocket ? ' <i class="lb-rocket" title="Strongest: projection at or past your % over the line">🚀</i>' : ''}</b><em>${esc(x.r.team || '')} · ${esc(x.r.game || '')}</em>
+          <span class="lb-line">${x.bin ? 'To score a TD' : `Over <b>${x.line}</b> · proj <b>${x.r.mean.toFixed(1)}</b>`}</span></span>
+        <span class="lb-num"><span class="lb-gap ${x.bin ? 'td' : ''}">${x.bin ? pct(x.p, 0) : '+' + Math.round(x.gap * 100) + '%'}</span>
+          <span class="lb-meta">${!x.bin && x.p != null ? `<span class="lb-chip">${pct(x.p, 0)}</span>` : ''}${x.price != null ? `<span class="lb-chip">${fmtOdds(x.price)}</span>` : ''}${hit(x)}</span></span>
+      </button>`).join('')}</section>`; };
+  const html = M.map(card).join('');
+  return html ? `<div class="lb-grid">${html}</div>` : '<div class="pf-empty">No priced props yet for tonight. Tap ↻ Refresh book lines so tonight\'s lines load; the board fills in by itself.</div>';
 }
 
 // owner, Dec 4 2026: steals / blocks / Stl + Blk are off Prop Finder (all its sub-tabs): books post them at 0.5 with heavy juice
@@ -5877,7 +5862,10 @@ function renderPropFinder() {
   const sGap = r => { if (r.binary) return null; const ln = propEval(r).bk?.line; if (ln == null || !(ln > 0)) return null; return (r.mean - ln) / ln; };
   const sOK = r => { const g = sGap(r); if (g == null) return false; const ln = propEval(r).bk.line, abs = Math.abs(r.mean - ln);
     if (ln < 2 && abs < 0.75) return false; return g >= sPct || (STORE.pf.strongUnder && g <= -sPct); };
+  const lbView = strongTab && (STORE.pf.lbView || 'board') === 'board' && PE_MKTS[APP.sport], preStrong = rows;
   if (strongTab) { $('pfStrongPct').value = String(STORE.pf.strongPct ?? 25); $('pfStrongUnder').checked = Boolean(STORE.pf.strongUnder);
+    $('pfLbN').value = String(STORE.pf.lbN || 10); $('pfLbNL').classList.toggle('hidden', !lbView); $('pfStrongUnder').closest('label').classList.toggle('hidden', Boolean(lbView));
+    document.querySelectorAll('[data-lbview]').forEach(b => b.classList.toggle('on', b.dataset.lbview === (lbView ? 'board' : 'cards')));
     rows = rows.filter(sOK).sort((a, b) => Math.abs(sGap(b)) - Math.abs(sGap(a))); }
   let t10 = null;
   if (STORE.pf.top10 && !strongTab) { t10 = new Map(); for (const r of rows) { const a = t10.get(r.market) || []; if (a.length < 10) a.push(r); t10.set(r.market, a); } rows = markets.filter(([k]) => t10.has(k)).flatMap(([k]) => t10.get(k)); }
@@ -5887,7 +5875,7 @@ function renderPropFinder() {
   document.querySelectorAll('[data-pfview]').forEach(b => b.classList.toggle('on', b.dataset.pfview === view));
   const priced = rows.filter(r => propEval(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = propEval(r); return pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k === 'strong'; }).length;
   $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> 🔥 best in game</span>` : '';
-  if (strongTab && all.length) { $('pfBody').innerHTML = pfStrongCards(rows, markets, sGap); return; }
+  if (strongTab && all.length) { $('pfBody').innerHTML = lbView ? slBoard(preStrong, sPct) : pfStrongCards(rows, markets, sGap); return; }
   if (STORE.pf.sub === 'pieces' && all.length) { $('pfBody').innerHTML = ppHtml(new Set(all.filter(r => (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q))).map(r => r.id))); return; }
   $('pfBody').innerHTML = !all.length ? '<div class="pf-empty">Open a game with loaded rosters to fill the Prop Finder.</div>' : view === 'table' ? propTable(rows.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(rows.filter(r => r.binary), true)}` : '') : t10 ? propCardsByStat(rows, markets) : propCards(rows);
 }
@@ -15410,7 +15398,6 @@ function bind() {
   document.addEventListener('keydown', e => { if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { e.preventDefault(); $('gameSearch').focus(); } });
   $('ticker').addEventListener('click', e => { const b = e.target.closest('[data-ev]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.ev); } });
   $('slateBody').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.open); } });
-  peInit();
   $('slateWxBody').addEventListener('click', e => { const b = e.target.closest('[data-wxopen]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.wxopen); } });
   $('wxRefresh').addEventListener('click', async () => { const b = $('wxRefresh'); b.disabled = true; b.textContent = 'Loading…';
     await wxRefresh(true); b.disabled = false; b.textContent = '↻ Refresh'; renderWxPanel(); });
@@ -15540,6 +15527,9 @@ function bind() {
   $('pfBestOnly').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), best: e.target.checked }; save(); renderPropFinder(); });
   $('pfTop10').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), top10: e.target.checked }; save(); renderPropFinder(); });
   $('pfStrongPct').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), strongPct: +e.target.value }; save(); renderPropFinder(); });
+  $('pfStrongBar').addEventListener('click', e => { const b = e.target.closest('[data-lbview]'); if (!b) return; STORE.pf = { ...(STORE.pf || {}), lbView: b.dataset.lbview }; save(); renderPropFinder(); });
+  $('pfLbN').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), lbN: +e.target.value }; save(); renderPropFinder(); });
+  $('pfBody').addEventListener('click', e => { const b = e.target.closest('[data-lbfind]'); if (!b) return; STORE.pf = { ...(STORE.pf || {}), sub: 'props' }; save(); pfSubPaint(); $('pfSearch').value = b.dataset.lbfind; renderPropFinder(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
   $('pfStrongUnder').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), strongUnder: e.target.checked }; save(); renderPropFinder(); });
   document.querySelector('.pf-sub').addEventListener('click', e => { const b = e.target.closest('[data-pfsub]'); if (!b) return; STORE.pf = { ...(STORE.pf || {}), sub: b.dataset.pfsub }; save(); pfSubPaint(); if (b.dataset.pfsub === 'dvp') openDvp(); else renderPropFinder(); });
   $('pbWrap').addEventListener('click', pbClick); $('pbWrap').addEventListener('change', pbChange);
