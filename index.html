@@ -8631,9 +8631,6 @@ async function ueEspn(sp, lg) {
     if (seen.has(ev.id)) continue; seen.add(ev.id);   // a game can show up in both days' boards
     const c = ev.competitions?.[0]; if (!c) continue;
     const H = (c.competitors || []).find(x => x.homeAway === 'home'), A = (c.competitors || []).find(x => x.homeAway === 'away'); if (!H || !A) continue;
-    // college: D1 only (owner, Dec 4 2026: "remove the non-D1 schools … D2 schools don't even show up to bet"). ESPN's D1
-    // board still lists D1-vs-D2/NAIA games; the non-D1 side has no D1 conference id
-    if (sp !== 'NBA' && (H.team?.conferenceId == null || A.team?.conferenceId == null)) continue;
     const st = ev.status || c.status || {}, state = st.type?.state || 'pre';
     const ou = c.odds?.[0]?.overUnder;
     out.push({ id: `${lg}:${ev.id}`, lg, state, start: c.date || ev.date, period: st.period || 0, clock: state === 'in' ? ueParseClock(st.displayClock) : null,
@@ -8710,6 +8707,7 @@ async function ueOdds() {
   for (const lg of want) {
     try {
       const list = await olOddsGet(`${UE_ODDS_KEY[lg]}/odds`, { bookmakers: SHARP_SET, markets: 'totals', oddsFormat: 'american' }, UE_ODDS_S);
+      (UE.myLg ||= {})[lg] = (Array.isArray(list) ? list : []).some(e => (e.bookmakers || []).some(b => UE_MY_BOOKS.has(b.key)));   // the feed carries DraftKings for this league at all
       for (const g of UE.games.filter(x => x.lg === lg && x.state !== 'post')) {
         const ev = (Array.isArray(list) ? list : []).find(e => ueSame(e.home_team, g.hf || g.h) && ueSame(e.away_team, g.af || g.a) && Math.abs(Date.parse(e.commence_time) - Date.parse(g.start)) < 8 * 3600e3);
         const T = ev && ueTotals(ev); if (!T) continue;
@@ -8761,16 +8759,12 @@ async function ueRefresh(force = false) {
       UE.games = [...(eu.value || []), ...(nba.value || []), ...(cbb.value || []), ...(wcbb.value || [])];
       UE.err = [nba, cbb, wcbb].filter(r => r.status === 'rejected').map(r => r.reason?.message).join(' · ');
       await ueEspnPre(); await ueOdds(); ueEuroPre().then(() => APP.view === 'ue' && renderUE()).catch(() => {});
-      // backstop for games the conference check misses: a college game no book prices (no pre-game total from ESPN, its
-      // summary or the Odds API, and no live line) can't be bet — hide it once it's live and the summary was checked, or
-      // within 3 h of tip. A total typed by hand keeps it.
+      // owner, Dec 4 2026: "remove the games that are not live on the books" (Sacred Heart–Marist, Wagner–High Point:
+      // 6–9 books, none of them DraftKings). A live game DraftKings has no total up for is hidden, in every league, once
+      // the live pull for that league has just come back fine (a failed pull hides nothing). A line typed by hand keeps it.
       const now = Date.now();
-      UE.games = UE.games.filter(g => { if (!/^W?NCAA$/.test(g.lg) || g.state === 'post') return true;
-        const L = st.lines[g.id] || {}; if (g.pre != null || L.preAuto != null || L.pre != null || L.live != null || g.liveAuto?.line != null) return true;
-        return g.state === 'in' ? !UE_PC_TRY[g.id] : Date.parse(g.start) - now > 3 * 3600e3; })
-      // live college games none of the owner's books is dealing (the live pull just came back fine and nobody we use has it)
-      .filter(g => { if (!/^W?NCAA$/.test(g.lg) || g.state !== 'in') return true; const L = st.lines[g.id] || {}; if (L.live != null) return true;
-        return !(now - (UE.oddsOk?.[g.lg] || 0) < 5 * 60e3) || !!g.liveAuto?.my; });
+      UE.games = UE.games.filter(g => { if (g.state !== 'in' || !UE_ODDS_KEY[g.lg]) return true; if ((st.lines[g.id] || {}).live != null) return true;
+        return !(now - (UE.oddsOk?.[g.lg] || 0) < 5 * 60e3 && UE.myLg?.[g.lg]) || !!g.liveAuto?.my; });   // a league the feed has no DraftKings for at all hides nothing
     }
   } catch (e) { UE.err = e.message; }
   UE.busy = false; UE.next = Date.now() + UE_POLL_S * 1e3;
