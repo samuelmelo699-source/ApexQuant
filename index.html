@@ -8701,9 +8701,9 @@ function ueTotals(ev) {
   const at = lines.filter(x => x.pt === med).sort((a, b) => b.u - a.u)[0];
   return { line: med, under: at.u, book: at.bk, books: lines.length, my: lines.some(x => UE_MY_BOOKS.has(x.key)), t: Math.max(...lines.map(x => x.t || 0)) || Date.now() };
 }
-// the owner's own books (NY): a live college game none of them has up can't be bet (owner, Dec 4 2026: "Sacred Heart vs
+// the owner's book (DraftKings, NY): a live college game it doesn't have up can't be bet (owner, Dec 4 2026: "Sacred Heart vs
 // Marist, I can't find those on DraftKings")
-const UE_MY_BOOKS = new Set(['draftkings', 'fanduel', 'betmgm', 'williamhill_us', 'espnbet', 'fanatics', 'betrivers']);
+const UE_MY_BOOKS = new Set(['draftkings']);   // owner bets in New York at DraftKings
 async function ueOdds() {
   if (!hasOdds() || document.hidden) return;
   const now = Date.now(), want = Object.keys(UE_ODDS_KEY).filter(lg => UE.games.some(g => g.lg === lg && (g.state === 'in' || (g.state === 'pre' && Date.parse(g.start) - now < 90 * 60e3 && g.pre == null))));
