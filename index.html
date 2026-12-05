@@ -8631,6 +8631,9 @@ async function ueEspn(sp, lg) {
     if (seen.has(ev.id)) continue; seen.add(ev.id);   // a game can show up in both days' boards
     const c = ev.competitions?.[0]; if (!c) continue;
     const H = (c.competitors || []).find(x => x.homeAway === 'home'), A = (c.competitors || []).find(x => x.homeAway === 'away'); if (!H || !A) continue;
+    // college: D1 only (owner, Dec 4 2026: "remove the non-D1 schools … D2 schools don't even show up to bet"). ESPN's D1
+    // board still lists D1-vs-D2/NAIA games; the non-D1 side has no D1 conference id
+    if (sp !== 'NBA' && (H.team?.conferenceId == null || A.team?.conferenceId == null)) continue;
     const st = ev.status || c.status || {}, state = st.type?.state || 'pre';
     const ou = c.odds?.[0]?.overUnder;
     out.push({ id: `${lg}:${ev.id}`, lg, state, start: c.date || ev.date, period: st.period || 0, clock: state === 'in' ? ueParseClock(st.displayClock) : null,
