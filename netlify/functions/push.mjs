@@ -38,7 +38,7 @@ export default async (req) => {
     const s = body.sub; if (!s?.endpoint || !s?.keys?.p256dh) return json({ error: 'bad subscription' }, 400);
     const p = body.prefs || {};
     subs[s.endpoint] = { sub: s, t: Date.now(), prefs: { sports: Array.isArray(p.sports) ? p.sports.slice(0, 12).map(String) : ['NBA', 'NFL'], sides: Boolean(p.sides),
-      quietFrom: Number.isInteger(p.quietFrom) ? p.quietFrom : null, quietTo: Number.isInteger(p.quietTo) ? p.quietTo : null, cap: Math.max(1, Math.min(30, +p.cap || 8)) } };
+      quietFrom: Number.isInteger(p.quietFrom) ? p.quietFrom : null, quietTo: Number.isInteger(p.quietTo) ? p.quietTo : null, cap: Math.max(1, Math.min(30, +p.cap || 8)), ue: p.ue !== false } };
     if (Object.keys(subs).length > 200) return json({ error: 'too many phones' }, 400);
     await st.setJSON('push/subs', subs); return json({ ok: true, phones: Object.keys(subs).length });
   }
@@ -58,12 +58,16 @@ export default async (req) => {
       sent.ids[x.id] = now;
       for (const [ep, s] of Object.entries(subs)) {
         const p = s.prefs || {};
-        if (p.sports?.length && !p.sports.includes(x.sport)) continue;
-        if (x.kind === 'side' && !p.sides) continue;
-        if (quiet(p, h)) continue;
-        const used = sent.per[ep] || 0; if (used >= (p.cap || 8)) continue;
+        // UnderEdge TAKE NOW (live, time-sensitive): its own switch; not filtered by sport, quiet hours or the daily cap
+        if (x.kind === 'ue') { if (p.ue === false) continue; }
+        else {
+          if (p.sports?.length && !p.sports.includes(x.sport)) continue;
+          if (x.kind === 'side' && !p.sides) continue;
+          if (quiet(p, h)) continue;
+        }
+        const used = sent.per[ep] || 0; if (x.kind !== 'ue' && used >= (p.cap || 8)) continue;
         const r = await send(s.sub, { title: String(x.title).slice(0, 90), body: String(x.body || '').slice(0, 220), url: x.url || '/?view=slate', tag: String(x.id).slice(0, 60) });
-        if (r === 'ok') { sent.per[ep] = used + 1; n++; } else if (r === 'gone') { delete subs[ep]; gone++; }
+        if (r === 'ok') { if (x.kind !== 'ue') sent.per[ep] = used + 1; n++; } else if (r === 'gone') { delete subs[ep]; gone++; }
       }
     }
     await st.setJSON(`push/sent/${day}`, sent); if (gone) await st.setJSON('push/subs', subs);

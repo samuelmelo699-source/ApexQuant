@@ -5663,7 +5663,7 @@ const ALR = { sw: null, sub: null, busy: false, last: null, lastN: 0, msg: '', s
 const ALR_SPORTS = ['NBA', 'NFL', 'CBB', 'CFB', 'NHL'];
 const ALR_SCAN_MS = 20 * 60e3;
 const ALR_SIDE = { pLo: .55, pHi: .75, edge: .05 };
-const alrSt = () => (STORE.alerts ||= { sports: ['NBA', 'NFL'], sides: false, quietFrom: 1, quietTo: 8, cap: 8, watch: true });
+const alrSt = () => { const a = (STORE.alerts ||= { sports: ['NBA', 'NFL'], sides: false, quietFrom: 1, quietTo: 8, cap: 8, watch: true }); if (a.ue == null) a.ue = true; return a; };
 const alrSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const alrStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const alrIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -5678,7 +5678,7 @@ async function alrInitSW() {
 }
 // stake: quarter-Kelly on the careful % (halfway from the book's no-vig to the model, like the Bankroll Coach), max-stake cap
 const alrUnits = (p, fair, price) => { const pc = coachCareful(p, fair); return pc == null || price == null ? null : kellyUnits(pc, pc, price); };
-const alrPrefs = () => { const a = alrSt(); return { sports: a.sports, sides: a.sides, quietFrom: a.quietFrom, quietTo: a.quietTo, cap: a.cap }; };
+const alrPrefs = () => { const a = alrSt(); return { sports: a.sports, sides: a.sides, quietFrom: a.quietFrom, quietTo: a.quietTo, cap: a.cap, ue: a.ue }; };
 async function alrEnable() {
   if (!alrSupported()) throw new Error(alrIOS() && !alrStandalone() ? 'On iPhone, add the app to your Home Screen first, then open it from there' : 'This browser can\'t get push alerts');
   if (await Notification.requestPermission() !== 'granted') throw new Error('Notifications were blocked. Allow them in your phone\'s settings for this app.');
@@ -5758,6 +5758,7 @@ function renderAlerts() {
       <button type="button" class="btn" id="alrToggle"${ALR.busy ? ' disabled' : ''}>${on ? 'Turn off' : '🔔 Turn on alerts'}</button>
       ${on ? '<button type="button" class="btn ghost" id="alrTest">Send a test</button>' : ''}</div>
     <div class="alr-row"><b>Sports:</b> ${ALR_SPORTS.map(sp => `<label class="alr-chk"><input type="checkbox" data-alrsp="${sp}"${a.sports.includes(sp) ? ' checked' : ''}> ${spLabel(sp)}</label>`).join('')}</div>
+    <div class="alr-row"><label class="alr-chk"><input type="checkbox" id="alrUe"${a.ue ? ' checked' : ''}> 📉 UnderEdge <b>TAKE NOW</b> live unders (sent by any device that has UnderEdge open; all its leagues; ignores quiet hours and the daily cap above)</label></div>
     <div class="alr-row"><label class="alr-chk"><input type="checkbox" id="alrSides"${a.sides ? ' checked' : ''}> Also spread / moneyline edges (model 55–75%, +5% over the book)</label></div>
     <div class="alr-row"><b>Quiet hours (ET):</b> ${hsel('alrQf', a.quietFrom)} to ${hsel('alrQt', a.quietTo)}</div>
     <div class="alr-row"><b>Max alerts a day:</b> <select id="alrCap" class="mono">${[3, 5, 8, 12, 20].map(n => `<option${a.cap === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
@@ -5787,6 +5788,7 @@ function alrInit() {
     const a = alrSt(), t = e.target;
     if (t.dataset.alrsp) a.sports = ALR_SPORTS.filter(sp => sp === t.dataset.alrsp ? t.checked : a.sports.includes(sp));
     else if (t.id === 'alrSides') a.sides = t.checked;
+    else if (t.id === 'alrUe') a.ue = t.checked;
     else if (t.id === 'alrWatch') a.watch = t.checked;
     else if (t.id === 'alrQf' || t.id === 'alrQt') a[t.id === 'alrQf' ? 'quietFrom' : 'quietTo'] = t.value === '' ? null : +t.value;
     else if (t.id === 'alrCap') a.cap = +t.value;
@@ -8779,7 +8781,7 @@ function ueAfterData(quiet = false) {
       if (st.mode !== 'sim' && !st.log.some(x => x.id === e.g.id)) {   // first TAKE NOW per game only, so the record isn't padded
         st.log.push({ id: e.g.id, lg: e.g.lg, m: `${e.g.a} @ ${e.g.h}`, line: e.live, price: e.price, p: +e.p.toFixed(3), trig: e.trig.map(x => x.k).join('+'), at: now, score: e.pts, el: +e.el.toFixed(1), y: null });
         if (st.log.length > 1000) st.log.splice(0, st.log.length - 1000);
-        UE.dirty = true;
+        UE.dirty = true; uePush(e);
       }
     }
     if (e.g.state === 'post') for (const x of st.log) if (x.id === e.g.id && x.y == null && !x.push && e.pts > 0) { x.fin = e.pts; x.y = e.pts < x.line ? 1 : e.pts > x.line ? 0 : null; if (e.pts === x.line) x.push = true; UE.dirty = true; }
@@ -8790,6 +8792,16 @@ function ueAfterData(quiet = false) {
   for (const id of Object.keys(st.lines)) if (!UE.games.some(g => g.id === id) && (st.lines[id].t || 0) < now - 2 * 864e5) delete st.lines[id];
   save();
   if (APP.view === 'ue') { if (document.activeElement?.closest?.('#ueWrap input')) UE.pending = true; else renderUE(); }
+}
+// 📲 phone alert for a new TAKE NOW (owner, Dec 5 2026: "why doesn't it send me an alert to my phone"; picked option A):
+// the device that has UnderEdge open posts it to /api/push/alert; the server sends it once per game (id `ue:<game>`, so
+// two open screens don't double it) to every phone with "UnderEdge TAKE NOW" on. Same data the screen already has: 0 credits.
+function uePush(e) {
+  if (!/^https?:$/.test(location.protocol)) return;
+  const g = e.g, C = UE_CFG[g.lg] || {}, clk = typeof ueClockText === 'function' ? ueClockText(g) : (g.detail || '');
+  alrApi('alert', { items: [{ id: `ue:${g.id}`, sport: g.lg, kind: 'ue', url: '/?view=ue',
+    title: `🟢 TAKE NOW · UNDER ${e.live}${e.price != null ? ' (' + fmtOdds(e.price) + ')' : ''}`,
+    body: `${g.a} @ ${g.h} · ${C.label || g.lg} · ${clk} · ${g.as}–${g.hs} · model ${(e.p * 100).toFixed(0)}% · proj ${e.proj?.toFixed(1)} · ${e.trig.map(x => x.t || x.k).join(', ')}` }] }).catch(() => {});
 }
 // ☁️ the TAKE NOW record lives on the server too, so every device shows the same plays (owner, Dec 4 2026)
 async function ueSync(pull = false) {
