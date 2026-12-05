@@ -8584,12 +8584,17 @@ function ueEval(g) {
   const proj = pts + rate * rem + late;
   // spread: shot-making luck (sdK × √min) plus not knowing the true pace for the rest of the game (UE_RATE_SD × min)
   const sd = Math.sqrt(C.sdK ** 2 * Math.max(rem, 0.6) + (UE_RATE_SD * rem) ** 2);
-  Object.assign(out, { pace, prePace, delta, raw, rawAdj, bleed, w, rate, ratio, expNow, late, proj, sd, secondHalf, enter4 });
+  // buffer reference (owner, Dec 4 2026: "wait for 287.5, that's not correct" — 76ers–Hawks 11–5 at Q1 9:16): the raw pace
+  // (16 pts in 2.7 min = 5.85/min) projected 281, so the 6.5-pt buffer wanted 287.5. Early pace is noise, so the buffer is
+  // measured against the same trusted projection as the model (pace weighted el/(el+K) against the pre-game total); by the
+  // 4th quarter the two are almost the same. Without a pre-game total it stays the raw pace.
+  const bufRef = pre ? proj - late : rawAdj;
+  Object.assign(out, { pace, prePace, delta, raw, rawAdj, bufRef, bleed, w, rate, ratio, expNow, late, proj, sd, secondHalf, enter4 });
   // traps
   const deadlock = ot || (C.deadQ4 ? inQ4 : secondHalf) && margin <= C.dead;
   if (deadlock) out.traps.push({ k: 'dead', t: ot ? 'DEADLOCK: overtime' : `DEADLOCK: margin ${margin} ≤ ${C.dead}` });
   if (live != null) {
-    out.cushion = live - rawAdj;
+    out.cushion = live - bufRef;
     if (out.cushion < C.buf) out.traps.push({ k: 'buf', t: `ZERO BUFFER: cushion ${signed(out.cushion)} < ${C.buf}` });
     let p = normCdf((Math.floor(live) + (live % 1 ? 0.5 : -0.5) - proj) / sd);   // under = final ≤ line − 0.5
     if (live % 1 === 0) { const push = normCdf((live + 0.5 - proj) / sd) - normCdf((live - 0.5 - proj) / sd); p = p / Math.max(0.01, 1 - push); }
@@ -8597,7 +8602,7 @@ function ueEval(g) {
     out.p = out.traps.length ? Math.min(p, UE_TRAP_CAP) : p;
   }
   // wait-for line: the lowest x.5 total that clears 57% and the buffer (a deadlock can't be fixed by the line)
-  const need57 = proj + invNorm(UE_TAKE) * sd + 0.5, needBuf = rawAdj + C.buf;
+  const need57 = proj + invNorm(UE_TAKE) * sd + 0.5, needBuf = bufRef + C.buf;
   out.wait = deadlock ? null : ueUpHalf(Math.max(need57, needBuf));
   out.status = live == null ? 'NOLINE' : out.traps.length || out.p < UE_WATCH ? 'TRAP' : out.p >= UE_TAKE && out.trig.length ? 'TAKE' : 'WATCH';
   if (out.status === 'WATCH' && out.p >= UE_TAKE && !out.trig.length) out.notes.push('57%+ but no trigger yet');
@@ -8610,7 +8615,7 @@ function ueWhy(e) {
   const s1 = `Pace is ${e.pace.toFixed(2)} pts/min (${(e.pace * C.min).toFixed(0)} over a full game)${e.pre ? ` vs ${e.prePace.toFixed(2)} pre-game; the live total sits ${signed(e.delta)} over the ${e.pre} opener` : ''}, and the model lands at ${e.proj.toFixed(1)} with ${e.rem.toFixed(1)} min left.`;
   const s2 = e.bleed ? `A ${e.margin}-point margin should bleed about ${Math.round(e.bleed * 100)}% off the pace the rest of the way, and the whistle risk is low because the trailing team is too far back to foul.`
     : e.margin <= C.dead + 4 ? `The margin (${e.margin}) is close enough that late fouling is a live risk, so the cushion matters.`
-    : `At a ${e.margin}-point margin late fouling is unlikely, and the line has ${signed(e.cushion)} points of cushion over the pace projection.`;
+    : `At a ${e.margin}-point margin late fouling is unlikely, and the line has ${signed(e.cushion)} points of cushion over the projection.`;
   return `${s1} ${s2}`;
 }
 
@@ -9010,7 +9015,7 @@ function ueDrawer(e) {
       ${e.late ? r('Late-foul allowance', `+${e.late.toFixed(1)}`) : ''}
       ${r('Model final total', `${e.proj.toFixed(1)} ± ${e.sd.toFixed(1)} (1 SD: shot luck + pace still unknown)`)}
       ${e.live != null ? r('Pre-game delta', e.delta == null ? '–' : `${e.live} − ${e.pre} = ${signed(e.delta)} (fade band ${signed(C.inf[0], 0)} to ${signed(C.inf[1], 0)})`) : ''}
-      ${e.live != null ? r('Buffer cushion', `${e.live} − ${e.rawAdj.toFixed(1)} = ${signed(e.cushion)} (needs ≥ ${C.buf})`) : ''}
+      ${e.live != null ? r('Buffer cushion', `${e.live} − ${e.bufRef.toFixed(1)} (trusted projection; raw pace ${e.rawAdj.toFixed(1)}) = ${signed(e.cushion)} (needs ≥ ${C.buf})`) : ''}
       ${e.live != null ? r('Under chance', `Φ((${e.live % 1 ? Math.floor(e.live) + 0.5 : e.live - 0.5} − ${e.proj.toFixed(1)}) ÷ ${e.sd.toFixed(1)}) = ${pct(e.pRaw)}${e.traps.length ? ` → capped at ${pct(UE_TRAP_CAP)} by the trap` : ''}`) : ''}
       ${r('Wait-for line', e.wait == null ? 'none: a deadlock can\'t be fixed by a higher line' : `max(57%: ${e.proj.toFixed(1)} + ${z.toFixed(3)} × ${e.sd.toFixed(1)} + 0.5, buffer: ${e.rawAdj.toFixed(1)} + ${C.buf}) → ${e.wait}+`)}
     </table>` : '<div class="xs muted">The breakdown starts once the game is live.</div>'}
