@@ -6,7 +6,7 @@ The owner is **samuelmelo699**. README.md describes every feature in more detail
 ## What this is
 The app was renamed from APEXQUANT to **ModelCitizenApp** (logo: `img/`). Internal save keys stay `apexquant.*` on purpose, because renaming them would wipe users' saved data. Same for the Blobs store name `apexquant`.
 
-A sports-betting model and simulator, live at https://modelcitizenapp.netlify.app (Netlify auto-deploys `main` from GitHub).
+A sports-betting model and simulator, live at **https://modelcitizensapp.com** (custom domain bought in Netlify Dec 5 2026, primary; `www.` and the old https://modelcitizenapp.netlify.app redirect to it; note the **s** in model*citizens*app). Netlify auto-deploys `main` from GitHub. Browsers treat the new domain as a new site: saved settings, license sign-in, phone-alert subscriptions and the iPhone Home Screen app have to be set up again there.
 - `index.html`: the whole app, vanilla JS in one file (no build step, no framework).
 - `netlify/functions/`: server side (Netlify Functions v2 + Netlify Blobs).
   - `odds.mjs`: proxy to The Odds API with the key kept server-side. It has an opt-in shared cache: requests with `_c=<sec>` (max 1800) are served from Blobs (strong consistency).

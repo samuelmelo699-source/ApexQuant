@@ -18,7 +18,7 @@ const quiet = (p, h) => { const a = p?.quietFrom, b = p?.quietTo; if (!Number.is
 async function keys(st) {
   let k = await getJSON(st, 'push/vapid', null);
   if (!k?.publicKey) { k = webpush.generateVAPIDKeys(); await st.setJSON('push/vapid', k); }
-  webpush.setVapidDetails('https://modelcitizenapp.netlify.app', k.publicKey, k.privateKey);
+  webpush.setVapidDetails('https://modelcitizensapp.com', k.publicKey, k.privateKey);
   return k;
 }
 async function send(sub, payload) {
