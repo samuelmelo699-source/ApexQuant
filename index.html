@@ -8631,6 +8631,9 @@ async function ueEspn(sp, lg) {
     if (seen.has(ev.id)) continue; seen.add(ev.id);   // a game can show up in both days' boards
     const c = ev.competitions?.[0]; if (!c) continue;
     const H = (c.competitors || []).find(x => x.homeAway === 'home'), A = (c.competitors || []).find(x => x.homeAway === 'away'); if (!H || !A) continue;
+    // college: D1 only (owner, Dec 4 2026: "remove the non-D1 schools … D2 schools don't even show up to bet"). ESPN's D1
+    // board still lists D1-vs-D2/NAIA games; the non-D1 side has no D1 conference id
+    if (sp !== 'NBA' && (H.team?.conferenceId == null || A.team?.conferenceId == null)) continue;
     const st = ev.status || c.status || {}, state = st.type?.state || 'pre';
     const ou = c.odds?.[0]?.overUnder;
     out.push({ id: `${lg}:${ev.id}`, lg, state, start: c.date || ev.date, period: st.period || 0, clock: state === 'in' ? ueParseClock(st.displayClock) : null,
@@ -8755,6 +8758,13 @@ async function ueRefresh(force = false) {
       UE.games = [...(eu.value || []), ...(nba.value || []), ...(cbb.value || []), ...(wcbb.value || [])];
       UE.err = [nba, cbb, wcbb].filter(r => r.status === 'rejected').map(r => r.reason?.message).join(' · ');
       await ueEspnPre(); await ueOdds(); ueEuroPre().then(() => APP.view === 'ue' && renderUE()).catch(() => {});
+      // backstop for games the conference check misses: a college game no book prices (no pre-game total from ESPN, its
+      // summary or the Odds API, and no live line) can't be bet — hide it once it's live and the summary was checked, or
+      // within 3 h of tip. A total typed by hand keeps it.
+      const now = Date.now();
+      UE.games = UE.games.filter(g => { if (!/^W?NCAA$/.test(g.lg) || g.state === 'post') return true;
+        const L = st.lines[g.id] || {}; if (g.pre != null || L.preAuto != null || L.pre != null || L.live != null || g.liveAuto?.line != null) return true;
+        return g.state === 'in' ? !UE_PC_TRY[g.id] : Date.parse(g.start) - now > 3 * 3600e3; });
     }
   } catch (e) { UE.err = e.message; }
   UE.busy = false; UE.next = Date.now() + UE_POLL_S * 1e3;
