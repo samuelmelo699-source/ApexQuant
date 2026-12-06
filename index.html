@@ -501,7 +501,9 @@
 .pf-more{display:contents}.pf-more.hidden{display:none}
 .pf-morebtn{border:1px solid var(--line-2);background:var(--panel);color:var(--text);border-radius:10px;padding:.42rem .7rem;font-size:.8rem;font-weight:700;cursor:pointer;white-space:nowrap}
 .pf-morebtn.act{border-color:#34d39988;color:#6ee7b7}.pf-morebtn b{font-weight:800}
-.sync-mini{display:none}
+.sync-mini{display:none}.pf-run{flex-basis:100%;font-size:.78rem;opacity:.85}.pf-run b{color:var(--text,#e5e7eb)}
+.pf-run-ch{flex-basis:100%;font-size:.78rem}.pf-run-ch summary{cursor:pointer;color:#fbbf24}.pf-run-ch div{padding:.15rem 0}
+
 .ib-card{border:1px solid var(--line-2);border-radius:16px;background:var(--panel);padding:.7rem .9rem;margin:.6rem 0}
 .ib-card>summary{cursor:pointer;list-style:none;display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap}.ib-card>summary::-webkit-details-marker{display:none}
 .ib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:.8rem;margin-top:.7rem}
@@ -2989,7 +2991,7 @@ function simulate(ev, P) {
   res.gate = runGate(ev);
   res.players = res.gate.players ? playerMarkets(ev, res) : [];
   try { honestSim(res); } catch (e) { console.warn('honest %', e); }   // ⚖️ honest model % (raw kept in res.raw / r.probRaw)
-  res.ms = performance.now() - t0;
+  res.ms = performance.now() - t0; res.at = Date.now();   // 🕒 when these projections were run (Prop Finder shows it)
   return res;
 }
 
@@ -3858,6 +3860,14 @@ function applyMatchupLayer(ev, sim, rows) {
 const INJ_SYNC = {};
 // the NBA official report names teams in full ("Portland Trail Blazers"): match on the team's nickname
 const NBA_OFF = { rep: null, at: 0 };
+// 📰 status changes seen today (owner, Dec 6 2026: "Jrue Holiday was ruled out … projections did not change"): every time the
+// injury overlay moves a player it already had a status for, the change is logged (Prop Finder lists today's)
+const INJ_SEEN = new Map();
+function injLogAdd(r, from, to, note) {
+  const day = ovToday(); STORE.injLog = (STORE.injLog || []).filter(x => x.day === day);
+  STORE.injLog.unshift({ day, sp: r.sport, name: r.playerName, tm: r.teamAbbr || '', from, to, note: note || '', at: Date.now() });
+  STORE.injLog = STORE.injLog.slice(0, 60); save();
+}
 function nbaTeamMatch(full, r) {
   const ev = [...REG.events.values()].find(e => e.sport === 'NBA' && (e.awayTeamId === r.teamId || e.homeTeamId === r.teamId));
   const nm = ev ? (ev.awayTeamId === r.teamId ? ev.awayName : ev.homeName) : '';
@@ -3892,6 +3902,9 @@ async function refreshInjuries(sport, force = false) {
       st = OFF_ST[o.status] || st; note = o.status === 'Available' ? null : `NBA report ${off.asOf?.slice(11) || ''}: ${o.status}${o.reason ? ` — ${o.reason}` : ''}`;
     }
     if (st !== r.status || (note || null) !== (r.injuryNote || null)) { if (st !== r.status) n++; r.status = st; r.injuryNote = note; }
+    const kk = playerKey(r.sport, r.teamId, r.playerId), was = INJ_SEEN.get(kk);
+    if (was && was !== st) injLogAdd(r, was, st, note);
+    INJ_SEEN.set(kk, st);
   }
   return n;
 }
@@ -6158,6 +6171,21 @@ function pfPaint(html, now = false) {
 }
 ['touchstart', 'wheel', 'pointerdown', 'keydown'].forEach(t => window.addEventListener(t, () => { PFP.touch = Date.now(); }, { passive: true, capture: true }));
 window.addEventListener('scroll', () => { PFP.touch = Date.now(); }, { passive: true });
+// 🕒 when Prop Finder's projections were last run, when the injury report was last checked, and today's status changes
+// (owner, Dec 6 2026). Run time = the OLDEST of tonight's pre-game sims, so every card is at least that fresh.
+const ST_LAB = { out: 'OUT', inactive: 'OUT', questionable: 'QUESTIONABLE', verified: 'PLAYING', active: 'PLAYING', doubtful: 'DOUBTFUL' };
+function pfAgo(t) { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`; }
+function pfRunHtml() {
+  const sp = APP.sport, ats = [...APP.simCache.values()].filter(s => s.ev?.sport === sp && s.ev.state === 'pre' && s.at).map(s => s.at);
+  if (!ats.length) return '';
+  const run = Math.min(...ats), tm = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const inj = INJ_SYNC[sp], offT = sp === 'NBA' ? NBA_OFF.rep?.t : null, off = offT ? tm(offT) : sp === 'NBA' && NBA_OFF.rep?.asOf ? NBA_OFF.rep.asOf.slice(11) : '';
+  const day = ovToday(), ch = (STORE.injLog || []).filter(x => x.day === day && x.sp === sp);
+  const chHtml = ch.length ? `<details class="pf-run-ch"><summary>📰 ${ch.length} status change${ch.length === 1 ? '' : 's'} today</summary>${ch.map(x =>
+    `<div><b>${esc(x.name)}</b> <span class="muted">${esc(x.tm)}</span> ${esc(ST_LAB[x.from] || x.from)} → <span style="font-weight:800" class="${/out|doubt/.test(x.to) ? 'rose' : x.to === 'questionable' ? 'amber' : 'green'}">${esc(ST_LAB[x.to] || x.to)}</span> <span class="muted">· ${tm(x.at)}${x.at <= run ? ' · in the projections' : ''}</span></div>`).join('')}</details>` : '';
+  return `<span class="pf-run" title="Projections re-run by themselves whenever the injury report or a starting five changes (checked every 5–10 min while this page is open). Nothing re-runs while the site is closed or the phone is locked; it catches up as soon as you open it.">🕒 Projections run <b>${tm(run)}</b> <span id="pfRunAgo" data-t="${run}">(${pfAgo(run)})</span>${inj ? ` · injuries checked ${tm(inj)}` : ''}${off ? ` · NBA report ${esc(off)}` : ''}</span>${chHtml}`;
+}
+setInterval(() => { const el = document.getElementById('pfRunAgo'); if (el) el.textContent = `(${pfAgo(+el.dataset.t)})`; }, 30e3);
 function renderPropFinder(now = true) {   // user actions draw at once; background refreshes pass false
 
   pfSubPaint();
@@ -6229,7 +6257,7 @@ function renderPropFinder(now = true) {   // user actions draw at once; backgrou
   const view = STORE.pf.view || 'cards';
   document.querySelectorAll('[data-pfview]').forEach(b => b.classList.toggle('on', b.dataset.pfview === view));
   const priced = rows.filter(r => propEval(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = propEval(r); return pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k === 'strong'; }).length;
-  $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> 🔥 best in game</span>` : '';
+  $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> 🔥 best in game</span>` + pfRunHtml() : '';
   if (strongTab && all.length) { pfPaint(lbView ? slBoard(preStrong, sPct) : pfStrongCards(rows, markets, sGap), now); return; }
   if (STORE.pf.sub === 'stacked' && all.length) { pfPaint(stHtml(all.filter(r => (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)))), now); return; }
   if (STORE.pf.sub === 'pieces' && all.length) { pfPaint(ppHtml(new Set(all.filter(r => (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q))).map(r => r.id))), now); return; }
