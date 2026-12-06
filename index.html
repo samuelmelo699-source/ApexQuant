@@ -822,7 +822,8 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   #view-ue .uer-r, #ueRecCard .uer-r { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid #ffffff0d; }
   #view-ue .uer-res, #ueRecCard .uer-res { font-weight: 900; width: 1.4rem; text-align: center; border-radius: 5px; } #view-ue .uer-res.w, #ueRecCard .uer-res.w { color: #04130b; background: #34d399; } #view-ue .uer-res.l, #ueRecCard .uer-res.l { color: #1a0505; background: #f87171; }
   #view-ue .uer-m, #ueRecCard .uer-m { font-weight: 700; color: var(--text); }
-  @media (max-width: 700px) { #view-ue .uer-dots, #ueRecCard .uer-dots { margin-left: auto; } #view-ue .uer-sub, #ueRecCard .uer-sub { display: none; } }
+  @media (max-width: 700px) { #view-ue .uer-tiles.td { flex-direction: column; gap: 4px; overflow: visible; } #view-ue .uer-tiles.td .uer-t { display: grid; grid-template-columns: 5.5rem auto 1fr; align-items: baseline; gap: 8px; padding: 6px 10px; } #view-ue .uer-tiles.td .uer-t span { font-size: .68rem; } #view-ue .uer-tiles.td .uer-t b { font-size: 1rem; margin: 0; } #view-ue .uer-tiles.td .uer-t i { text-align: right; font-size: .74rem; }
+    #view-ue .uer-dots, #ueRecCard .uer-dots { margin-left: auto; } #view-ue .uer-sub, #ueRecCard .uer-sub { display: none; } }
   #view-ue .ue-record { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; background: var(--ue-card); border: 1px solid var(--ue-line); border-radius: 12px; padding: 10px 14px; font-size: .8rem; color: var(--muted); }
   #view-ue .ue-record > span:first-child { font-weight: 800; text-transform: uppercase; letter-spacing: .1em; font-size: .7rem; }
   #view-ue .ue-record b { color: var(--text); font-size: 1rem; }
@@ -9210,10 +9211,11 @@ function ueRecordHtml(log, mode = 'all') {   // 'today' on the UnderEdge tab (ow
   const all = sum(gr), dayOf = t => scDay(new Date(t)), today = scDay(new Date());
   const td = sum(gr.filter(x => dayOf(x.at) === today));
   const uTxt = u => `${u >= 0 ? '+' : '−'}${Math.abs(u).toFixed(2)}u`, cls = u => u > 0.001 ? 'up' : u < -0.001 ? 'dn' : '';
-  const tile = (lab, r) => `<div class="uer-t"><span>${lab}</span><b class="mono">${r.n ? `${r.w}-${r.l}` : '—'}</b><i class="mono ${cls(r.u)}">${r.n ? `${uTxt(r.u)} · ${Math.round(r.hit * 100)}%` : 'no plays'}</i></div>`;
+  const tile = (lab, r, pn = 0) => `<div class="uer-t"><span>${lab}</span><b class="mono">${r.n ? `${r.w}-${r.l}` : '—'}</b><i class="mono ${cls(r.u)}">${r.n ? `${uTxt(r.u)} · ${Math.round(r.hit * 100)}%` : pn ? '' : 'no plays'}${pn ? `${r.n ? ' · ' : ''}${pn} pending` : ''}</i></div>`;
   const TD = mode === 'today', G = TD ? gr.filter(x => dayOf(x.at) === today) : gr, top = TD ? td : all;
   const lgKeys = Object.keys(UE_CFG).filter(k => UE_EURO || k !== 'FIBA');
-  const lgs = lgKeys.map(k => [UE_CFG[k].label, sum(G.filter(x => x.lg === k))]).filter(([, r]) => TD || r.n);
+  const todayL = L.filter(x => dayOf(x.at) === today);   // today: only the sports that had a TAKE NOW signal (graded or pending)
+  const lgs = lgKeys.filter(k => !TD || todayL.some(x => x.lg === k)).map(k => [UE_CFG[k].label, sum(G.filter(x => x.lg === k)), todayL.filter(x => x.lg === k && x.y == null && !x.push).length]).filter(([, r]) => TD || r.n);
   const last = [...G].sort((a, b) => b.at - a.at).slice(0, 10);
   const recent = [...G].sort((a, b) => b.at - a.at).slice(0, 20);
   const pendN = TD ? L.filter(x => x.y == null && !x.push && dayOf(x.at) === today).length : pend;
@@ -9225,7 +9227,7 @@ function ueRecordHtml(log, mode = 'all') {   // 'today' on the UnderEdge tab (ow
       ${top.n ? `<div class="uer-u"><b class="mono ${cls(top.u)}">${uTxt(top.u)}</b><span>ROI ${top.roi >= 0 ? '+' : '−'}${Math.abs(top.roi * 100).toFixed(1)}%</span></div>` : ''}
       <div class="uer-dots" title="Last 10, newest first">${last.map(x => `<i class="${x.y === 1 ? 'w' : 'l'}" title="${esc(x.m)} u${x.line} · final ${x.fin ?? '?'} · ${x.y === 1 ? 'W' : 'L'}"></i>`).join('')}</div>
     </div>
-    <div class="uer-tiles">${TD ? '' : tile('Today', td)}${lgs.map(([lab, r]) => tile(esc(lab), r)).join('')}</div>
+    <div class="uer-tiles${TD ? ' td' : ''}">${TD ? '' : tile('Today', td)}${lgs.map(([lab, r, pn]) => tile(esc(lab), r, TD ? pn : 0)).join('')}</div>
     
     ${recent.length ? `<details class="uer-list"><summary>${TD ? "Today's plays" : 'Recent plays'}</summary>${recent.map(x => `<div class="uer-r"><span class="uer-res ${x.y === 1 ? 'w' : 'l'}">${x.y === 1 ? 'W' : 'L'}</span><span class="uer-m">${esc(x.m)}</span><span class="mono">u${x.line}${x.price ? ` (${x.price > 0 ? '+' : ''}${x.price})` : ''}</span><span class="mono muted">final ${x.fin ?? '?'}</span><span class="muted">${esc(UE_CFG[x.lg]?.label || x.lg)} · ${new Date(x.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span></div>`).join('')}</details>` : ''}
   </section>`;
