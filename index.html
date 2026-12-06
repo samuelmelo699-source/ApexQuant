@@ -797,6 +797,31 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   #view-ue .ue-cells { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
   #view-ue .ue-cell .mono { font-size: .95rem; font-weight: 700; white-space: nowrap; }
   #view-ue .ue-row > .ue-chips { grid-column: 1 / -1; }
+
+  #view-ue .ue-rec { background: linear-gradient(135deg, #0f2a1d 0%, var(--ue-card) 55%); border: 1px solid #34d39955; border-radius: 16px; padding: 14px 16px; margin: 10px 0 14px; }
+  #view-ue .uer-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin-bottom: 8px; }
+  #view-ue .uer-k { font-weight: 900; letter-spacing: .06em; text-transform: uppercase; font-size: .8rem; color: #fbbf24; }
+  #view-ue .uer-sub { font-size: .72rem; color: var(--muted); }
+  #view-ue .uer-main { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; }
+  #view-ue .uer-big b { font-size: 2.4rem; font-weight: 900; color: var(--text); line-height: 1; }
+  #view-ue .uer-big span { display: block; font-size: .85rem; color: var(--muted); margin-top: 2px; }
+  #view-ue .uer-u b { font-size: 1.5rem; font-weight: 900; line-height: 1; }
+  #view-ue .uer-u span { display: block; font-size: .78rem; color: var(--muted); margin-top: 2px; }
+  #view-ue .up { color: #34d399; } #view-ue .dn { color: #f87171; }
+  #view-ue .uer-dots { display: flex; gap: 4px; margin-left: auto; }
+  #view-ue .uer-dots i { width: 14px; height: 14px; border-radius: 4px; }
+  #view-ue .uer-dots i.w { background: #34d399; } #view-ue .uer-dots i.l { background: #f87171; }
+  #view-ue .uer-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin-top: 12px; }
+  #view-ue .uer-t { background: #ffffff08; border: 1px solid #ffffff14; border-radius: 10px; padding: 7px 10px; }
+  #view-ue .uer-t span { display: block; font-size: .68rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+  #view-ue .uer-t b { font-size: 1.1rem; color: var(--text); }
+  #view-ue .uer-t i { display: block; font-style: normal; font-size: .74rem; color: var(--muted); }
+  #view-ue .uer-foot { font-size: .74rem; color: var(--muted); margin-top: 8px; }
+  #view-ue .uer-list { margin-top: 6px; font-size: .8rem; } #view-ue .uer-list summary { cursor: pointer; color: var(--muted); }
+  #view-ue .uer-r { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid #ffffff0d; }
+  #view-ue .uer-res { font-weight: 900; width: 1.4rem; text-align: center; border-radius: 5px; } #view-ue .uer-res.w { color: #04130b; background: #34d399; } #view-ue .uer-res.l { color: #1a0505; background: #f87171; }
+  #view-ue .uer-m { font-weight: 700; color: var(--text); }
+  @media (max-width: 700px) { #view-ue .uer-dots { margin-left: 0; width: 100%; } #view-ue .uer-big b { font-size: 2rem; } }
   #view-ue .ue-record { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; background: var(--ue-card); border: 1px solid var(--ue-line); border-radius: 12px; padding: 10px 14px; font-size: .8rem; color: var(--muted); }
   #view-ue .ue-record > span:first-child { font-weight: 800; text-transform: uppercase; letter-spacing: .1em; font-size: .7rem; }
   #view-ue .ue-record b { color: var(--text); font-size: 1rem; }
@@ -9171,6 +9196,35 @@ function ueCard(e, hero = false) {
     ${chips ? `<div class="ue-chips">${chips}</div>` : ''}
   </div>`;
 }
+// 🏆 UnderEdge record (owner, Dec 6 2026: "make the record more prominent … only delete the EuroLeague one"): every graded
+// TAKE NOW (first signal per game, live mode), 1 unit each at the logged under price (−110 when none), by league
+// (EuroLeague plays are left out while UE_EURO is off; they stay in the saved log), today / last 7 days / all time,
+// and the last 10 results.
+function ueRecordHtml(log) {
+  const L = (log || []).filter(x => UE_EURO || x.lg !== 'FIBA'), gr = L.filter(x => x.y != null), pend = L.filter(x => x.y == null && !x.push).length;
+  const pushes = L.filter(x => x.push).length;
+  const won = x => { const o = +x.price || -110; return o > 0 ? o / 100 : 100 / -o; };
+  const sum = xs => { const w = xs.filter(x => x.y === 1).length, l = xs.length - w, u = xs.reduce((a, x) => a + (x.y === 1 ? won(x) : -1), 0); return { w, l, n: xs.length, u, hit: xs.length ? w / xs.length : null, roi: xs.length ? u / xs.length : null }; };
+  const all = sum(gr), dayOf = t => scDay(new Date(t)), today = scDay(new Date()), wk = Date.now() - 7 * 864e5;
+  const td = sum(gr.filter(x => dayOf(x.at) === today)), w7 = sum(gr.filter(x => x.at >= wk));
+  const uTxt = u => `${u >= 0 ? '+' : '−'}${Math.abs(u).toFixed(2)}u`, cls = u => u > 0.001 ? 'up' : u < -0.001 ? 'dn' : '';
+  const tile = (lab, r) => `<div class="uer-t"><span>${lab}</span><b class="mono">${r.n ? `${r.w}-${r.l}` : '—'}</b><i class="mono ${cls(r.u)}">${r.n ? `${uTxt(r.u)} · ${Math.round(r.hit * 100)}%` : 'no plays'}</i></div>`;
+  const lgs = Object.keys(UE_CFG).filter(k => UE_EURO || k !== 'FIBA').map(k => [UE_CFG[k].label, sum(gr.filter(x => x.lg === k))]).filter(([, r]) => r.n);
+  const last = [...gr].sort((a, b) => b.at - a.at).slice(0, 10);
+  const recent = [...gr].sort((a, b) => b.at - a.at).slice(0, 20);
+  if (!L.length) return `<section class="ue-rec"><div class="uer-head"><span class="uer-k">🏆 Record</span></div><div class="ue-empty">No TAKE NOW plays graded yet. Every first TAKE NOW per game is logged and graded on the final score.</div></section>`;
+  return `<section class="ue-rec">
+    <div class="uer-head"><span class="uer-k">🏆 UnderEdge record</span><span class="uer-sub">TAKE NOW unders · 1u each at the logged price · graded on the final score</span></div>
+    <div class="uer-main">
+      <div class="uer-big"><b class="mono">${all.w}-${all.l}</b><span class="mono">${all.n ? Math.round(all.hit * 100) + '% hit' : ''}</span></div>
+      <div class="uer-u"><b class="mono ${cls(all.u)}">${all.n ? uTxt(all.u) : '—'}</b><span>${all.n ? `ROI ${all.roi >= 0 ? '+' : '−'}${Math.abs(all.roi * 100).toFixed(1)}%` : 'units'}</span></div>
+      <div class="uer-dots" title="Last 10, newest first">${last.map(x => `<i class="${x.y === 1 ? 'w' : 'l'}" title="${esc(x.m)} u${x.line} · final ${x.fin ?? '?'} · ${x.y === 1 ? 'W' : 'L'}"></i>`).join('')}</div>
+    </div>
+    <div class="uer-tiles">${tile('Today', td)}${tile('Last 7 days', w7)}${lgs.map(([lab, r]) => tile(esc(lab), r)).join('')}</div>
+    <div class="uer-foot">${pend} pending${pushes ? ` · ${pushes} push${pushes === 1 ? '' : 'es'}` : ''}</div>
+    ${recent.length ? `<details class="uer-list"><summary>Recent plays</summary>${recent.map(x => `<div class="uer-r"><span class="uer-res ${x.y === 1 ? 'w' : 'l'}">${x.y === 1 ? 'W' : 'L'}</span><span class="uer-m">${esc(x.m)}</span><span class="mono">u${x.line}${x.price ? ` (${x.price > 0 ? '+' : ''}${x.price})` : ''}</span><span class="mono muted">final ${x.fin ?? '?'}</span><span class="muted">${esc(UE_CFG[x.lg]?.label || x.lg)} · ${new Date(x.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span></div>`).join('')}</details>` : ''}
+  </section>`;
+}
 function renderUE() {
   const w = $('ueWrap'); if (!w) return;
   UE.pending = false;
@@ -9183,8 +9237,7 @@ function renderUE() {
   rows.sort((a, b) => order[a.status] - order[b.status] || (b.p ?? 0) - (a.p ?? 0) || Date.parse(a.g.start) - Date.parse(b.g.start));
   const takes = evs.filter(lgOk).filter(e => e.status === 'TAKE');
   const live = evs.filter(e => e.g.state === 'in').length;
-  const gr = st.log.filter(x => x.y != null), wins = gr.filter(x => x.y === 1).length;
-  const byLg = Object.keys(UE_CFG).map(k => { const xs = gr.filter(x => x.lg === k); return xs.length ? `${UE_CFG[k].label} ${xs.filter(x => x.y === 1).length}-${xs.filter(x => x.y === 0).length}` : ''; }).filter(Boolean).join(' · ');
+  const recHtml = ueRecordHtml(st.log);
   const seg = (attr, cur, opts) => `<div class="ue-seg">${opts.map(([k, t]) => `<button type="button" class="${cur === k ? 'on' : ''}" ${attr}="${k}">${t}</button>`).join('')}</div>`;
   const notes = [st.mode === 'sim' ? '🧪 Simulator: made-up games. Open a game to force a shooting flurry or a blowout. Nothing is logged.' : '', UE_EURO && UE.euro.err && st.mode !== 'sim' ? `EuroLeague: ${UE.euro.err}` : '', UE.err, UE.oddsErr].filter(Boolean);
   w.innerHTML = `
@@ -9206,11 +9259,11 @@ function renderUE() {
     </div>
     ${notes.length ? `<div class="ue-note">${notes.map(esc).join(' · ')}</div>` : ''}
   </div>
+  ${recHtml}
   <section class="ue-sec"><div class="ue-h3">Actionable 57%+ unders${takes.length ? ` <span class="ue-count">${takes.length}</span>` : ''}</div>
     ${takes.length ? `<div class="ue-heros">${takes.map(e => ueCard(e, true)).join('')}</div>` : `<div class="ue-empty">Nothing clears 57% with a trigger and no trap right now.</div>`}</section>
   <section class="ue-sec"><div class="ue-h3">Live slate <span class="ue-count">${rows.length}</span></div>
     ${rows.length ? `<div class="ue-list">${rows.map(e => ueCard(e)).join('')}</div>` : `<div class="ue-empty">${UE.busy ? 'Loading games…' : 'No games for this filter today.'}</div>`}</section>
-  <div class="ue-record"><span>Record</span><b class="mono">${wins}-${gr.length - wins}</b>${gr.length ? `<span class="mono">${pct(wins / gr.length, 0)}</span>` : ''}${byLg ? `<span>${esc(byLg)}</span>` : ''}<span>${st.log.filter(x => x.y == null).length} pending</span><span class="ue-sub">TAKE NOW signals graded on the final score</span></div>
   ${UE.open ? ueDrawer(evs.find(e => e.g.id === UE.open)) : ''}`;
 }
 function ueDrawer(e) {
