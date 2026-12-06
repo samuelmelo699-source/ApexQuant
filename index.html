@@ -3775,6 +3775,49 @@ function nbaSchemeF(name, teamAb, oppAb, pos) {
   for (const k of ['pts', 'tpm', 'reb', 'ast']) out[k] = 1 + (out[k] - 1) * SCH_W;
   return out;
 }
+// 🔁 usage when a regular is out (owner, Dec 6 2026: "Jrue Holiday was ruled out … Scoot Henderson and Ja Morant projection
+// lines did not change"). Minutes alone were handed out (nbaMinutesPlan); now each teammate's per-minute points / rebounds /
+// assists / threes move too. With 2+ games this season without tonight's new absentees (regulars who've been playing,
+// nbaInjPresence > 0.4): his real per-minute ratio without vs with them, shrunk n/(n + USE_K), corrected for how much of his
+// current rate (last 20, 0.9 decay) already came from games without them. Fewer games: the absentees' share of the team's
+// per-minute points / assists / threes go to the teammates (USE_SHARE of it, leaning to the higher-usage ones). Points are then scaled
+// back to the team's projected total (teamF), so this decides WHO scores; the team total comes from the ratings. Never uses lines.
+const USE_K = 5, USE_SHARE = 0.35, USE_LO = 0.85, USE_HI = 1.25;
+function nbaUsageF(teamId, planIds) {
+  const roster = teamRoster('NBA', teamId), out = [], res = new Map();
+  for (const r of roster) { if (!['out', 'inactive'].includes(effStatus(r))) continue; const R = nbaRates(r.playerId);
+    if (R && R.min >= 15 && nbaInjPresence(teamId, r.playerId) > 0.4) out.push({ r, R }); }
+  if (!out.length) return res;
+  const min = g => statFrom(g.names, g.stats, ['minutes']) || 0;
+  const KEYS = { pts: ['points'], reb: ['totalRebounds', 'rebounds'], ast: ['assists'], tpm: ['threePointFieldGoalsMade', 'threePointsMade'] };
+  const games = pid => REG.logs[`NBA:${pid}`]?.games || [];
+  const sStart = splSeasonStart('NBA', out.flatMap(o => games(o.r.playerId)).slice(0, 40));
+  const played = out.map(o => { const ds = games(o.r.playerId).filter(g => min(g) > 0 && splDay(g.date) >= sStart).map(g => splDay(g.date)); return { set: new Set(ds), first: ds.length ? ds.reduce((a, b) => a < b ? a : b) : '9999' }; });
+  const sat = d => played.some(o => d >= o.first && !o.set.has(d));
+  const names = out.map(o => o.r.playerName.split(' ').slice(-1)[0]).join(' + ');
+  const T = { pts: 0, reb: 0, ast: 0, tpm: 0 }, L = { pts: 0, reb: 0, ast: 0, tpm: 0 }, rates = [];
+  for (const pid of planIds) { const R = nbaRates(pid); if (!R) continue; rates.push([pid, R]); for (const k in T) T[k] += R.rate[k] * R.min; }
+  for (const o of out) for (const k in L) L[k] += o.R.rate[k] * o.R.min;
+  for (const [pid, R] of rates) {
+    const G = games(pid).filter(g => min(g) > 0 && splDay(g.date) >= sStart), wo = G.filter(g => sat(splDay(g.date))), wi = G.filter(g => !sat(splDay(g.date)));
+    const f = {}; let how;
+    if (wo.length >= 2 && wi.length >= 3) {
+      how = 'split';
+      const last = (REG.logs[`NBA:${pid}`]?.games || []).filter(g => min(g) > 0).slice(0, 20); let wq = 0, wt = 0; last.forEach((g, i) => { const x = Math.pow(0.9, i); wt += x; if (splDay(g.date) >= sStart && sat(splDay(g.date))) wq += x; });
+      const q = wt ? wq / wt : 0, sh = wo.length / (wo.length + USE_K);
+      for (const k in KEYS) { const per = L2 => { const m = L2.reduce((a, g) => a + min(g), 0); return m > 0 ? L2.reduce((a, g) => a + (statFrom(g.names, g.stats, KEYS[k]) || 0), 0) / m : 0; };
+        const a = per(wi), b = per(wo); if (!(a > 0) || !(b >= 0)) { f[k] = 1; continue; }
+        const rho = 1 + (b / a - 1) * sh; f[k] = clamp(rho / ((1 - q) + q * rho), USE_LO, USE_HI); }
+    } else {
+      how = 'share';
+      for (const k in T) { if (k === 'reb') { f[k] = 1; continue; }   // his rebounds already go to whoever gets his minutes
+        const mean = rates.reduce((a, [, x]) => a + x.rate[k], 0) / rates.length, g = T[k] > 0 ? L[k] / T[k] : 0;
+        f[k] = clamp(1 + USE_SHARE * g * Math.sqrt(mean > 0 ? R.rate[k] / mean : 1), 1, USE_HI); }
+    }
+    res.set(pid, { f, how, n: wo.length, names });
+  }
+  return res;
+}
 function applyMatchupLayer(ev, sim, rows) {
   const sport = ev.sport;
   for (const side of ['away', 'home']) {
@@ -3788,9 +3831,14 @@ function applyMatchupLayer(ev, sim, rows) {
       const byPlayer = new Map(); for (const r of mine) { if (!byPlayer.has(r.playerId)) byPlayer.set(r.playerId, []); byPlayer.get(r.playerId).push(r); }
       // the players' points have to add up to the team's projected points: per-minute rates × minutes can overshoot
       // (a star's rate applied to minutes a teammate used to play), so scale every player's points to the team total
+      // (Dec 6 2026) the same defense factor (position × scheme) and usage factor each player gets below, so the scaling
+      // shifts WHO scores and the team still adds up to its projected points
+      const oppAb0 = side === 'away' ? ev.homeAbbr : ev.awayAbbr, UF = (() => { try { return nbaUsageF(teamId, [...plan.keys()]); } catch (e) { console.warn('usage', e); return new Map(); } })();
       let rawTeam = 0; const slotsT = buildSlots('NBA', teamId, ev);
       for (const [pid2, P2] of plan) { const R2 = nbaRates(pid2); if (!R2) continue; const pl2 = REG.players.get(playerKey('NBA', teamId, pid2)), g2 = pl2?.group && ['G', 'F', 'C'].includes(pl2.group) ? pl2.group : null;
-        rawTeam += R2.rate.pts * P2.min * (slotsT.find(s => s.player?.playerId === pid2)?.usage ?? 1) * env('pts') * (g2 && D?.f?.[g2]?.pts ? D.f[g2].pts : 1); }
+        const SF2 = (() => { try { return nbaSchemeF(pl2?.playerName || '', abbr, oppAb0, g2); } catch { return null; } })();
+        const dF2 = clamp((g2 && D?.f?.[g2]?.pts ? D.f[g2].pts : 1) * (SF2 ? SF2.pts : 1), 1 - DEF_CAP, 1 + DEF_CAP);
+        rawTeam += R2.rate.pts * P2.min * (slotsT.find(s => s.player?.playerId === pid2)?.usage ?? 1) * env('pts') * dF2 * (UF.get(pid2)?.f.pts ?? 1); }
       const teamF = rawTeam > 0 ? clamp(pts / rawTeam, 0.82, 1.12) : 1;
       for (const [pid, prs] of byPlayer) {
         const R = nbaRates(pid), P = plan.get(pid), pl = REG.players.get(playerKey('NBA', teamId, pid)), g = pl?.group && ['G', 'F', 'C'].includes(pl.group) ? pl.group : null;
@@ -3799,20 +3847,24 @@ function applyMatchupLayer(ev, sim, rows) {
         const minutes = P.min * usage;
         const proj = {}, defF = {}, oppAb = side === 'away' ? ev.homeAbbr : ev.awayAbbr;
         const SF = (() => { try { return nbaSchemeF(prs[0]?.name || pl?.playerName || '', abbr, oppAb, g); } catch { return null; } })();
+        const U = UF.get(pid), useF = U?.f || { pts: 1, reb: 1, ast: 1, tpm: 1 };
         for (const s of ['pts', 'reb', 'ast', 'tpm']) {
           const pf = g && D?.f?.[g]?.[s] ? D.f[g][s] : 1;
           defF[s] = clamp(pf * (SF ? SF[s] : 1), 1 - DEF_CAP, 1 + DEF_CAP);   // tonight's defense: by position × by scheme
-          proj[s] = R.rate[s] * minutes * env(s) * defF[s] * (s === 'pts' || s === 'tpm' ? teamF : s === 'ast' ? Math.sqrt(teamF) : 1);
+          proj[s] = R.rate[s] * minutes * env(s) * defF[s] * useF[s] * (s === 'pts' || s === 'tpm' ? teamF : s === 'ast' ? Math.sqrt(teamF) : 1);
         }
         defF.pra = (defF.pts * 0.65 + defF.reb * 0.2 + defF.ast * 0.15);
+        // his own-production half sees tonight's usage too (his last 10 mostly came with the absentees on the floor)
+        const ownF = {}; for (const s of ['pts', 'reb', 'ast', 'tpm']) ownF[s] = defF[s] * useF[s];
+        ownF.pra = ownF.pts * 0.65 + ownF.reb * 0.2 + ownF.ast * 0.15;
         const w = clamp((R.n - 2) / 6, 0, 1);    // trust the per-minute model fully after ~8 games
         for (const r of prs) {
           const s = NBA_STATS[r.market];
           if (s) {
-            const nm = ownBlend(pid, r.market, w * proj[s] + (1 - w) * r.mean, minutes, R, defF[s]), ratio = nm / r.mean;
+            const nm = ownBlend(pid, r.market, w * proj[s] + (1 - w) * r.mean, minutes, R, ownF[s]), ratio = nm / r.mean;
             r.sd = r.dist === 'normal' ? Math.max(r.sd * 0.75, r.sd * Math.sqrt(ratio)) : r.sd; r.mean = nm; r.fair = fairLine(r);
           } else if (r.market === 'nba_pra') {
-            const nm = ownBlend(pid, r.market, w * (proj.pts + proj.reb + proj.ast) + (1 - w) * r.mean, minutes, R, defF.pra), ratio = nm / r.mean;
+            const nm = ownBlend(pid, r.market, w * (proj.pts + proj.reb + proj.ast) + (1 - w) * r.mean, minutes, R, ownF.pra), ratio = nm / r.mean;
             r.sd = Math.max(r.sd * 0.75, r.sd * Math.sqrt(ratio)); r.mean = nm; r.fair = fairLine(r);
           }
           // guardrail (his own stats, no betting lines): keep the projection within ~30% of his average this season
@@ -3824,7 +3876,8 @@ function applyMatchupLayer(ev, sim, rows) {
               if (Math.abs(capped - r.mean) > 0.05) { r.capNote = `kept within 30% of his season average (${fmtN(avg)}); raw projection was ${fmtN(r.mean)}`; if (r.dist === 'normal') r.sd *= Math.sqrt(Math.max(capped, 0.5) / Math.max(r.mean, 0.5)); r.mean = capped; r.fair = fairLine(r); }
             }
           }
-          r.mx = { min: minutes, minBase: R.min, minSeason: R.minSeason, notes: P.notes, pos: g, posF: g && D?.f?.[g] ? D.f[g] : null, defN: D?.n || 0, n: R.n, teamF, ownW: OWN_W, defF: s ? defF[s] : r.market === 'nba_pra' ? defF.pra : null, sch: SF };
+          r.mx = { min: minutes, minBase: R.min, minSeason: R.minSeason, notes: P.notes, pos: g, posF: g && D?.f?.[g] ? D.f[g] : null, defN: D?.n || 0, n: R.n, teamF, ownW: OWN_W, defF: s ? defF[s] : r.market === 'nba_pra' ? defF.pra : null, sch: SF,
+            use: U ? { f: s ? U.f[s] : r.market === 'nba_pra' ? U.f.pts * 0.65 + U.f.reb * 0.2 + U.f.ast * 0.15 : 1, how: U.how, n: U.n, names: U.names } : null };
           if (s || r.market === 'nba_pra') r.basis = `${minutes.toFixed(1)} min × per-min rate, blended ${Math.round(OWN_W * 100)}% with his own last 10 + season${r.capNote ? ' · capped near season avg' : ''}`;
         }
         const pr = prs.find(r => r.market === 'nba_pts');
@@ -5365,6 +5418,7 @@ function defStyleHtml(r, ev) {
     }
     const f = r.mx?.posF?.[NBA_STATS[mk] || 'pts'], posName = { G: 'guards', F: 'forwards', C: 'centers' }[pos];
     if (f && posName && Math.abs(f - 1) >= 0.05) (f > 1 ? good : bad).push(`<b>Vs his position:</b> ${opp} give ${posName} ${f > 1 ? '+' : ''}${Math.round((f - 1) * 100)}% ${({ pts: 'points', reb: 'rebounds', ast: 'assists', tpm: 'threes' })[NBA_STATS[mk] || 'pts']} compared with an average defense (recent box scores).`);
+    if (r.mx?.use && Math.abs(r.mx.use.f - 1) >= 0.02) (r.mx.use.f > 1 ? good : bad).push(`<b>In the projection:</b> with ${esc(r.mx.use.names)} out, his per-minute rate for this stat moves ${r.mx.use.f > 1 ? '+' : ''}${Math.round((r.mx.use.f - 1) * 100)}% (${r.mx.use.how === 'split' ? `his ${r.mx.use.n} games without them this season` : 'their share of the team\'s production, too few games without them to measure'})`);
     if (r.mx?.defF && Math.abs(r.mx.defF - 1) >= 0.02) (r.mx.defF > 1 ? good : bad).push(`<b>In the projection:</b> tonight's defense moves this stat ${r.mx.defF > 1 ? '+' : ''}${Math.round((r.mx.defF - 1) * 100)}% (by position × by scheme${r.mx.sch?.why?.length ? ': ' + r.mx.sch.why.slice(0, 2).map(esc).join('; ') : ''}).`);
     // ---- NBA.com play types: how they defend each kind of play, and how he scores
     const PT = schemeGet('NBA')?.pt, TT = PT?.teams?.[NBA_PBP_ABBR[oppAb] || oppAb];
