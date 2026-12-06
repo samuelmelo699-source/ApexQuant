@@ -274,3 +274,8 @@ A sports-betting model and simulator, live at **https://modelcitizensapp.com** (
 
 ## Testing
 Cloud sandboxes usually can't reach ESPN or Netlify, so test with Playwright and mocked responses (route ESPN and `/api/odds/*` to fixtures). Check that no `/api/odds` requests fire where they shouldn't. On phone width (390px) check there's no horizontal scroll. When a linked computer with a browser is available, verify on the live site after deploying.
+
+## On hold (owner's back burner)
+- **Run the model without a device open (Dec 6 2026)**: options offered: (1) GitHub Actions headless browser on the live site in a watcher mode that never makes paid Odds API calls (repo is private, ~2,000 free min/month: every 20–30 min 3–11 PM ET on NBA days), (2) the same on the owner's Windows PC scheduled task, (3) port the model to Netlify functions (not recommended). Owner: "keep that change in the back burner".
+- **Usage per minute when a teammate is out**: today only minutes are redistributed (cap usual + 5); offered to also hand out shots / assists per minute from this season's with/without splits (Holiday out → Scoot/Ja didn't move).
+- **Scheme layer vs team total**: `rawTeam` (team points scaling) doesn't include `nbaSchemeF`, so players' points can sum above/below the team's projected points when the scheme moves everyone; offered a one-line fix to include it.
