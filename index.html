@@ -9198,15 +9198,15 @@ function ueCard(e, hero = false) {
 }
 // 🏆 UnderEdge record (owner, Dec 6 2026: "make the record more prominent … only delete the EuroLeague one"): every graded
 // TAKE NOW (first signal per game, live mode), 1 unit each at the logged under price (−110 when none), by league
-// (EuroLeague plays are left out while UE_EURO is off; they stay in the saved log), today / last 7 days / all time,
+// (EuroLeague plays are left out while UE_EURO is off; they stay in the saved log), today / all time,
 // and the last 10 results.
 function ueRecordHtml(log) {
   const L = (log || []).filter(x => UE_EURO || x.lg !== 'FIBA'), gr = L.filter(x => x.y != null), pend = L.filter(x => x.y == null && !x.push).length;
   const pushes = L.filter(x => x.push).length;
   const won = x => { const o = +x.price || -110; return o > 0 ? o / 100 : 100 / -o; };
   const sum = xs => { const w = xs.filter(x => x.y === 1).length, l = xs.length - w, u = xs.reduce((a, x) => a + (x.y === 1 ? won(x) : -1), 0); return { w, l, n: xs.length, u, hit: xs.length ? w / xs.length : null, roi: xs.length ? u / xs.length : null }; };
-  const all = sum(gr), dayOf = t => scDay(new Date(t)), today = scDay(new Date()), wk = Date.now() - 7 * 864e5;
-  const td = sum(gr.filter(x => dayOf(x.at) === today)), w7 = sum(gr.filter(x => x.at >= wk));
+  const all = sum(gr), dayOf = t => scDay(new Date(t)), today = scDay(new Date());
+  const td = sum(gr.filter(x => dayOf(x.at) === today));
   const uTxt = u => `${u >= 0 ? '+' : '−'}${Math.abs(u).toFixed(2)}u`, cls = u => u > 0.001 ? 'up' : u < -0.001 ? 'dn' : '';
   const tile = (lab, r) => `<div class="uer-t"><span>${lab}</span><b class="mono">${r.n ? `${r.w}-${r.l}` : '—'}</b><i class="mono ${cls(r.u)}">${r.n ? `${uTxt(r.u)} · ${Math.round(r.hit * 100)}%` : 'no plays'}</i></div>`;
   const lgs = Object.keys(UE_CFG).filter(k => UE_EURO || k !== 'FIBA').map(k => [UE_CFG[k].label, sum(gr.filter(x => x.lg === k))]).filter(([, r]) => r.n);
@@ -9220,7 +9220,7 @@ function ueRecordHtml(log) {
       <div class="uer-u"><b class="mono ${cls(all.u)}">${all.n ? uTxt(all.u) : '—'}</b><span>${all.n ? `ROI ${all.roi >= 0 ? '+' : '−'}${Math.abs(all.roi * 100).toFixed(1)}%` : 'units'}</span></div>
       <div class="uer-dots" title="Last 10, newest first">${last.map(x => `<i class="${x.y === 1 ? 'w' : 'l'}" title="${esc(x.m)} u${x.line} · final ${x.fin ?? '?'} · ${x.y === 1 ? 'W' : 'L'}"></i>`).join('')}</div>
     </div>
-    <div class="uer-tiles">${tile('Today', td)}${tile('Last 7 days', w7)}${lgs.map(([lab, r]) => tile(esc(lab), r)).join('')}</div>
+    <div class="uer-tiles">${tile('Today', td)}${lgs.map(([lab, r]) => tile(esc(lab), r)).join('')}</div>
     
     ${recent.length ? `<details class="uer-list"><summary>Recent plays</summary>${recent.map(x => `<div class="uer-r"><span class="uer-res ${x.y === 1 ? 'w' : 'l'}">${x.y === 1 ? 'W' : 'L'}</span><span class="uer-m">${esc(x.m)}</span><span class="mono">u${x.line}${x.price ? ` (${x.price > 0 ? '+' : ''}${x.price})` : ''}</span><span class="mono muted">final ${x.fin ?? '?'}</span><span class="muted">${esc(UE_CFG[x.lg]?.label || x.lg)} · ${new Date(x.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span></div>`).join('')}</details>` : ''}
   </section>`;
