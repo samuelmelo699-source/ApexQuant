@@ -3709,10 +3709,49 @@ function nbaMinutesPlan(ev, teamId, sim) {
 // adjusted only for tonight's minutes vs his recent minutes. Stacked adjustments (team scaling, defense) used to drag stars
 // like Wembanyama well under their real scoring. OWN_W = weight of his own production (0 = pure matchup model).
 const OWN_W = 0.5;
-function ownBlend(pid, market, model, minutes, R) {
+// 🛡️ Defense counts more (owner, Dec 6 2026: "the defense the opposing team plays should be accounted more … a team deploying
+// Embiid in drop coverage leaves more open 3s for certain players"). Before, tonight's defense only touched the matchup half
+// of the projection (OWN_W blend) and only by position (G/F/C), so a defense that gives guards +20% moved them ~+7%.
+//  DEF_OWN_W = how much of the defense factor also applies to his own-production half (1 = fully; 0 = the old behaviour).
+//  SCH_W     = weight of the scheme layer `nbaSchemeF` (NBA.com play types + pbpstats shot profile allowed); 0 turns it off.
+//  DEF_CAP   = the whole defense effect (position × scheme) stays within ±DEF_CAP.
+const DEF_OWN_W = 1, SCH_W = 1, DEF_CAP = 0.2;
+function ownBlend(pid, market, model, minutes, R, defF = 1) {
   const lg = logSeries('NBA', pid, market); if (!lg || lg.n < 5 || !(model > 0)) return model;
   const base = lg.ns >= 5 ? 0.6 * lg.mean + 0.4 * lg.sm : lg.mean, minF = R?.min > 0 ? clamp(minutes / R.min, 0.7, 1.3) : 1;
-  return OWN_W * base * minF + (1 - OWN_W) * model;
+  return OWN_W * base * minF * (1 + (defF - 1) * DEF_OWN_W) + (1 - OWN_W) * model;
+}
+// Scheme layer: how tonight's defense plays vs how THIS player scores.
+//  • Play types (NBA.com/Synergy, uploaded daily): for each kind of play he runs (P&R ball handler, spot-up, roll man…),
+//    the points per play this defense allows ÷ league, shrunk by the defense's sample (poss / (poss + 150)), weighted by
+//    how often he runs it. A drop-coverage team gives up pull-up 3s to ball handlers → his P&R ball-handler share pays.
+//  • Shot profile allowed (pbpstats): opponents' 3PA rate vs league (fully) and 3P% allowed vs league (only ^0.3: 3P%
+//    allowed is mostly luck); drives threes. Rim frequency + rim FG% allowed drive bigs' points (C) a bit.
+// Returns factors per stat (1 = no effect) and the reasons. Never uses betting lines.
+function nbaSchemeF(name, teamAb, oppAb, pos) {
+  if (!SCH_W) return null;
+  const V = schemeGet('NBA'), PT = V?.pt, TT = PT?.teams?.[NBA_PBP_ABBR[oppAb] || oppAb], LG = PT?.league;
+  const S = V?.cur, ST = S?.teams?.[NBA_PBP_ABBR[oppAb] || oppAb], D = ST && S.league && ST.GamesPlayed >= 3 ? nbaDefFromPbp(ST, S.league) : null;
+  const me = PT ? ptPlayer(PT, name, NBA_PBP_ABBR[teamAb] || teamAb) : null;
+  const out = { pts: 1, tpm: 1, reb: 1, ast: 1, why: [] };
+  const ptF = types => { if (!TT || !LG || !me) return null; let w = 0, x = 0;
+    for (const [t, v] of Object.entries(me.pt)) { if (types && !types.includes(t)) continue; if (!TT[t] || !LG[t]?.ppp || !(v[0] > 0)) continue;
+      const k = TT[t][3] / (TT[t][3] + 150), r = 1 + (clamp(TT[t][1] / LG[t].ppp, 0.75, 1.3) - 1) * k; w += v[0]; x += v[0] * r; }
+    return w >= 0.15 ? x / w : null; };
+  const pAll = ptF(null), p3 = ptF(PT_FOR.nba_3pm), pAst = ptF(PT_FOR.nba_ast), pReb = ptF(PT_FOR.nba_reb);
+  if (pAll) out.pts *= pAll; if (pAst) out.ast *= Math.sqrt(pAst); if (pReb) out.reb *= Math.sqrt(pReb);
+  const p3x = p3 || pAll || 1;
+  if (D?.d) { const d = D.d;
+    if (d.tpaR != null) { const f = (1 + d.tpaR) * Math.pow(1 + (d.tpP ?? 0), 0.3); out.shot3 = f; out.pts *= 1 + (f - 1) * 0.35; if (Math.abs(d.tpaR) >= 0.04) out.why.push(`opponents take ${Math.abs(Math.round(d.tpaR * 100))}% ${d.tpaR > 0 ? 'more' : 'fewer'} of their shots from three vs ${oppAb} than vs the league`); }
+    if (pos === 'C' && d.rim != null) { const f = (1 + d.rim) * Math.pow(1 + (d.rimAcc ?? 0), 0.5); out.pts *= 1 + (f - 1) * 0.5; if (Math.abs(f - 1) >= 0.05) out.why.push(`${oppAb} ${f > 1 ? 'give up' : 'take away'} shots at the rim`); }
+  }
+  // threes: the play-type read and the shot-profile read both see the same thing (a drop defense gives up pull-up 3s),
+  // so they're added and taken at 60% instead of multiplied
+  out.tpm = 1 + ((p3x - 1) + ((out.shot3 ?? 1) - 1)) * 0.6;
+  if (me && TT && LG) { const top = Object.entries(me.pt).filter(([t, v]) => TT[t] && LG[t]?.ppp && v[0] >= 0.12).sort((a, b) => b[1][0] - a[1][0]).slice(0, 2);
+    for (const [t, v] of top) { const r = TT[t][1] / LG[t].ppp - 1; if (Math.abs(r) >= 0.05) out.why.push(`${Math.round(v[0] * 100)}% of his plays are ${ptLc(PT_LABEL[t] || t)}; ${oppAb} allow ${r > 0 ? '+' : ''}${Math.round(r * 100)}% per play there`); } }
+  for (const k of ['pts', 'tpm', 'reb', 'ast']) out[k] = 1 + (out[k] - 1) * SCH_W;
+  return out;
 }
 function applyMatchupLayer(ev, sim, rows) {
   const sport = ev.sport;
@@ -3736,19 +3775,22 @@ function applyMatchupLayer(ev, sim, rows) {
         if (!R || !P) continue;
         const usage = prs[0] ? (buildSlots('NBA', teamId, ev).find(s => s.player?.playerId === pid)?.usage ?? 1) : 1;
         const minutes = P.min * usage;
-        const proj = {};
+        const proj = {}, defF = {}, oppAb = side === 'away' ? ev.homeAbbr : ev.awayAbbr;
+        const SF = (() => { try { return nbaSchemeF(prs[0]?.name || pl?.playerName || '', abbr, oppAb, g); } catch { return null; } })();
         for (const s of ['pts', 'reb', 'ast', 'tpm']) {
           const pf = g && D?.f?.[g]?.[s] ? D.f[g][s] : 1;
-          proj[s] = R.rate[s] * minutes * env(s) * pf * (s === 'pts' || s === 'tpm' ? teamF : s === 'ast' ? Math.sqrt(teamF) : 1);
+          defF[s] = clamp(pf * (SF ? SF[s] : 1), 1 - DEF_CAP, 1 + DEF_CAP);   // tonight's defense: by position × by scheme
+          proj[s] = R.rate[s] * minutes * env(s) * defF[s] * (s === 'pts' || s === 'tpm' ? teamF : s === 'ast' ? Math.sqrt(teamF) : 1);
         }
+        defF.pra = (defF.pts * 0.65 + defF.reb * 0.2 + defF.ast * 0.15);
         const w = clamp((R.n - 2) / 6, 0, 1);    // trust the per-minute model fully after ~8 games
         for (const r of prs) {
           const s = NBA_STATS[r.market];
           if (s) {
-            const nm = ownBlend(pid, r.market, w * proj[s] + (1 - w) * r.mean, minutes, R), ratio = nm / r.mean;
+            const nm = ownBlend(pid, r.market, w * proj[s] + (1 - w) * r.mean, minutes, R, defF[s]), ratio = nm / r.mean;
             r.sd = r.dist === 'normal' ? Math.max(r.sd * 0.75, r.sd * Math.sqrt(ratio)) : r.sd; r.mean = nm; r.fair = fairLine(r);
           } else if (r.market === 'nba_pra') {
-            const nm = ownBlend(pid, r.market, w * (proj.pts + proj.reb + proj.ast) + (1 - w) * r.mean, minutes, R), ratio = nm / r.mean;
+            const nm = ownBlend(pid, r.market, w * (proj.pts + proj.reb + proj.ast) + (1 - w) * r.mean, minutes, R, defF.pra), ratio = nm / r.mean;
             r.sd = Math.max(r.sd * 0.75, r.sd * Math.sqrt(ratio)); r.mean = nm; r.fair = fairLine(r);
           }
           // guardrail (his own stats, no betting lines): keep the projection within ~30% of his average this season
@@ -3760,7 +3802,7 @@ function applyMatchupLayer(ev, sim, rows) {
               if (Math.abs(capped - r.mean) > 0.05) { r.capNote = `kept within 30% of his season average (${fmtN(avg)}); raw projection was ${fmtN(r.mean)}`; if (r.dist === 'normal') r.sd *= Math.sqrt(Math.max(capped, 0.5) / Math.max(r.mean, 0.5)); r.mean = capped; r.fair = fairLine(r); }
             }
           }
-          r.mx = { min: minutes, minBase: R.min, minSeason: R.minSeason, notes: P.notes, pos: g, posF: g && D?.f?.[g] ? D.f[g] : null, defN: D?.n || 0, n: R.n, teamF, ownW: OWN_W };
+          r.mx = { min: minutes, minBase: R.min, minSeason: R.minSeason, notes: P.notes, pos: g, posF: g && D?.f?.[g] ? D.f[g] : null, defN: D?.n || 0, n: R.n, teamF, ownW: OWN_W, defF: s ? defF[s] : r.market === 'nba_pra' ? defF.pra : null, sch: SF };
           if (s || r.market === 'nba_pra') r.basis = `${minutes.toFixed(1)} min × per-min rate, blended ${Math.round(OWN_W * 100)}% with his own last 10 + season${r.capNote ? ' · capped near season avg' : ''}`;
         }
         const pr = prs.find(r => r.market === 'nba_pts');
@@ -5301,6 +5343,7 @@ function defStyleHtml(r, ev) {
     }
     const f = r.mx?.posF?.[NBA_STATS[mk] || 'pts'], posName = { G: 'guards', F: 'forwards', C: 'centers' }[pos];
     if (f && posName && Math.abs(f - 1) >= 0.05) (f > 1 ? good : bad).push(`<b>Vs his position:</b> ${opp} give ${posName} ${f > 1 ? '+' : ''}${Math.round((f - 1) * 100)}% ${({ pts: 'points', reb: 'rebounds', ast: 'assists', tpm: 'threes' })[NBA_STATS[mk] || 'pts']} compared with an average defense (recent box scores).`);
+    if (r.mx?.defF && Math.abs(r.mx.defF - 1) >= 0.02) (r.mx.defF > 1 ? good : bad).push(`<b>In the projection:</b> tonight's defense moves this stat ${r.mx.defF > 1 ? '+' : ''}${Math.round((r.mx.defF - 1) * 100)}% (by position × by scheme${r.mx.sch?.why?.length ? ': ' + r.mx.sch.why.slice(0, 2).map(esc).join('; ') : ''}).`);
     // ---- NBA.com play types: how they defend each kind of play, and how he scores
     const PT = schemeGet('NBA')?.pt, TT = PT?.teams?.[NBA_PBP_ABBR[oppAb] || oppAb];
     if (TT && PT.league) {
