@@ -502,6 +502,27 @@
 .pf-morebtn{border:1px solid var(--line-2);background:var(--panel);color:var(--text);border-radius:10px;padding:.42rem .7rem;font-size:.8rem;font-weight:700;cursor:pointer;white-space:nowrap}
 .pf-morebtn.act{border-color:#34d39988;color:#6ee7b7}.pf-morebtn b{font-weight:800}
 .sync-mini{display:none}
+.ib-card{border:1px solid var(--line-2);border-radius:16px;background:var(--panel);padding:.7rem .9rem;margin:.6rem 0}
+.ib-card>summary{cursor:pointer;list-style:none;display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap}.ib-card>summary::-webkit-details-marker{display:none}
+.ib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:.8rem;margin-top:.7rem}
+.ib-team{border:1px solid #ffffff14;border-radius:14px;padding:.8rem .9rem;background:#ffffff05}
+.ib-th{display:flex;align-items:center;gap:.5rem;margin-bottom:.5rem}.ib-th img{width:22px;height:22px;object-fit:contain}.ib-th b{font-size:1.1rem}.ib-th .muted{margin-left:auto}
+.ib-chips{display:flex;flex-wrap:wrap;gap:.35rem .5rem;align-items:center;margin-bottom:.6rem}
+.ib-tag{font-size:.72rem;font-weight:800;border-radius:7px;padding:.12rem .45rem;border:1px solid}
+.ib-tag.out{color:#f87171;border-color:#f8717199;background:#f8717114}.ib-tag.pin{color:#d6c08a;border-color:#d6c08a88}.ib-tag.lean{color:#fbbf24;border-color:#fbbf2499;margin-left:.5rem}
+.ib-sub{font-size:.9rem;margin:.2rem 0 .5rem;display:flex;align-items:center}
+.ib-list{border:1px solid #ffffff12;border-radius:12px;overflow:hidden}
+.ib-p{padding:.7rem .8rem;border-bottom:1px solid #ffffff0f}.ib-p:last-child{border-bottom:0}
+.ib-name{color:#e8c77a;font-weight:800;font-size:1rem;margin-bottom:.3rem}
+.ib-k{font-size:.66rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;opacity:.55;margin:.35rem 0 .2rem}
+.ib-m{display:grid;grid-template-columns:5.6rem 2.6rem 1rem 3rem 3rem 1fr;gap:.35rem;align-items:center;font-size:.84rem;padding:.12rem 0}
+.ib-l{opacity:.8}.ib-a{opacity:.7;font-variant-numeric:tabular-nums}.ib-ar{opacity:.5}
+.ib-b{font-weight:800;border-radius:6px;padding:.05rem .35rem;text-align:center;font-variant-numeric:tabular-nums}.ib-b.up{color:#34d399;background:#34d39918}.ib-b.dn{color:#f87171;background:#f8717118}
+.ibx-bar{display:inline-flex;gap:2px;flex:0 0 auto}.ibx-bar i{display:block;width:8px;height:5px;border-radius:2px}.ibx-bar.up i{background:#34d399}.ibx-bar.dn i{background:#f87171}.ibx-bar i.o{background:#ffffff1c}
+.ib-c{font-size:.76rem;font-weight:700;white-space:nowrap}.ib-c.up{color:#34d399}.ib-c.dn{color:#f87171}
+.ib-look{display:inline-block;font-weight:800;font-size:.85rem;border-radius:999px;padding:.2rem .7rem;border:1.5px solid}.ib-look.up{color:#34d399;border-color:#34d399aa}.ib-look.dn{color:#f87171;border-color:#f87171aa}
+@media (max-width:700px){.ib-grid{grid-template-columns:1fr}.ib-m{grid-template-columns:3.7rem 2rem .6rem 2.6rem 2.4rem auto;gap:.28rem;font-size:.78rem}.ibx-bar i{width:6px}.ib-team{padding:.7rem .65rem}.ib-p{padding:.6rem .6rem}}
+
 .hw>summary{cursor:pointer;list-style:none}.hw>summary::-webkit-details-marker{display:none}.hw-t{width:100%;border-collapse:collapse;margin:.35rem 0}.hw-t th,.hw-t td{padding:.3rem .45rem;text-align:right;border-bottom:1px solid var(--line)}.hw-t th:first-child,.hw-t td:first-child{text-align:left}
 .ol-set>summary{cursor:pointer;font-weight:800;font-size:.85rem;padding:.5rem .7rem;border:1px solid var(--line-2);border-radius:12px;background:var(--panel-2);list-style:none}.ol-set>summary::-webkit-details-marker{display:none}.ol-set[open]>summary{margin-bottom:.5rem}.ol-set>summary span{font-weight:400;margin-left:.3rem}
 body.hdr-min #hdrGate{display:none}
@@ -5886,6 +5907,94 @@ function slateMoveHtml(sims) {
       <span class="xs">${moveVsModel(x.ev, mv, x).map(i => `<span>${esc(i.txt)} · <b class="${i.k === 'total' || i.k === 'juice' ? 'green' : 'amber'}">${esc(i.why)}</b>${i.agree == null ? '' : i.agree ? ' <span class="mv-ok">✓ model</span>' : ' <span class="mv-no">✗ model</span>'}</span>`).join('<br>')}</span></div>`).join('')}
     <div class="xs muted">🔥 = a big move (spread 1+ pt, total 1.5+, or a 5-point swing in win %). ✓ / ✗ = the money moved toward or against the model's side. Public bet % / money % splits need a paid feed, so this is the line movement only.</div></details>`;
 }
+// 🩹 Who benefits (Slate & Edges, NBA; owner, Dec 6 2026: "where it shows players who are out … a cleaner method to show
+// who directly benefits"). For each team tonight: Out (regulars who've been playing, so their absence is NEW) vs
+// Priced in (out most of the season: the ratings and their teammates' recent numbers already reflect it). For each
+// healthy rotation player: his per-36 numbers this season WITH vs WITHOUT those players (games where any of them sat),
+// the biggest moves, and a "Look at" from the model's own % at tonight's book line (or its projection vs his average when
+// no line is loaded). Free ESPN game logs; 0 Odds API credits. Display only: never changes the model.
+const IB_STATS = [['min', 'MIN', ['minutes']], ['pts', 'PTS/36', ['points']], ['reb', 'REB/36', ['totalRebounds', 'rebounds']], ['ast', 'AST/36', ['assists']],
+  ['tpa', '3PA/36', ['threePointFieldGoalsAttempted', 'threePointsAttempted']], ['fga', 'FGA/36', ['fieldGoalsAttempted']]];
+const IB_MKT = { pts: ['nba_pts', 'Points'], min: ['nba_pts', 'Points'], fga: ['nba_pts', 'Points'], reb: ['nba_reb', 'Rebounds'], ast: ['nba_ast', 'Assists'], tpa: ['nba_3pm', '3PM'] };
+const IB = { asked: new Set() };
+function ibTeam(ev, sim, side) {
+  const teamId = side === 'away' ? ev.awayTeamId : ev.homeTeamId, abbr = side === 'away' ? ev.awayAbbr : ev.homeAbbr;
+  const roster = teamRoster('NBA', teamId), games = pl => (REG.logs[`NBA:${pl.playerId}`]?.games || []);
+  const sStart = splSeasonStart('NBA', roster.flatMap(games).slice(0, 50));
+  const season = pl => games(pl).filter(g => splDay(g.date) >= sStart), min = g => statFrom(g.names, g.stats, ['minutes']) || 0;
+  const played = pl => new Set(season(pl).filter(g => min(g) > 0).map(g => splDay(g.date)));
+  const outAll = roster.filter(r => ['out', 'inactive', 'doubtful'].includes(effStatus(r)));
+  const out = [], priced = [];
+  for (const r of outAll) {
+    const gp = season(r).filter(g => min(g) > 0), mpg = gp.length ? gp.reduce((a, g) => a + min(g), 0) / gp.length : 0;
+    if (mpg < 14 && gp.length) continue;   // deep bench: nobody's role moves
+    const pres = REG.logs[`NBA:${r.playerId}`] ? nbaInjPresence(teamId, r.playerId) : 0;
+    (gp.length >= 3 && pres > 0.4 ? out : priced).push({ r, mpg, set: played(r) });
+  }
+  if (!out.length && !priced.length) return null;
+  const rows = [];
+  if (out.length) for (const m of roster) {
+    if (!PLAYABLE.has(effStatus(m)) || outAll.includes(m)) continue;
+    const G = season(m).filter(g => min(g) > 0); if (G.length < 5) continue;
+    const mpg = G.reduce((a, g) => a + min(g), 0) / G.length; if (mpg < 12) continue;
+    // a game counts as "without" when at least one of tonight's Out players sat it (inside his own season span)
+    const span = o => { const ds = [...o.set].sort(); return [ds[0], ds[ds.length - 1] > splDay(ev.start) ? ds[ds.length - 1] : '9999']; };
+    const wo = [], wi = [];
+    for (const g of G) { const d = splDay(g.date); const sat = out.some(o => { const [a] = span(o); return d >= a && !o.set.has(d); }); (sat ? wo : wi).push(g); }
+    if (wo.length < 2 || wi.length < 3) continue;
+    const tot = (L, k) => L.reduce((a, g) => a + (statFrom(g.names, g.stats, IB_STATS.find(x => x[0] === k)[2]) || 0), 0), mins = L => tot(L, 'min');
+    const val = (L, k) => k === 'min' ? mins(L) / L.length : mins(L) > 0 ? tot(L, k) / mins(L) * 36 : 0;
+    const sh = wo.length / (wo.length + 2), moves = [];
+    for (const [k, lab] of IB_STATS) {
+      const a = val(wi, k), b = val(wo, k); if (!(a > 0)) continue;
+      const d = k === 'min' ? (b - a) : (b - a) / a, ds = d * sh;
+      if (k === 'min' ? Math.abs(b - a) >= 2.5 : Math.abs(d) >= 0.1 && Math.abs(b - a) >= 0.8) moves.push({ k, lab, a, b, d, ds, rel: k === 'min' ? (b - a) / a : d });
+    }
+    if (!moves.length) continue;
+    moves.sort((x, y) => Math.abs(y.rel * sh) - Math.abs(x.rel * sh));
+    const top = moves.slice(0, 3), lead = top[0];
+    // Look at: the model's own lean on the matching prop, only when it agrees with the split
+    let look = null; const [mk, mLab] = IB_MKT[lead.k] || [], up = lead.d > 0;
+    const pr = mk && (sim.players || []).find(x => x.playerId === m.playerId && x.market === mk);
+    if (pr) { const x = propEval(pr), ln = x.bk?.line;
+      if (ln != null) { const t = x.p.over + x.p.under, po = t > 0 ? x.p.over / t : 0.5, p = up ? po : 1 - po; if (p >= 0.53) look = { up, lab: mLab, why: `model ${Math.round(p * 100)}% at ${up ? 'o' : 'u'}${ln}` }; }
+      else { const avg = logSeries('NBA', m.playerId, mk)?.sm; if (avg > 0 && (pr.mean - avg) / avg * (up ? 1 : -1) >= 0.05) look = { up, lab: mLab, why: `proj ${pr.mean.toFixed(1)} vs ${avg.toFixed(1)} avg` }; } }
+    rows.push({ m, top, look, nWo: wo.length, score: top.reduce((a, x) => a + Math.abs(x.rel) * sh, 0) * (lead.d > 0 ? 1.15 : 1) });
+  }
+  rows.sort((a, b) => b.score - a.score);
+  return { abbr, logo: side === 'away' ? ev.awayLogo : ev.homeLogo, out, priced, rows: rows.slice(0, 4), lean: rows.length && rows.every(x => x.nWo < 5) };
+}
+function ibHtml(sims) {
+  if (APP.sport !== 'NBA') return '';
+  const pre = sims.filter(s => s.ev.state === 'pre'), need = [];
+  const blocks = [];
+  for (const sim of pre) for (const side of ['away', 'home']) {
+    const ev = sim.ev, tid = side === 'away' ? ev.awayTeamId : ev.homeTeamId;
+    if (!teamRoster('NBA', tid).some(r => ['out', 'inactive', 'doubtful'].includes(effStatus(r)))) continue;
+    if (!IB.asked.has(ev.eventId)) { IB.asked.add(ev.eventId); need.push(ev); }
+    const T = ibTeam(ev, sim, side); if (T) blocks.push({ ev, T });
+  }
+  if (need.length) ensureLogs(need).then(() => { if (APP.view === 'slate') renderSlate(); }).catch(() => {});
+  if (!blocks.length) return '';
+  const fmt = (x, k) => k === 'min' ? x.toFixed(1) : x.toFixed(1), bar = r => { const n = Math.min(5, Math.max(1, Math.round(Math.abs(r) / 0.1))); return `<span class="ibx-bar ${r > 0 ? 'up' : 'dn'}">${'<i></i>'.repeat(n)}${'<i class="o"></i>'.repeat(5 - n)}</span>`; };
+  const chg = x => x.k === 'min' ? `${x.d > 0 ? '+' : ''}${x.d.toFixed(1)} min` : `${x.d > 0 ? '+' : ''}${Math.round(x.d * 100)}%`;
+  const team = ({ ev, T }) => `<div class="ib-team">
+    <div class="ib-th">${T.logo ? `<img src="${esc(T.logo)}" alt="" loading="lazy" onerror="this.remove()">` : ''}<b>${esc(T.abbr)}</b><span class="xs muted">${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)} · ${new Date(ev.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>
+    <div class="ib-chips">${T.out.length ? `<span class="ib-tag out">Out</span><span>${T.out.map(o => esc(o.r.playerName)).join(', ')}</span>` : ''}
+      ${T.priced.length ? `<span class="ib-tag pin" title="Out most of the season: the ratings and his teammates' recent numbers already reflect it">Priced in</span><span class="muted">${T.priced.map(o => esc(o.r.playerName)).join(', ')}</span>` : ''}</div>
+    ${T.rows.length ? `<div class="ib-sub"><b>With Out/Doubtful sitting</b>${T.lean ? '<span class="ib-tag lean" title="Fewer than 5 games without them this season">Lean sample</span>' : ''}</div>
+    <div class="ib-list">${T.rows.map(x => `<div class="ib-p">
+      <div class="ib-name">${esc(x.m.playerName)} <span class="xs muted">${x.nWo} gm without</span></div>
+      <div class="ib-k">What moves</div>
+      ${x.top.map(t => `<div class="ib-m"><span class="ib-l">${t.lab}</span><span class="ib-a">${fmt(t.a, t.k)}</span><span class="ib-ar">→</span><span class="ib-b ${t.d > 0 ? 'up' : 'dn'}">${fmt(t.b, t.k)}</span>${bar(t.rel)}<span class="ib-c ${t.d > 0 ? 'up' : 'dn'}">${chg(t)}</span></div>`).join('')}
+      <div class="ib-k">Look at</div>
+      ${x.look ? `<span class="ib-look ${x.look.up ? 'up' : 'dn'}">${x.look.up ? '▲ Over' : '▼ Under'} ${x.look.lab}</span><div class="xs muted">${esc(x.top[0].lab)} · ${esc(x.look.why)}</div>` : '<div class="muted">—</div>'}
+    </div>`).join('')}</div>` : T.out.length ? '<div class="xs muted">No teammate\'s numbers moved much without them this season (or not enough games yet).</div>' : ''}
+  </div>`;
+  return `<details class="ib-card" open><summary><b>🩹 Injuries · who benefits</b><span class="xs muted">${blocks.length} team${blocks.length === 1 ? '' : 's'} with players out · per-36 this season with vs without them</span></summary>
+    <div class="ib-grid">${blocks.map(team).join('')}</div>
+    <div class="xs muted" style="margin-top:.4rem">"Look at" only shows when the model's own % (or projection) agrees with the split. Splits are this season only; small samples are tagged.</div></details>`;
+}
 function renderSlate() {
   const etDay = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'America/New_York' });
   let evs = eventsForSport();   // the game search lives in the strip that's hidden on this page, so it doesn't filter here
@@ -5920,7 +6029,7 @@ function renderSlate() {
   const slateSims = evs.map(ev => APP.simCache.get(`${ev.sport}:${ev.eventId}`)).filter(Boolean);
   if (['NFL', 'CFB'].includes(APP.sport) && !WX.busy) wxRefresh();
   renderWxPanel();
-  $('slateBody').innerHTML = zoneHtml + slateMoveHtml(slateSims) + (!edges.length
+  $('slateBody').innerHTML = zoneHtml + ibHtml(slateSims) + slateMoveHtml(slateSims) + (!edges.length
     ? `<div class="se-empty">No edges on this slate yet.<div class="xs muted">Edges on the moneyline, spread and total show up once the books post the day's lines. Player props are in Prop Finder.</div></div>`
     : `<div class="se-sum xs muted"><b>${edges.length}</b> game-line edges in <b>${withEdge.size}</b> of ${games.length} games${none.length ? ` · no edge: ${none.map(g => esc(`${g.ev.awayAbbr} @ ${g.ev.homeAbbr}`)).join(', ')}` : ''}</div>
       <div class="sort-chips"><span class="xs muted">Sort</span>${[['ev', 'EV'], ['model', 'Model %'], ['edge', 'Edge'], ['price', 'Price'], ['time', 'Start']].map(([k, l]) => sortHd('slate', k, l, 'button', `Sort by ${l}`)).join('')}</div>
