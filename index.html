@@ -2221,6 +2221,19 @@ async function fetchRoster(ev, side) {
       // per-game box averages (points, rebounds…) — a backup when the player's ESPN game log doesn't load
       if (u.stat) REG.boxStats[`${sport}:${r.playerId}`] = Object.fromEntries(Object.entries(u.stat).map(([m, v]) => [m, { n: u.statN[m], mean: v / u.statN[m] }]));
     }
+    // NBA: a healthy player back from a long absence (owner, Dec 7 2026: Curry back after 11 games out had no props) has no
+    // appearance in the team's last 8 box scores, so he had no usage and fell out of the 10 slots. Rank him by his own last 3
+    // games this season (free ESPN game log): 90% of those minutes for the first games back, a usual starter (26+ min) as one.
+    if (sport === 'NBA') {
+      const gone = recs.filter(r => r.useScore === null).slice(0, 10);   // out ones too: the injury report can clear him later today
+      await Promise.all(gone.map(async r => { try {
+        if (!REG.logs[`NBA:${r.playerId}`]?.games?.length) await fetchGamelog('NBA', r.playerId);
+        const mins = (REG.logs[`NBA:${r.playerId}`]?.games || []).map(g => statFrom(g.names, g.stats, ['minutes'])).filter(m => m > 0).slice(0, 3);
+        if (mins.length < 3) return;
+        const avg = mins.reduce((x, y) => x + y, 0) / mins.length; if (avg < 12) return;
+        r.useScore = (avg >= 26 ? 3000 : 0) + avg * 0.9; r.backFromOut = true;
+      } catch {} }));
+    }
     if (recs.filter(r => r.useScore !== null).length >= 5) {
       for (const list of Object.values(byGroup)) list.sort((a, b) => (b.useScore ?? -1) - (a.useScore ?? -1) || b.exp - a.exp).forEach((r, i) => { r.depthRank = i + 1; });
       source = 'box';
