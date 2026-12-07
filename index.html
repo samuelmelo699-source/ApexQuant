@@ -2312,7 +2312,39 @@ const isFresh = (sport, teamId) => {
 // manual status / lineup edits from the lineup panel count for the day they were made only (ET): before Nov 2026 they
 // stuck to the team for good and quietly overrode ESPN in every later game
 const ovToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
-const effStatus = r => { const k = playerKey(r.sport, r.teamId, r.playerId), ov = STORE.statusOv[k]; return ov && STORE.statusOvDay?.[k] === ovToday() ? ov : r.status; };
+// 🌐 Site-wide lineup (owner, Dec 7 2026): picks / status changes made today by an editor key (Jawad, Melo, Shuzon) are saved on
+// the server (/api/data/lineup) and apply on every device. This device's own edits today still win on this device.
+const LSRV = { day: '', statusOv: {}, picks: {}, at: 0, by: '', sig: '', timer: null };
+const lsrvOn = () => LSRV.day === ovToday();
+const effStatus = r => { const k = playerKey(r.sport, r.teamId, r.playerId), ov = STORE.statusOv[k];
+  if (ov && STORE.statusOvDay?.[k] === ovToday()) return ov;
+  return (lsrvOn() && LSRV.statusOv[k]) || r.status; };
+const lineupEditor = () => !!ACC.me?.editor;
+// today's own edits on this device, in the server's shape
+function lineupMine() {
+  const d = ovToday(), statusOv = {}, picks = {};
+  for (const [k, v] of Object.entries(STORE.statusOv || {})) if (STORE.statusOvDay?.[k] === d && v) statusOv[k] = v;
+  for (const [tk, sl] of Object.entries(STORE.picks || {})) for (const [slot, x] of Object.entries(sl || {})) if (x?.day === d && x.playerId) (picks[tk] ||= {})[slot] = x.playerId;
+  return { day: d, statusOv, picks };
+}
+function lineupPush() {
+  if (!lineupEditor()) return; clearTimeout(LSRV.timer);
+  LSRV.timer = setTimeout(async () => { try {
+    const r = await fetch('/api/data/lineup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(lineupMine()) });
+    const j = await r.json().catch(() => null); if (r.ok && j?.ok) lineupApply(j);
+    LSRV.msg = r.ok ? '' : 'not saved for everyone (' + (j?.error || r.status) + ')'; renderSetup();
+  } catch {} }, 1200);
+}
+function lineupApply(j) {
+  if (!j || j.day !== ovToday()) return false;
+  const sig = JSON.stringify([j.statusOv || {}, j.picks || {}]); if (sig === LSRV.sig) return false;
+  Object.assign(LSRV, { day: j.day, statusOv: j.statusOv || {}, picks: j.picks || {}, at: j.at || 0, by: j.by || '', sig });
+  return true;
+}
+async function lineupPull() {
+  if (document.visibilityState !== 'visible') return;
+  try { const j = await serverJSON('/api/data/lineup'); if (lineupApply(j)) { LINEUP_VER++; try { refreshAllSims(); runSelected(); renderSetup(); } catch {} if (APP.view === 'props') renderPropFinder(false); } } catch {}
+}
 const teamRoster = (sport, teamId) => [...REG.players.values()].filter(r => r.sport === sport && r.teamId === teamId);
 
 function buildSlots(sport, teamId, ev = null) {
@@ -2330,9 +2362,10 @@ function buildSlots(sport, teamId, ev = null) {
 
   // 1) Manual picks win (e.g. a late scratch the feed hasn't caught yet).
   for (const s of out) {
-    const id = picks[s.slot]?.day === ovToday() ? picks[s.slot]?.playerId : null;
+    const site = lsrvOn() ? LSRV.picks[teamKey(sport, teamId)]?.[s.slot] : null, own = picks[s.slot]?.day === ovToday();
+    const id = own ? picks[s.slot]?.playerId : site || null;
     const p = id && playable.find(r => r.playerId === id && (s.group === '*' || r.group === s.group));
-    if (p && !used.has(p.playerId)) { s.player = p; s.source = 'pick'; used.add(p.playerId); }
+    if (p && !used.has(p.playerId)) { s.player = p; s.source = own ? 'pick' : 'site'; used.add(p.playerId); }
   }
   // 1b) NBA: tonight's official starting five (once ESPN posts it) fills S1-S5.
   if (sport === 'NBA' && ev) {
@@ -4277,7 +4310,7 @@ function renderTeamPanel(ev, side) {
     const opts = roster.slice().sort((a, b) => a.group.localeCompare(b.group) || (a.depthRank ?? 999) - (b.depthRank ?? 999) || a.playerName.localeCompare(b.playerName));
     lineup = `<div class="stack">
       <div style="border-bottom:1px solid var(--line);padding-bottom:.4rem"><div class="xs muted">${side === 'away' ? 'AWAY' : 'HOME'}</div><h3 class="sm xb">${esc(name)} (${esc(abbr)})</h3></div>
-      <div class="row between xs"><b class="muted">Lineup</b>
+      <div class="row between xs"><b class="muted">Lineup${lineupEditor() ? ' <span class="green" title="Your picks and status changes today apply on every device">🌐 site-wide</span>' + (LSRV.msg ? ` <span class="amber">${esc(LSRV.msg)}</span>` : '') : lsrvOn() && slots.some(s => s.source === 'site') ? ` <span class="muted" title="Set for everyone${LSRV.by ? ' by ' + esc(LSRV.by) : ''}">🌐 site lineup</span>` : ''}</b>
         <span class="${['ok', 'stats', 'box'].includes(depth) ? 'green' : 'amber'}">${!roster.length ? 'Loading roster…' : depth === 'box' ? (ev.sport === 'NFL' ? 'From recent box scores (attempts, carries, targets)' : 'From recent box scores (starts + minutes)') : depth === 'ok' ? 'From ESPN depth chart' : depth === 'stats' ? 'Ranked by season stats' : 'Estimated by experience — please confirm'}</span></div>
       ${slots.map(s => {
         const p = s.player;
@@ -4286,7 +4319,7 @@ function renderTeamPanel(ev, side) {
           <b class="mono ${s.ok ? 'green' : 'muted'}">${s.slot}</b>
           <select data-pick="${side}" data-slot="${s.slot}" aria-label="${s.slot} player">
             <option value="">${p ? 'Auto' : '— empty —'}</option>
-            ${choices.map(o => `<option value="${esc(o.playerId)}" ${p && p.playerId === o.playerId && s.source === 'pick' ? 'selected' : ''}>${esc(o.playerName)}${o.depthRank ? ` (#${o.depthRank})` : ''}${effStatus(o) !== 'verified' ? ` · ${effStatus(o)}${PLAYABLE.has(effStatus(o)) ? '' : ' (pick = playing)'}` : ''}</option>`).join('')}
+            ${choices.map(o => `<option value="${esc(o.playerId)}" ${p && p.playerId === o.playerId && (s.source === 'pick' || s.source === 'site') ? 'selected' : ''}>${esc(o.playerName)}${o.depthRank ? ` (#${o.depthRank})` : ''}${effStatus(o) !== 'verified' ? ` · ${effStatus(o)}${PLAYABLE.has(effStatus(o)) ? '' : ' (pick = playing)'}` : ''}</option>`).join('')}
           </select>
           ${p ? `<select data-status="${esc(playerKey(ev.sport, teamId, p.playerId))}" aria-label="status">
               ${['verified', 'questionable', 'out'].map(st => `<option value="${st}" ${effStatus(p) === st ? 'selected' : ''}>${st === 'verified' ? 'Active' : st[0].toUpperCase() + st.slice(1)}</option>`).join('')}
@@ -16301,9 +16334,9 @@ function bind() {
         // Picking a player the feed still lists as out/inactive means he's playing today (e.g. back from injury before ESPN updates)
         const pp = t.value && teamRoster(APP.sport, teamIdFor(t.dataset.pick)).find(r => r.playerId === t.value);
         if (pp && !PLAYABLE.has(effStatus(pp))) { const pk = playerKey(APP.sport, teamIdFor(t.dataset.pick), pp.playerId); STORE.statusOv[pk] = 'verified'; (STORE.statusOvDay ||= {})[pk] = ovToday(); }
-        save(); renderSetup(); lineupChanged();
+        save(); renderSetup(); lineupChanged(); lineupPush();
       } else if (t.dataset.status) {
-        STORE.statusOv[t.dataset.status] = t.value; (STORE.statusOvDay ||= {})[t.dataset.status] = ovToday(); save(); renderSetup(); lineupChanged();
+        STORE.statusOv[t.dataset.status] = t.value; (STORE.statusOvDay ||= {})[t.dataset.status] = ovToday(); save(); renderSetup(); lineupChanged(); lineupPush();
       } else if (t.dataset.usage) {
         const k = teamKey(APP.sport, teamIdFor(t.dataset.usage));
         ((STORE.picks[k] ||= {})[t.dataset.slot] ||= {}).usage = clamp(num(t.value) ?? 1, 0.3, 2);
@@ -16443,6 +16476,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   try { const t = sessionStorage.getItem('apexquant.accToast'); if (t) { sessionStorage.removeItem('apexquant.accToast'); setTimeout(() => accToast(t), 600); } } catch {}
   $('accChip')?.addEventListener('click', () => accOpen());
   if (!(await accInit())) return;   // paywall on and not a member: the sign-up screen is up, the app doesn't start
+  lineupPull(); setInterval(lineupPull, 120e3); document.addEventListener('visibilitychange', lineupPull);
   loadRatings();
   bind();
   bindOutliers();

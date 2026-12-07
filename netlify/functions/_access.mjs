@@ -65,6 +65,12 @@ export async function whoIs(req) {
   if (!memberSids(m).includes(p.s)) return { ok: false, reason: 'elsewhere' };   // pushed out by sign-ins on more than MAX_DEVICES other devices
   return { ok: true, member: m, id: p.m };
 }
+// site-wide lineup editors (owner, Dec 7 2026: "only Jawad, Melo and Shuzon's keys"): keys the owner made by hand
+// (/api/access/admin, source 'admin') whose name starts with one of these, or any key flagged with the admin 'editor' action.
+// Whop buyers can't match by name (their records are source 'whop').
+export const LINEUP_EDITORS = ['jawad', 'melo', 'shuzon'];
+export const isEditor = m => !!m && (m.editor === true || (m.editor !== false && m.source === 'admin' &&
+  LINEUP_EDITORS.includes(String(m.name || '').trim().toLowerCase().split(/[^a-z]+/)[0])));
 // gate for paid endpoints: returns a Response to send back, or null when the caller may continue
 export async function requirePro(req) {
   if (!paywallOn()) return null;

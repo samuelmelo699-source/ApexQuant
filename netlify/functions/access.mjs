@@ -10,7 +10,7 @@
 // Brakes: sign-in 10 tries / 10 min per IP; admin 5 wrong passwords / 15 min per IP (and 30 site-wide per hour)
 // lock the admin endpoint for everyone. ACCESS_ADMIN_TOKEN must be 24+ characters or the admin endpoint stays shut.
 import { json, sameSite } from './_shared.mjs';
-import { paywallOn, plans, PRO_VIEWS, sha, sign, unsign, whoIs, getMember, putMember, activeNow, newSid, setCookie, cookieTok, members, addSid, dropSid, memberSids } from './_access.mjs';
+import { paywallOn, plans, PRO_VIEWS, sha, sign, unsign, whoIs, getMember, putMember, activeNow, newSid, setCookie, cookieTok, members, addSid, dropSid, memberSids, isEditor } from './_access.mjs';
 import { verifyWithProvider } from './_billing.mjs';
 import { ip, count, peek, sameSecret } from './_guard.mjs';
 const SESSION_DAYS = 30;
@@ -54,7 +54,7 @@ export default async (req) => {
     if (!w.ok && w.reason === 'inactive' || w.ok && w.member.source === 'whop' && Date.now() - Date.parse(w.member.checked || 0) > 12 * 3600e3) w = await recheck(req, w);
     // keep the cookie in step with the token the page holds (it's what unlocks /api/pro.js); drop a stale one
     const tok = req.headers.get('x-access') || cookieTok(req);
-    return w.ok ? json({ ok: true, plan: w.member.plan, expires: w.member.expires || null, name: w.member.name || '' }, 200, { 'set-cookie': setCookie(tok, SESSION_DAYS) })
+    return w.ok ? json({ ok: true, plan: w.member.plan, expires: w.member.expires || null, name: w.member.name || '', editor: isEditor(w.member) }, 200, { 'set-cookie': setCookie(tok, SESSION_DAYS) })
       : json({ ok: false, reason: w.reason }, 401, cookieTok(req) ? { 'set-cookie': setCookie('') } : {});
   }
   if (what === 'logout' && req.method === 'POST') {
@@ -84,6 +84,8 @@ export default async (req) => {
     if (b.action === 'get') return json({ member: m ? { ...m, sid: undefined, sids: undefined, devices: memberSids(m).length, lk: m.lk ? 'set' : undefined } : null });
     if (b.action === 'revoke') { if (m) { m.status = 'revoked'; delete m.sid; m.sids = []; await putMember(id, m); } return json({ ok: true }); }
     if (b.action === 'reset') { if (m) { delete m.sid; m.sids = []; await putMember(id, m); } return json({ ok: true }); }
+    // lineup editor (owner, Dec 7 2026): this key's manual lineup picks / status changes apply to the whole site
+    if (b.action === 'editor') { if (!m) return json({ error: 'no_member' }, 404); m.editor = b.on !== false; await putMember(id, m); return json({ ok: true, editor: isEditor(m) }); }
     if (b.action === 'add') {
       const base = m?.expires && Date.parse(m.expires) > Date.now() ? Date.parse(m.expires) : Date.now();
       m = { ...(m || {}), plan: b.plan || 'comp', status: 'active', name: b.name || m?.name || '', source: 'admin',

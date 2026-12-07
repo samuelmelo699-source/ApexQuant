@@ -1,4 +1,4 @@
-import { requirePro } from './_access.mjs';
+import { requirePro, whoIs, isEditor } from './_access.mjs';
 // Read what the background job collected, and tell it which bets to watch.
 //   GET  /api/data/lines?sport=NBA&day=2026-11-02   game-line snapshots of that day
 //   GET  /api/data/close?event=<odds event id>        closing prices captured ~30 min before start
@@ -6,6 +6,7 @@ import { requirePro } from './_access.mjs';
 //   GET  /api/data/status                             last run, credits left, settings
 //   POST /api/data/bets   { bets: [{ eventId, sportKey, market, alt, start }] }
 //   GET/POST /api/data/ue                             UnderEdge TAKE NOW record (shared)
+//   GET/POST /api/data/lineup                         today's manual lineup picks / status changes (site-wide; POST = editors only)
 import { store, getJSON, sameSite, json } from './_shared.mjs';
 const etDay = t => Number.isFinite(t) ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t) : null;
 // a graded record wins; otherwise the one logged closest to the start (latest t); grades are never lost
@@ -69,6 +70,23 @@ export default async (req) => {
   // UnderEdge TAKE NOW record shared by every device (owner, Dec 4 2026: plays were only on the iPad that saw them)
   //   POST /api/data/ue { log: [...] }   merge by game id: the earliest signal is kept, a grade fills in when it arrives
   //   GET  /api/data/ue                  every logged play (last 120 days)
+  // site-wide manual lineup (owner, Dec 7 2026): a lineup editor's picks / status changes for today apply on every device
+  //   GET  /api/data/lineup                       { day, statusOv: { 'NBA:team:player': 'verified' }, picks: { 'NBA:team': { S1: id } }, at }
+  //   POST /api/data/lineup { day, statusOv, picks }   replaces today's set; only members flagged editor (access admin 'editor')
+  if (what === 'lineup') {
+    const day = etDay(Date.now()), key = `lineup/${day}`;
+    if (req.method === 'POST') {
+      if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
+      const w = await whoIs(req); if (!w.ok || !isEditor(w.member)) return json({ error: 'not_editor' }, 403);
+      const b = await req.json().catch(() => ({})); if (b.day && b.day !== day) return json({ error: 'stale_day', day }, 409);
+      const clean = (o, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 400).map(([k, v]) => [String(k).slice(0, 80), f(v)]).filter(([, v]) => v != null));
+      const statusOv = clean(b.statusOv, v => ['verified', 'questionable', 'out', 'inactive'].includes(v) ? v : null);
+      const picks = clean(b.picks, t => { const o = clean(t, id => id == null || id === '' ? '' : String(id).slice(0, 20)); return Object.keys(o).length ? o : null; });
+      const rec = { day, statusOv, picks, at: Date.now(), by: w.member.name || '' };
+      await st.setJSON(key, rec); return json({ ok: true, ...rec });
+    }
+    return json(await getJSON(st, key, { day, statusOv: {}, picks: {}, at: 0 }));
+  }
   if (what === 'ue') {
     if (req.method === 'POST') {
       if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
