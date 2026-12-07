@@ -11059,12 +11059,12 @@ function renderTesting() {
         <input type="range" id="tsLineR" class="ts-range" min="${lad.lo}" max="${lad.hi}" step="${lad.step}" value="${line}" aria-label="Drag the line">
         ${S.line !== null && bookLine !== null ? '<button type="button" class="xs ts-link" data-tsreset>↺ Book line</button>' : ''}</div>`}
     </div>
-    ${(() => { try { return tsProfileHtml(X, G, SP); } catch (e) { console.warn('profile', e); return ''; } })()}
     <div class="ts-sum">
       <div class="ts-ring">${ring}<div class="xs muted" style="text-align:center">${bin ? esc(m[1]) : `${side === 'U' ? 'Under' : 'Over'} ${fmtN(line)}`}<br>${st.n} game${st.n === 1 ? '' : 's'}${nActive ? ` · <span class="amber">${nActive} filter${nActive === 1 ? '' : 's'}</span>` : ''}</div></div>
       <div class="ts-stats">${stat(bin ? 'Rate' : S.mode === 'med' ? 'Median' : 'Average', mid === null ? '—' : bin ? pct(mid) : anF(mid))}${bin ? stat('Hits', `${st.h}/${st.gn}`) : stat('Avg diff', st.diff === null ? '—' : (st.diff > 0 ? '+' : '') + anF(st.diff), dcls(st.diff)) + stat('Avg diff %', st.diffP === null ? '—' : (st.diffP > 0 ? '+' : '') + anF(st.diffP * 100, 0) + '%', dcls(st.diffP))}${stat('Avg ' + WK.lab, anF(anAvg(gs.map(g => g.wk))))}</div>
     </div>
     <div class="ts-strip">${strip}</div>
+    ${(() => { try { return tsProfileHtml(X, G, SP); } catch (e) { console.warn('profile', e); return ''; } })()}
     ${ladder}
     <div class="ts-panel"><div class="row between" style="flex-wrap:wrap;gap:.4rem;margin-bottom:.4rem"><div class="ts-h">Game log <span class="muted">· ${st.n} game${st.n === 1 ? '' : 's'}</span></div><div class="ts-legend"><i style="background:var(--green)"></i>hit <i style="background:var(--rose)"></i>miss ${bin ? '' : '<i class="dash" style="border-color:var(--amber)"></i>line <i class="dash dot" style="border-color:var(--sky)"></i>avg'}</div></div>${tsChart(gs, line, side, bin)}</div>
     <div class="ts-panel stack" style="gap:.6rem">
