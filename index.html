@@ -502,6 +502,18 @@
 .pf-morebtn{border:1px solid var(--line-2);background:var(--panel);color:var(--text);border-radius:10px;padding:.42rem .7rem;font-size:.8rem;font-weight:700;cursor:pointer;white-space:nowrap}
 .pf-morebtn.act{border-color:#34d39988;color:#6ee7b7}.pf-morebtn b{font-weight:800}
 .sync-mini{display:none}
+.mvb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:.5rem;margin:.5rem 0}
+.mvb-card{border:1px solid #ffffff14;border-radius:12px;background:#ffffff05;padding:.55rem .65rem;cursor:pointer;display:flex;flex-direction:column;gap:.25rem}
+.mvb-top{display:flex;justify-content:space-between;align-items:center;font-size:.92rem}.mvb-top span{display:flex;align-items:center;gap:.35rem}
+.mvb-dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.mvb-sub{display:flex;justify-content:space-between;font-size:.68rem;color:var(--muted)}
+.mvb-l{font-size:.66rem;color:var(--muted);text-align:center;margin-top:.15rem}.mvb-up{color:#fbbf24;font-weight:700}.mvb-dn{color:#fb7185;font-weight:700}
+.mvb-bar{position:relative;display:flex;height:20px;border-radius:7px;overflow:hidden;border:1px solid #ffffff1a;background:#0b1220}
+.mvb-bar i{font-style:normal;display:flex;align-items:center;justify-content:center;min-width:0;overflow:hidden}.mvb-bar i span{font-size:.7rem;font-weight:700;white-space:nowrap;padding:0 4px}
+.mvb-open{position:absolute;top:-1px;bottom:-1px;width:2px;background:#fff;opacity:.85;transform:translateX(-1px)}
+.mvb-chips{display:flex;flex-wrap:wrap;gap:.25rem;margin-top:.15rem}.mvb-chip{font-size:.68rem;border:1px solid #ffffff1a;border-radius:999px;padding:.05rem .45rem}
+@media (max-width:700px){.mvb-grid{grid-template-columns:1fr}.mvb-bar{height:18px}}
+
 .tsp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:.6rem}
 .tsp-c{border:1px solid #ffffff14;border-radius:12px;padding:.6rem .7rem;background:#ffffff05;display:flex;flex-direction:column;gap:.3rem;min-width:0}
 .tsp-c:last-child{grid-column:1/-1}
@@ -4451,7 +4463,7 @@ function propMove(id) {
    latest. Spread is the home line, fairHome / fairOver are the books' no-vig %. Never used by the model. */
 function gameMove(ev) {
   const e = lhCache()[`G:${ev.sport}:${ev.eventId}`]; if (!e || e.s.length < 2) return null;
-  const a = e.s[0], b = e.s[e.s.length - 1], out = { t0: a.t, t1: b.t, n: e.s.length, items: [] };
+  const a = e.s[0], b = e.s[e.s.length - 1], out = { t0: a.t, t1: b.t, n: e.s.length, items: [], a, b };
   const H = ev.homeAbbr, A = ev.awayAbbr, sg = x => (x > 0 ? '+' : '') + x;
   if (a.spread != null && b.spread != null && a.spread !== b.spread) { const d = b.spread - a.spread;
     out.items.push({ k: 'spread', mag: Math.abs(d), side: d < 0 ? H : A, sideKey: d < 0 ? 'home' : 'away', txt: `Spread ${H} ${sg(a.spread)} → ${sg(b.spread)}`, why: `money on ${d < 0 ? H : A}` }); }
@@ -5990,13 +6002,36 @@ function renderWxPanel() {
 }
 // 💸 Line movement card (every sport): games whose lines moved since the opener, biggest first
 function slateMoveHtml(sims) {
+  // 💸 compact bar cards (owner, Dec 7 2026, from a betting-splits screenshot: "put it in this form and make it smaller and fix
+  // it for phones"). Real bets % / dollars % need a paid feed (SharpAPI Pro $229/mo, declined for now), so the bars show what
+  // the saved line snapshots really have: the market's no-vig win % (moneyline) and over % (total) now vs at open, and the
+  // spread / total moves. Labeled as market %, never as bets or money. 0 credits; the model never uses it.
   const rows = sims.filter(x => x.ev.state === 'pre').map(x => ({ x, mv: gameMove(x.ev) })).filter(r => r.mv)
     .sort((a, b) => Math.max(...b.mv.items.map(i => i.mag)) - Math.max(...a.mv.items.map(i => i.mag)));
   if (!rows.length) return '';
-  return `<details class="card stack" style="margin-bottom:.6rem" ${rows.some(r => r.mv.big) ? 'open' : ''}><summary class="row between"><b>💸 Money &amp; line movement · ${rows.length} game${rows.length === 1 ? '' : 's'}</b><span class="xs muted">where the line-moving money went</span></summary>
-    ${rows.slice(0, 14).map(({ x, mv }) => `<div class="wx-r" data-open="${esc(x.ev.eventId)}" style="cursor:pointer;grid-template-columns:minmax(110px,auto) 1fr"><b class="mono">${esc(x.ev.awayAbbr)} @ ${esc(x.ev.homeAbbr)}${mv.big ? ' 🔥' : ''}</b>
-      <span class="xs">${moveVsModel(x.ev, mv, x).map(i => `<span>${esc(i.txt)} · <b class="${i.k === 'total' || i.k === 'juice' ? 'green' : 'amber'}">${esc(i.why)}</b>${i.agree == null ? '' : i.agree ? ' <span class="mv-ok">✓ model</span>' : ' <span class="mv-no">✗ model</span>'}</span>`).join('<br>')}</span></div>`).join('')}
-    <div class="xs muted">🔥 = a big move (spread 1+ pt, total 1.5+, or a 5-point swing in win %). ✓ / ✗ = the money moved toward or against the model's side. Public bet % / money % splits need a paid feed, so this is the line movement only.</div></details>`;
+  const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v), ago = t => { const m = Math.round((Date.now() - t) / 60e3); return m < 60 ? `${m}m ago` : `${Math.round(m / 60)}h ago`; };
+  const bar = (lab, lA, lB, pA, oA, cA, cB) => {
+    if (pA == null) return '';
+    const L = Math.round(pA * 100), d = oA == null ? 0 : Math.round((pA - oA) * 100);
+    return `<div class="mvb-l">${lab}${oA != null && d ? ` <span class="mvb-up">moved ${Math.abs(d)} pts → ${esc(d > 0 ? lA : lB)}</span>` : ''}</div>
+      <div class="mvb-bar"><i style="width:${L}%;background:${cA}"><span>${esc(lA)} ${L}%</span></i><i style="width:${100 - L}%;background:${cB}"><span>${esc(lB)} ${100 - L}%</span></i>${oA != null ? `<b class="mvb-open" style="left:${Math.round(oA * 100)}%" title="Opened ${Math.round(oA * 100)}%"></b>` : ''}</div>`;
+  };
+  const card = ({ x, mv }) => {
+    const ev = x.ev, P = (() => { try { return teamPal(ev); } catch { return null; } })(), cA = (P?.a?.c || '#3b82f6') + '66', cH = (P?.h?.c || '#94a3b8') + '55';
+    const a = mv.a, b = mv.b, sp = b.spread, agree = moveVsModel(ev, mv, x).filter(i => i.agree != null);
+    const ok = agree.filter(i => i.agree).length, no = agree.length - ok;
+    const chips = mv.items.filter(i => i.k === 'spread' || i.k === 'total').map(i => `<span class="mvb-chip">${i.k === 'spread' ? `Spread ${esc(ev.homeAbbr)} ${sg(a.spread)} → ${sg(b.spread)}` : `Total ${a.total} → ${b.total}`} · <b>${esc(i.why)}</b></span>`).join('');
+    return `<div class="mvb-card" data-open="${esc(ev.eventId)}">
+      <div class="mvb-top"><span><i class="mvb-dot" style="background:${P?.a?.c || '#3b82f6'}"></i><b>${esc(ev.awayAbbr)}${sp != null ? ` ${sg(-sp)}` : ''}</b></span>${mv.big ? '<span title="Big move">🔥</span>' : ''}<span><b>${esc(ev.homeAbbr)}${sp != null ? ` ${sg(sp)}` : ''}</b><i class="mvb-dot" style="background:${P?.h?.c || '#94a3b8'}"></i></span></div>
+      <div class="mvb-sub"><span>${agree.length ? (ok >= no ? `<span class="mv-ok">✓ moving toward the model</span>` : `<span class="mv-no">✗ moving against the model</span>`) : 'Market moves'}</span><span>updated ${ago(mv.t1)}</span></div>
+      ${bar('Win % (market, no-vig)', ev.awayAbbr, ev.homeAbbr, b.fairHome != null ? 1 - b.fairHome : null, a.fairHome != null ? 1 - a.fairHome : null, cA, cH)}
+      ${bar(`Total ${b.total ?? ''} · over/under %`, 'Over', 'Under', b.fairOver, a.total === b.total ? a.fairOver : null, '#34d39955', '#38bdf855')}
+      ${chips ? `<div class="mvb-chips">${chips}</div>` : ''}
+    </div>`;
+  };
+  return `<details class="card stack" style="margin-bottom:.6rem" ${rows.some(r => r.mv.big) ? 'open' : ''}><summary class="row between"><b>💸 Line movement · ${rows.length} game${rows.length === 1 ? '' : 's'}</b><span class="xs muted">where the market moved since open</span></summary>
+    <div class="mvb-grid">${rows.slice(0, 14).map(card).join('')}</div>
+    <div class="xs muted">Bars = the books' own no-vig % now; the white tick = where it opened, "moved x pts" = how far and toward whom. 🔥 = spread 1+ pt, total 1.5+ or a 5-point win-% swing. These are line moves, not bets % / money % (those need a paid feed). The model never uses them.</div></details>`;
 }
 // 🩹 Who benefits (Slate & Edges, NBA; owner, Dec 6 2026: "where it shows players who are out … a cleaner method to show
 // who directly benefits"). For each team tonight: Out (regulars who've been playing, so their absence is NEW) vs
