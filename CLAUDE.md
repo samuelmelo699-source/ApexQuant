@@ -157,6 +157,9 @@ A sports-betting model and simulator, live at **https://modelcitizensapp.com** (
 - **`pfPaint(html, now)`** is the only writer of `#pfBody`: skips a redraw whose HTML is unchanged, defers background redraws while the user is scrolling / touching / typing (`PFP.touch`, 1.5 s), and keeps the top card on screen in place (scroll anchor by `data-pfrow`). `renderPropFinder(now = true)`: user actions draw at once; background callers (line loads, lineup / injury checks, `runSelected`, `refreshPlayerViews`, logs/boxes arriving) pass `false`.
 - Empty Prop Finder while the slate loads shows a spinner "Loading tonight's slate…" instead of "Open a game…".
 
+## 📅 Today's games only (Prop Finder, owner Dec 7 2026: "I shouldn't see Boston props today, Boston plays tomorrow … future props only when I search for them")
+- `pfDayOK(ev)`: daily sports show only games on today's Eastern date (`scDay`); tomorrow's show from midnight ET. NFL/CFB (`PF_WEEKLY`) keep the whole week. `propFinderRows(future = true)` adds future games only while the search box has text, and tags their cards "📅 Tue" (`PF_FUT`, `.pf-fut`). Parlay Pieces (`ppPieces`), the 🚀 Tonight image (`rsTonight` → `propFinderRows(false)`) and the run-time stamp use today only. **Prop line loads** (`autoFillLines`, automatic and Refresh) skip games not on today's date unless one game is asked for (`only`), so no credits go to tomorrow's boards; a searched future player shows his projection, with book lines only if they were already loaded.
+
 ## 🕒 Projections run time (Prop Finder, owner Dec 6 2026)
 - Owner: "Jrue Holiday was ruled out … Scoot Henderson and Ja Morant projection lines did not change". `simulate` stamps `res.at`; `pfRunHtml()` (end of `#pfSummary`) shows "🕒 Projections run <oldest pre-game sim of the sport> (x min ago, ticks every 30 s via `#pfRunAgo`) · injuries checked `INJ_SYNC[sport]` · NBA report `NBA_OFF.rep.t`". Display only.
 

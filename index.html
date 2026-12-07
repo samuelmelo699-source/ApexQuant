@@ -502,6 +502,7 @@
 .pf-morebtn{border:1px solid var(--line-2);background:var(--panel);color:var(--text);border-radius:10px;padding:.42rem .7rem;font-size:.8rem;font-weight:700;cursor:pointer;white-space:nowrap}
 .pf-morebtn.act{border-color:#34d39988;color:#6ee7b7}.pf-morebtn b{font-weight:800}
 .sync-mini{display:none}
+.pf-fut{color:#93c5fd;font-weight:800}
 .pf-proven{font-size:.6rem;font-weight:800;color:#fbbf24;border:1px solid #fbbf2466;border-radius:999px;padding:.02rem .4rem;white-space:nowrap}
 .mvb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:.5rem;margin:.5rem 0}
 .mvb-card{border:1px solid #ffffff14;border-radius:12px;background:#ffffff05;padding:.55rem .65rem;cursor:pointer;display:flex;flex-direction:column;gap:.25rem}
@@ -6330,10 +6331,19 @@ function slBoard(rows, sPct) {
 // owner, Dec 4 2026: steals / blocks / Stl + Blk are off Prop Finder (all its sub-tabs): books post them at 0.5 with heavy juice
 // (−400…−900), so the 25%+ "Strongest" gaps were mostly those and lost money. They stay in the Simulator, Prop Outliers and grading.
 const PF_HIDE = new Set(['nba_stl', 'nba_blk', 'nba_sb']);
-function propFinderRows() {
-  const rows = [];
+// Prop Finder shows only today's games (Eastern day) for daily sports (owner, Dec 7 2026: "I shouldn't see Boston props today,
+// Boston plays tomorrow"); tomorrow's games show from midnight ET, or when you search for a player / team ("future props only
+// when I search for them"). NFL/CFB keep the whole week (games aren't daily).
+const PF_WEEKLY = new Set(['NFL', 'CFB']);
+const pfDayOK = ev => !ev || PF_WEEKLY.has(ev.sport) || scDay(ev.start) === scDay(Date.now());
+const PF_FUT = new Map();   // row id → game day label for a future game shown because of a search
+function propFinderRows(future = true) {
+  const rows = [], searching = future && !!$('pfSearch')?.value.trim();
   // Stl + Blk only once the books have posted its main (base) line — no model-only Stl + Blk rows
-  for (const sim of APP.simCache.values()) if (sim.ev.sport === APP.sport && sim.gate.players) rows.push(...sim.players.filter(r => (!r.binary || r.market === 'anytime_td') && !PF_HIDE.has(r.market)));
+  for (const sim of APP.simCache.values()) if (sim.ev.sport === APP.sport && sim.gate.players && (searching || pfDayOK(sim.ev))) {
+    const add = sim.players.filter(r => (!r.binary || r.market === 'anytime_td') && !PF_HIDE.has(r.market)); rows.push(...add);
+    if (!pfDayOK(sim.ev)) { const d = new Date(sim.ev.start).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short' }); for (const r of add) PF_FUT.set(r.id, d); }
+  }
   return rows;
 }
 // Prop Finder sections: 🎯 Props (the list) | 🛡️ Defense vs Position (renderDvp)
@@ -6379,7 +6389,7 @@ window.addEventListener('scroll', () => { PFP.touch = Date.now(); }, { passive: 
 // (owner, Dec 6 2026). Run time = the OLDEST of tonight's pre-game sims, so every card is at least that fresh.
 function pfAgo(t) { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`; }
 function pfRunHtml() {
-  const sp = APP.sport, ats = [...APP.simCache.values()].filter(s => s.ev?.sport === sp && s.ev.state === 'pre' && s.at).map(s => s.at);
+  const sp = APP.sport, ats = [...APP.simCache.values()].filter(s => s.ev?.sport === sp && s.ev.state === 'pre' && s.at && pfDayOK(s.ev)).map(s => s.at);
   if (!ats.length) return '';
   const run = Math.min(...ats), tm = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const inj = INJ_SYNC[sp], offT = sp === 'NBA' ? NBA_OFF.rep?.t : null, off = offT ? tm(offT) : sp === 'NBA' && NBA_OFF.rep?.asOf ? NBA_OFF.rep.asOf.slice(11) : '';
@@ -6832,7 +6842,7 @@ function ppHit(r, line, ou) {
 function ppPieces(ids) {
   const o = ppOpts(), now = Date.now(), best = new Map();
   for (const sim of APP.simCache.values()) {
-    if (sim.ev?.sport !== APP.sport || !(new Date(sim.ev.start).getTime() > now)) continue;
+    if (sim.ev?.sport !== APP.sport || !(new Date(sim.ev.start).getTime() > now) || !pfDayOK(sim.ev)) continue;
     let L; try { L = pbLegs(sim, 'best', true); } catch { continue; }
     for (const l of L.legs) {
       if (l.ou === 'y' || l.line == null || !ids.has(l.r.id) || !(l.price >= o.lo && l.price <= o.hi)) continue;
@@ -6897,7 +6907,7 @@ function pfCard(r) {
   const open = APP.whyOpen.has(r.id), edit = PF_EDIT.has(r.id);
   return `<div class="pf-row t-${tier.k} ${top ? 'top' : ''}" data-pfrow="${esc(r.id)}">
     <div class="pf-who">${top ? `<span class="pf-flame">🔥 Best in game</span>` : ''}<div class="pf-name">${esc(r.name)}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">🛌 ${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
-      <div class="pf-sub">${esc(r.team)} · ${esc(r.slot)} · <b>${esc(r.label)}</b></div></div>
+      <div class="pf-sub">${esc(r.team)} · ${esc(r.slot)} · <b>${esc(r.label)}</b>${PF_FUT.has(r.id) ? ` · <span class="pf-fut" title="Not today: shown because you searched">📅 ${esc(PF_FUT.get(r.id))}</span>` : ''}</div></div>
     <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
     <div class="pf-pick"><span class="pf-pill ${tier.k}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2" title="the odds the model's chance is worth: a price longer than this is +EV">fair <b class="mono">${fmtOdds(toAmerican(L.p))}</b> · ${tier.t}</span>${pfTrueHtml(r, L)}</div>
@@ -15743,7 +15753,7 @@ function rsHits(recs) {
 // tonight's Strongest overs (Prop Finder's list, current sport)
 function rsTonight() {
   const out = [], now = Date.now();
-  for (const r of propFinderRows()) {
+  for (const r of propFinderRows(false)) {
     if (r.binary) continue; const sim = APP.simCache.get(`${APP.sport}:${r.eventId}`); if (!sim || !(new Date(sim.ev.start).getTime() > now)) continue;
     const x = propEval(r), bk = x.bk; if (bk?.line == null || !rsStrong(r.mean, bk.line)) continue;
     out.push({ who: r.name, team: r.team, slot: r.slot, sport: APP.sport, eid: r.eventId, lab: r.label, unit: rsUnit(r), line: bk.line, mu: r.mean, p: x.p.over / Math.max(1e-9, x.p.over + x.p.under),
@@ -16028,7 +16038,7 @@ async function autoFillLines(sport, force = false, only = null) {
   // automatic loads only cover games starting soon (NHL within 12 h, NFL within 48 h; NBA the whole slate); Refresh book lines / an open game loads any game
   const soonMs = sport === 'NBA' ? Infinity : (sport === 'NFL' ? 48 : 12) * 3600e3;   // NBA: whole slate, as before
   const sims = [...APP.simCache.values()].filter(x => x.ev.sport === sport && (!only || x.ev.eventId === only) && x.gate.players && x.players.length && x.ev.state === 'pre' &&
-    (force || only || new Date(x.ev.start).getTime() - now < soonMs) &&
+    (force || only || new Date(x.ev.start).getTime() - now < soonMs) && (only || pfDayOK(x.ev)) &&
     (force || !AF.evAt[`${sport}:${x.ev.eventId}`] || now - AF.evAt[`${sport}:${x.ev.eventId}`] > propTtlMin(sport, Date.parse(x.ev.start)) * 60e3));
   if (!sims.length) return 0;
   AF.busy = true; AF.busyAt = Date.now(); AF.msg = 'Loading sportsbook lines…'; renderAfStatus();
