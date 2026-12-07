@@ -502,6 +502,7 @@
 .pf-morebtn{border:1px solid var(--line-2);background:var(--panel);color:var(--text);border-radius:10px;padding:.42rem .7rem;font-size:.8rem;font-weight:700;cursor:pointer;white-space:nowrap}
 .pf-morebtn.act{border-color:#34d39988;color:#6ee7b7}.pf-morebtn b{font-weight:800}
 .sync-mini{display:none}
+.pf-proven{font-size:.6rem;font-weight:800;color:#fbbf24;border:1px solid #fbbf2466;border-radius:999px;padding:.02rem .4rem;white-space:nowrap}
 .mvb-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:.5rem;margin:.5rem 0}
 .mvb-card{border:1px solid #ffffff14;border-radius:12px;background:#ffffff05;padding:.55rem .65rem;cursor:pointer;display:flex;flex-direction:column;gap:.25rem}
 .mvb-top{display:flex;justify-content:space-between;align-items:center;font-size:.92rem}.mvb-top span{display:flex;align-items:center;gap:.35rem}
@@ -1524,6 +1525,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <div id="rcBody" class="stack"></div>
     </div>
       <div class="card stack" id="ttCard"><h2 class="sm xb">🎯 Totals check (NBA · NFL)</h2><div id="ttBody" class="stack"></div></div>
+      <div class="card stack" id="skcCard"><h2 class="sm xb">📐 Skew check: old curve vs new curve on graded props</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="skcRun">▶ Run the skew check</button><span class="xs muted">Replays every graded NBA/NFL points, rebounds, assists, combos and yards prop with the new skewed curve. 0 credits.</span></div><div id="skcOut"></div></div>
       <div class="card stack" id="spcCard"><h2 class="sm xb">🔬 Splits check: which Player Lab splits actually predict</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="spcRun">▶ Run the splits check</button><span class="xs muted">NBA · replays every graded prop on the server with only the games before that night. Loads free ESPN game logs (a minute or two the first time). 0 credits.</span></div><div id="spcOut"></div></div>
       <div class="card stack" id="ocCard"><h2 class="sm xb">🔍 Props check: where overs and unders miss</h2><div id="ocBody" class="stack"><div class="row" style="gap:.5rem;align-items:center"><select id="ocSport"><option>NBA</option><option>NFL</option></select><button type="button" id="ocRun">▶ Run the check</button><span class="xs muted">Reads every graded prop on the server (all days). Free: no odds requests.</span></div><div id="ocOut"></div></div></div>
   </section>
@@ -3173,6 +3175,21 @@ function probAtLine(row, line) {
   const o = honP(sp, 'ou', `${sp} ${row.label}`, r.over / d) * d;
   return { over: o, under: d - o, push: r.push };
 }
+// 📐 Skewed prop curve (owner, Dec 7 2026, from the Props check: 14,742 graded NBA props — overs on lines 2+ hit ~50%, the
+// books' rate, while their average result still beat the line by +0.2…+0.7: a few big nights pull the average up but the
+// typical night stays under). Real stat lines are right-skewed, so for these markets the chance at a line comes from a gamma
+// curve with the SAME mean and spread as before (not tighter): its median sits a little under the projection, which mostly
+// trims overs on big lines that sit near his typical night; lines far from the projection barely move. SKEW_ON = false = old curve.
+const SKEW_ON = true; // lines under 2 keep the old curve: the Props check had ≤1.5 overs hitting 59%, no skew problem there
+const SKEW_MKTS = new Set(['nba_pts', 'nba_reb', 'nba_ast', 'nba_pra', 'nba_pr', 'nba_pa', 'nba_ra', 'pass_yds', 'rush_yds', 'rec_yds', 'rush_rec_yds', 'pass_cmp', 'pass_att', 'rush_att']);
+function lnGamma(z) { const g = [676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+  if (z < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * z)) - lnGamma(1 - z); z -= 1; let x = 0.99999999999980993; for (let i = 0; i < 8; i++) x += g[i] / (z + i + 1); const t = z + 7.5; return 0.5 * Math.log(2 * Math.PI) + (z + 0.5) * Math.log(t) - t + Math.log(x); }
+function gammaP(a, x) {   // regularized lower incomplete gamma
+  if (x <= 0) return 0; const gln = lnGamma(a);
+  if (x < a + 1) { let ap = a, sum = 1 / a, del = sum; for (let n = 0; n < 300; n++) { ap++; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-12) break; } return Math.min(1, sum * Math.exp(-x + a * Math.log(x) - gln)); }
+  let b = x + 1 - a, c = 1e300, d = 1 / b, h = d; for (let i = 1; i < 300; i++) { const an = -i * (i - a); b += 2; d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300; c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-12) break; }
+  return Math.max(0, 1 - Math.exp(-x + a * Math.log(x) - gln) * h); }
+const gammaCdf = (x, mean, sd) => { if (!(mean > 0) || !(sd > 0)) return x >= mean ? 1 : 0; const k = (mean / sd) ** 2, th = sd * sd / mean; return gammaP(k, Math.max(0, x) / th); };
 function probAtLineRaw(row, line) {
   // Integer-valued stats: over = P(X >= floor(L)+1), under = P(X <= ceil(L)-1); whole-number lines can push.
   const hiK = Math.floor(line) + 1, loK = Math.ceil(line) - 1;
@@ -3181,7 +3198,8 @@ function probAtLineRaw(row, line) {
     const c = POIS_MIX[row.market] ?? 0.25, lams = [row.mean * (1 - c), row.mean, row.mean * (1 + c)], ws = [0.25, 0.5, 0.25];
     over = lams.reduce((a, l, i) => a + ws[i] * (1 - poissonCdf(hiK - 1, Math.max(l, 0.01))), 0);
     under = lams.reduce((a, l, i) => a + ws[i] * poissonCdf(loK, Math.max(l, 0.01)), 0);
-  } else { const sd = sdEff(row); over = 1 - normCdf((hiK - 0.5 - row.mean) / sd); under = normCdf((loK + 0.5 - row.mean) / sd); }
+  } else if (SKEW_ON && SKEW_MKTS.has(row.market) && row.mean > 0 && loK + 0.5 >= 2) { const sd = sdEff(row); over = 1 - gammaCdf(hiK - 0.5, row.mean, sd); under = gammaCdf(loK + 0.5, row.mean, sd); }
+  else { const sd = sdEff(row); over = 1 - normCdf((hiK - 0.5 - row.mean) / sd); under = normCdf((loK + 0.5 - row.mean) / sd); }
   return { over: clamp(over, 0, 1), under: clamp(under, 0, 1), push: clamp(1 - over - under, 0, 1) };
 }
 function fairLine(row) { // half-point line nearest to 50/50
@@ -4563,7 +4581,58 @@ function trueCal(sport) {
   };
   return (TRUE_MEMO.v[sport] = { O: fit(acc.O), U: fit(acc.U) });
 }
-function trueP(sport, side, p) { const c = trueCal(sport)?.[side]; return c ? { ...c, p: clamp(0.5 + c.base + c.k * (p - 0.5), 0.3, 0.8) } : null; }
+// 🎯 real ≈ % v2 (owner, Dec 7 2026, after the Props check: the same model % hits very differently by stat, side, line size
+// and starter vs bench — bench overs 57.5% vs starter overs 51.2% at the same confidence). Fitted from the SERVER's graded
+// props (last RC_DAYS, a result RC_HALF days old counts half), so every browser gets it: per sport + side, real = 50% + base
+// + k·(model − 50%) (same form as trueCal), then a residual for stat → stat × line size → stat × line size × role, each
+// shrunk n/(n + RC_K) toward the level above. Cells with RC_PROVEN_N+ picks that beat the books' own no-vig % by 3+ pts are
+// "proven spots" (🏅 on the card). Display only: the model %, its tier, EV and units are unchanged; never uses lines as input.
+const RC_DAYS = 30, RC_HALF = 10, RC_K = 150, RC_PROVEN_N = 150, RC_TTL = 12 * 3600e3;
+const rcLineB = l => l == null ? 'x' : l <= 1.5 ? 'a' : l < 10 ? 'b' : l < 20 ? 'c' : 'd';
+const RC_LINE_LAB = { a: '≤1.5', b: '2–9.5', c: '10–19.5', d: '20+' };
+const rcRole = (sp, slot) => sp !== 'NBA' || !slot ? 'all' : /^S\d/.test(slot) ? 'st' : /^B\d/.test(slot) ? 'bn' : 'all';
+function rcBuild(recs) {
+  const now = Date.now(), cut = now - RC_DAYS * 864e5, T = { sides: {}, cells: {} }, rows = [];
+  for (const r of recs) {
+    const t = Date.parse(r.start); if (r.kind !== 'ou' || !(r.y === 0 || r.y === 1) || !(t >= cut) || !r.market) continue;
+    const sp = r.sport || String(r.lab || '').split(' ')[0], ph = r.pr != null ? r.pr : r.p; if (ph == null) continue;
+    const side = ph >= 0.5 ? 'O' : 'U', ps = side === 'O' ? ph : 1 - ph; if (ps < 0.52) continue;
+    const ys = side === 'O' ? r.y : 1 - r.y, bk = r.pm == null ? null : side === 'O' ? r.pm : 1 - r.pm;
+    rows.push({ sp, side, ps, ys, bk, w: Math.pow(0.5, Math.max(0, now - t) / (RC_HALF * 864e5)), mk: r.market, lb: rcLineB(r.line), ro: rcRole(sp, r.slot) });
+  }
+  for (const x of rows) { const k = x.sp + '|' + x.side, a = T.sides[k] ||= { sw: 0, sx: 0, sy: 0, sxx: 0, sxy: 0, n: 0 }, dx = x.ps - 0.5, dy = x.ys - 0.5;
+    a.sw += x.w; a.sx += x.w * dx; a.sy += x.w * dy; a.sxx += x.w * dx * dx; a.sxy += x.w * dx * dy; a.n++; }
+  for (const a of Object.values(T.sides)) { const mx = a.sx / a.sw, my = a.sy / a.sw, v = a.sxx / a.sw - mx * mx, c = a.sxy / a.sw - mx * my;
+    a.k = v > 1e-6 ? clamp(c / v, 0, 1) : 0; a.base = clamp(my - a.k * mx, -0.15, 0.15); for (const z of ['sw', 'sx', 'sy', 'sxx', 'sxy']) delete a[z]; }
+  const pred = x => { const f = T.sides[x.sp + '|' + x.side]; return f ? 0.5 + f.base + f.k * (x.ps - 0.5) : x.ps; };
+  for (const x of rows) for (const key of [`${x.sp}|${x.side}|${x.mk}`, `${x.sp}|${x.side}|${x.mk}|${x.lb}`, `${x.sp}|${x.side}|${x.mk}|${x.lb}|${x.ro}`]) {
+    const c = T.cells[key] ||= { w: 0, res: 0, n: 0, h: 0, bk: 0, nb: 0 }; c.w += x.w; c.res += x.w * (x.ys - pred(x)); c.n++; c.h += x.ys; if (x.bk != null) { c.bk += x.bk; c.nb++; } }
+  for (const c of Object.values(T.cells)) { c.res = c.w > 0 ? c.res / c.w : 0; c.hit = c.n ? c.h / c.n : null; c.books = c.nb ? c.bk / c.nb : null; delete c.w; delete c.h; delete c.bk; }
+  T.n = rows.length; return T;
+}
+async function rcEnsure(force = false) {
+  const st = STORE.rc; if (!force && st?.T && Date.now() - st.at < RC_TTL) return; if (RC_BUSY.on) return; RC_BUSY.on = true;
+  try {
+    let idx = {}; try { idx = await serverJSON('/api/data/predsindex') || {}; } catch { return; }
+    const days = Object.keys(idx).sort().slice(-RC_DAYS), recs = [];
+    for (let i = 0; i < days.length; i += 6) { try { for (const r of await serverJSON(`/api/data/preds?days=${days.slice(i, i + 6).join(',')}`) || []) if (r?.kind === 'ou') recs.push(r); } catch {} }
+    if (recs.length < 200) return;
+    STORE.rc = { at: Date.now(), T: rcBuild(recs) }; save();
+    if (APP.view === 'props') renderPropFinder(false);
+  } finally { RC_BUSY.on = false; }
+}
+const RC_BUSY = { on: false };
+// the real % for one prop row at the model's side; null when there's no fit yet (falls back to the old browser-only trueP)
+function rcP(sp, side, p, r) {
+  const T = STORE.rc?.T, f = T?.sides?.[sp + '|' + side]; if (!f || !r) return null;
+  const mk = r.market, lb = rcLineB(propEval(r)?.bk?.line ?? r.fair), ro = rcRole(sp, r.slot), C = T.cells;
+  let res = 0, top = null; const sh = c => c ? c.n / (c.n + RC_K) : 0;
+  for (const key of [`${sp}|${side}|${mk}`, `${sp}|${side}|${mk}|${lb}`, `${sp}|${side}|${mk}|${lb}|${ro}`]) { const c = C[key]; if (!c) continue; res = res + sh(c) * (c.res - res); if (c.n >= RC_PROVEN_N) top = { key, ...c }; }
+  const pr = clamp(0.5 + f.base + f.k * (p - 0.5) + res, 0.3, 0.85);
+  const proven = top && top.hit != null && top.books != null && top.hit - top.books >= 0.03 ? top : null;
+  return { p: pr, k: f.k, base: f.base, n: f.n, res, proven, lb, ro, v2: true };
+}
+function trueP(sport, side, p, r) { const v = rcP(sport, side, p, r); if (v) return v; const c = trueCal(sport)?.[side]; return c ? { ...c, p: clamp(0.5 + c.base + c.k * (p - 0.5), 0.3, 0.8) } : null; }
 /* =====================================================================
    ⚖️ HONEST MODEL % (owner, Dec 4 2026: "just make the model % honest")
    The Model Report showed the model far too sure of itself: picks it called 64% hit 52%, 74% hit 62%, 26% hit 39%
@@ -5637,6 +5706,17 @@ function pfTierRow(r, p, ev) {
   const k = ev == null ? (p >= 0.5 ? 2 : p >= 0.35 ? 1 : 0) : ev >= 0.08 && p >= 0.25 ? 2 : ev >= 0.03 ? 1 : 0;
   return [{ k: 'pass', t: '🔴 Pass' }, { k: 'lean', t: '🟡 Lean' }, { k: 'strong', t: '🟢 Strong' }][k];
 }
+const OLD_TRUE = (t, L) => (t => t ? `<span class="pf-true" title="Track record: the model's ${L.side === 'O' ? 'over' : 'under'} leans in ${esc(APP.sport)} props over the last ${TRUE_DAYS} days, recent games counting most (${t.n} graded, ${pct(t.hit, 0)} hit, recency-weighted) came true at about ${Math.round(t.k * 100)}% of the model's distance from 50%${Math.abs(t.base) >= 0.01 ? `, with that side running ${t.base > 0 ? '+' : ''}${(t.base * 100).toFixed(0)} pts ${t.base > 0 ? 'above' : 'below'} 50% at any confidence` : ''}. Info only: the model % is unchanged.">real ≈ <b class="mono">${pct(t.p, 0)}</b></span>` : '')(t);
+// "real ≈ %" under the pick pill: v2 (server log, by stat × line size × role, rcP) when it's loaded, else the old browser fit;
+// 🏅 = a proven spot (that stat / line size / role beat the books' own no-vig % by 3+ pts over RC_PROVEN_N+ graded picks)
+function pfTrueHtml(r, L) {
+  if (r.binary) return ''; const t = trueP(APP.sport, L.side, L.p, r); if (!t) return '';
+  const sd = L.side === 'O' ? 'over' : 'under';
+  if (!t.v2) return OLD_TRUE(t, L);
+  const pv = t.proven, cellLab = pv ? pv.key.split('|').slice(2) : null;
+  const where = cellLab ? `${esc(r.label || '')} ${sd}s${cellLab[1] ? ` on ${RC_LINE_LAB[cellLab[1]] || ''} lines` : ''}${cellLab[2] === 'bn' ? ', bench' : cellLab[2] === 'st' ? ', starters' : ''}` : '';
+  return `<span class="pf-true" title="What the model's ${sd} calls like this one actually hit: graded props on the server, last ${RC_DAYS} days, by stat, line size${t.ro !== 'all' ? ' and starter / bench' : ''} (recent games count most). Info only: the model %, tier, EV and units are unchanged.">real ≈ <b class="mono">${pct(t.p, 0)}</b></span>${pv ? `<span class="pf-proven" title="Proven spot: ${where} hit ${pct(pv.hit, 1)} over ${pv.n} graded picks vs the books' ${pct(pv.books, 0)}">🏅 ${pct(pv.hit, 0)} vs books ${pct(pv.books, 0)}</span>` : ''}`;
+}
 function pfTier(p, ev) {
   // back to the pre-Dec-4 rule with the lines (owner): model ≥ 58% and EV ≥ +8% green, the lower of the two wins
   const tp = p >= 0.58 ? 2 : p >= 0.52 ? 1 : 0, te = ev == null ? tp : ev >= 0.08 ? 2 : ev >= 0.03 ? 1 : 0;
@@ -6306,7 +6386,8 @@ function pfRunHtml() {
   return `<span class="pf-run" title="Projections re-run by themselves whenever the injury report or a starting five changes (checked every 5–10 min while this page is open). Nothing re-runs while the site is closed or the phone is locked; it catches up as soon as you open it.">🕒 Projections run <b>${tm(run)}</b> <span id="pfRunAgo" data-t="${run}">(${pfAgo(run)})</span>${inj ? ` · injuries checked ${tm(inj)}` : ''}${off ? ` · NBA report ${esc(off)}` : ''}</span>`;
 }
 setInterval(() => { const el = document.getElementById('pfRunAgo'); if (el) el.textContent = `(${pfAgo(+el.dataset.t)})`; }, 30e3);
-function renderPropFinder(now = true) {   // user actions draw at once; background refreshes pass false
+function renderPropFinder(now = true) {
+  if (!STORE.rc?.T || Date.now() - (STORE.rc.at || 0) > RC_TTL) rcEnsure().catch(() => {});   // user actions draw at once; background refreshes pass false
 
   pfSubPaint();
   if (STORE.pf?.sub === 'dvp') return openDvp();
@@ -6332,7 +6413,7 @@ function renderPropFinder(now = true) {   // user actions draw at once; backgrou
     if (k === 'model') return L.p;
     if (k === 'units') return pfUnits(r, L);
     // real % (track-record calibrated, display only); ties broken by the model's own % so equal real % keep a sensible order
-    if (k === 'real') { if (r.binary) return null; const t = trueP(APP.sport, L.side, L.p); return t ? t.p + 1e-4 * L.p : null; }
+    if (k === 'real') { if (r.binary) return null; const t = trueP(APP.sport, L.side, L.p, r); return t ? t.p + 1e-4 * L.p : null; }
     if (k === 'fair' && r.binary) { const o = STORE.tdBook[r.id]; return o ? implied(o) / ONE_SIDED_HOLD : null; }
     if (k === 'hit') return pfHit(r, STORE.pf.hitWin || 'L10', L.side)?.rate ?? null;
     if (k === 'fair') { const bk = STORE.propBook[r.id]; if (r.binary || !bk?.over || !bk?.under) return null; const f = devig(bk.over, bk.under); return L.side === 'O' ? f : 1 - f; }
@@ -6819,7 +6900,7 @@ function pfCard(r) {
       <div class="pf-sub">${esc(r.team)} · ${esc(r.slot)} · <b>${esc(r.label)}</b></div></div>
     <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
-    <div class="pf-pick"><span class="pf-pill ${tier.k}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2" title="the odds the model's chance is worth: a price longer than this is +EV">fair <b class="mono">${fmtOdds(toAmerican(L.p))}</b> · ${tier.t}</span>${(t => t ? `<span class="pf-true" title="Track record: the model's ${L.side === 'O' ? 'over' : 'under'} leans in ${esc(APP.sport)} props over the last ${TRUE_DAYS} days, recent games counting most (${t.n} graded, ${pct(t.hit, 0)} hit, recency-weighted) came true at about ${Math.round(t.k * 100)}% of the model's distance from 50%${Math.abs(t.base) >= 0.01 ? `, with that side running ${t.base > 0 ? '+' : ''}${(t.base * 100).toFixed(0)} pts ${t.base > 0 ? 'above' : 'below'} 50% at any confidence` : ''}. Info only: the model % is unchanged.">real ≈ <b class="mono">${pct(t.p, 0)}</b></span>` : '')(trueP(APP.sport, L.side, L.p))}</div>
+    <div class="pf-pick"><span class="pf-pill ${tier.k}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2" title="the odds the model's chance is worth: a price longer than this is +EV">fair <b class="mono">${fmtOdds(toAmerican(L.p))}</b> · ${tier.t}</span>${pfTrueHtml(r, L)}</div>
     <div class="pf-price">${price ? `<b class="mono">${fmtOdds(price)}</b><span>${esc(book || 'book')}</span><span class="mono nw" title="implied by this price (vig included)">implied ${pct(1 / (1 + payout(price)), 0)}</span>${nvSide != null ? `<span class="mono nw" title="the books' consensus chance with the vig taken out">no-vig ${pct(nvSide, 0)}</span>` : ''}` : '<span class="muted">no price yet</span>'}</div>
     <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span>${unitBadge(pfUnits(r))}</div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>L10 ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
@@ -14871,7 +14952,7 @@ function parseFinal(sport, d) {
         if (sport === 'NBA' || sport === 'CBB') {
           const min = String(a.stats?.[col(['minutes'], ['MIN'])] ?? '');
           if (a.didNotPlay || !a.stats?.length || /^(0|--|)$/.test(min.trim())) { P.dnp = P.dnp ?? true; continue; }
-          P.dnp = false;
+          P.dnp = false; { const m = parseFloat(min); if (Number.isFinite(m)) put('min', m); }
           put('pts', cell(a, col(['points'], ['PTS']))); put('reb', cell(a, col(['rebounds', 'totalRebounds'], ['REB'])));
           put('ast', cell(a, col(['assists'], ['AST']))); put('tpm', cell(a, col(['threePointFieldGoalsMade-threePointFieldGoalsAttempted'], ['3PT'])));
           put('stl', cell(a, col(['steals'], ['STL']))); put('blk', cell(a, col(['blocks'], ['BLK'])));
@@ -14975,7 +15056,7 @@ function gradeOne(sport, F, x) {
   const v = fn(P.s);
   if (!Number.isFinite(v)) return { pending: 'stat missing' };
   if (x.line === null || x.line === undefined || /^yes$/i.test(x.side || '')) return { status: v > 0 ? 'won' : 'lost', actual: v };
-  return { status: ouResult(v, x.line, x.side), actual: v };
+  return { status: ouResult(v, x.line, x.side), actual: v, min: P.s?.min };
 }
 
 /* ---------- which ESPN game a sportsbook bet belongs to ---------- */
@@ -15026,7 +15107,7 @@ function logPredictions(sims = APP.simCache.values()) {
       } else {
         const bk = STORE.propBook[r.id]; if (!bk || bk.line === null || bk.line === undefined || (!bk.over && !bk.under)) continue;
         const pr = probAtLine(r, bk.line), d = pr.over + pr.under, rw = probAtLineRaw(r, bk.line), dr = rw.over + rw.under;
-        up({ k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pr: dr > 0 ? +(rw.over / dr).toFixed(4) : undefined, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
+        up({ k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, mn: r.mx?.min ? +r.mx.min.toFixed(1) : undefined, df: r.mx?.defF ? +r.mx.defF.toFixed(3) : undefined, us: r.mx?.use?.f ? +r.mx.use.f.toFixed(3) : undefined, sk: SKEW_ON && SKEW_MKTS.has(r.market) ? 1 : undefined, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pr: dr > 0 ? +(rw.over / dr).toFixed(4) : undefined, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
       }
     }
   }
@@ -15095,6 +15176,39 @@ async function spcRun() {
     SPC.msg = '';
   } catch (e) { SPC.msg = 'Splits check failed: ' + e.message; }
   finally { SPC.busy = false; spcPaint(); }
+}
+// 📐 Skew check (Model Report, Dec 7 2026): replays graded props logged on the OLD symmetric curve with the new skewed one,
+// same mean and spread (the spread is recovered from each record's own logged chance, projection and line). Shows, by line
+// size and side, what the model said before → after vs what actually hit, Brier before/after, and how many leans flip side.
+const SKC = { busy: false, out: null, msg: '' };
+async function skcRun() {
+  if (SKC.busy) return; SKC.busy = true; SKC.msg = 'Loading graded props…'; skcPaint();
+  try {
+    if (!OC.recs) OC.recs = await ocLoad();
+    const B = {}, tot = { n: 0, b0: 0, b1: 0, flip: 0, g0: 0, g1: 0 };
+    for (const r of OC.recs) {
+      if (!(r.y === 0 || r.y === 1) || r.sk || !SKEW_MKTS.has(r.market) || r.mu == null || r.line == null || r.line < 2) continue;
+      const p0 = r.pr != null ? r.pr : r.p; if (!(p0 > 0.02 && p0 < 0.98)) continue;
+      const hiK = Math.floor(r.line) + 1, loK = Math.ceil(r.line) - 1, z = invNorm(1 - p0); if (Math.abs(z) < 0.08) continue;
+      const sd = (hiK - 0.5 - r.mu) / z; if (!(sd > 0.3) || !(r.mu > 0)) continue;
+      const o1 = 1 - gammaCdf(hiK - 0.5, r.mu, sd), u1 = gammaCdf(loK + 0.5, r.mu, sd), p1 = o1 / Math.max(1e-9, o1 + u1);
+      const side = p0 >= 0.5 ? 'O' : 'U', k = `${rcLineB(r.line)}|${side}`, a = B[k] ||= { lb: rcLineB(r.line), side, n: 0, s0: 0, s1: 0, h: 0, b0: 0, b1: 0, flip: 0 };
+      const ps0 = side === 'O' ? p0 : 1 - p0, ps1 = side === 'O' ? p1 : 1 - p1, ys = side === 'O' ? r.y : 1 - r.y;
+      a.n++; a.s0 += ps0; a.s1 += ps1; a.h += ys; a.b0 += (ps0 - ys) ** 2; a.b1 += (ps1 - ys) ** 2; if (ps1 < 0.5) a.flip++;
+      tot.n++; tot.b0 += (ps0 - ys) ** 2; tot.b1 += (ps1 - ys) ** 2; if (ps1 < 0.5) tot.flip++; if (ps0 >= 0.58) tot.g0++; if (ps1 >= 0.58) tot.g1++;
+    }
+    SKC.out = { B, tot }; SKC.msg = '';
+  } catch (e) { SKC.msg = 'Skew check failed: ' + e.message; } finally { SKC.busy = false; skcPaint(); }
+}
+function skcPaint() {
+  const el = $('skcOut'); if (!el) return;
+  if (SKC.busy || SKC.msg) { el.innerHTML = `<span class="xs muted">${esc(SKC.msg || 'Working…')}</span>`; return; }
+  const R = SKC.out; if (!R) { el.innerHTML = ''; return; }
+  const pc = x => Math.round(x * 1000) / 10 + '%', order = ['a', 'b', 'c', 'd'];
+  const rows = order.flatMap(lb => ['O', 'U'].map(sd => R.B[`${lb}|${sd}`])).filter(a => a && a.n >= 30);
+  el.innerHTML = `<div class="xs muted">${R.tot.n} graded props logged on the old curve · Brier (lower = better) <b>${(R.tot.b0 / R.tot.n).toFixed(4)} → ${(R.tot.b1 / R.tot.n).toFixed(4)}</b> · picks at 58%+ ${R.tot.g0} → ${R.tot.g1} · leans that flip side ${R.tot.flip}</div>
+    <div class="tbl-wrap"><table class="tbl xs"><thead><tr><th>Line</th><th>Lean</th><th>Picks</th><th>Model said (old → new)</th><th>Actually hit</th><th>Brier old → new</th><th>Flip side</th></tr></thead><tbody>${rows.map(a => `<tr><td>${RC_LINE_LAB[a.lb]}</td><td>${a.side === 'O' ? '⬆ Over' : '⬇ Under'}</td><td class="mono">${a.n}</td><td class="mono">${pc(a.s0 / a.n)} → <b>${pc(a.s1 / a.n)}</b></td><td class="mono">${pc(a.h / a.n)}</td><td class="mono ${a.b1 < a.b0 ? 'green' : 'rose'}">${(a.b0 / a.n).toFixed(4)} → ${(a.b1 / a.n).toFixed(4)}</td><td class="mono">${a.flip}</td></tr>`).join('')}</tbody></table></div>
+    <div class="xs muted">Same projection, same spread; only the curve's shape changes (a few big nights pull the average up, the typical night stays a bit under it). If "new" sits closer to "actually hit" and Brier drops, the skew is right.</div>`;
 }
 async function ocLoad() {
   let idx = {}; try { idx = await serverJSON('/api/data/predsindex') || {}; } catch {}
@@ -15180,7 +15294,7 @@ async function gradeAll(force = false) {
       const F = GR.finals[`${r.sport}:${r.eid}`]; if (!F?.done) continue;
       const g = gradeOne(r.sport, F, r.kind === 'game' ? { kind: 'game', mkt: r.mkt === 'ml' ? 'Moneyline' : r.mkt === 'tot' ? 'Total' : 'Spread', sideKey: r.sideKey, line: r.line } : { kind: 'prop', market: r.market, pid: r.pid, player: r.player, line: r.line, side: r.side });
       if (g.pending) { if (Date.now() - new Date(r.start).getTime() > 3 * 864e5) { r.y = null; r.why = g.pending; PRED.dirty = true; } continue; }
-      r.y = g.status === 'won' ? 1 : g.status === 'lost' ? 0 : null; r.act = g.actual; r.res = g.status; PRED.dirty = true; predsDone++;
+      r.y = g.status === 'won' ? 1 : g.status === 'lost' ? 0 : null; r.act = g.actual; r.res = g.status; if (Number.isFinite(g.min)) r.amin = g.min; PRED.dirty = true; predsDone++;
     }
     savePreds(); if (betsDone) save();
     if (predsDone) { try { fitTune(); } catch {} try { calcTotCal(); } catch {} }
@@ -16101,6 +16215,7 @@ function bind() {
   $('ttBody')?.addEventListener('click', e => { if (e.target.closest('#ttRun')) ttStart(); });
   $('ocRun')?.addEventListener('click', () => ocRun($('ocSport')?.value || 'NBA'));
   $('spcRun')?.addEventListener('click', () => spcRun());
+  $('skcRun')?.addEventListener('click', () => skcRun());
   $('viewSelect').addEventListener('change', e => document.querySelector(`#viewNav [data-view="${e.target.value}"]`)?.click());
   $('tabSelect').addEventListener('change', e => document.querySelector(`#simTabs [data-tab="${e.target.value}"]`)?.click());
   $('simTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { APP.tab = b.dataset.tab; renderChrome(); if (['props', 'td', 'td30'].includes(b.dataset.tab)) { refreshPlayerViews(); autoFillSoon(); } } });
