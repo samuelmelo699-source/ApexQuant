@@ -501,7 +501,15 @@
 .pf-more{display:contents}.pf-more.hidden{display:none}
 .pf-morebtn{border:1px solid var(--line-2);background:var(--panel);color:var(--text);border-radius:10px;padding:.42rem .7rem;font-size:.8rem;font-weight:700;cursor:pointer;white-space:nowrap}
 .pf-morebtn.act{border-color:#34d39988;color:#6ee7b7}.pf-morebtn b{font-weight:800}
-.sync-mini{display:none}.pf-run{flex-basis:100%;font-size:.78rem;opacity:.85}.pf-run b{color:var(--text,#e5e7eb)}
+.sync-mini{display:none}
+.tsp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:.6rem}
+.tsp-c{border:1px solid #ffffff14;border-radius:12px;padding:.6rem .7rem;background:#ffffff05;display:flex;flex-direction:column;gap:.3rem;min-width:0}
+.tsp-c:last-child{grid-column:1/-1}
+.tsp-h{font-size:.72rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;opacity:.75}
+.tsp-tags{display:flex;flex-wrap:wrap;gap:.3rem}.tsp-tags span{font-size:.72rem;font-weight:700;border:1px solid #a78bfa88;color:#c4b5fd;border-radius:999px;padding:.08rem .5rem}
+.tsp-t td,.tsp-t th{white-space:nowrap}
+@media (max-width:700px){.tsp-ow{display:none}.tsp-t td,.tsp-t th{padding-left:.35rem;padding-right:.35rem}.tsp-c{padding:.55rem .55rem}}
+.pf-run{flex-basis:100%;font-size:.78rem;opacity:.85}.pf-run b{color:var(--text,#e5e7eb)}
 
 .ib-card{border:1px solid var(--line-2);border-radius:16px;background:var(--panel);padding:.7rem .9rem;margin:.6rem 0}
 .ib-card>summary{cursor:pointer;list-style:none;display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap}.ib-card>summary::-webkit-details-marker{display:none}
@@ -6213,6 +6221,16 @@ function propFinderRows() {
   return rows;
 }
 // Prop Finder sections: 🎯 Props (the list) | 🛡️ Defense vs Position (renderDvp)
+// 🧪 Prop Finder → Player Lab (owner, Dec 7 2026): the card's player, game, stat, the model's side and tonight's book line
+function pfOpenLab(r) {
+  const sp = APP.sport === 'NFL' ? 'NFL' : 'NBA'; if (APP.sport !== sp) return;
+  const sim = [...APP.simCache.values()].find(x => x.players?.includes(r)), S = tsF();
+  const mk = (TS_MKS[sp].find(m => m[3] === r.market) || [])[0];
+  Object.assign(S, { sp, game: sim?.ev?.eventId || '', pid: r.playerId, mk: mk || S.mk, side: r.binary ? 'O' : (PF_HL?.lean.get(r.id)?.side || 'O'), lineKey: `${r.playerId}|${mk || S.mk}`, line: null });
+  TS.page = 0; save();
+  document.querySelector('#viewNav [data-view="testing"]')?.click();
+  window.scrollTo({ top: 0 });
+}
 const PF_MERGED = { outliers: 'outliers', lab: 'testing' };   // Prop Finder sub-tab → the page it opens
 function pfSubPaint() {
   const sub = ['dvp', 'strong', 'pieces', 'stacked'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props';
@@ -6769,7 +6787,7 @@ function pfCard(r) {
     <div class="pf-price">${price ? `<b class="mono">${fmtOdds(price)}</b><span>${esc(book || 'book')}</span><span class="mono nw" title="implied by this price (vig included)">implied ${pct(1 / (1 + payout(price)), 0)}</span>${nvSide != null ? `<span class="mono nw" title="the books' consensus chance with the vig taken out">no-vig ${pct(nvSide, 0)}</span>` : ''}` : '<span class="muted">no price yet</span>'}</div>
     <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span>${unitBadge(pfUnits(r))}</div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>L10 ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
-    <div class="pf-btns"><button type="button" class="pf-ib" data-pfadd="${esc(r.id)}" title="Add this leg to the parlay in the 💵 Bankroll Coach (More menu)">＋ Parlay</button><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own line / prices">✎</button></div>
+    <div class="pf-btns"><button type="button" class="pf-ib" data-pflab="${esc(r.id)}" title="Open him in the 🧪 Player Lab (game log, hit rates, usage, minutes, injury news, model history)">🧪</button><button type="button" class="pf-ib" data-pfadd="${esc(r.id)}" title="Add this leg to the parlay in the 💵 Bankroll Coach (More menu)">＋ Parlay</button><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own line / prices">✎</button></div>
     ${edit ? `<div class="pf-edit"><label>Line<input type="number" step="0.5" class="mono" data-pb="${esc(r.id)}" data-f="line" value="${bk?.line ?? ''}" placeholder="${r.fair.toFixed(1)}"></label><label>Over<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="over" value="${bk?.over ?? ''}" placeholder="−110"></label><label>Under<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="under" value="${bk?.under ?? ''}" placeholder="−110"></label><span class="xs muted">Model fair line ${r.fair.toFixed(1)} · fair odds O ${fmtOdds(toAmerican(x.p.over / Math.max(1e-9, x.p.over + x.p.under)))} / U ${fmtOdds(toAmerican(x.p.under / Math.max(1e-9, x.p.over + x.p.under)))}</span></div>` : ''}
     ${open ? `<div class="pf-whybox">${(st => st ? `<div class="pf-hitrow"><span>🎯 ${L.side === 'O' ? 'Over' : 'Under'} ${line ?? ''} hit rate</span>${st}</div>` : '')(pfHitStrip(r, L.side))}${whyHtml(r.id)}</div>` : ''}
   </div>`;
@@ -6790,7 +6808,7 @@ function pfCardTd(r) {
     <div class="pf-price">${o ? `<b class="mono">${fmtOdds(o)}</b><span>${esc(x.bk.book || 'your price')}${x.bk.nBooks ? ` · best of ${x.bk.nBooks}` : ''}</span>` : '<span class="muted">no price yet</span>'}${pB != null ? `<span>Books ${pct(pB, 0)}</span>` : ''}</div>
     <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span>${unitBadge(pfUnits(r))}</div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>TD in ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
-    <div class="pf-btns"><button type="button" class="pf-ib" data-pfadd="${esc(r.id)}" title="Add this leg to the parlay in the 💵 Bankroll Coach (More menu)">＋ Parlay</button><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own price">✎</button></div>
+    <div class="pf-btns"><button type="button" class="pf-ib" data-pflab="${esc(r.id)}" title="Open him in the 🧪 Player Lab (game log, hit rates, usage, minutes, injury news, model history)">🧪</button><button type="button" class="pf-ib" data-pfadd="${esc(r.id)}" title="Add this leg to the parlay in the 💵 Bankroll Coach (More menu)">＋ Parlay</button><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own price">✎</button></div>
     ${edit ? `<div class="pf-edit"><label>Yes price<input type="number" step="5" class="mono" data-td="${esc(r.id)}" value="${o ?? ''}" placeholder="+150"></label><span class="xs muted">Model fair price ${fmtOdds(toAmerican(r.prob))}${o ? ` · edge ${((r.prob - implied(o)) * 100).toFixed(1)} pts` : ''}</span></div>` : ''}
     ${open ? `<div class="pf-whybox">${whyHtml(r.id)}</div>` : ''}
   </div>`;
@@ -10798,6 +10816,94 @@ function tsChart(gs, line, side, bin) {
 }
 const tsChip = (key, lab, on, extra = '') => `<button type="button" class="ts-chip ${on ? 'on' : ''}" data-tsf="${esc(key)}">${lab}${extra}</button>`;
 function tsRankTag(rk, side) { if (!rk) return ''; const s = rk.r / rk.of, good = side === 'U' ? s <= 0.34 : s > 0.66, bad = side === 'U' ? s > 0.66 : s <= 0.34; return ` <b class="${good ? 'green' : bad ? 'rose' : ''}">#${rk.r}</b>`; }
+// 🧬 Player profile (owner, Dec 7 2026: "a bit more detail about the player … overall usage, style of play, recent injury news,
+// recent projected minutes and their recent model projections and if it went over or under"). All free: ESPN logs / box
+// scores / injury report, the NBA's official report, the scheme upload's play types, and the prediction log (this browser's
+// + the server's last 21 days, fetched once per 30 min). Display only.
+const TSP = { recs: null, at: 0, busy: false };
+async function tsPredsLoad() {
+  if (TSP.busy || (TSP.recs && Date.now() - TSP.at < 30 * 60e3)) return; TSP.busy = true;
+  const out = new Map();
+  try {
+    let idx = {}; try { idx = await serverJSON('/api/data/predsindex') || {}; } catch {}
+    const days = Object.keys(idx).sort().slice(-21);
+    for (let i = 0; i < days.length; i += 7) { try { for (const r of await serverJSON(`/api/data/preds?days=${days.slice(i, i + 7).join(',')}`) || []) if (r?.kind === 'ou' && r.pid) out.set(r.k, r); } catch {} }
+  } finally {
+    for (const r of PRED.list) if (r.kind === 'ou' && r.pid) { const o = out.get(r.k); if (!o || (o.y == null && r.y != null)) out.set(r.k, r); }
+    TSP.recs = [...out.values()]; TSP.at = Date.now(); TSP.busy = false;
+  }
+  if (APP.view === 'testing') renderTesting();
+}
+function tsUsage(pid, sp) {
+  if (sp !== 'NBA') return null;
+  const t0 = AN_SP.NBA.start().getTime(), games = [];
+  for (const [k, b] of Object.entries(boxCache())) {
+    if (!k.startsWith('NBA:') || !b.pl || (b.date && new Date(b.date).getTime() < t0)) continue;
+    const L = b.pl.map(AN_SP.NBA.line), me = L.find(l => String(l.id) === String(pid)); if (!me || !(me.min > 0)) continue;
+    const tm = L.filter(l => l.team === me.team), poss = l => (l.fga || 0) + 0.44 * (l.fta || 0) + (l.to || 0);
+    const tPoss = tm.reduce((a, l) => a + poss(l), 0), tMin = tm.reduce((a, l) => a + (l.min || 0), 0);
+    if (tPoss > 0 && tMin > 0) games.push({ date: b.date, usg: poss(me) * (tMin / 5) / (me.min * tPoss), fgaSh: (me.fga || 0) / Math.max(1, tm.reduce((a, l) => a + (l.fga || 0), 0)) });
+  }
+  if (!games.length) return null;
+  games.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const avg = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
+  return { n: games.length, usg: avg(games.map(g => g.usg)), usg5: avg(games.slice(0, 5).map(g => g.usg)), fgaSh: avg(games.map(g => g.fgaSh)) };
+}
+function tsStyle(P, sp, teamAbbr, curG) {
+  if (sp !== 'NBA') return null;
+  const per36 = k => { const m = curG.reduce((a, g) => a + (g.min || 0), 0); return m > 0 ? curG.reduce((a, g) => a + (g[k] || 0), 0) / m * 36 : null; };
+  const fga = curG.reduce((a, g) => a + (g.fga || 0), 0), tpa = curG.reduce((a, g) => a + (g.tpa || 0), 0), fta = curG.reduce((a, g) => a + (g.fta || 0), 0);
+  const r3 = fga ? tpa / fga : null, rFt = fga ? fta / fga : null, a36 = per36('ast'), r36 = per36('reb'), s36 = per36('stl'), b36 = per36('blk');
+  let pts = []; try { const PT = schemeGet('NBA')?.pt, me = PT ? ptPlayer(PT, P.playerName, NBA_PBP_ABBR[teamAbbr] || teamAbbr) : null; if (me?.pt) pts = Object.entries(me.pt).filter(([, v]) => v[0] > 0).sort((a, b) => b[1][0] - a[1][0]); } catch {}
+  const sh = t => pts.find(([k]) => k === t)?.[1][0] || 0, tags = [];
+  if (sh('PRBallHandler') + sh('Isolation') >= 0.3) tags.push('On-ball creator');
+  if (sh('Spotup') + sh('OffScreen') >= 0.3 || (r3 != null && r3 >= 0.5)) tags.push('Perimeter shooter');
+  if (sh('PRRollman') + sh('Cut') + sh('OffRebound') >= 0.35) tags.push('Rim-runner');
+  if (sh('Postup') >= 0.15) tags.push('Post scorer');
+  if (sh('Transition') >= 0.2) tags.push('Transition threat');
+  if (a36 != null && a36 >= 6.5) tags.push('Playmaker');
+  if (r36 != null && r36 >= 10) tags.push('Glass cleaner');
+  if (rFt != null && rFt >= 0.35) tags.push('Gets to the line');
+  if ((s36 || 0) + (b36 || 0) >= 2.8) tags.push('Defensive event-maker');
+  return { tags: [...new Set(tags)].slice(0, 4), pts: pts.slice(0, 4), r3, rFt, a36, r36 };
+}
+function tsProfileHtml(X, G, sp) {
+  const P = X.P, cur = tsCurSeason(), curG = G.filter(g => g.season === cur), avg = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+  const pc = v => v == null ? '—' : Math.round(v * 100) + '%', f1 = v => v == null ? '—' : v.toFixed(1), d = s => new Date(s).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  const card = (title, body) => `<div class="tsp-c"><div class="tsp-h">${title}</div>${body}</div>`;
+  // status & news
+  const st = effStatus(P), stLab = { out: 'OUT', inactive: 'OUT', questionable: 'QUESTIONABLE', doubtful: 'DOUBTFUL' }[st] || 'PLAYING', stCls = /OUT|DOUBT/.test(stLab) ? 'rose' : stLab === 'QUESTIONABLE' ? 'amber' : 'green';
+  const off = sp === 'NBA' ? (NBA_OFF.rep?.rows || []).find(x => normName(x.player) === normName(P.playerName)) : null;
+  const tg = teamGames(sp, P.teamId).slice(0, 8), mine = new Set(G.filter(g => g.played !== false).map(g => scDay(g.date)));
+  const missed = tg.filter(g => !mine.has(scDay(g.date)));
+  const mates = teamRoster(sp, P.teamId).filter(r => r.playerId !== P.playerId && ['out', 'inactive', 'doubtful', 'questionable'].includes(effStatus(r)));
+  const news = card('🩹 Status &amp; news', `<div><b class="${stCls}">${stLab}</b>${P.injuryNote ? ` <span class="xs muted">· ${esc(P.injuryNote)}</span>` : ''}</div>
+    ${off ? `<div class="xs">NBA report: <b>${esc(off.status)}</b>${off.reason ? ` · ${esc(off.reason)}` : ''}</div>` : sp === 'NBA' && NBA_OFF.rep?.rows ? '<div class="xs muted">Not on the NBA\'s injury report.</div>' : ''}
+    ${tg.length ? `<div class="xs ${missed.length ? 'amber' : 'muted'}">${missed.length ? `Missed ${missed.length} of the team's last ${tg.length}: ${missed.slice(0, 4).map(g => d(g.date)).join(', ')}` : `Played all of the team's last ${tg.length} games`}</div>` : ''}
+    ${mates.length ? `<div class="xs">Teammates out/questionable: ${mates.slice(0, 6).map(r => `${esc(r.playerName)} <span class="${/out|inactive|doubtful/.test(effStatus(r)) ? 'rose' : 'amber'}">${effStatus(r) === 'questionable' ? 'Q' : 'OUT'}</span>`).join(', ')}</div>` : '<div class="xs muted">No teammates on the injury list.</div>'}`);
+  // minutes
+  const rowAny = X.sim?.players?.find(r => String(r.playerId) === String(P.playerId) && (r.mx?.min || r.market === (sp === 'NBA' ? 'nba_pts' : r.market)));
+  const projMin = sp === 'NBA' ? rowAny?.mx?.min ?? null : null, last5 = curG.slice(0, 5), wk = tsWk();
+  const mins = card(sp === 'NBA' ? '⏱️ Minutes' : '📦 Workload', `${projMin != null ? `<div>Tonight's projection: <b class="mono">${f1(projMin)} min</b>${rowAny?.mx?.minSeason ? ` <span class="xs muted">(season ${f1(rowAny.mx.minSeason)})</span>` : ''}</div>` : sp === 'NBA' ? '<div class="xs muted">No projection yet (open the game in the Simulator or Prop Finder).</div>' : ''}
+    ${last5.length ? `<div class="xs">Last ${last5.length}: <span class="mono">${last5.map(g => Math.round(g.wk)).join(' · ')}</span> ${esc(wk.lab)} <span class="muted">(avg ${f1(avg(last5.map(g => g.wk)))}; season ${f1(avg(curG.map(g => g.wk)))})</span></div>` : ''}
+    ${projMin != null && last5.length ? (() => { const dlt = projMin - avg(last5.map(g => g.wk)); return Math.abs(dlt) >= 2 ? `<div class="xs ${dlt > 0 ? 'green' : 'rose'}">${dlt > 0 ? '▲' : '▼'} ${f1(Math.abs(dlt))} min vs his last 5</div>` : ''; })() : ''}`);
+  // usage & style
+  const U = tsUsage(P.playerId, sp), S = tsStyle(P, sp, X.teamAbbr, curG);
+  const style = sp === 'NBA' ? card('🎯 Usage &amp; style', `${U ? `<div>Usage <b class="mono">${pc(U.usg)}</b> <span class="xs muted">season · last 5 <b class="${U.usg5 - U.usg >= 0.02 ? 'green' : U.usg - U.usg5 >= 0.02 ? 'rose' : ''}">${pc(U.usg5)}</b> · ${pc(U.fgaSh)} of team shots</span></div>` : '<div class="xs muted">Usage % fills in once this season\'s box scores load (Player Lab loads them in the background).</div>'}
+    ${S?.tags.length ? `<div class="tsp-tags">${S.tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
+    ${S?.pts.length ? `<div class="xs">Plays: ${S.pts.map(([t, v]) => `${esc(PT_LABEL[t] || t)} <b>${pc(v[0])}</b>${v[3] != null ? ` <span class="muted">(${Math.round(v[3] * (v[3] <= 1 ? 100 : 1))}th pct)</span>` : ''}`).join(' · ')}</div>` : ''}
+    ${S ? `<div class="xs muted">3PA rate ${pc(S.r3)} · FT rate ${pc(S.rFt)} · ${f1(S.a36)} ast / 36 · ${f1(S.r36)} reb / 36</div>` : ''}`) : '';
+  // model track record on him
+  const recs = (TSP.recs || []).filter(r => String(r.pid) === String(P.playerId));
+  const want = X.m?.[3], showAll = !!TS.profAll, list = recs.filter(r => showAll || !want || r.market === want).sort((a, b) => String(b.start || '').localeCompare(String(a.start || ''))).slice(0, 12);
+  const graded = list.filter(r => r.y === 0 || r.y === 1), hitOf = r => (r.p >= 0.5 ? r.y : 1 - r.y);
+  const w = graded.filter(r => hitOf(r) === 1).length;
+  const track = card(`📈 Model on ${esc(P.playerName.split(' ').slice(-1)[0])} <span class="xs muted">· ${showAll ? 'all stats' : esc(X.m?.[1] || '')}</span>`, `<div class="row between" style="gap:.4rem;flex-wrap:wrap"><span class="xs">${graded.length ? `Leans <b class="${w / graded.length >= 0.55 ? 'green' : w / graded.length <= 0.45 ? 'rose' : 'amber'}">${w}-${graded.length - w}</b> in these ${graded.length}` : TSP.busy || !TSP.recs ? 'Loading the prediction log…' : 'No logged projections for him yet.'}</span><button type="button" class="xs ts-link" data-tsprofall>${showAll ? 'Only this stat' : 'All stats'}</button></div>
+    ${list.length ? `<div class="table-wrap"><table class="xs ts-tbl tsp-t"><thead><tr><th>Date</th>${showAll ? '<th>Stat</th>' : ''}<th>Proj</th><th>Line</th><th>Lean</th><th>Final</th><th></th></tr></thead><tbody>${list.map(r => {
+      const side = r.p >= 0.5 ? 'O' : 'U', ps = side === 'O' ? r.p : 1 - r.p, done = r.y === 0 || r.y === 1, ok = done ? hitOf(r) === 1 : null, act = typeof r.act === 'number' ? r.act : null;
+      return `<tr><td>${r.start ? d(r.start) : '—'}</td>${showAll ? `<td>${esc(String(r.lab || '').replace(/^\w+ /, ''))}</td>` : ''}<td class="mono">${r.mu != null ? fmtN(r.mu) : '—'}</td><td class="mono">${r.line ?? '—'}</td><td class="mono">${side === 'O' ? 'Over' : 'Under'} ${Math.round(ps * 100)}%</td><td class="mono ${act == null ? 'muted' : act > r.line ? 'green' : act < r.line ? 'rose' : ''}">${act ?? (done ? '' : 'pending')}${act != null && r.line != null ? ` <span class="muted tsp-ow">${act > r.line ? 'over' : act < r.line ? 'under' : 'push'}</span>` : ''}</td><td>${ok === null ? '' : ok ? '✅' : '❌'}</td></tr>`; }).join('')}</tbody></table></div>` : ''}`);
+  return `<div class="ts-panel"><div class="ts-h" style="margin-bottom:.5rem">🧬 Player profile</div><div class="tsp-grid">${news}${mins}${style}${track}</div></div>`;
+}
 function renderTesting() {
   const S = tsF(), box = $('tsBody'); if (!box) return;
   if (box.clientWidth) TS.cw = box.clientWidth;   // draw the chart at the real width (phones)
@@ -10818,6 +10924,7 @@ function renderTesting() {
   const SP = tsSp(), C = AN_SP[SP], WK = tsWk(), k = `${SP}:${X.P.playerId}`, G = tsGames(X.P.playerId);
   if (!REG.logs[k] || !AN.h2h[k]) { box.innerHTML = '<div class="xs muted">Loading his game logs…</div>'; tsLoadPlayer(X.P.playerId); return; }
   const m = X.m, bin = tsBin(S.mk), cur = tsCurSeason();
+  if (!TSP.recs || Date.now() - TSP.at > 30 * 60e3) tsPredsLoad();
   for (const g of G) g.v = m[2](g);
   const curG = G.filter(g => g.season === cur);
   X.avgWk = anAvg(curG.slice(0, 10).map(g => g.wk)) ?? anAvg(G.slice(0, 10).map(g => g.wk));
@@ -10917,6 +11024,7 @@ function renderTesting() {
         <input type="range" id="tsLineR" class="ts-range" min="${lad.lo}" max="${lad.hi}" step="${lad.step}" value="${line}" aria-label="Drag the line">
         ${S.line !== null && bookLine !== null ? '<button type="button" class="xs ts-link" data-tsreset>↺ Book line</button>' : ''}</div>`}
     </div>
+    ${(() => { try { return tsProfileHtml(X, G, SP); } catch (e) { console.warn('profile', e); return ''; } })()}
     <div class="ts-sum">
       <div class="ts-ring">${ring}<div class="xs muted" style="text-align:center">${bin ? esc(m[1]) : `${side === 'U' ? 'Under' : 'Over'} ${fmtN(line)}`}<br>${st.n} game${st.n === 1 ? '' : 's'}${nActive ? ` · <span class="amber">${nActive} filter${nActive === 1 ? '' : 's'}</span>` : ''}</div></div>
       <div class="ts-stats">${stat(bin ? 'Rate' : S.mode === 'med' ? 'Median' : 'Average', mid === null ? '—' : bin ? pct(mid) : anF(mid))}${bin ? stat('Hits', `${st.h}/${st.gn}`) : stat('Avg diff', st.diff === null ? '—' : (st.diff > 0 ? '+' : '') + anF(st.diff), dcls(st.diff)) + stat('Avg diff %', st.diffP === null ? '—' : (st.diffP > 0 ? '+' : '') + anF(st.diffP * 100, 0) + '%', dcls(st.diffP))}${stat('Avg ' + WK.lab, anF(anAvg(gs.map(g => g.wk))))}</div>
@@ -10973,6 +11081,7 @@ function tsWire() {
   $('tsBody').addEventListener('click', e => {
     const lr = e.target.closest('[data-tsladder]'); if (lr) { S.line = +lr.dataset.tsladder; rer(); return; }
     const t = e.target.closest('button'); if (!t) return; const d = t.dataset, f = S.f;
+    if ('tsprofall' in d) { TS.profAll = !TS.profAll; renderTesting(); return; }
     if (d.tsacc) { const box = t.closest('.ts-acc'), on = !TS.acc.has(d.tsacc); on ? TS.acc.add(d.tsacc) : TS.acc.delete(d.tsacc); box.classList.toggle('open', on); t.setAttribute('aria-expanded', on); return; }
     if (d.tsside) { S.side = d.tsside; rer(); return; }
     if (d.tsstep) { const L = +($('tsLine').value || 0.5) + 0.5 * (+d.tsstep); S.line = Math.max(0, L); rer(); return; }
@@ -16026,6 +16135,8 @@ function bind() {
     // ＋ Parlay: the model's side at the book line (or the anytime-TD "yes") goes to My slip in the Parlay Builder
     const pa = e.target.closest('[data-ppadd]');
     if (pa) { const x = PP.list[+pa.dataset.ppadd]; if (!x) return; pbAddLeg({ sport: APP.sport, mm: x.r.market, name: x.r.name, label: x.r.label, ou: x.ou, line: x.line, price: x.price, book: x.book }, pa); return; }
+    const lb = e.target.closest('[data-pflab]');
+    if (lb) { const r = propFinderRows().find(x => x.id === lb.dataset.pflab); if (r) pfOpenLab(r); return; }
     const ad = e.target.closest('[data-pfadd]');
     if (ad) { const r = propFinderRows().find(x => x.id === ad.dataset.pfadd); if (!r) return; const L = PF_HL?.lean.get(r.id) || { side: 'O' }, x = r.binary ? null : propEval(r), bk = STORE.propBook[r.id];
       pbAddLeg({ sport: APP.sport, mm: r.market, name: r.name, label: r.label, ou: r.binary ? 'y' : L.side === 'O' ? 'o' : 'u', line: r.binary ? null : x.line,
