@@ -1524,6 +1524,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
       <div id="rcBody" class="stack"></div>
     </div>
       <div class="card stack" id="ttCard"><h2 class="sm xb">🎯 Totals check (NBA · NFL)</h2><div id="ttBody" class="stack"></div></div>
+      <div class="card stack" id="spcCard"><h2 class="sm xb">🔬 Splits check: which Player Lab splits actually predict</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="spcRun">▶ Run the splits check</button><span class="xs muted">NBA · replays every graded prop on the server with only the games before that night. Loads free ESPN game logs (a minute or two the first time). 0 credits.</span></div><div id="spcOut"></div></div>
       <div class="card stack" id="ocCard"><h2 class="sm xb">🔍 Props check: where overs and unders miss</h2><div id="ocBody" class="stack"><div class="row" style="gap:.5rem;align-items:center"><select id="ocSport"><option>NBA</option><option>NFL</option></select><button type="button" id="ocRun">▶ Run the check</button><span class="xs muted">Reads every graded prop on the server (all days). Free: no odds requests.</span></div><div id="ocOut"></div></div></div>
   </section>
 
@@ -15038,6 +15039,63 @@ function logPredictions(sims = APP.simCache.values()) {
    and compares the model's %, the real hit rate and the books' no-vig % across market, edge vs the books, line size,
    price, week and (newer records) bench vs starter and projection gap. Info only; never feeds the model. 0 credits. */
 const OC = { busy: false, recs: null, msg: '' };
+// 🔬 Splits check (Model Report, owner Dec 7 2026: "a lot of this data is unnecessary … or gives false projections … remove the
+// ones that aren't effective and add ones that would be more effective"). Replays the Player Lab's split rows on every graded
+// NBA prop saved on the server: for each prop, only the player's games BEFORE that game (this season) at that exact line.
+// A split "leans" Over at a 60%+ hit rate and Under at 40% or less (min games per row). Reported: how often the split's own
+// lean hit, and how the model's lean did when the split agreed vs disagreed. Free ESPN game logs, 0 Odds API credits.
+const SPC = { busy: false, msg: '', out: null };
+function spcPaint() {
+  const el = $('spcOut'); if (!el) return;
+  if (SPC.busy || SPC.msg) { el.innerHTML = `<span class="xs muted">${esc(SPC.msg || 'Working…')}</span>`; return; }
+  const R = SPC.out; if (!R) { el.innerHTML = ''; return; }
+  const pc = x => x == null ? '—' : Math.round(x * 100) + '%', cls = x => x == null ? 'muted' : x >= 0.545 ? 'green' : x <= 0.5 ? 'rose' : 'amber';
+  const row = s => { const a = s.alone, ag = s.agree, di = s.dis, lift = ag.n >= 30 && di.n >= 30 ? ag.h / ag.n - di.h / di.n : null;
+    const verdict = s.n < 60 ? '<span class="muted">too few</span>' : (a.h / a.n >= 0.53 && (lift == null || lift >= 0.03)) ? '<b class="green">Keep</b>' : (a.h / a.n <= 0.5 && (lift == null || lift <= 0.01)) ? '<b class="rose">Cut</b>' : '<b class="amber">Weak</b>';
+    return `<tr><td>${esc(s.lab)}</td><td class="mono">${s.n}</td><td class="mono ${cls(a.h / a.n)}">${pc(a.h / a.n)}</td><td class="mono">${ag.n ? `${pc(ag.h / ag.n)} <span class="muted">(${ag.n})</span>` : '—'}</td><td class="mono">${di.n ? `${pc(di.h / di.n)} <span class="muted">(${di.n})</span>` : '—'}</td><td class="mono ${lift == null ? 'muted' : lift >= 0.03 ? 'green' : lift <= 0 ? 'rose' : 'amber'}">${lift == null ? '—' : (lift >= 0 ? '+' : '') + Math.round(lift * 100) + ' pts'}</td><td>${verdict}</td></tr>`; };
+  el.innerHTML = `<div class="xs muted">${R.props} graded NBA props · ${R.players} players with game logs · model's own lean hit <b>${pc(R.base)}</b> · overs hit ${pc(R.overRate)} of all props · break-even at −110 ≈ 52.4%</div>
+    <div class="tbl-wrap"><table class="tbl xs"><thead><tr><th>Split (games before that night)</th><th>Props it leaned on</th><th>Its lean hit</th><th>Model when split agreed</th><th>Model when split disagreed</th><th>Agree − disagree</th><th></th></tr></thead><tbody>${R.splits.map(row).join('')}</tbody></table></div>
+    <div class="xs muted">"Its lean hit" = how often the side the split pointed to (60%+ over or 40%− under at that line) actually happened. Agree − disagree = how much the split adds on top of the model: positive means trust the model more when the split backs it. "Keep" = 53%+ on its own and adds 3+ pts; "Cut" = 50% or worse and adds nothing. Team won / lost can't be tested (only known after the game), and vs top/bottom-10 D needs each defense's rank as of that date, which isn't saved.</div>`;
+}
+async function spcRun() {
+  if (SPC.busy) return; SPC.busy = true; SPC.out = null; SPC.msg = 'Loading graded props…'; spcPaint();
+  try {
+    if (!OC.recs) OC.recs = await ocLoad();
+    const recs = OC.recs.filter(r => (r.sport === 'NBA' || /^NBA /.test(r.lab || '')) && r.pid && r.line != null && r.start && (LOG_STATS[r.market] || LOG_SUMS[r.market]) && r.market !== 'nba_dd');
+    const pids = [...new Set(recs.map(r => String(r.pid)))], need = pids.filter(p => !REG.logs[`NBA:${p}`]?.games?.length);
+    let done = 0; const q = need.slice(0, 700);
+    await Promise.all(Array.from({ length: 6 }, async () => { while (q.length) { const p = q.shift(); try { await fetchGamelog('NBA', p); } catch {} done++; if (done % 10 === 0) { SPC.msg = `Loading game logs ${done}/${need.length}…`; spcPaint(); } } }));
+    SPC.msg = 'Replaying the splits…'; spcPaint(); await new Promise(r => setTimeout(r, 30));
+    const day = s => scDay(new Date(s)), t0 = AN_SP.NBA.start().getTime();
+    const S = {}, add = (k, lab, lean, r, mSide, hit) => { const s = S[k] ||= { lab, n: 0, alone: { n: 0, h: 0 }, agree: { n: 0, h: 0 }, dis: { n: 0, h: 0 } };
+      s.n++; s.alone.n++; s.alone.h += lean === 'O' ? r.y : 1 - r.y; const b = lean === mSide ? s.agree : s.dis; b.n++; b.h += hit; };
+    let props = 0, base = 0, overs = 0; const players = new Set();
+    for (const r of recs) {
+      const games = REG.logs[`NBA:${r.pid}`]?.games; if (!games?.length) continue;
+      const d0 = day(r.start), me = games.find(g => day(g.date) === d0); if (!me) continue;
+      const prior = games.filter(g => day(g.date) < d0 && new Date(g.date).getTime() >= t0 && (statFrom(g.names, g.stats, ['minutes']) || 0) > 0);
+      const val = g => logVal('NBA', g, r.market), mSide = r.p >= 0.5 ? 'O' : 'U', hit = mSide === 'O' ? r.y : 1 - r.y;
+      props++; base += hit; overs += r.y; players.add(r.pid);
+      const test = (k, lab, xs, minN) => { const v = xs.map(val).filter(x => x != null); if (v.length < minN) return; const rate = v.filter(x => x > r.line).length / v.length;
+        if (rate >= 0.6) add(k, lab, 'O', r, mSide, hit); else if (rate <= 0.4) add(k, lab, 'U', r, mSide, hit); };
+      test('l5', 'Last 5', prior.slice(0, 5), 5); test('l10', 'Last 10', prior.slice(0, 10), 8); test('all', 'Season (All)', prior, 10);
+      const ven = prior.filter(g => g.home === me.home);
+      test('ven', `Home / Away (same as that night)`, ven, 5); test('venS', 'Home / Away · fewer than 5 games', ven.length < 5 ? ven : [], 2);
+      const h2h = prior.filter(g => g.oppId && g.oppId === me.oppId);
+      test('h2h', 'vs that opponent (this season)', h2h, 1);
+      const prev = prior[0], rest = prev ? Math.round((new Date(d0) - new Date(day(prev.date))) / 864e5) : null;
+      const restDays = g => { const i = prior.indexOf(g), p2 = prior[i + 1]; return p2 ? Math.round((new Date(day(g.date)) - new Date(day(p2.date))) / 864e5) : null; };
+      if (rest === 1) { const xs = prior.filter(g => restDays(g) === 1); test('b2b', 'Back-to-back (on a B2B night)', xs, 3); }
+      if (rest != null && rest >= 3) { const xs = prior.filter(g => (restDays(g) ?? 0) >= 3); test('rest', '2+ days rest (on a rested night)', xs, 3); }
+      const mins = g => statFrom(g.names, g.stats, ['minutes']) || 0, avgMin = prior.length ? prior.slice(0, 10).reduce((a, g) => a + mins(g), 0) / Math.min(10, prior.length) : 0;
+      if (avgMin > 0) test('min', 'Games at his usual minutes or more (≥ last-10 avg)', prior.filter(g => mins(g) >= avgMin - 1), 6);
+    }
+    const order = ['l5', 'l10', 'all', 'ven', 'venS', 'h2h', 'b2b', 'rest', 'min'];
+    SPC.out = { props, players: players.size, base: props ? base / props : null, overRate: props ? overs / props : null, splits: order.filter(k => S[k]).map(k => S[k]) };
+    SPC.msg = '';
+  } catch (e) { SPC.msg = 'Splits check failed: ' + e.message; }
+  finally { SPC.busy = false; spcPaint(); }
+}
 async function ocLoad() {
   let idx = {}; try { idx = await serverJSON('/api/data/predsindex') || {}; } catch {}
   const days = Object.keys(idx).sort(), out = [];
@@ -16042,6 +16100,7 @@ function bind() {
   setInterval(() => { try { zoneBadge(); } catch {} }, 30e3);
   $('ttBody')?.addEventListener('click', e => { if (e.target.closest('#ttRun')) ttStart(); });
   $('ocRun')?.addEventListener('click', () => ocRun($('ocSport')?.value || 'NBA'));
+  $('spcRun')?.addEventListener('click', () => spcRun());
   $('viewSelect').addEventListener('change', e => document.querySelector(`#viewNav [data-view="${e.target.value}"]`)?.click());
   $('tabSelect').addEventListener('change', e => document.querySelector(`#simTabs [data-tab="${e.target.value}"]`)?.click());
   $('simTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { APP.tab = b.dataset.tab; renderChrome(); if (['props', 'td', 'td30'].includes(b.dataset.tab)) { refreshPlayerViews(); autoFillSoon(); } } });
