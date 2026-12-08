@@ -1015,6 +1015,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 .hp-bgchart svg{width:100%;height:100%;display:block;overflow:visible}
 .hp-bgline{fill:none;stroke:var(--hpc);stroke-width:2.5;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 6px var(--hpc));stroke-dasharray:1;stroke-dashoffset:1;animation:hpDraw 2.6s cubic-bezier(.4,0,.2,1) .2s forwards}
 .hp-bgarea{opacity:0;animation:hpFade 1.2s 1.6s forwards}
+.hp-bgline2{fill:none;stroke:rgba(56,189,248,.45);stroke-width:1.5;stroke-dasharray:5 5;vector-effect:non-scaling-stroke;opacity:0;animation:hpFade 1s 1.2s forwards}.hp-bglab i{font-style:normal;color:rgba(56,189,248,.55);margin-left:.6rem}
 .hp-bg0{stroke:rgba(148,163,184,.35);stroke-width:1;stroke-dasharray:6 6;vector-effect:non-scaling-stroke}
 .hp-bgdot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--hpc);box-shadow:0 0 0 0 var(--hpc);opacity:0;animation:hpFade .4s 2.7s forwards,hpPing 1.8s 2.9s infinite}
 .hp-bgtag{position:absolute;left:calc(100% + 14px);transform:translateY(-50%);font:800 .95rem/1 ui-monospace,monospace;color:#04231a;background:var(--hpc);padding:.3rem .5rem;border-radius:.35rem;opacity:0;animation:hpFade .4s 2.7s forwards}
@@ -1847,22 +1848,28 @@ function hpRoute() {
 }
 // 📈 trading-floor background (owner, Dec 8 2026: "a chart in the background that is changing as the picks … are reflected, similar to a profit chart"):
 // the daily card's running units (1u flat at the logged price) for the last 30 graded days, with a P/L bar per day. Real results, rebuilt with every recap.
-function hpChart(curve) {
-  const el = $('hpBgChart'); if (!el || curve.length < 2) return;
-  let run = 0; const pts = [{ day: '', c: 0 }, ...curve.map(d => ({ ...d, c: run += d.u }))];
-  const lo = Math.min(0, ...pts.map(p => p.c)), hi = Math.max(0, ...pts.map(p => p.c)), pad = (hi - lo || 1) * .18;
-  const n = pts.length - 1, X = i => i / n * 1000, Y = v => 560 - (v - lo + pad) / (hi - lo + 2 * pad) * 420;
-  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p.c).toFixed(1)}`).join(''), up = run >= 0, col = up ? '#34d399' : '#ff5470';
-  const maxU = Math.max(1, ...curve.map(d => Math.abs(d.u))), bw = 1000 / n * .5;
-  const bars = curve.map((d, i) => `<rect x="${(X(i + 1) - bw / 2).toFixed(1)}" y="${(d.u >= 0 ? 690 - d.u / maxU * 90 : 690).toFixed(1)}" width="${bw.toFixed(1)}" height="${(Math.abs(d.u) / maxU * 90).toFixed(1)}" fill="${d.u >= 0 ? '#34d399' : '#ff5470'}" opacity=".5"/>`).join('');
+function hpChart(curve, ledger = []) {
+  // owner, Dec 8 2026: "mostly impacted off the discord recaps since those are where the true plays are made" → with 3+ recap days the
+  // main line is the Discord plays (units read from the recap posts); the model's own daily card stays as a faint dashed line underneath
+  const el = $('hpBgChart'), disc = ledger.length >= 3, main = disc ? ledger : curve; if (!el || main.length < 2) return;
+  const days = [...new Set([...main, ...(disc ? curve : [])].map(d => d.day))].sort().slice(-30);
+  const cum = list => { const m = Object.fromEntries(list.map(d => [d.day, d.u])); let r = 0; return [0, ...days.map(d => r += m[d] || 0)]; };
+  const A = cum(main), B = disc && curve.length >= 2 ? cum(curve) : null, run = A[A.length - 1];
+  const vals = [0, ...A, ...(B || [])], lo = Math.min(...vals), hi = Math.max(...vals), pad = (hi - lo || 1) * .18, n = days.length;
+  const X = i => i / n * 1000, Y = v => 560 - (v - lo + pad) / (hi - lo + 2 * pad) * 420;
+  const path = P => P.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join('');
+  const line = path(A), up = run >= 0, col = up ? '#34d399' : '#ff5470';
+  const mu = Object.fromEntries(main.map(d => [d.day, d.u])), maxU = Math.max(1, ...main.map(d => Math.abs(d.u))), bw = 1000 / n * .5;
+  const bars = days.map((d, i) => mu[d] == null ? '' : `<rect x="${(X(i + 1) - bw / 2).toFixed(1)}" y="${(mu[d] >= 0 ? 690 - mu[d] / maxU * 90 : 690).toFixed(1)}" width="${bw.toFixed(1)}" height="${(Math.abs(mu[d]) / maxU * 90).toFixed(1)}" fill="${mu[d] >= 0 ? '#34d399' : '#ff5470'}" opacity=".5"/>`).join('');
   el.style.setProperty('--hpc', col);
   el.innerHTML = `<svg viewBox="0 0 1000 720" preserveAspectRatio="none"><defs><linearGradient id="hpBgG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
       <line x1="0" x2="1000" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" class="hp-bg0"/>
+      ${B ? `<path d="${path(B)}" class="hp-bgline2"/>` : ''}
       <path d="${line}L1000,600L0,600Z" fill="url(#hpBgG)" class="hp-bgarea"/>
       <path d="${line}" class="hp-bgline" pathLength="1"/>${bars}</svg>
     <span class="hp-bgdot" style="left:100%;top:${(Y(run) / 720 * 100).toFixed(2)}%"></span>
     <span class="hp-bgtag ${up ? '' : 'dn'}" style="top:${(Y(run) / 720 * 100).toFixed(2)}%">${run >= 0 ? '+' : ''}${run.toFixed(1)}u</span>
-    <span class="hp-bglab">DAILY CARD · UNITS · LAST ${curve.length} DAYS</span>`;
+    <span class="hp-bglab">${disc ? `DISCORD PLAYS · UNITS · LAST ${n} DAYS${B ? ' <i>- - model card</i>' : ''}` : `DAILY CARD · UNITS · LAST ${n} DAYS`}</span>`;
 }
 // ticker tape under the top bar: yesterday's card with ✓ / ✗ and the last days' P/L, scrolling like a market feed
 function hpTape(picks, curve, id = 'hpTape') {
@@ -1942,8 +1949,7 @@ async function hpLoad() {
       ${posts.length ? `<div class="hp-disc">${posts.map(p => `<article class="hp-post"><div class="xs muted">${new Date(p.at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${p.by ? ` · ${esc(p.by)}` : ''}</div>
         ${p.text ? `<div class="hp-txt">${esc(p.text)}</div>` : ''}${p.img.map(u => `<img src="${esc(u)}" alt="" loading="lazy" onerror="this.remove()">`).join('')}</article>`).join('')}</div>` : '<div class="sm muted">Daily recaps, cashes and model talk every night in the Discord.</div>'}</section>` : '';
   if (G.invite) { $('hpDj').innerHTML = inv.replace('class="hp-dj"', 'class="hp-dj hp-ghost"'); $('hpNavDj').innerHTML = inv.replace('Join the Discord', '<span class="hp-hide-s">Discord</span>'); }
-  if (T) hpGlow(T);
-  hpChart(R.curve || []); hpTape(Y.picks || [], R.curve || []);
+  const L = G.ledger || []; hpChart(R.curve || [], L); hpTape(Y.picks || [], L.length >= 3 ? L : R.curve || []);
   $('hpFloat').innerHTML = yHits.slice(0, 3).map((x, i) => `<div class="hp-fs f${i}"><span>${hpSp(x.sport)} ${esc(x.pick)}</span><b>CASHED</b></div>`).join('');
   $('hpBody').innerHTML = (T ? teaser + week : week) + yest + ue + rep + disc + `<div class="hp-note xs muted g-full">Every pick above was chosen before its game from the model's own numbers and graded on the final box score, wins and losses alike. Analytics, not betting advice.</div>`;
 }
