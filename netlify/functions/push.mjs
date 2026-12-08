@@ -45,7 +45,7 @@ export default async (req) => {
   if (what === 'unsub') { delete subs[body.endpoint]; await st.setJSON('push/subs', subs); return json({ ok: true }); }
   if (what === 'test') {
     const s = subs[body.endpoint]; if (!s) return json({ error: 'this phone isn\'t subscribed' }, 404);
-    const r = await send(s.sub, { title: '🔔 ModelCitizenApp alerts are on', body: 'You\'ll get a ping when a bet hits the betting zone.', url: '/?view=slate' });
+    const r = await send(s.sub, { title: '🔔 ModelCitizens alerts are on', body: 'You\'ll get a ping when a bet hits the betting zone.', url: '/?view=slate' });
     return json({ ok: r === 'ok', result: r });
   }
   if (what === 'alert') {

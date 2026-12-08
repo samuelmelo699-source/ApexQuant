@@ -2,8 +2,8 @@
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', e => {
-  let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'ModelCitizenApp', body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'ModelCitizenApp', {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch { d = { title: 'ModelCitizens', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'ModelCitizens', {
     body: d.body || '', icon: 'img/logo-192.png', badge: 'img/favicon-64.png', tag: d.tag || undefined, renotify: Boolean(d.tag),
     data: { url: d.url || '/' } }));
 });
