@@ -26,7 +26,7 @@ function candidate(r) {
     const fair = r.pm != null ? (over ? r.pm : 1 - r.pm) : amImp(price), e = ps - fair, R = RP_RULE.prop;
     if (ps < R.pLo || ps > R.pHi || e < R.eLo || e > R.eHi) return null;
     const a = Number(r.act);
-    return { type: 'prop', sport: r.sport, who: r.player, team: r.team, game: r.game, start: r.start, pick: `${over ? 'Over' : 'Under'} ${r.line} ${cleanLab(r.lab)}`, p: ps, e, price,
+    return { type: 'prop', eid: r.eid, sport: r.sport, who: r.player, team: r.team, game: r.game, start: r.start, pick: `${over ? 'Over' : 'Under'} ${r.line} ${cleanLab(r.lab)}`, p: ps, e, price,
       proj: r.mu ?? null, hit: r.y === 0 || r.y === 1 ? (over ? r.y : 1 - r.y) === 1 : null,
       result: Number.isFinite(a) ? `${a} ${cleanLab(r.lab)}` : null, by: Number.isFinite(a) ? +Math.abs(a - r.line).toFixed(1) : null };
   }
@@ -34,7 +34,7 @@ function candidate(r) {
     const home = r.p >= 0.5, ps = home ? r.p : 1 - r.p, fair = home ? r.pm : 1 - r.pm, e = ps - fair, price = home ? r.oA : r.oB, R = RP_RULE[r.mkt];
     if (e < R.eLo || e > R.eHi || (R.minPrice && !(price >= R.minPrice))) return null;
     const [aw, hm] = String(r.game).split(' @ '), team = home ? hm : aw;
-    return { type: r.mkt, sport: r.sport, who: r.game, team, game: r.game, start: r.start, pick: r.mkt === 'ml' ? `${team} ML` : `${team} ${signed(home ? r.line : -r.line)}`, p: ps, e, price,
+    return { type: r.mkt, eid: r.eid, sport: r.sport, who: r.game, team, game: r.game, start: r.start, pick: r.mkt === 'ml' ? `${team} ML` : `${team} ${signed(home ? r.line : -r.line)}`, p: ps, e, price,
       hit: r.y === 0 || r.y === 1 ? (home ? r.y : 1 - r.y) === 1 : null, result: r.act ? `Final ${String(r.act).replace('-', '–')}` : null };
   }
   return null;

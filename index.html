@@ -1153,6 +1153,13 @@ header { background: rgba(9,13,22,.82) !important; backdrop-filter: blur(12px); 
 .brand { font-size: 1.12rem; letter-spacing: -.01em; }
 #accChip:not(.hidden) { background: rgba(52,211,153,.12); border: 1px solid rgba(52,211,153,.4); color: #d1fae5; border-radius: 999px; font-weight: 800; }
 .app-tape { position: relative !important; top: auto !important; z-index: 1; }
+.hp-bgfx::before{content:"";position:absolute;inset:0;opacity:0;transition:opacity 1.4s ease;background:radial-gradient(1100px 760px at 0% 0%,var(--tA,transparent),transparent 64%),radial-gradient(1100px 760px at 100% 0%,var(--tH,transparent),transparent 64%)}
+.acc-modal.home.tglow .hp-bgfx::before{opacity:1}
+.acc-modal.home.tglow .hp-free::before{height:4px;background:linear-gradient(90deg,var(--tAc) 0 50%,var(--tHc) 50% 100%)}
+.acc-modal.home.tglow .hp-free{border-color:color-mix(in srgb,var(--tHc) 35%,transparent)!important}
+.hp-mu{display:flex;align-items:center;gap:.45rem;font:800 .82rem ui-monospace,monospace;letter-spacing:.04em}.hp-mu:empty{display:none}
+.hp-mu span{display:inline-flex;align-items:center;gap:.3rem}.hp-mu img{width:22px;height:22px;object-fit:contain;background:rgba(255,255,255,.92);border-radius:50%;padding:2px}
+.hp-mu i{font-style:normal;color:#64748b}.hp-mu em{font-style:normal;font-weight:600;font-size:.7rem;color:#94a3b8;margin-left:auto;letter-spacing:0;font-family:inherit}
 </style>
 </head>
 <body>
@@ -1858,6 +1865,24 @@ function appTapeLoad() {
     if (!D) return; $('appTapeWrap').classList.remove('hidden'); hpTape(D.yesterday?.picks || [], D.report?.curve || [], 'appTape');
   }).catch(() => {});
 }
+// 🎨 the free pick's teams set the page's colors (owner, Dec 8 2026): both teams' colors glow in from the top corners and
+// the free-pick card gets a two-color stripe + the matchup with logos. ESPN scoreboard from the visitor's browser (free), matched by game id.
+async function hpGlow(T) {
+  const S = SPORTS[T?.sport]; if (!T?.eid || !S) return;
+  const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(T.start)).replace(/-/g, '');
+  try {
+    const j = await (await fetch(`${ESPN}${S.sport}/${S.league}/scoreboard?dates=${d}${ESPN_GROUPS[T.sport] || ''}&limit=400`)).json();
+    const e = (j.events || []).find(x => String(x.id) === String(T.eid)); if (!e) return;
+    const cs = e.competitions[0].competitors, A = cs.find(c => c.homeAway === 'away')?.team, H = cs.find(c => c.homeAway === 'home')?.team; if (!A || !H) return;
+    const cols = t => [t.color, t.alternateColor].filter(Boolean).map(c => '#' + String(c).replace('#', ''));
+    const P = teamPal({ eventId: 'hp' + T.eid, awayColors: cols(A), homeColors: cols(H), awayLogo: A.logo, homeLogo: H.logo });
+    const rgba = (hx, a) => { const n = parseInt(hx.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; };
+    const box = document.querySelector('.acc-modal.home'); if (!box) return;
+    box.style.setProperty('--tA', rgba(P.a.raw, .58)); box.style.setProperty('--tH', rgba(P.h.raw, .52));
+    box.style.setProperty('--tAc', P.a.c); box.style.setProperty('--tHc', P.h.c); box.classList.add('tglow');
+    const mu = $('hpMu'); if (mu) mu.innerHTML = `<span style="color:${P.a.c}">${A.logo ? `<img src="${esc(A.logo)}" alt="">` : ''}${esc(A.abbreviation || '')}</span><i>@</i><span style="color:${P.h.c}">${H.logo ? `<img src="${esc(H.logo)}" alt="">` : ''}${esc(H.abbreviation || '')}</span><em>tonight's free pick</em>`;
+  } catch {}
+}
 const hpPct = (w, n) => n ? Math.round(w / n * 100) + '%' : '—';
 const hpOdds = o => o == null ? '' : (o > 0 ? '+' : '') + o;
 const hpSp = s => ({ NBA: '🏀', NFL: '🏈', NHL: '🏒', CBB: '🏀', CFB: '🏈' }[s] || '🎯');
@@ -1877,7 +1902,7 @@ async function hpLoad() {
       <div class="hp-slip-bot"><span>Model <b>${Math.round(x.p * 100)}%</b></span>${done ? `<span class="hp-res">${esc(x.result || '')}${x.by != null ? ` <i>+${x.by}</i>` : ''}</span>` : ''}</div>
       ${done ? `<span class="hp-stamp">${x.hit ? 'CASHED' : 'MISS'}</span>` : ''}</div>`;
   const teaser = T ? `<section class="hp-card hp-free g-a"><div class="hp-h"><span class="hp-badge">FREE PICK</span><span class="xs muted">${new Date(T.start).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span></div>
-      <div class="hp-free-pick">${esc(T.pick)}</div><div class="hp-free-who">${hpSp(T.sport)} ${esc(T.type === 'prop' ? `${T.who} · ${T.game}` : T.game)}</div>
+      <div class="hp-mu" id="hpMu"></div><div class="hp-free-pick">${esc(T.pick)}</div><div class="hp-free-who">${hpSp(T.sport)} ${esc(T.type === 'prop' ? `${T.who} · ${T.game}` : T.game)}</div>
       <div class="hp-free-nums"><span><em>Model</em><b>${Math.round(T.p * 100)}%</b></span>${T.price != null ? `<span><em>Price</em><b>${hpOdds(T.price)}</b></span>` : ''}${T.proj != null ? `<span><em>Projection</em><b>${T.proj}</b></span>` : ''}<span><em>Edge vs books</em><b>+${Math.round(T.e * 100)} pts</b></span></div>
       ${T.more ? `<div class="xs muted">+${T.more} more on today's card for members.</div>` : ''}</section>` : '';
   const yHits = Y.picks.filter(x => x.hit), yMiss = Y.picks.filter(x => !x.hit);
@@ -1904,6 +1929,7 @@ async function hpLoad() {
       ${posts.length ? `<div class="hp-disc">${posts.map(p => `<article class="hp-post"><div class="xs muted">${new Date(p.at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${p.by ? ` · ${esc(p.by)}` : ''}</div>
         ${p.text ? `<div class="hp-txt">${esc(p.text)}</div>` : ''}${p.img.map(u => `<img src="${esc(u)}" alt="" loading="lazy" onerror="this.remove()">`).join('')}</article>`).join('')}</div>` : '<div class="sm muted">Daily recaps, cashes and model talk every night in the Discord.</div>'}</section>` : '';
   if (G.invite) { $('hpDj').innerHTML = inv.replace('class="hp-dj"', 'class="hp-dj hp-ghost"'); $('hpNavDj').innerHTML = inv.replace('Join the Discord', '<span class="hp-hide-s">Discord</span>'); }
+  if (T) hpGlow(T);
   hpChart(R.curve || []); hpTape(Y.picks || [], R.curve || []);
   $('hpFloat').innerHTML = yHits.slice(0, 3).map((x, i) => `<div class="hp-fs f${i}"><span>${hpSp(x.sport)} ${esc(x.pick)}</span><b>CASHED</b></div>`).join('');
   $('hpBody').innerHTML = (T ? teaser + week : week) + yest + ue + rep + disc + `<div class="hp-note xs muted g-full">Every pick above was chosen before its game from the model's own numbers and graded on the final box score, wins and losses alike. Analytics, not betting advice.</div>`;
