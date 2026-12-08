@@ -3,7 +3,7 @@
 //   ACCESS_SECRET       32+ random characters; signs sign-in tokens (required when the paywall is on; shorter = PRO stays locked)
 //   ACCESS_ADMIN_TOKEN  24+ random characters; password for /api/access/admin (add, extend or revoke members by hand)
 //   PRICE_MONTHLY / PRICE_ANNUAL          shown on the upgrade screen, e.g. "$9.99" / "$79"
-//   TRIAL_TEXT          optional line under the prices, e.g. "1-day free trial" (the trial itself is set on the Whop plan)
+//   TRIAL_TEXT          optional line under the prices, e.g. "3-day free trial" (the trial itself is set on the Whop plan)
 //   WHOP_API_KEY        Whop company API key (Developer → API keys, permission member:basic:read); checks license keys
 //   WHOP_PRODUCT_ID     optional prod_… id: only license keys of this product count
 //   WHOP_PLAN_ANNUAL    optional plan_… id of the yearly plan (to label members 'annual')
@@ -82,7 +82,7 @@ export const plans = () => ({
   // defaults = the Whop product set up Dec 1 2026 (ModelCitizen PRO); env vars override
   monthly: { price: process.env.PRICE_MONTHLY || '$9.99', url: process.env.CHECKOUT_URL_MONTHLY || 'https://whop.com/checkout/plan_hrYB4zXf0q9Nq' },
   annual: { price: process.env.PRICE_ANNUAL || '$79', url: process.env.CHECKOUT_URL_ANNUAL || 'https://whop.com/checkout/plan_le7C6v0z2LZxs' },
-  trial: process.env.TRIAL_TEXT ?? '1-day free trial'
+  trial: process.env.TRIAL_TEXT ?? '3-day free trial'
 });
 // Owner, Dec 1 2026: free trial (set on Whop's plan), then the WHOLE site is PRO. 'all' = every tab is locked for signed-out visitors.
 export const PRO_VIEWS = 'all';
