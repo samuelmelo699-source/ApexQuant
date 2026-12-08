@@ -47,19 +47,75 @@ function card(recs) {
 }
 const rec = list => { const g = list.filter(x => x.hit !== null), w = g.filter(x => x.hit).length; return { w, l: g.length - w, n: g.length }; };
 
+// ── Discord recaps → the homepage's profit chart (owner, Dec 8 2026: "have the chart be mostly impacted off the discord recaps since
+// those are where the true plays are made"). Read from the recap text: ✅ / ❌ pick lines, a "7-3" record, a "+4.2u" total.
+const WIN_RE = /✅|✔|☑|🟢|💰|\bW\b|\bWIN\b|\bHIT\b|\bCASH(ED)?\b/i, LOSS_RE = /❌|✖|🔴|\bL\b|\bLOSS\b|\bMISS(ED)?\b/i;
+const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+const msgText = m => [m.content, ...(m.embeds || []).flatMap(e => [e.title, e.description, ...(e.fields || []).flatMap(f => [f.name, f.value]), e.footer?.text])].filter(Boolean).join('\n');
+// which day a recap covers: a date written in it (12/7, Dec 7), else the posting day (before noon ET = the night before)
+function recapDay(text, ts) {
+  const t = Date.parse(ts), y = Number(etDay(t).slice(0, 4)), pad = n => String(n).padStart(2, '0');
+  let mo, d, m = text.match(/\b(1[0-2]|0?[1-9])\/(3[01]|[12]\d|0?[1-9])\b/);
+  if (m) { mo = +m[1]; d = +m[2]; }
+  else if ((m = text.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(3[01]|[12]\d|0?[1-9])\b/i))) { mo = MONTHS[m[1].toLowerCase()]; d = +m[2]; }
+  if (mo) { let yy = y; if (mo === 12 && etDay(t).slice(5, 7) === '01') yy--; return `${yy}-${pad(mo)}-${pad(d)}`; }
+  const hr = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(t));
+  return etDay(hr < 12 ? t - 864e5 : t);
+}
+const UNIT_RE = /([+\-−]\s?\d+(?:\.\d+)?)\s*(?:u\b|units?\b)/i, TOTAL_KW = /record|total|net|profit|p\s*\/?\s*l|on the (day|night)|overall|day:|night:|units?:/i;
+const REC_KW = /record|went|overall|total|today|tonight|last night|yesterday|day:|night:|card/i;
+// one post → { day, w, l, u, est } (est = units worked out from the pick lines, not written in the post), or null
+function parseRecap(m) {
+  const text = msgText(m); if (!text) return null;
+  const lines = text.split(/\n+/).map(l => l.trim()).filter(Boolean);
+  let w = 0, l = 0, picksU = 0, picksHaveU = false, est = 0, cnt = 0;
+  for (const ln of lines) {
+    const won = WIN_RE.test(ln), lost = LOSS_RE.test(ln); if (won === lost) continue;   // neither, or both (a legend line)
+    won ? w++ : l++; cnt++;
+    const um = ln.match(UNIT_RE); if (um) { picksHaveU = true; picksU += Number(um[1].replace(/[−\s]/g, c => c === '−' ? '-' : '')); }
+    const odds = ln.match(/(?:^|[\s(@])([+\-]\d{3,4})\b/), stake = Number(ln.match(/\b(\d+(?:\.\d+)?)\s*u\b(?!\w)/i)?.[1]) || 1, o = odds ? Number(odds[1]) : -110;
+    est += won ? stake * (o < 0 ? 100 / -o : o / 100) : -stake;
+  }
+  // a written record beats the counted lines ("Went 7-3 tonight")
+  for (const ln of lines) { const r = REC_KW.test(ln) && ln.match(/\b(\d{1,2})\s*[-–—]\s*(\d{1,2})(?:\s*[-–—]\s*\d{1,2})?\b/);
+    if (r && +r[1] + +r[2] > 0 && !/final|score/i.test(ln)) { w = +r[1]; l = +r[2]; break; } }
+  // units: a total line ("Day: +4.2u", "Net +3 units") → the only unit figure in the post → the pick lines' own units → worked out
+  let u = null, fromText = true;
+  const tot = lines.find(ln => TOTAL_KW.test(ln) && UNIT_RE.test(ln)), all = lines.filter(ln => UNIT_RE.test(ln));
+  const num = ln => Number(ln.match(UNIT_RE)[1].replace(/\s/g, '').replace('−', '-'));
+  if (tot) u = num(tot); else if (all.length === 1 && cnt <= 1) u = num(all[0]); else if (picksHaveU) u = picksU;
+  else if (w + l) { u = est; fromText = false; }
+  if (u == null || !(w + l || u)) return null;
+  return { day: recapDay(text, m.timestamp), w, l, u: +u.toFixed(2), est: !fromText };
+}
+
+// the recap channel: up to ~35 days of posts (4 pages of 100); the last 7 days are shown as posts, all of them feed the ledger
 async function discordRecaps() {
-  const tok = process.env.DISCORD_BOT_TOKEN; if (!tok) return { on: false, invite: DISCORD_INVITE, posts: [] };
+  const tok = process.env.DISCORD_BOT_TOKEN; if (!tok) return { on: false, invite: DISCORD_INVITE, posts: [], ledger: [] };
   try {
-    const r = await fetch(`https://discord.com/api/v10/channels/${DISCORD_CHANNEL}/messages?limit=60`, { headers: { Authorization: `Bot ${tok}` } });
-    if (!r.ok) return { on: true, err: r.status, invite: DISCORD_INVITE, posts: [] };
+    let all = [], before = '';
+    const cutL = Date.now() - 35 * 864e5;
+    for (let page = 0; page < 4; page++) {
+      const r = await fetch(`https://discord.com/api/v10/channels/${DISCORD_CHANNEL}/messages?limit=100${before ? `&before=${before}` : ''}`, { headers: { Authorization: `Bot ${tok}` } });
+      if (!r.ok) { if (!all.length) return { on: true, err: r.status, invite: DISCORD_INVITE, posts: [], ledger: [] }; break; }
+      const got = await r.json(); all = all.concat(got);
+      if (got.length < 100 || Date.parse(got[got.length - 1].timestamp) < cutL) break;
+      before = got[got.length - 1].id;
+    }
     const cut = Date.now() - 7.5 * 864e5;
-    const posts = (await r.json()).filter(m => Date.parse(m.timestamp) > cut && (m.content || m.attachments?.length || m.embeds?.length)).map(m => ({
+    const posts = all.filter(m => Date.parse(m.timestamp) > cut && (m.content || m.attachments?.length || m.embeds?.length)).slice(0, 60).map(m => ({
       id: m.id, at: m.timestamp, by: m.author?.global_name || m.author?.username || '',
       text: String(m.content || m.embeds?.map(e => [e.title, e.description].filter(Boolean).join('\n')).join('\n\n') || '').slice(0, 1500),
       img: [...(m.attachments || []).filter(a => /^image\//.test(a.content_type || '') || /\.(png|jpe?g|gif|webp)$/i.test(a.filename || '')).map(a => a.url),
         ...(m.embeds || []).map(e => e.image?.url).filter(Boolean)].slice(0, 4) }));
-    return { on: true, invite: DISCORD_INVITE, posts };
-  } catch { return { on: true, err: 'fetch', invite: DISCORD_INVITE, posts: [] }; }
+    // per day: every recap post that day adds up (one post per sport is common)
+    const byDay = {};
+    for (const m of all) { if (Date.parse(m.timestamp) < cutL) continue; const x = parseRecap(m); if (!x) continue;
+      const d = byDay[x.day] ||= { day: x.day, w: 0, l: 0, u: 0, est: false }; d.w += x.w; d.l += x.l; d.u += x.u; d.est ||= x.est; }
+    const today = etDay(Date.now());
+    const ledger = Object.values(byDay).filter(d => d.day < today || d.day === today).sort((a, b) => a.day < b.day ? -1 : 1).slice(-30).map(d => ({ ...d, u: +d.u.toFixed(2) }));
+    return { on: true, invite: DISCORD_INVITE, posts, ledger };
+  } catch { return { on: true, err: 'fetch', invite: DISCORD_INVITE, posts: [], ledger: [] }; }
 }
 
 async function build(st) {
