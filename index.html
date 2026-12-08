@@ -1030,6 +1030,11 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .hp-fs{font-size:.82rem;padding:.7rem .95rem}.hp-fs.f0{left:6%}.hp-fs.f1{right:6%}.hp-fs.f2{left:10%}
 }
 .acc-modal.home .acc-buy{border-radius:999px;padding:.6rem 1rem;text-align:center}
+.hp-strip span{display:inline-flex;align-items:center;gap:.35rem;flex-wrap:wrap;justify-content:center}
+.hp-mxs{display:inline-flex;gap:.25rem;font-style:normal}.hp-mxs.big{gap:.35rem;flex-wrap:wrap}
+.hp-mx{font-style:normal;font-size:.64rem;font-weight:800;padding:.08rem .4rem;border-radius:999px;background:rgba(255,255,255,.07);color:#cbd5e1;white-space:nowrap}
+.hp-mxs.big .hp-mx{font-size:.74rem;padding:.18rem .55rem}
+.hp-mx.t-sp{background:rgba(59,130,246,.2);color:#bfdbfe}.hp-mx.t-ml{background:rgba(245,158,11,.2);color:#fde68a}.hp-mx.t-prop{background:rgba(168,85,247,.22);color:#e9d5ff}.hp-mx.t-ue{background:rgba(6,182,212,.2);color:#a5f3fc}
 .hp-end{display:flex;flex-direction:column;align-items:center;gap:.7rem;padding:26px 10px 6px;text-align:center}
 .hp-end h3{margin:0;font-size:1.35rem;font-weight:900}
 .hp-joinpage{max-width:640px;padding-top:14px}
@@ -1783,7 +1788,11 @@ function hpDay(d) { const [y, m, dd] = d.split('-').map(Number); return new Date
 async function hpLoad() {
   let D; try { const r = await fetch('/api/public/home'); D = await r.json(); if (!r.ok) throw 0; } catch { $('hpBody').innerHTML = '<div class="hp-card xs muted">The record couldn\'t load right now. Try again in a minute.</div>'; return; }
   const W = D.week, wn = W.w + W.l, Y = D.yesterday, T = D.teaser, U = D.ue, R = D.report, G = D.discord;
-  $('hpStrip').innerHTML = [wn ? `<span><b>${W.w}–${W.l}</b> last 7 days</span>` : '', Y.n ? `<span><b>${Y.w}–${Y.l}</b> yesterday</span>` : '', U.show ? `<span><b>${U.w}–${U.l}</b> UnderEdge</span>` : '', R.n ? `<span><b>${R.n.toLocaleString()}</b> picks graded</span>` : ''].filter(Boolean).join('');
+  // which kinds of plays a record is made of (owner: "can those have the indicator of which type of plays they are")
+  const HP_SHORT = { sp: 'Spreads', ml: 'ML', prop: 'Props' };
+  const yBy = {}; for (const x of Y.picks || []) { yBy[x.type] ||= [0, 0]; yBy[x.type][x.hit ? 0 : 1]++; }
+  const mix = by => ['sp', 'ml', 'prop'].filter(k => by[k] && by[k][0] + by[k][1]).map(k => `<i class="hp-mx t-${k}">${HP_SHORT[k]} ${by[k][0]}–${by[k][1]}</i>`).join('');
+  $('hpStrip').innerHTML = [wn ? `<span><b>${W.w}–${W.l}</b> last 7 days<em class="hp-mxs">${mix(W.by)}</em></span>` : '', Y.n ? `<span><b>${Y.w}–${Y.l}</b> yesterday<em class="hp-mxs">${mix(yBy)}</em></span>` : '', U.show ? `<span><b>${U.w}–${U.l}</b> UnderEdge<em class="hp-mxs"><i class="hp-mx t-ue">live unders</i></em></span>` : '', R.n ? `<span><b>${R.n.toLocaleString()}</b> picks graded</span>` : ''].filter(Boolean).join('');
   const pick = (x, done) => `<div class="hp-slip ${done ? (x.hit ? 'won' : 'lost') : ''} t-${x.type}">
       <div class="hp-slip-top"><span class="hp-chip">${hpSp(x.sport)} ${esc(x.sport || '')} · ${HP_TYPE[x.type] || ''}</span><span class="hp-odds">${hpOdds(x.price)}</span></div>
       <div class="hp-slip-mid"><b>${esc(x.pick)}</b><em>${esc(x.type === 'prop' ? `${x.who} · ${x.team || ''}` : x.game)}</em></div>
@@ -1795,7 +1804,7 @@ async function hpLoad() {
       ${T.more ? `<div class="xs muted">+${T.more} more on today's card for members.</div>` : ''}</section>` : '';
   const yHits = Y.picks.filter(x => x.hit), yMiss = Y.picks.filter(x => !x.hit);
   const yest = Y.n ? `<section class="hp-card c-green g-full"><div class="hp-h"><h2>✅ Yesterday's cashes</h2><span class="hp-rec ${Y.w >= Y.l ? 'g' : ''}">${Y.w}–${Y.l}</span></div>
-      <div class="xs muted">${hpDay(Y.day)} · the model's daily card (spreads, moneylines, player props picked before the games).</div>
+      <div class="xs muted">${hpDay(Y.day)} · the model's daily card, picked before the games.</div><div class="hp-mxs big">${mix(yBy)}</div>
       <div class="hp-slips">${yHits.map(x => pick(x, true)).join('')}</div>${yMiss.length ? `<details class="hp-miss"><summary>${yMiss.length} miss${yMiss.length > 1 ? 'es' : ''} (counted in the record)</summary><div class="hp-slips">${yMiss.map(x => pick(x, true)).join('')}</div></details>` : ''}</section>` : '';
   const bars = W.days.slice().reverse().map(d => { const n = d.w + d.l; return `<div class="hp-bar" title="${hpDay(d.day)}: ${d.w}–${d.l}"><i style="height:${n ? Math.round(d.w / n * 100) : 0}%"></i><span>${hpDay(d.day).split(',')[0]}</span><b>${n ? `${d.w}–${d.l}` : '—'}</b></div>`; }).join('');
   const week = wn ? `<section class="hp-card c-blue g-b"><div class="hp-h"><h2>📈 Last 7 days</h2><span class="hp-rec ${W.w >= W.l ? 'g' : ''}">${W.w}–${W.l} · ${hpPct(W.w, wn)}</span></div>
