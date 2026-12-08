@@ -1193,6 +1193,9 @@ body { font-variant-numeric: tabular-nums; }
 @keyframes hpBob{50%{translate:0 -6px}}
 @media (max-width:700px){.hp-dban{grid-template-columns:1fr;padding:18px}.hp-dart{height:210px;order:-1}.hp-dbig{font-size:3.3rem}.hp-dchip.cw{right:0;bottom:-2px}.hp-dchip.c2{left:0;bottom:4%}}
 .ni-em{margin-right:6px;font-size:.95em}
+.lb-ic.lb-txt{font:900 .62rem/1 var(--mono);letter-spacing:.02em}
+.pf-search .ni{margin:0;width:15px;height:15px;opacity:.6}
+button > .ni:only-child{margin:0}
 </style>
 </head>
 <body>
@@ -1414,22 +1417,22 @@ body { font-variant-numeric: tabular-nums; }
     <div class="card stack pf-card">
       <div class="pf-head">
         <div>
-          <h2 class="pf-title">🎯 Prop Finder</h2>
+          <h2 class="pf-title">Prop Finder</h2>
           <p class="xs muted" style="margin:.15rem 0 0">Every player prop on the slate, model vs the books. Lines and best prices fill in from the sportsbooks; your own entries always win.</p>
           <div class="xs green" id="pfAutoMsg"></div>
         </div>
         <div class="pf-actions"><button type="button" id="pfAutoBtn" class="btn-soft">↻ Refresh book lines</button><button type="button" id="csvBtn" class="btn-soft">⬇ CSV</button></div>
       </div>
-      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">🎯 Props</button><button type="button" role="tab" data-pfsub="strong">🚀 Strongest</button><button type="button" role="tab" data-pfsub="stacked">🧪 Stacked</button><button type="button" role="tab" data-pfsub="pieces">🧱 Parlay Pieces</button><button type="button" role="tab" data-pfsub="outliers">🔥 Outliers</button><button type="button" role="tab" data-pfsub="lab">🧪 Player Lab</button><button type="button" role="tab" data-pfsub="dvp">🛡️ Defense vs Position</button></div>
-      <div id="pfStrongBar" class="pf-strongbar hidden"><span>🚀 Players the model projects well past tonight's Vegas line, every stat, all games.</span>
-        <span class="seg lb-seg"><button type="button" data-lbview="board">🏆 Leaderboard</button><button type="button" data-lbview="cards">🃏 Cards</button></span>
+      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">Props</button><button type="button" role="tab" data-pfsub="strong">Strongest</button><button type="button" role="tab" data-pfsub="stacked">Stacked</button><button type="button" role="tab" data-pfsub="pieces">Parlay Pieces</button><button type="button" role="tab" data-pfsub="outliers">Outliers</button><button type="button" role="tab" data-pfsub="lab">Player Lab</button><button type="button" role="tab" data-pfsub="dvp">Defense vs Position</button></div>
+      <div id="pfStrongBar" class="pf-strongbar hidden"><span>Players the model projects well past tonight's Vegas line, every stat, all games.</span>
+        <span class="seg lb-seg"><button type="button" data-lbview="board">Leaderboard</button><button type="button" data-lbview="cards">🃏 Cards</button></span>
         <label id="pfLbNL">Show <select id="pfLbN"><option value="10">top 10</option><option value="15">top 15</option></select> per stat</label>
         <label>Projection at least <select id="pfStrongPct"><option value="15">15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option></select> over the line</label>
         <label class="chk"><input type="checkbox" id="pfStrongUnder"> also unders (that far below)</label></div>
-      <div id="pfStackBar" class="pf-strongbar hidden"><span>🧪 Players the model has over on several stats tonight: the more of their lines it likes, the higher they rank.</span>
+      <div id="pfStackBar" class="pf-strongbar hidden"><span>Players the model has over on several stats tonight: the more of their lines it likes, the higher they rank.</span>
         <label>Model at least <select id="stMinP"><option value="58">58%</option><option value="60">60%</option><option value="65">65%</option></select> on the over</label>
         <label>on at least <select id="stMinN"><option value="3">3 stats</option><option value="4">4 stats</option><option value="5">5 stats</option></select></label></div>
-      <div id="pfPiecesBar" class="pf-strongbar hidden"><span>🧱 Heavy favorites the model projects well past the line: steady legs for bankroll-builder parlays (main and alternate lines, best book).</span>
+      <div id="pfPiecesBar" class="pf-strongbar hidden"><span>Heavy favorites the model projects well past the line: steady legs for bankroll-builder parlays (main and alternate lines, best book).</span>
         <label>Odds <select id="ppLo"><option value="-600">−600</option><option value="-500">−500</option><option value="-400">−400</option><option value="-350">−350</option><option value="-300">−300</option></select> to <select id="ppHi"><option value="-250">−250</option><option value="-200">−200</option><option value="-175">−175</option><option value="-150">−150</option></select></label>
         <label>Projection past the line <select id="ppMinCush"><option value="10">10%+</option><option value="15">15%+</option><option value="20">20%+</option><option value="30">30%+</option><option value="50">50%+</option></select></label>
         <label>L10 at least <select id="ppMinHit"><option value="0">any</option><option value="60">6/10</option><option value="70">7/10</option><option value="80">8/10</option><option value="90">9/10</option></select></label>
@@ -1437,16 +1440,16 @@ body { font-variant-numeric: tabular-nums; }
       <div id="dvpWrap" class="hidden"><div class="row between" style="flex-wrap:wrap;gap:.4rem"><span class="xs muted">What each defense allows per game to a position, from this season's ESPN box scores — tonight's games first.</span><span class="xs muted" id="dvpMeta"></span></div><div id="dvpBody"></div></div>
       <div class="pf-main">
       <div class="pf-bar">
-        <div class="pf-search"><span aria-hidden="true">🔍</span><input id="pfSearch" type="text" placeholder="Search player or team" autocomplete="off"></div>
+        <div class="pf-search"><span aria-hidden="true"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></span><input id="pfSearch" type="text" placeholder="Search player or team" autocomplete="off"></div>
         <select id="pfGame" aria-label="Game"></select>
         <select id="pfSort" aria-label="Sort by"><option value="ev">Sort: best EV</option><option value="model">Sort: model %</option><option value="fair">Sort: books' fair %</option><option value="units">Sort: units</option><option value="hit">Sort: hit rate L10</option><option value="real">Sort: real %</option></select>
         <select id="pfSide" aria-label="Show"><option value="all">Overs &amp; unders</option><option value="O">Overs only</option><option value="U">Unders only</option></select>
         <div class="pf-view" role="group" aria-label="Layout"><button type="button" data-pfview="cards">Cards</button><button type="button" data-pfview="table">Table</button></div>
-        <button type="button" id="pfMoreBtn" class="pf-morebtn" aria-expanded="false">⚙︎ Filters<b id="pfMoreN"></b></button>
+        <button type="button" id="pfMoreBtn" class="pf-morebtn" aria-expanded="false">Filters<b id="pfMoreN"></b></button>
         <div class="pf-more hidden" id="pfMore">
         <label class="pf-tog"><input type="checkbox" id="pfPriced"><span>Priced only</span></label>
-        <label class="pf-tog" title="Only the most likely prop to hit in each category (points, rebounds…) for every game"><input type="checkbox" id="pfBestOnly"><span>🔥 Best per game</span></label>
-        <label class="pf-tog" title="The 10 best props in each category (points, rebounds, passing yards…) across the whole slate, ranked by the Sort choice"><input type="checkbox" id="pfTop10"><span>🏆 Top 10 per stat</span></label>
+        <label class="pf-tog" title="Only the most likely prop to hit in each category (points, rebounds…) for every game"><input type="checkbox" id="pfBestOnly"><span>Best per game</span></label>
+        <label class="pf-tog" title="The 10 best props in each category (points, rebounds, passing yards…) across the whole slate, ranked by the Sort choice"><input type="checkbox" id="pfTop10"><span>Top 10 per stat</span></label>
         <select id="pfHitWin" aria-label="Hit-rate window" title="Hit-rate window: used by the hit-rate sort and the min hit rate / min games filters"><option value="L5">Hits: L5</option><option value="L10">Hits: L10</option><option value="L15">Hits: L15</option><option value="S">Hits: Season</option></select>
         <select id="pfMinHit" aria-label="Min hit rate"><option value="0">Min hit: off</option><option value="50">Min hit 50%+</option><option value="60">Min hit 60%+</option><option value="70">Min hit 70%+</option><option value="80">Min hit 80%+</option><option value="90">Min hit 90%+</option></select>
         <label class="pf-num">Min games<input id="pfMinGames" type="number" min="0" step="1" class="mono" placeholder="0"></label>
@@ -6151,7 +6154,7 @@ function pfTrueHtml(r, L) {
   if (!t.v2) return OLD_TRUE(t, L);
   const pv = t.proven, cellLab = pv ? pv.key.split('|').slice(2) : null;
   const where = cellLab ? `${esc(r.label || '')} ${sd}s${cellLab[1] ? ` on ${RC_LINE_LAB[cellLab[1]] || ''} lines` : ''}${cellLab[2] === 'bn' ? ', bench' : cellLab[2] === 'st' ? ', starters' : ''}` : '';
-  return `<span class="pf-true" title="What the model's ${sd} calls like this one actually hit: graded props on the server, last ${RC_DAYS} days, by stat, line size${t.ro !== 'all' ? ' and starter / bench' : ''} (recent games count most). Info only: the model %, tier, EV and units are unchanged.">real ≈ <b class="mono">${pct(t.p, 0)}</b></span>${pv ? `<span class="pf-proven" title="Proven spot: ${where} hit ${pct(pv.hit, 1)} over ${pv.n} graded picks vs the books' ${pct(pv.books, 0)}">🏅 ${pct(pv.hit, 0)} vs books ${pct(pv.books, 0)}</span>` : ''}`;
+  return `<span class="pf-true" title="What the model's ${sd} calls like this one actually hit: graded props on the server, last ${RC_DAYS} days, by stat, line size${t.ro !== 'all' ? ' and starter / bench' : ''} (recent games count most). Info only: the model %, tier, EV and units are unchanged.">real ≈ <b class="mono">${pct(t.p, 0)}</b></span>${pv ? `<span class="pf-proven" title="Proven spot: ${where} hit ${pct(pv.hit, 1)} over ${pv.n} graded picks vs the books' ${pct(pv.books, 0)}">${pct(pv.hit, 0)} vs books ${pct(pv.books, 0)}</span>` : ''}`;
 }
 function pfTier(p, ev) {
   // back to the pre-Dec-4 rule with the lines (owner): model ≥ 58% and EV ≥ +8% green, the lower of the two wins
@@ -6732,8 +6735,8 @@ function stHtml(rows) {
 // book main line by the most (overs, pre-game), top 10/15 (`STORE.pf.lbN`). Uses Prop Finder's own filtered rows (search,
 // game, market chips; PF_HIDE), so 0 credits. Plays at or past the Strongest % get a 🚀 tag. Anytime TD ranks by chance.
 const PE_MKTS = {
-  NBA: [['nba_pts', 'Points', '🏀'], ['nba_reb', 'Rebounds', '🧱'], ['nba_ast', 'Assists', '🎯'], ['nba_3pm', 'Threes', '👌'], ['nba_pr', 'Pts + Reb', '➕'], ['nba_pa', 'Pts + Ast', '➕'], ['nba_ra', 'Reb + Ast', '➕'], ['nba_pra', 'Pts + Reb + Ast', '🔥']],
-  NFL: [['pass_yds', 'Passing yards', '🎯'], ['pass_td', 'Passing TDs', '🏈'], ['anytime_td', 'Anytime TD', '🔥'], ['rec_yds', 'Receiving yards', '🙌'], ['rec', 'Receptions', '🙌'], ['rush_yds', 'Rushing yards', '🏃'], ['rush_rec_yds', 'Rush + Rec yards', '➕']],
+  NBA: [['nba_pts', 'Points', 'PTS'], ['nba_reb', 'Rebounds', 'REB'], ['nba_ast', 'Assists', 'AST'], ['nba_3pm', 'Threes', '3PM'], ['nba_pr', 'Pts + Reb', 'P+R'], ['nba_pa', 'Pts + Ast', 'P+A'], ['nba_ra', 'Reb + Ast', 'R+A'], ['nba_pra', 'Pts + Reb + Ast', 'PRA']],
+  NFL: [['pass_yds', 'Passing yards', 'PASS'], ['pass_td', 'Passing TDs', 'TD'], ['anytime_td', 'Anytime TD', 'ATD'], ['rec_yds', 'Receiving yards', 'REC'], ['rec', 'Receptions', 'RECS'], ['rush_yds', 'Rushing yards', 'RUSH'], ['rush_rec_yds', 'Rush + Rec yards', 'R+R']],
 };
 function slBoard(rows, sPct) {
   const M = PE_MKTS[APP.sport]; if (!M) return '';
@@ -6749,10 +6752,10 @@ function slBoard(rows, sPct) {
   const hit = x => { if (x.bin) return ''; const h = pfHit(x.r, 'L10', 'O'); if (!h) return '';
     return `<span class="lb-chip ${h.rate >= 0.7 ? 'g' : h.rate >= 0.5 ? '' : 'r'}">L10 ${h.hits}/${h.n}</span>`; };
   const card = ([k, l, ic]) => { const all = (by.get(k) || []).sort((a, b) => b.score - a.score), list = all.slice(0, n); if (!list.length) return '';
-    return `<section class="lb-card"><header><span class="lb-ic">${ic}</span><b>${esc(l)}</b><span class="lb-ct">top ${list.length}${all.length > list.length ? ` of ${all.length}` : ''}</span></header>
+    return `<section class="lb-card"><header><span class="lb-ic lb-txt">${ic}</span><b>${esc(l)}</b><span class="lb-ct">top ${list.length}${all.length > list.length ? ` of ${all.length}` : ''}</span></header>
       ${list.map((x, i) => `<button type="button" class="lb-row" data-lbfind="${esc(x.r.name)}" title="Show ${esc(x.r.name)} in Prop Finder">
         <span class="lb-rk ${i < 3 ? 'top' : ''}">${i + 1}</span>
-        <span class="lb-who"><b>${esc(x.r.name)}${x.rocket ? ' <i class="lb-rocket" title="Strongest: projection at or past your % over the line">🚀</i>' : ''}</b><em>${esc(x.r.team || '')} · ${esc(x.r.game || '')} ${pfGameTag(x.r)}</em>
+        <span class="lb-who"><b>${esc(x.r.name)}${x.rocket ? ' <i class="lb-rocket" title="Strongest: projection at or past your % over the line"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></i>' : ''}</b><em>${esc(x.r.team || '')} · ${esc(x.r.game || '')} ${pfGameTag(x.r)}</em>
           <span class="lb-line">${x.bin ? 'To score a TD' : `Over <b>${x.line}</b> · proj <b>${x.r.mean.toFixed(1)}</b>`}</span></span>
         <span class="lb-num"><span class="lb-gap ${x.bin ? 'td' : ''}">${x.bin ? pct(x.p, 0) : '+' + Math.round(x.gap * 100) + '%'}</span>
           <span class="lb-meta">${!x.bin && x.p != null ? `<span class="lb-chip">${pct(x.p, 0)}</span>` : ''}${x.price != null ? `<span class="lb-chip">${fmtOdds(x.price)}</span>` : ''}${hit(x)}</span></span>
@@ -6865,7 +6868,7 @@ function pfRunHtml() {
   if (!ats.length) return '';
   const run = Math.min(...ats), tm = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const inj = INJ_SYNC[sp], offT = sp === 'NBA' ? NBA_OFF.rep?.t : null, off = offT ? tm(offT) : sp === 'NBA' && NBA_OFF.rep?.asOf ? NBA_OFF.rep.asOf.slice(11) : '';
-  return `<span class="pf-run" title="Projections re-run by themselves whenever the injury report or a starting five changes (checked every 5–10 min while this page is open). Nothing re-runs while the site is closed or the phone is locked; it catches up as soon as you open it.">🕒 Projections run <b>${tm(run)}</b> <span id="pfRunAgo" data-t="${run}">(${pfAgo(run)})</span>${inj ? ` · injuries checked ${tm(inj)}` : ''}${off ? ` · NBA report ${esc(off)}` : ''}</span>`;
+  return `<span class="pf-run" title="Projections re-run by themselves whenever the injury report or a starting five changes (checked every 5–10 min while this page is open). Nothing re-runs while the site is closed or the phone is locked; it catches up as soon as you open it.">Projections run <b>${tm(run)}</b> <span id="pfRunAgo" data-t="${run}">(${pfAgo(run)})</span>${inj ? ` · injuries checked ${tm(inj)}` : ''}${off ? ` · NBA report ${esc(off)}` : ''}</span>`;
 }
 setInterval(() => { const el = document.getElementById('pfRunAgo'); if (el) el.textContent = `(${pfAgo(+el.dataset.t)})`; }, 30e3);
 function renderPropFinder(now = true) {
@@ -6940,7 +6943,7 @@ function renderPropFinder(now = true) {
   const view = STORE.pf.view || 'cards';
   document.querySelectorAll('[data-pfview]').forEach(b => b.classList.toggle('on', b.dataset.pfview === view));
   const priced = rows.filter(r => propEval(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = propEval(r); return pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k === 'strong'; }).length;
-  $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> 🔥 best in game</span>` + pfqNote(all) + pfRunHtml() : '';
+  $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> best in game</span>` + pfqNote(all) + pfRunHtml() : '';
   if (strongTab && all.length) { pfPaint(lbView ? slBoard(preStrong, sPct) : pfStrongCards(rows, markets, sGap), now); return; }
   if (STORE.pf.sub === 'stacked' && all.length) { pfPaint(stHtml(all.filter(r => (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)))), now); return; }
   if (STORE.pf.sub === 'pieces' && all.length) { pfPaint(ppHtml(new Set(all.filter(r => (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q))).map(r => r.id))), now); return; }
@@ -7293,7 +7296,7 @@ function pbChange(e) {
 function pfStrongCards(rows, markets, gap) {
   if (!rows.length) return `<div class="pf-empty">No player is projected ${STORE.pf.strongPct ?? 25}%+ past a Vegas line right now${propFinderRows().some(r => propEval(r).bk?.line != null) ? ' — try a lower % or include unders.' : ' — Vegas prop lines haven\'t loaded yet.'}</div>`;
   return markets.filter(([k]) => rows.some(r => r.market === k)).map(([k, l]) => { const g = rows.filter(r => r.market === k);
-    return `<div class="pf-game"><div class="pf-gh"><b>🚀 ${esc(l)}</b><span>${g.length} player${g.length === 1 ? '' : 's'} · all games</span></div>${g.map(r => { const v = gap(r);
+    return `<div class="pf-game"><div class="pf-gh"><b>${esc(l)}</b><span>${g.length} player${g.length === 1 ? '' : 's'} · all games</span></div>${g.map(r => { const v = gap(r);
       return pfCard(r).replace('<div class="pf-who">', `<div class="pf-who"><span class="pf-rank ${v < 0 ? 'dn' : ''}">${v > 0 ? '+' : ''}${Math.round(v * 100)}% vs line</span>`); }).join('')}</div>`; }).join('');
 }
 // 🧱 Parlay Pieces (Prop Finder sub-tab, owner Nov 2026): heavy favorites (−400 to −200 by default) the model rates
@@ -7339,20 +7342,20 @@ function ppHtml(ids) {
     if (pick.length < n) return ''; const dec = pick.reduce((a, x) => a * pbDec(x.price), 1), pm = pick.reduce((a, x) => a * x.p, 1), pc = pick.reduce((a, x) => a * x.careful, 1);
     return `<span><b>${n} legs</b> ${fmtOdds(toAmerican(1 / dec))} · model ${pct(pm)} · careful ${pct(pc)} · break-even ${pct(1 / dec)}</span>`; };
   const tag = x => x.cush ? `<span class="pf-rank">${x.cush > 0 ? '+' : ''}${Math.round(x.cush * 100)}% cushion</span>` : '';
-  return `<div class="pf-game"><div class="pf-gh"><b>🧱 ${list.length} parlay pieces</b><span>top picks from different games: ${[2, 3, 4].map(stack).filter(Boolean).join(' · ') || '—'}</span></div>
+  return `<div class="pf-game"><div class="pf-gh"><b>${list.length} parlay pieces</b><span>top picks from different games: ${[2, 3, 4].map(stack).filter(Boolean).join(' · ') || '—'}</span></div>
     ${list.map((x, i) => { const r = x.r, side = x.ou === 'o' ? 'Over' : 'Under';
       return `<div class="pp-r"><div class="pp-who"><b>${esc(r.name)}</b> ${tag(x)}<div class="xs muted">${esc(r.team)} · ${esc(x.game)}${x.alt ? ' · alt line' : ''}</div></div>
         <div class="pp-pick"><b>${side} ${x.line} ${esc(r.label)}</b><div class="xs muted">proj <b class="mono">${r.mean.toFixed(1)}</b>${x.hit ? ` · L10 <b class="${x.hit.rate >= 0.8 ? 'green' : x.hit.rate >= 0.6 ? '' : 'amber'}">${x.hit.hits}/${x.hit.n}</b>` : ''}</div></div>
         <div class="pp-px"><b class="mono">${fmtOdds(x.price)}</b><div class="xs muted">${esc(x.book || '')} · ${pct(x.imp)} implied</div></div>
         <div class="pp-p"><b class="green mono">${pct(x.p)}</b><div class="xs muted">model · fair ${fmtOdds(toAmerican(x.p))}<br>careful ${pct(x.careful)}</div></div>
-        <button type="button" class="pf-ib" data-ppadd="${i}" title="Add this leg to the parlay in the 💵 Bankroll Coach (More menu)">＋ Parlay</button></div>`; }).join('')}
+        <button type="button" class="pf-ib" data-ppadd="${i}" title="Add this leg to the parlay in the Bankroll Coach (More menu)">＋ Parlay</button></div>`; }).join('')}
     <div class="xs muted" style="padding:.4rem .2rem">Model % = the model's chance at that exact line (never uses the price). Careful % = halfway between the model and the books' no-vig %, the number the Parlay Builder ranks on. Heavy favorites still lose: a 4-leg stack of 80% legs cashes about 41% of the time.</div></div>`;
 }
 // 🏆 Top 10 per stat: one group per category, ranked 1–10
 function propCardsByStat(rows, markets) {
   if (!rows.length) return '<div class="pf-empty">No props match these filters.</div>';
   return markets.filter(([k]) => rows.some(r => r.market === k)).map(([k, l]) => { const g = rows.filter(r => r.market === k);
-    return `<div class="pf-game"><div class="pf-gh"><b>🏆 ${esc(l)}</b><span>top ${g.length} · all games</span></div>${g.map((r, i) => pfCard(r).replace('<div class="pf-who">', `<div class="pf-who"><span class="pf-rank">#${i + 1} · ${esc(r.game)}</span>`)).join('')}</div>`; }).join('');
+    return `<div class="pf-game"><div class="pf-gh"><b>${esc(l)}</b><span>top ${g.length} · all games</span></div>${g.map((r, i) => pfCard(r).replace('<div class="pf-who">', `<div class="pf-who"><span class="pf-rank">#${i + 1} · ${esc(r.game)}</span>`)).join('')}</div>`; }).join('');
 }
 // Card layout: one clean row per prop, grouped by game (games in start order, props in the chosen sort order)
 function propCards(rows) {
@@ -7378,17 +7381,17 @@ function pfCard(r) {
     dots = l10.map(gm => `<i class="${gm.v === line ? 'push' : (gm.v > line) === (L.side === 'O') ? 'w' : 'l'}" title="${gm.v}"></i>`).join(''); hit = `${h}/${w.length}`; } } catch {}
   const open = APP.whyOpen.has(r.id), edit = PF_EDIT.has(r.id);
   return `<div class="pf-row t-${tier.k} ${top ? 'top' : ''}" data-pfrow="${esc(r.id)}">
-    <div class="pf-who">${top ? `<span class="pf-flame">🔥 Best in game</span>` : ''}<div class="pf-name">${esc(r.name)}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">🛌 ${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
-      <div class="pf-sub">${esc(r.team)} · ${esc(r.slot)} · <b>${esc(r.label)}</b>${pfGameTag(r) ? ' ' + pfGameTag(r) : ''}${PF_FUT.has(r.id) ? ` · <span class="pf-fut" title="Not today: shown because you searched">📅 ${esc(PF_FUT.get(r.id))}</span>` : ''}</div></div>
+    <div class="pf-who">${top ? `<span class="pf-flame">Best in game</span>` : ''}<div class="pf-name">${esc(r.name)}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
+      <div class="pf-sub">${esc(r.team)} · ${esc(r.slot)} · <b>${esc(r.label)}</b>${pfGameTag(r) ? ' ' + pfGameTag(r) : ''}${PF_FUT.has(r.id) ? ` · <span class="pf-fut" title="Not today: shown because you searched">${esc(PF_FUT.get(r.id))}</span>` : ''}</div></div>
     <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
     <div class="pf-pick"><span class="pf-pill ${tier.k}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2" title="the odds the model's chance is worth: a price longer than this is +EV">fair <b class="mono">${fmtOdds(toAmerican(L.p))}</b> · ${tier.t}</span>${pfTrueHtml(r, L)}</div>
     <div class="pf-price">${price ? `<b class="mono">${fmtOdds(price)}</b><span>${esc(book || 'book')}</span><span class="mono nw" title="implied by this price (vig included)">implied ${pct(1 / (1 + payout(price)), 0)}</span>${nvSide != null ? `<span class="mono nw" title="the books' consensus chance with the vig taken out">no-vig ${pct(nvSide, 0)}</span>` : ''}` : '<span class="muted">no price yet</span>'}</div>
     <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span>${unitBadge(pfUnits(r))}</div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>L10 ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
-    <div class="pf-btns"><button type="button" class="pf-ib" data-pflab="${esc(r.id)}" title="Open him in the 🧪 Player Lab (game log, hit rates, usage, minutes, injury news, model history)">🧪</button><button type="button" class="pf-ib" data-pfadd="${esc(r.id)}" title="Add this leg to the parlay in the 💵 Bankroll Coach (More menu)">＋ Parlay</button><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own line / prices">✎</button></div>
+    <div class="pf-btns"><button type="button" class="pf-ib" data-pflab="${esc(r.id)}" title="Open him in the Player Lab (game log, hit rates, usage, minutes, injury news, model history)"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-11V2"/><path d="M7 15h10"/></svg></button><button type="button" class="pf-ib" data-pfadd="${esc(r.id)}" title="Add this leg to the parlay in the Bankroll Coach (More menu)">＋ Parlay</button><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own line / prices">✎</button></div>
     ${edit ? `<div class="pf-edit"><label>Line<input type="number" step="0.5" class="mono" data-pb="${esc(r.id)}" data-f="line" value="${bk?.line ?? ''}" placeholder="${r.fair.toFixed(1)}"></label><label>Over<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="over" value="${bk?.over ?? ''}" placeholder="−110"></label><label>Under<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="under" value="${bk?.under ?? ''}" placeholder="−110"></label><span class="xs muted">Model fair line ${r.fair.toFixed(1)} · fair odds O ${fmtOdds(toAmerican(x.p.over / Math.max(1e-9, x.p.over + x.p.under)))} / U ${fmtOdds(toAmerican(x.p.under / Math.max(1e-9, x.p.over + x.p.under)))}</span></div>` : ''}
-    ${open ? `<div class="pf-whybox">${(st => st ? `<div class="pf-hitrow"><span>🎯 ${L.side === 'O' ? 'Over' : 'Under'} ${line ?? ''} hit rate</span>${st}</div>` : '')(pfHitStrip(r, L.side))}${whyHtml(r.id)}</div>` : ''}
+    ${open ? `<div class="pf-whybox">${(st => st ? `<div class="pf-hitrow"><span>${L.side === 'O' ? 'Over' : 'Under'} ${line ?? ''} hit rate</span>${st}</div>` : '')(pfHitStrip(r, L.side))}${whyHtml(r.id)}</div>` : ''}
   </div>`;
 }
 const PF_EDIT = new Set();
@@ -7399,7 +7402,7 @@ function pfCardTd(r) {
   try { const lg = logAll(APP.sport, r.playerId, r.market); if (lg?.length) { const l10 = lg.slice(0, 10).reverse(); dots = l10.map(g => `<i class="${g.v > 0.5 ? 'w' : 'l'}" title="${g.v > 0.5 ? 'TD' : 'no TD'}"></i>`).join(''); hit = `${l10.filter(g => g.v > 0.5).length}/${l10.length}`; } } catch {}
   const open = APP.whyOpen.has(r.id), edit = PF_EDIT.has(r.id), w = Math.max(3, Math.min(100, r.prob * 100));
   return `<div class="pf-row t-${tier.k} ${top ? 'top' : ''}" data-pfrow="${esc(r.id)}">
-    <div class="pf-who">${top ? `<span class="pf-flame">🔥 Likeliest TD in game</span>` : ''}<div class="pf-name">${esc(r.name)}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}</div>
+    <div class="pf-who">${top ? `<span class="pf-flame">Likeliest TD in game</span>` : ''}<div class="pf-name">${esc(r.name)}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}</div>
       <div class="pf-sub">${esc(r.team)} · ${esc(r.slot)} · <b>Anytime TD</b></div></div>
     <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${pct(r.prob, 0)}</span><span class="pf-vs">to score</span><span class="pf-mtag">fair ${fmtOdds(toAmerican(r.prob))}</span></div>
       <div class="pf-gauge pf-tdbar"><span class="pf-tdfill" style="width:${w.toFixed(0)}%"></span>${pB != null ? `<span class="pf-gl" style="left:${Math.min(99, pB * 100).toFixed(0)}%" title="books ${pct(pB, 0)}"></span>` : ''}</div></div>
@@ -7407,7 +7410,7 @@ function pfCardTd(r) {
     <div class="pf-price">${o ? `<b class="mono">${fmtOdds(o)}</b><span>${esc(x.bk.book || 'your price')}${x.bk.nBooks ? ` · best of ${x.bk.nBooks}` : ''}</span>` : '<span class="muted">no price yet</span>'}${pB != null ? `<span>Books ${pct(pB, 0)}</span>` : ''}</div>
     <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span>${unitBadge(pfUnits(r))}</div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>TD in ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
-    <div class="pf-btns"><button type="button" class="pf-ib" data-pflab="${esc(r.id)}" title="Open him in the 🧪 Player Lab (game log, hit rates, usage, minutes, injury news, model history)">🧪</button><button type="button" class="pf-ib" data-pfadd="${esc(r.id)}" title="Add this leg to the parlay in the 💵 Bankroll Coach (More menu)">＋ Parlay</button><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own price">✎</button></div>
+    <div class="pf-btns"><button type="button" class="pf-ib" data-pflab="${esc(r.id)}" title="Open him in the Player Lab (game log, hit rates, usage, minutes, injury news, model history)"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-11V2"/><path d="M7 15h10"/></svg></button><button type="button" class="pf-ib" data-pfadd="${esc(r.id)}" title="Add this leg to the parlay in the Bankroll Coach (More menu)">＋ Parlay</button><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own price">✎</button></div>
     ${edit ? `<div class="pf-edit"><label>Yes price<input type="number" step="5" class="mono" data-td="${esc(r.id)}" value="${o ?? ''}" placeholder="+150"></label><span class="xs muted">Model fair price ${fmtOdds(toAmerican(r.prob))}${o ? ` · edge ${((r.prob - implied(o)) * 100).toFixed(1)} pts` : ''}</span></div>` : ''}
     ${open ? `<div class="pf-whybox">${whyHtml(r.id)}</div>` : ''}
   </div>`;
