@@ -10,6 +10,8 @@ import { store, getJSON, json, sameSite } from './_shared.mjs';
 
 const TTL = 20 * 60e3;
 const DISCORD_CHANNEL = process.env.DISCORD_RECAP_CHANNEL || '1566672088549560501';
+// public invite for the "Join the Discord" buttons (not a secret); DISCORD_INVITE in Netlify overrides it
+const DISCORD_INVITE = process.env.DISCORD_INVITE || '';
 const RP_CARD = { sp: 3, ml: 3, prop: 4 };
 const RP_RULE = { sp: { eLo: .03, eHi: .10, minPrice: -200 }, ml: { eLo: .03, eHi: 1, minPrice: -250 }, prop: { eLo: .03, eHi: .12, pLo: .58, pHi: .70 } };
 const etDay = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t);
@@ -46,18 +48,18 @@ function card(recs) {
 const rec = list => { const g = list.filter(x => x.hit !== null), w = g.filter(x => x.hit).length; return { w, l: g.length - w, n: g.length }; };
 
 async function discordRecaps() {
-  const tok = process.env.DISCORD_BOT_TOKEN; if (!tok) return { on: false, posts: [] };
+  const tok = process.env.DISCORD_BOT_TOKEN; if (!tok) return { on: false, invite: DISCORD_INVITE, posts: [] };
   try {
     const r = await fetch(`https://discord.com/api/v10/channels/${DISCORD_CHANNEL}/messages?limit=60`, { headers: { Authorization: `Bot ${tok}` } });
-    if (!r.ok) return { on: true, err: r.status, posts: [] };
+    if (!r.ok) return { on: true, err: r.status, invite: DISCORD_INVITE, posts: [] };
     const cut = Date.now() - 7.5 * 864e5;
     const posts = (await r.json()).filter(m => Date.parse(m.timestamp) > cut && (m.content || m.attachments?.length || m.embeds?.length)).map(m => ({
       id: m.id, at: m.timestamp, by: m.author?.global_name || m.author?.username || '',
       text: String(m.content || m.embeds?.map(e => [e.title, e.description].filter(Boolean).join('\n')).join('\n\n') || '').slice(0, 1500),
       img: [...(m.attachments || []).filter(a => /^image\//.test(a.content_type || '') || /\.(png|jpe?g|gif|webp)$/i.test(a.filename || '')).map(a => a.url),
         ...(m.embeds || []).map(e => e.image?.url).filter(Boolean)].slice(0, 4) }));
-    return { on: true, posts };
-  } catch { return { on: true, err: 'fetch', posts: [] }; }
+    return { on: true, invite: DISCORD_INVITE, posts };
+  } catch { return { on: true, err: 'fetch', invite: DISCORD_INVITE, posts: [] }; }
 }
 
 async function build(st) {
