@@ -3090,7 +3090,42 @@ function simulate(ev, P) {
   res.players = res.gate.players ? playerMarkets(ev, res) : [];
   try { honestSim(res); } catch (e) { console.warn('honest %', e); }   // ⚖️ honest model % (raw kept in res.raw / r.probRaw)
   res.ms = performance.now() - t0; res.at = Date.now();   // 🕒 when these projections were run (Prop Finder shows it)
+  try { frzStep(ev, res); } catch (e) { console.warn('freeze', e); }   // 🧊 player numbers frozen at tip-off
   return res;
+}
+// 🧊 Freeze at tip-off (owner, Dec 7 2026: "screenshots for X with how the model is actually showing them before the game"):
+// while a game is pre-game every run saves its player numbers (mean, spread, chance, fair line) per prop row; once it has
+// started, every run puts those numbers back, so Prop Finder / Stacked / Strongest / the Simulator show exactly what the model
+// said before tip, even after a reload or a late injury / box-score re-run. Players added after tip get no row. Kept in the
+// browser (STORE.pfFrz, 2 days) and on the server (/api/data/frz, per Eastern day, the latest pre-tip copy wins) so a device
+// opened after tip-off still gets the pre-game numbers. Never uses lines.
+const FRZ = { srv: {}, sent: {}, ask: {}, t: null };
+function frzStep(ev, res) {
+  if (!SPORTS[ev.sport]?.props || !res.players?.length) return;
+  const S = STORE.pfFrz ||= {}, k = `${ev.sport}:${ev.eventId}`, t0 = Date.parse(ev.start), now = Date.now();
+  if (ev.state === 'pre' && t0 > now) {
+    const r = {}; for (const p of res.players) r[p.id] = [+(+p.mean || 0).toFixed(3), +(+p.sd || 0).toFixed(3), p.prob != null ? +(+p.prob).toFixed(4) : null, p.fair ?? null];
+    S[k] = { day: scDay(ev.start), start: ev.start, at: now, r }; frzSave(); frzPost(k, S[k]); return;
+  }
+  const a = S[k], b = FRZ.srv[k], f = a && b ? (b.at > a.at ? b : a) : a || b;
+  if (!f) { frzFetch(scDay(ev.start)); return; }
+  res.players = res.players.filter(p => f.r[p.id]).map(p => { const [m, sd, pr, fair] = f.r[p.id];
+    return Object.assign(p, { mean: m, sd, frozenAt: f.at }, pr != null ? { prob: pr } : {}, fair != null ? { fair } : {}); });
+  res.frozenAt = f.at;
+}
+function frzSave() {
+  clearTimeout(FRZ.t); FRZ.t = setTimeout(() => { const S = STORE.pfFrz || {}, cut = Date.now() - 2 * 864e5;
+    for (const [k, v] of Object.entries(S)) if (!(Date.parse(v.start) > cut)) delete S[k]; save(); }, 4000);
+}
+function frzPost(k, f) {   // the last pre-tip copy goes to the server (within 45 min of tip, at most every 5 min per game)
+  const now = Date.now(); if (Date.parse(f.start) - now > 45 * 60e3 || now - (FRZ.sent[k] || 0) < 5 * 60e3) return; FRZ.sent[k] = now;
+  fetch('/api/data/frz', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: k, ...f }) }).catch(() => {});
+}
+function frzFetch(day) {   // a started game with no copy in this browser: get the server's (once per 5 min per day)
+  const now = Date.now(); if (now - (FRZ.ask[day] || 0) < 5 * 60e3) return; FRZ.ask[day] = now;
+  serverJSON(`/api/data/frz?day=${day}`).then(j => { let got = 0;
+    for (const [k, v] of Object.entries(j || {})) if (v?.r && (!FRZ.srv[k] || v.at > FRZ.srv[k].at)) { FRZ.srv[k] = v; if (APP.simCache.has(k)) { APP.simCache.delete(k); got++; } }
+    if (got) { try { refreshAllSims(); runSelected(); } catch {} if (APP.view === 'props') renderPropFinder(false); } }).catch(() => {});
 }
 
 /* ---------- player game logs (ESPN) → player-specific projections ---------- */
@@ -6384,7 +6419,8 @@ const PF_WEEKLY = new Set(['NFL', 'CFB']);
 // the day"): their pre-game line and projection, tagged LIVE / FINAL. Parlay Pieces stays pre-game (it builds bets to place).
 const pfGameTag = r => { const ev = APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev; if (!ev) return '';
   const st = ev.state === 'post' ? 'FINAL' : ev.state === 'in' || Date.parse(ev.start) <= Date.now() ? 'LIVE' : '';
-  return st ? `<span class="pf-gtag ${st === 'LIVE' ? 'live' : ''}" title="Game ${st === 'LIVE' ? 'in progress' : 'over'}: pre-game line and projection">${st === 'LIVE' ? '🔴 LIVE' : 'FINAL'}</span>` : ''; };
+  const fz = r.frozenAt ? ` · numbers frozen at ${new Date(r.frozenAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
+  return st ? `<span class="pf-gtag ${st === 'LIVE' ? 'live' : ''}" title="Game ${st === 'LIVE' ? 'in progress' : 'over'}: pre-game line and projection${fz}">${st === 'LIVE' ? '🔴 LIVE' : 'FINAL'}</span>` : ''; };
 const pfDayOK = ev => !ev || PF_WEEKLY.has(ev.sport) || scDay(ev.start) === scDay(Date.now());
 const PF_FUT = new Map();   // row id → game day label for a future game shown because of a search
 function propFinderRows(future = true) {

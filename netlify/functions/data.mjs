@@ -73,6 +73,25 @@ export default async (req) => {
   // site-wide manual lineup (owner, Dec 7 2026): a lineup editor's picks / status changes for today apply on every device
   //   GET  /api/data/lineup                       { day, statusOv: { 'NBA:team:player': 'verified' }, picks: { 'NBA:team': { S1: id } }, at }
   //   POST /api/data/lineup { day, statusOv, picks }   replaces today's set; only members flagged editor (access admin 'editor')
+  // 🧊 tip-off freeze (owner, Dec 7 2026): each game's last pre-game player numbers, so a device opened after tip shows them
+  //   GET  /api/data/frz?day=YYYY-MM-DD        { 'NBA:<event>': { start, at, r: { rowId: [mean, sd, prob, fair] } } }
+  //   POST /api/data/frz { id, day, start, at, r }   kept when it's newer than the stored copy and taken before tip
+  if (what === 'frz') {
+    const dayQ = url.searchParams.get('day'), okDay = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
+    if (req.method === 'POST') {
+      if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
+      const b = await req.json().catch(() => ({}));
+      const start = Date.parse(b.start), at = +b.at;
+      if (!okDay(b.day) || !/^[A-Z]+:\w+$/.test(String(b.id || '')) || !(at > 0) || !(start > 0) || at > start + 60e3 || at > Date.now() + 60e3) return json({ error: 'bad' }, 400);
+      const r = b.r && typeof b.r === 'object' ? Object.fromEntries(Object.entries(b.r).slice(0, 900).filter(([, v]) => Array.isArray(v) && v.length === 4 && v.every(x => x === null || Number.isFinite(x))).map(([k, v]) => [String(k).slice(0, 80), v])) : {};
+      if (!Object.keys(r).length) return json({ error: 'empty' }, 400);
+      const key = `frz/${b.day}`, cur = await getJSON(st, key, {}), old = cur[b.id];
+      if (old && old.at >= at) return json({ ok: true, kept: old.at });
+      cur[b.id] = { start: b.start, at, r }; await st.setJSON(key, cur); return json({ ok: true, at });
+    }
+    if (!okDay(dayQ)) return json({ error: 'day' }, 400);
+    return json(await getJSON(st, `frz/${dayQ}`, {}));
+  }
   if (what === 'lineup') {
     const day = etDay(Date.now()), key = `lineup/${day}`;
     if (req.method === 'POST') {
