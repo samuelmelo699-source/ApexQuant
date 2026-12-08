@@ -84,10 +84,14 @@ async function build(st) {
   // model report highlights: last 30 days of graded leans
   const idx = await getJSON(st, 'preds/index', {}), d30 = Object.keys(idx).sort().filter(d => d < today).slice(-30);
   const R30 = { games: [0, 0], props: [0, 0], strongProps: [0, 0], n: 0, card: [0, 0] }, cells = {};
+  // daily card profit per day (1u flat at the logged price): the homepage's background chart (owner, Dec 8 2026)
+  const curve = [];
   for (const d of d30) {
     const recs = days.includes(d) ? byDay[d] : Object.values(await getJSON(st, `preds/${d}`, {}));
     const g = recs.filter(r => r.y === 0 || r.y === 1); R30.n += g.length;
-    for (const x of card(g)) if (x.hit !== null) R30.card[x.hit ? 0 : 1]++;
+    let cu = 0, cw = 0, cl = 0;
+    for (const x of card(g)) if (x.hit !== null) { R30.card[x.hit ? 0 : 1]++; x.hit ? cw++ : cl++; const pr = x.price || -110; cu += x.hit ? (pr < 0 ? 100 / -pr : pr / 100) : -1; }
+    if (cw + cl) curve.push({ day: d, u: +cu.toFixed(2), w: cw, l: cl });
     for (const r of g) {
       const lean = r.p >= 0.5, ps = lean ? r.p : 1 - r.p, hit = (lean ? r.y : 1 - r.y) === 1; if (ps < 0.52) continue;
       if (r.kind === 'game' && (r.mkt === 'sp' || r.mkt === 'ml')) R30.games[hit ? 0 : 1]++;
@@ -99,7 +103,7 @@ async function build(st) {
   const proven = Object.entries(cells).filter(([, c]) => c.n >= 150 && c.nb >= 100 && c.h / c.n - c.bk / c.nb >= 0.03)
     .map(([k, c]) => { const [stat, side, line] = k.split('|'); return { stat, side, line, n: c.n, hit: +(c.h / c.n).toFixed(3), books: +(c.bk / c.nb).toFixed(3) }; })
     .sort((a, b) => (b.hit - b.books) - (a.hit - a.books)).slice(0, 4);
-  return { at: now, week, yesterday, teaser, ue, report: { days: d30.length, ...R30, proven }, discord: await discordRecaps() };
+  return { at: now, week, yesterday, teaser, ue, report: { days: d30.length, ...R30, proven, curve }, discord: await discordRecaps() };
 }
 
 export default async (req) => {

@@ -1008,6 +1008,36 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 .hp-miss .hp-slips{margin-top:.5rem}
 /* homepage v3: top bar, wider desktop grid, join on its own page (owner, Dec 8 2026) */
 .acc-modal.home .hidden{display:none!important}
+/* 💹 trading-floor theme (owner's pick, Dec 8 2026) + live P/L chart behind the page */
+.acc-modal.home{background:linear-gradient(rgba(34,255,170,.045) 1px,transparent 1px) 0 0/40px 40px,linear-gradient(90deg,rgba(34,255,170,.045) 1px,transparent 1px) 0 0/40px 40px,radial-gradient(900px 500px at 50% 0,rgba(0,255,170,.12),transparent 70%),#020604}
+.hp-bgfx{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.hp-bgchart{position:absolute;left:4%;right:9%;top:12%;bottom:6%;opacity:.55}
+.hp-bgchart svg{width:100%;height:100%;display:block;overflow:visible}
+.hp-bgline{fill:none;stroke:var(--hpc);stroke-width:2.5;vector-effect:non-scaling-stroke;filter:drop-shadow(0 0 6px var(--hpc));stroke-dasharray:1;stroke-dashoffset:1;animation:hpDraw 2.6s cubic-bezier(.4,0,.2,1) .2s forwards}
+.hp-bgarea{opacity:0;animation:hpFade 1.2s 1.6s forwards}
+.hp-bg0{stroke:rgba(148,163,184,.35);stroke-width:1;stroke-dasharray:6 6;vector-effect:non-scaling-stroke}
+.hp-bgdot{position:absolute;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--hpc);box-shadow:0 0 0 0 var(--hpc);opacity:0;animation:hpFade .4s 2.7s forwards,hpPing 1.8s 2.9s infinite}
+.hp-bgtag{position:absolute;left:calc(100% + 14px);transform:translateY(-50%);font:800 .95rem/1 ui-monospace,monospace;color:#001a10;background:var(--hpc);padding:.3rem .5rem;border-radius:.35rem;opacity:0;animation:hpFade .4s 2.7s forwards}
+.hp-bglab{position:absolute;left:0;bottom:-4px;font:700 .68rem ui-monospace,monospace;letter-spacing:.14em;color:rgba(0,255,170,.45)}
+@keyframes hpDraw{to{stroke-dashoffset:0}}@keyframes hpFade{to{opacity:1}}
+@keyframes hpPing{0%{box-shadow:0 0 0 0 var(--hpc)}100%{box-shadow:0 0 0 16px transparent}}
+.acc-modal.home>.hp{position:relative;z-index:1}
+.hp-tape{position:sticky;top:54px;z-index:4;overflow:hidden;white-space:nowrap;background:rgba(1,10,6,.85);border-bottom:1px solid rgba(0,255,170,.15);font:700 .74rem/1 ui-monospace,monospace;padding:.5rem 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.hp-tape-in{display:inline-flex;gap:2.2rem;padding-left:2rem;animation:hpTape 40s linear infinite}
+.hp-tape span{color:#94a3b8}.hp-tape span b{margin-left:.35rem}.hp-tape .up b,.hp-tape .up{color:#00ffaa}.hp-tape .dn b{color:#ff5470}.hp-tape .up{color:#cbd5e1}.hp-tape .up:first-letter{color:#00ffaa}
+@keyframes hpTape{to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.hp-tape-in{animation-duration:120s!important}}
+.hp-hero h1{font-family:ui-monospace,SFMono-Regular,Menlo,monospace!important;background:linear-gradient(90deg,#00ffaa,#00d4ff)!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;letter-spacing:-.04em!important}
+.acc-modal.home .btn-go{background:#00ffaa!important;color:#001a10!important;box-shadow:0 0 24px rgba(0,255,170,.4)}
+.hp-nav{background:rgba(1,8,5,.8)!important;border-bottom-color:rgba(0,255,170,.15)!important}
+.hp-card{--ac:#00ffaa;background:rgba(2,14,10,.8)!important;border-color:rgba(0,255,170,.18)!important}
+.hp-feats>div{background:rgba(2,14,10,.72)!important;border-color:rgba(0,255,170,.14)!important}
+.hp-free{--ac:#00d4ff}.hp-free .hp-free-nums b{color:#7dfcff!important}
+.hp-tile b,.hp-free-nums b,.hp-rec,.hp-strip b{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.hp-strip b{color:#00ffaa!important}
+.hp-strip span{background:rgba(2,14,10,.75)!important;border-color:rgba(0,255,170,.18)!important}
+.hp-bar i{background:linear-gradient(180deg,#00ffaa,#008f5f)!important;box-shadow:0 0 14px rgba(0,255,170,.45)!important}
+.hp-slip.won{border-color:rgba(0,255,170,.4)!important}
+@media (max-width:700px){.hp-bgchart{left:3%;right:3%;top:22%;opacity:.32}.hp-bgtag{left:auto;right:22px}.hp-tape{top:54px}}
 .hp-nav{position:sticky;top:0;z-index:5;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);background:rgba(5,7,13,.72);border-bottom:1px solid rgba(148,163,184,.12)}
 .hp-nav-in{max-width:1120px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.55rem 14px}
 .hp-brand{display:flex;align-items:center;gap:.5rem;color:#fff;text-decoration:none}.hp-brand img{width:30px;height:30px;border-radius:50%}.hp-brand b{font-weight:900;letter-spacing:-.01em}
@@ -1760,8 +1790,9 @@ function accToast(msg) { const d = document.createElement('div'); d.className = 
 // cached 20 min, results only + one teaser). Members never see it (the app starts straight away).
 function hpShell(join) {
   const trial = esc(ACC.cfg.plans?.trial || 'free trial');
-  return `<div class="hp-nav"><div class="hp-nav-in"><a href="#" class="hp-brand" data-hpgo=""><img src="img/logo-192.png" alt=""><b>ModelCitizens</b></a>
+  return `<div class="hp-bgfx" aria-hidden="true"><div class="hp-bgchart" id="hpBgChart"></div></div><div class="hp-nav"><div class="hp-nav-in"><a href="#" class="hp-brand" data-hpgo=""><img src="img/logo-192.png" alt=""><b>ModelCitizens</b></a>
       <span class="hp-nav-r"><span id="hpNavDj"></span><a href="#join" class="hp-nav-key" data-hpgo="join">Sign in</a><a href="#join" class="btn-go hp-nav-go" data-hpgo="join">Start free trial</a></span></div></div>
+    <div class="hp-tape" aria-hidden="true"><div class="hp-tape-in" id="hpTape"></div></div>
     <div class="hp" id="hpHome">
     <header class="hp-hero"><img src="img/logo-192.png" alt="" class="hp-logo">
       <h1>ModelCitizens</h1><p class="hp-tag">20,000 simulations of every game. Built from real stats, never from the betting lines.</p>
@@ -1779,6 +1810,34 @@ function hpRoute() {
   const m = document.getElementById('accModal'); if (!m?.classList.contains('home')) return;
   const join = location.hash === '#join';
   $('hpHome')?.classList.toggle('hidden', join); $('hpJoinPage')?.classList.toggle('hidden', !join); m.scrollTop = 0;
+}
+// 📈 trading-floor background (owner, Dec 8 2026: "a chart in the background that is changing as the picks … are reflected, similar to a profit chart"):
+// the daily card's running units (1u flat at the logged price) for the last 30 graded days, with a P/L bar per day. Real results, rebuilt with every recap.
+function hpChart(curve) {
+  const el = $('hpBgChart'); if (!el || curve.length < 2) return;
+  let run = 0; const pts = [{ day: '', c: 0 }, ...curve.map(d => ({ ...d, c: run += d.u }))];
+  const lo = Math.min(0, ...pts.map(p => p.c)), hi = Math.max(0, ...pts.map(p => p.c)), pad = (hi - lo || 1) * .18;
+  const n = pts.length - 1, X = i => i / n * 1000, Y = v => 560 - (v - lo + pad) / (hi - lo + 2 * pad) * 420;
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p.c).toFixed(1)}`).join(''), up = run >= 0, col = up ? '#00ffaa' : '#ff5470';
+  const maxU = Math.max(1, ...curve.map(d => Math.abs(d.u))), bw = 1000 / n * .5;
+  const bars = curve.map((d, i) => `<rect x="${(X(i + 1) - bw / 2).toFixed(1)}" y="${(d.u >= 0 ? 690 - d.u / maxU * 90 : 690).toFixed(1)}" width="${bw.toFixed(1)}" height="${(Math.abs(d.u) / maxU * 90).toFixed(1)}" fill="${d.u >= 0 ? '#00ffaa' : '#ff5470'}" opacity=".5"/>`).join('');
+  el.style.setProperty('--hpc', col);
+  el.innerHTML = `<svg viewBox="0 0 1000 720" preserveAspectRatio="none"><defs><linearGradient id="hpBgG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".28"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
+      <line x1="0" x2="1000" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" class="hp-bg0"/>
+      <path d="${line}L1000,600L0,600Z" fill="url(#hpBgG)" class="hp-bgarea"/>
+      <path d="${line}" class="hp-bgline" pathLength="1"/>${bars}</svg>
+    <span class="hp-bgdot" style="left:100%;top:${(Y(run) / 720 * 100).toFixed(2)}%"></span>
+    <span class="hp-bgtag ${up ? '' : 'dn'}" style="top:${(Y(run) / 720 * 100).toFixed(2)}%">${run >= 0 ? '+' : ''}${run.toFixed(1)}u</span>
+    <span class="hp-bglab">DAILY CARD · UNITS · LAST ${curve.length} DAYS</span>`;
+}
+// ticker tape under the top bar: yesterday's card with ✓ / ✗ and the last days' P/L, scrolling like a market feed
+function hpTape(picks, curve) {
+  const el = $('hpTape'); if (!el) return;
+  const items = [...picks.map(x => `<span class="${x.hit ? 'up' : 'dn'}">${x.hit ? '▲' : '▼'} ${esc(x.pick)} <b>${x.hit ? 'CASHED' : 'MISS'}</b></span>`),
+    ...curve.slice(-7).reverse().map(d => `<span class="${d.u >= 0 ? 'up' : 'dn'}">${hpDay(d.day)} <b>${d.w}–${d.l} · ${d.u >= 0 ? '+' : ''}${d.u.toFixed(1)}u</b></span>`)];
+  if (!items.length) { el.parentNode.classList.add('hidden'); return; }
+  el.innerHTML = items.join('') + items.join('');   // twice, so the scroll loops seamlessly
+  el.style.animationDuration = Math.max(25, items.length * 4) + 's';
 }
 const hpPct = (w, n) => n ? Math.round(w / n * 100) + '%' : '—';
 const hpOdds = o => o == null ? '' : (o > 0 ? '+' : '') + o;
@@ -1826,6 +1885,7 @@ async function hpLoad() {
       ${posts.length ? `<div class="hp-disc">${posts.map(p => `<article class="hp-post"><div class="xs muted">${new Date(p.at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${p.by ? ` · ${esc(p.by)}` : ''}</div>
         ${p.text ? `<div class="hp-txt">${esc(p.text)}</div>` : ''}${p.img.map(u => `<img src="${esc(u)}" alt="" loading="lazy" onerror="this.remove()">`).join('')}</article>`).join('')}</div>` : '<div class="sm muted">Daily recaps, cashes and model talk every night in the Discord.</div>'}</section>` : '';
   if (G.invite) { $('hpDj').innerHTML = inv.replace('class="hp-dj"', 'class="hp-dj hp-ghost"'); $('hpNavDj').innerHTML = inv.replace('Join the Discord', '<span class="hp-hide-s">Discord</span>'); }
+  hpChart(R.curve || []); hpTape(Y.picks || [], R.curve || []);
   $('hpFloat').innerHTML = yHits.slice(0, 3).map((x, i) => `<div class="hp-fs f${i}"><span>${hpSp(x.sport)} ${esc(x.pick)}</span><b>CASHED</b></div>`).join('');
   $('hpBody').innerHTML = (T ? teaser + week : week) + yest + ue + rep + disc + `<div class="hp-note xs muted g-full">Every pick above was chosen before its game from the model's own numbers and graded on the final box score, wins and losses alike. Analytics, not betting advice.</div>`;
 }
