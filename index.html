@@ -1006,6 +1006,35 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 .hp-pv{background:rgba(255,255,255,.04)}
 .hp-post{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1)}
 .hp-miss .hp-slips{margin-top:.5rem}
+/* homepage v3: top bar, wider desktop grid, join on its own page (owner, Dec 8 2026) */
+.acc-modal.home .hidden{display:none!important}
+.hp-nav{position:sticky;top:0;z-index:5;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);background:rgba(5,7,13,.72);border-bottom:1px solid rgba(148,163,184,.12)}
+.hp-nav-in{max-width:1120px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:.6rem;padding:.55rem 14px}
+.hp-brand{display:flex;align-items:center;gap:.5rem;color:#fff;text-decoration:none}.hp-brand img{width:30px;height:30px;border-radius:8px}.hp-brand b{font-weight:900;letter-spacing:-.01em}
+.hp-nav-r{display:flex;align-items:center;gap:.45rem}
+.hp-nav-key{color:#e2e8f0;text-decoration:none;font-weight:700;font-size:.85rem;padding:.45rem .7rem}
+.hp-nav-go{padding:.5rem .95rem;border-radius:999px;font-size:.85rem;text-decoration:none}
+.hp-nav .hp-dj{padding:.45rem .7rem;font-size:.8rem;box-shadow:none}
+@media(max-width:520px){.hp-hide-s{display:none}.hp-nav-key{display:none}}
+.hp{max-width:1120px}
+.hp-feats{display:grid;grid-template-columns:repeat(3,1fr);gap:.7rem}
+.hp-feats>div{display:flex;flex-direction:column;gap:.15rem;padding:.85rem .95rem;border-radius:16px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08)}
+.hp-feats i{font-style:normal;font-size:1.35rem}.hp-feats b{font-size:.95rem}.hp-feats span{font-size:.8rem;color:#94a3b8}
+@media(max-width:700px){.hp-feats{grid-template-columns:1fr}.hp-feats>div{flex-direction:row;flex-wrap:wrap;align-items:center;gap:.2rem .5rem;padding:.6rem .8rem}.hp-feats span{flex-basis:100%}}
+@media(min-width:1000px){
+  .hp-body{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:stretch}
+  .hp-body .g-full{grid-column:1/-1}
+  .hp-hero{padding:44px 6px 18px}.hp-hero h1{font-size:3.1rem}.hp-tag{font-size:1.15rem}
+  .hp-logo{width:88px;height:88px}
+  .hp-slips{grid-template-columns:repeat(3,1fr)}
+  .hp-fs{font-size:.82rem;padding:.7rem .95rem}.hp-fs.f0{left:6%}.hp-fs.f1{right:6%}.hp-fs.f2{left:10%}
+}
+.acc-modal.home .acc-buy{border-radius:999px;padding:.6rem 1rem;text-align:center}
+.hp-end{display:flex;flex-direction:column;align-items:center;gap:.7rem;padding:26px 10px 6px;text-align:center}
+.hp-end h3{margin:0;font-size:1.35rem;font-weight:900}
+.hp-joinpage{max-width:640px;padding-top:14px}
+.hp-back{color:#93c5fd;text-decoration:none;font-weight:700;font-size:.9rem;align-self:flex-start}
+
 .hp-dj{display:inline-flex;align-items:center;gap:.45rem;padding:.5rem .9rem;border-radius:999px;background:#5865f2;color:#fff;font-weight:800;font-size:.85rem;text-decoration:none;white-space:nowrap;box-shadow:0 6px 18px rgba(88,101,242,.35)}
 .hp-dj.hp-ghost{padding:.75rem 1.2rem;font-size:1rem;border:0}
 
@@ -1725,13 +1754,26 @@ function accToast(msg) { const d = document.createElement('div'); d.className = 
 // recaps — plus one free pick from today, then the plans and license-key sign-in. Data: /api/public/home (public.mjs,
 // cached 20 min, results only + one teaser). Members never see it (the app starts straight away).
 function hpShell(join) {
-  return `<div class="hp">
+  const trial = esc(ACC.cfg.plans?.trial || 'free trial');
+  return `<div class="hp-nav"><div class="hp-nav-in"><a href="#" class="hp-brand" data-hpgo=""><img src="img/logo-192.png" alt=""><b>ModelCitizen</b></a>
+      <span class="hp-nav-r"><span id="hpNavDj"></span><a href="#join" class="hp-nav-key" data-hpgo="join">Sign in</a><a href="#join" class="btn-go hp-nav-go" data-hpgo="join">Start free trial</a></span></div></div>
+    <div class="hp" id="hpHome">
     <header class="hp-hero"><img src="img/logo-192.png" alt="" class="hp-logo">
       <h1>ModelCitizen</h1><p class="hp-tag">20,000 simulations of every game. Built from real stats, never from the betting lines.</p>
-      <div class="hp-cta"><a href="#hpJoin" class="btn-go hp-go">Start ${esc(ACC.cfg.plans?.trial || 'free trial')}</a><a href="#hpJoin" class="hp-ghost">I have a key</a><span id="hpDj"></span></div>
+      <div class="hp-cta"><a href="#join" class="btn-go hp-go" data-hpgo="join">Start ${trial}</a><a href="#join" class="hp-ghost" data-hpgo="join">I have a key</a><span id="hpDj"></span></div>
       <div class="hp-strip" id="hpStrip"></div><div class="hp-float" id="hpFloat" aria-hidden="true"></div></header>
+    <div class="hp-feats"><div><i>🎲</i><b>20,000 sims a game</b><span>NBA, NFL, NHL, college. Win %, spreads, totals.</span></div>
+      <div><i>🎯</i><b>Every prop priced</b><span>Projections, hit rates and edges vs the books.</span></div>
+      <div><i>📊</i><b>Graded in public</b><span>Every pick, every night, wins and losses.</span></div></div>
     <div id="hpBody" class="hp-body"><div class="hp-load"><span class="pf-spin"></span> Loading the model's record…</div></div>
-    <section class="hp-join" id="hpJoin">${join}</section></div>`;
+    <div class="hp-end"><h3>Ready to see tonight's full card?</h3><a href="#join" class="btn-go hp-go" data-hpgo="join">Start ${trial}</a></div></div>
+    <div class="hp hp-joinpage hidden" id="hpJoinPage"><a href="#" class="hp-back" data-hpgo="">← Back to the record</a><section class="hp-join" id="hpJoin">${join}</section></div>`;
+}
+// the join page (plans + license key) is its own page: #join, back = the record (owner: "into another page … instead of taking up that much space")
+function hpRoute() {
+  const m = document.getElementById('accModal'); if (!m?.classList.contains('home')) return;
+  const join = location.hash === '#join';
+  $('hpHome')?.classList.toggle('hidden', join); $('hpJoinPage')?.classList.toggle('hidden', !join); m.scrollTop = 0;
 }
 const hpPct = (w, n) => n ? Math.round(w / n * 100) + '%' : '—';
 const hpOdds = o => o == null ? '' : (o > 0 ? '+' : '') + o;
@@ -1747,22 +1789,23 @@ async function hpLoad() {
       <div class="hp-slip-mid"><b>${esc(x.pick)}</b><em>${esc(x.type === 'prop' ? `${x.who} · ${x.team || ''}` : x.game)}</em></div>
       <div class="hp-slip-bot"><span>Model <b>${Math.round(x.p * 100)}%</b></span>${done ? `<span class="hp-res">${esc(x.result || '')}${x.by != null ? ` <i>+${x.by}</i>` : ''}</span>` : ''}</div>
       ${done ? `<span class="hp-stamp">${x.hit ? 'CASHED' : 'MISS'}</span>` : ''}</div>`;
-  const teaser = T ? `<section class="hp-card hp-free"><div class="hp-h"><span class="hp-badge">🎁 FREE PICK</span><span class="xs muted">${new Date(T.start).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span></div>
+  const teaser = T ? `<section class="hp-card hp-free g-a"><div class="hp-h"><span class="hp-badge">🎁 FREE PICK</span><span class="xs muted">${new Date(T.start).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span></div>
       <div class="hp-free-pick">${esc(T.pick)}</div><div class="hp-free-who">${hpSp(T.sport)} ${esc(T.type === 'prop' ? `${T.who} · ${T.game}` : T.game)}</div>
       <div class="hp-free-nums"><span><em>Model</em><b>${Math.round(T.p * 100)}%</b></span>${T.price != null ? `<span><em>Price</em><b>${hpOdds(T.price)}</b></span>` : ''}${T.proj != null ? `<span><em>Projection</em><b>${T.proj}</b></span>` : ''}<span><em>Edge vs books</em><b>+${Math.round(T.e * 100)} pts</b></span></div>
       ${T.more ? `<div class="xs muted">+${T.more} more on today's card for members.</div>` : ''}</section>` : '';
   const yHits = Y.picks.filter(x => x.hit), yMiss = Y.picks.filter(x => !x.hit);
-  const yest = Y.n ? `<section class="hp-card c-green"><div class="hp-h"><h2>✅ Yesterday's cashes</h2><span class="hp-rec ${Y.w >= Y.l ? 'g' : ''}">${Y.w}–${Y.l}</span></div>
+  const yest = Y.n ? `<section class="hp-card c-green g-full"><div class="hp-h"><h2>✅ Yesterday's cashes</h2><span class="hp-rec ${Y.w >= Y.l ? 'g' : ''}">${Y.w}–${Y.l}</span></div>
       <div class="xs muted">${hpDay(Y.day)} · the model's daily card (spreads, moneylines, player props picked before the games).</div>
       <div class="hp-slips">${yHits.map(x => pick(x, true)).join('')}</div>${yMiss.length ? `<details class="hp-miss"><summary>${yMiss.length} miss${yMiss.length > 1 ? 'es' : ''} (counted in the record)</summary><div class="hp-slips">${yMiss.map(x => pick(x, true)).join('')}</div></details>` : ''}</section>` : '';
   const bars = W.days.slice().reverse().map(d => { const n = d.w + d.l; return `<div class="hp-bar" title="${hpDay(d.day)}: ${d.w}–${d.l}"><i style="height:${n ? Math.round(d.w / n * 100) : 0}%"></i><span>${hpDay(d.day).split(',')[0]}</span><b>${n ? `${d.w}–${d.l}` : '—'}</b></div>`; }).join('');
-  const week = wn ? `<section class="hp-card c-blue"><div class="hp-h"><h2>📈 Last 7 days</h2><span class="hp-rec ${W.w >= W.l ? 'g' : ''}">${W.w}–${W.l} · ${hpPct(W.w, wn)}</span></div>
+  const week = wn ? `<section class="hp-card c-blue g-b"><div class="hp-h"><h2>📈 Last 7 days</h2><span class="hp-rec ${W.w >= W.l ? 'g' : ''}">${W.w}–${W.l} · ${hpPct(W.w, wn)}</span></div>
       <div class="hp-tiles t3">${Object.entries(W.by).map(([k, [w, l]]) => `<div class="hp-tile k-${k}"><em>${HP_TYPE[k]}</em><b>${w}–${l}</b><span>${hpPct(w, w + l)}</span></div>`).join('')}</div>
       <div class="hp-bars">${bars}</div></section>` : '';
-  const ue = U.show ? `<section class="hp-card hp-ue c-cyan"><div class="hp-h"><h2>📉 UnderEdge Live</h2><span class="hp-rec g">${U.w}–${U.l}</span></div>
-      <div class="sm">Live in-game unders the model flags as TAKE NOW, last 7 days: <b>${hpPct(U.w, U.w + U.l)}</b> hit, <b>${U.units > 0 ? '+' : ''}${U.units}u</b>.</div></section>` : '';
+  const ue = U.show ? `<section class="hp-card hp-ue c-cyan g-full"><div class="hp-h"><h2>📉 UnderEdge Live</h2><span class="hp-rec g">${U.w}–${U.l}</span></div>
+      <div class="hp-tiles"><div class="hp-tile"><em>Last 7 days</em><b>${U.w}–${U.l}</b><span>TAKE NOW plays</span></div><div class="hp-tile"><em>Hit rate</em><b>${hpPct(U.w, U.w + U.l)}</b><span>graded on the final</span></div><div class="hp-tile"><em>Units</em><b>${U.units > 0 ? '+' : ''}${U.units}u</b><span>1 unit per play</span></div></div>
+      <div class="xs muted">Live in-game unders the model flags while games are being played, from the pace, score and the books' live total.</div></section>` : '';
   const pr = R.props[0] + R.props[1], sp = R.strongProps[0] + R.strongProps[1], gm = R.games[0] + R.games[1], cd = R.card[0] + R.card[1];
-  const rep = R.n ? `<section class="hp-card c-purple"><div class="hp-h"><h2>🧾 Model report · last ${R.days} days</h2></div>
+  const rep = R.n ? `<section class="hp-card c-purple g-full"><div class="hp-h"><h2>🧾 Model report · last ${R.days} days</h2></div>
       <div class="hp-tiles">${cd ? `<div class="hp-tile"><em>Daily card</em><b>${R.card[0]}–${R.card[1]}</b><span>${hpPct(R.card[0], cd)}</span></div>` : ''}
         ${sp ? `<div class="hp-tile"><em>Props at 58%+</em><b>${hpPct(R.strongProps[0], sp)}</b><span>${sp.toLocaleString()} graded</span></div>` : ''}
         ${gm ? `<div class="hp-tile"><em>Spread + ML leans</em><b>${hpPct(R.games[0], gm)}</b><span>${gm.toLocaleString()} graded</span></div>` : ''}
@@ -1770,12 +1813,12 @@ async function hpLoad() {
       ${R.proven.length ? `<div class="hp-proven"><div class="xs b">🏅 Where the model beats the books</div>${R.proven.map(c => `<div class="hp-pv"><span>${esc(c.stat)} ${c.side.toLowerCase()}s · ${esc(c.line)} lines</span><b>${Math.round(c.hit * 100)}%</b><em>books ${Math.round(c.books * 100)}% · ${c.n}</em></div>`).join('')}</div>` : ''}</section>` : '';
   const inv = G.invite ? `<a class="hp-dj" href="${esc(G.invite)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.6 0L8.6 3a19.6 19.6 0 0 0-4.9 1.5C.6 9.1-.3 13.6.1 18.1a19.7 19.7 0 0 0 6 3l1.3-2a12.7 12.7 0 0 1-2-1l.5-.4a14 14 0 0 0 12.2 0l.5.4c-.6.4-1.3.7-2 1l1.3 2a19.6 19.6 0 0 0 6-3c.5-5.2-.8-9.7-3.6-13.7ZM8.3 15.3c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Zm7.4 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Z"/></svg>Join the Discord</a>` : '';
   const posts = G.posts || [];
-  const disc = posts.length || G.invite ? `<section class="hp-card c-indigo"><div class="hp-h"><h2>💬 ${posts.length ? 'Daily recaps from the Discord' : 'Join the community'}</h2>${inv}</div>
+  const disc = posts.length || G.invite ? `<section class="hp-card c-indigo g-full"><div class="hp-h"><h2>💬 ${posts.length ? 'Daily recaps from the Discord' : 'Join the community'}</h2>${inv}</div>
       ${posts.length ? `<div class="hp-disc">${posts.map(p => `<article class="hp-post"><div class="xs muted">${new Date(p.at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${p.by ? ` · ${esc(p.by)}` : ''}</div>
         ${p.text ? `<div class="hp-txt">${esc(p.text)}</div>` : ''}${p.img.map(u => `<img src="${esc(u)}" alt="" loading="lazy" onerror="this.remove()">`).join('')}</article>`).join('')}</div>` : '<div class="sm muted">Daily recaps, cashes and model talk every night in the Discord.</div>'}</section>` : '';
-  if (G.invite) $('hpDj').innerHTML = inv.replace('class="hp-dj"', 'class="hp-dj hp-ghost"');
+  if (G.invite) { $('hpDj').innerHTML = inv.replace('class="hp-dj"', 'class="hp-dj hp-ghost"'); $('hpNavDj').innerHTML = inv.replace('Join the Discord', '<span class="hp-hide-s">Discord</span>'); }
   $('hpFloat').innerHTML = yHits.slice(0, 3).map((x, i) => `<div class="hp-fs f${i}"><span>${hpSp(x.sport)} ${esc(x.pick)}</span><b>CASHED</b></div>`).join('');
-  $('hpBody').innerHTML = teaser + yest + week + ue + rep + disc + `<div class="hp-note xs muted">Every pick above was chosen before its game from the model's own numbers and graded on the final box score, wins and losses alike. Analytics, not betting advice.</div>`;
+  $('hpBody').innerHTML = (T ? teaser + week : week) + yest + ue + rep + disc + `<div class="hp-note xs muted g-full">Every pick above was chosen before its game from the model's own numbers and graded on the final box score, wins and losses alike. Analytics, not betting advice.</div>`;
 }
 function accOpen(gate = false) {
   if (!accOn()) return;
@@ -1803,7 +1846,9 @@ function accOpen(gate = false) {
         <div class="row"><input id="accKey" autocomplete="off" spellcheck="false" placeholder="License key"><button type="button" class="btn-go" id="accGo">Sign in</button></div>
         <div class="xs" id="accMsg"></div></div>
       <div class="xs muted">Up to 3 devices per key. 21+ only. Analytics and simulations, not betting advice; no outcome is guaranteed. If gambling stops being fun, call 1-800-GAMBLER.</div></div>`;
-  if (gate && !ACC.me) { box.classList.add('home'); box.innerHTML = hpShell(box.innerHTML); setTimeout(hpLoad, 0); }
+  if (gate && !ACC.me) { box.classList.add('home'); box.innerHTML = hpShell(box.innerHTML); setTimeout(() => { hpLoad(); hpRoute(); }, 0);
+    box.addEventListener('click', e => { const a = e.target.closest('[data-hpgo]'); if (!a) return; e.preventDefault(); const h = a.dataset.hpgo; if (h) location.hash = h; else history.pushState('', '', location.pathname + location.search); hpRoute(); });
+    window.addEventListener('hashchange', hpRoute); }
   document.body.appendChild(box);
   box.addEventListener('click', async e => {
     if (!gate && (e.target === box || e.target.closest('.acc-x'))) return box.remove();
