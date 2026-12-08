@@ -2012,11 +2012,11 @@ async function hpLoad() {
   const disc = TM && nG ? `<section class="hp-card g-full hp-dban">
       <div class="hp-dtxt"><div class="hp-dk">THE DISCORD · LAST 7 DAYS</div>
         <div class="hp-dbig ${TM.u >= 0 ? 'up' : 'dn'}">${uTxt(TM.u)}<small>units</small></div>
-        <div class="hp-dsub"><b>${TM.w}–${TM.l}</b> · ${Math.round(TM.w / nG * 100)}% of plays cashed · ${hpDay(TM.from)} – ${hpDay(TM.to)}</div>
+        <div class="hp-dsub"><b>${TM.w}–${TM.l}</b> on the plays posted · ${(G.cappers || []).length} cappers · ${hpDay(TM.from)} – ${hpDay(TM.to)}</div>
         <p class="hp-dp">Every play our cappers post, tracked night by night from the recap channel. Wins and losses, nothing hidden.</p>${inv}</div>
       <div class="hp-dart" aria-hidden="true"><div class="hp-dorb"><span class="hp-ddc">${dc}</span><img src="img/logo-192.png" alt=""></div>
         ${best.map((x, k) => `<div class="hp-dchip c${k}"><em>${new Date(x.d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' })}</em><b>+${x.u.toFixed(1)}u</b></div>`).join('')}
-        <div class="hp-dchip cw"><em>Week</em><b>${TM.w}–${TM.l}</b></div></div></section>`
+        <div class="hp-dchip cw"><em>Cappers</em><b>${(G.cappers || []).length || 4}</b></div></div></section>`
     : G.invite ? `<section class="hp-card c-indigo g-full"><div class="hp-h"><h2>Join the community</h2>${inv}</div><div class="sm muted">Daily recaps, cashes and model talk every night in the Discord.</div></section>` : '';
   if (G.invite) { $('hpDj').innerHTML = inv.replace('class="hp-dj"', 'class="hp-dj hp-ghost"'); $('hpNavDj').innerHTML = inv.replace('Join the Discord', '<span class="hp-hide-s">Discord</span>'); }
   if (T) hpGlow(T);
