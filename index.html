@@ -1172,6 +1172,7 @@ body { font-variant-numeric: tabular-nums; }
 .pf-vs, .pf-mtag, .pf-tier2, .pf-true, .pf-ev span { font-size: var(--fs-6); }
 .pf-price b, .pf-ev, .pf-hmini, .pf-hit b { font-family: var(--mono); }
 .pf-price b { font-size: var(--fs-3); } .pf-ev { font-size: var(--fs-3); }
+.pf-quick{display:inline-flex;align-items:center;gap:.35rem;color:#7dd3fc}.pf-quick i{width:7px;height:7px;border-radius:50%;background:#38bdf8;animation:pfq 1.2s ease-in-out infinite}@keyframes pfq{50%{opacity:.25}}
 </style>
 </head>
 <body>
@@ -3408,6 +3409,7 @@ function simulate(ev, P) {
   try { honestSim(res); } catch (e) { console.warn('honest %', e); }   // ⚖️ honest model % (raw kept in res.raw / r.probRaw)
   res.ms = performance.now() - t0; res.at = Date.now();   // 🕒 when these projections were run (Prop Finder shows it)
   try { frzStep(ev, res); } catch (e) { console.warn('freeze', e); }   // 🧊 player numbers frozen at tip-off
+  try { pfqStep(ev, res); } catch {}   // ⚡ saved copy for the next page open
   return res;
 }
 // 🧊 Freeze at tip-off (owner, Dec 7 2026: "screenshots for X with how the model is actually showing them before the game"):
@@ -6740,6 +6742,38 @@ const pfGameTag = r => { const ev = APP.simCache.get(`${APP.sport}:${r.eventId}`
   return st ? `<span class="pf-gtag ${st === 'LIVE' ? 'live' : ''}" title="Game ${st === 'LIVE' ? 'in progress' : 'over'}: pre-game line and projection${fz}">${st === 'LIVE' ? '🔴 LIVE' : 'FINAL'}</span>` : ''; };
 const pfDayOK = ev => !ev || PF_WEEKLY.has(ev.sport) || scDay(ev.start) === scDay(Date.now());
 const PF_FUT = new Map();   // row id → game day label for a future game shown because of a search
+// ⚡ Instant Prop Finder (owner, Dec 8 2026: "display the last saved projections instantly and refresh them in the background"):
+// every finished sim saves its player rows (light fields only) to localStorage 'apexquant.pfq'; on the next open Prop Finder lists
+// them at once for any game whose fresh sim hasn't finished yet, and each game swaps to the live rows as its sim lands.
+const PFQ_KEY = 'apexquant.pfq', PFQ = { d: null, t: 0 };
+const PFQ_KEEP = ['id', 'eventId', 'name', 'team', 'slot', 'label', 'market', 'mean', 'sd', 'dist', 'fair', 'status', 'playerId', 'game', 'binary', 'prob', 'frozenAt', 'pos'];
+function pfqLoad() { if (!PFQ.d) { try { PFQ.d = JSON.parse(localStorage.getItem(PFQ_KEY) || '{}') || {}; } catch { PFQ.d = {}; } } return PFQ.d; }
+function pfqNote(all) {   // "showing saved numbers" while any game is still on its saved copy
+  const q = all.filter(r => r.quick); if (!q.length) return '';
+  const g = new Set(q.map(r => r.game)).size, at = Math.min(...q.map(r => r.quick));
+  return `<span class="pf-quick"><i></i>${g} game${g === 1 ? '' : 's'} on saved numbers from ${new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} · updating…</span>`;
+}
+function pfqStep(ev, res) {
+  if (!SPORTS[ev.sport]?.props || !res.players?.length) return;
+  const rows = res.players.filter(r => (!r.binary || r.market === 'anytime_td') && !PF_HIDE.has(r.market)).map(r => { const o = { status: 'verified' }; for (const f of PFQ_KEEP) if (r[f] !== undefined) o[f] = r[f]; return o; });
+  pfqLoad()[`${ev.sport}:${ev.eventId}`] = { sport: ev.sport, start: ev.start, day: scDay(ev.start), at: Date.now(), rows };
+  clearTimeout(PFQ.t); PFQ.t = setTimeout(pfqSave, 3000);
+}
+function pfqSave() {
+  const D = pfqLoad(), today = scDay(Date.now());
+  for (const [k, g] of Object.entries(D)) if (!(g.day >= today)) delete D[k];   // yesterday's games go
+  for (let i = 0; i < 40; i++) {
+    try { localStorage.setItem(PFQ_KEY, JSON.stringify(D)); return; }
+    catch { const old = Object.entries(D).sort((a, b) => a[1].start < b[1].start ? 1 : -1).pop(); if (!old) return; delete D[old[0]]; }   // full: the latest-starting games go first
+  }
+}
+// rows for games whose fresh sim isn't in yet (sport + day filters like the live ones)
+function pfqRows(searching) {
+  const live = new Set([...APP.simCache.values()].filter(s => s.gate?.players).map(s => `${s.ev.sport}:${s.ev.eventId}`)), today = scDay(Date.now()), out = [];
+  for (const [k, g] of Object.entries(pfqLoad())) if (g.sport === APP.sport && !live.has(k) && (searching || g.day === today || (PF_WEEKLY.has(g.sport) && g.day >= today)))
+    for (const r of g.rows) out.push(Object.assign(r, { quick: g.at }));
+  return out;
+}
 function propFinderRows(future = true) {
   const rows = [], searching = future && !!$('pfSearch')?.value.trim();
   // Stl + Blk only once the books have posted its main (base) line — no model-only Stl + Blk rows
@@ -6747,6 +6781,7 @@ function propFinderRows(future = true) {
     const add = sim.players.filter(r => (!r.binary || r.market === 'anytime_td') && !PF_HIDE.has(r.market)); rows.push(...add);
     if (!pfDayOK(sim.ev)) { const d = new Date(sim.ev.start).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short' }); for (const r of add) PF_FUT.set(r.id, d); }
   }
+  try { rows.push(...pfqRows(searching)); } catch {}
   return rows;
 }
 // Prop Finder sections: 🎯 Props (the list) | 🛡️ Defense vs Position (renderDvp)
@@ -6871,7 +6906,7 @@ function renderPropFinder(now = true) {
   const view = STORE.pf.view || 'cards';
   document.querySelectorAll('[data-pfview]').forEach(b => b.classList.toggle('on', b.dataset.pfview === view));
   const priced = rows.filter(r => propEval(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = propEval(r); return pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k === 'strong'; }).length;
-  $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> 🔥 best in game</span>` + pfRunHtml() : '';
+  $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> 🔥 best in game</span>` + pfqNote(all) + pfRunHtml() : '';
   if (strongTab && all.length) { pfPaint(lbView ? slBoard(preStrong, sPct) : pfStrongCards(rows, markets, sGap), now); return; }
   if (STORE.pf.sub === 'stacked' && all.length) { pfPaint(stHtml(all.filter(r => (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)))), now); return; }
   if (STORE.pf.sub === 'pieces' && all.length) { pfPaint(ppHtml(new Set(all.filter(r => (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q))).map(r => r.id))), now); return; }
