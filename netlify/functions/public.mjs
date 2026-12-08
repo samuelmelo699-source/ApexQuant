@@ -112,9 +112,23 @@ async function discordRecaps() {
     const byDay = {};
     for (const m of all) { if (Date.parse(m.timestamp) < cutL) continue; const x = parseRecap(m); if (!x) continue;
       const d = byDay[x.day] ||= { day: x.day, w: 0, l: 0, u: 0, est: false }; d.w += x.w; d.l += x.l; d.u += x.u; d.est ||= x.est; }
+    // 🏆 the cappers' last 7 days (owner, Dec 8 2026: "highlight the collective last 7 days from the discord, adding the 4 cappers totals up"):
+    // every recap post that parses, grouped by who posted it; DISCORD_CAPPERS (comma-separated names) picks the 4, else the 4 who posted the most
+    const d7 = Array.from({ length: 7 }, (_, i) => etDay(Date.now() - (i + 1) * 864e5)).reverse(), by = {};
+    for (const m of all) { const x = parseRecap(m); if (!x || !d7.includes(x.day)) continue;
+      const name = m.author?.global_name || m.author?.username || 'Capper', k = m.author?.id || name;
+      const c = by[k] ||= { name, avatar: m.author?.avatar ? `https://cdn.discordapp.com/avatars/${m.author.id}/${m.author.avatar}.png?size=64` : '', w: 0, l: 0, u: 0, posts: 0, days: Object.fromEntries(d7.map(d => [d, 0])) };
+      c.w += x.w; c.l += x.l; c.u += x.u; c.posts++; c.days[x.day] += x.u; }
+    const want = String(process.env.DISCORD_CAPPERS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+    let cappers = Object.values(by);
+    cappers = want.length ? cappers.filter(c => want.includes(c.name.toLowerCase())) : cappers.sort((a, b) => b.posts - a.posts).slice(0, 4);
+    cappers = cappers.map(c => ({ ...c, u: +c.u.toFixed(2), days: d7.map(d => +c.days[d].toFixed(2)) })).sort((a, b) => b.u - a.u);
+    const team = { w: 0, l: 0, u: 0, days: d7.map(() => 0), from: d7[0], to: d7[6] };
+    for (const c of cappers) { team.w += c.w; team.l += c.l; team.u += c.u; c.days.forEach((v, i) => team.days[i] += v); }
+    team.u = +team.u.toFixed(2); team.days = team.days.map(v => +v.toFixed(2));
     const today = etDay(Date.now());
     const ledger = Object.values(byDay).filter(d => d.day < today || d.day === today).sort((a, b) => a.day < b.day ? -1 : 1).slice(-30).map(d => ({ ...d, u: +d.u.toFixed(2) }));
-    return { on: true, invite: DISCORD_INVITE, posts, ledger };
+    return { on: true, invite: DISCORD_INVITE, posts, ledger, cappers, team, d7 };
   } catch { return { on: true, err: 'fetch', invite: DISCORD_INVITE, posts: [], ledger: [] }; }
 }
 

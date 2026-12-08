@@ -1174,6 +1174,20 @@ body { font-variant-numeric: tabular-nums; }
 .pf-price b, .pf-ev, .pf-hmini, .pf-hit b { font-family: var(--mono); }
 .pf-price b { font-size: var(--fs-3); } .pf-ev { font-size: var(--fs-3); }
 .pf-quick{display:inline-flex;align-items:center;gap:.35rem;color:#7dd3fc}.pf-quick i{width:7px;height:7px;border-radius:50%;background:#38bdf8;animation:pfq 1.2s ease-in-out infinite}@keyframes pfq{50%{opacity:.25}}
+.hp-dsc .hp-h{align-items:center}
+.hp-dteam{display:grid;grid-template-columns:1fr minmax(160px,260px);gap:14px;align-items:center;padding:12px 14px;border:1px solid rgba(129,140,248,.25);border-radius:14px;background:linear-gradient(135deg,rgba(99,102,241,.14),rgba(15,23,42,.4))}
+.hp-dk{font:800 .66rem ui-monospace,monospace;letter-spacing:.14em;color:#a5b4fc}
+.hp-drec{display:flex;align-items:baseline;gap:.7rem;flex-wrap:wrap;margin:.15rem 0 .2rem}.hp-drec b{font:900 2.1rem/1 ui-monospace,monospace;color:#fff}
+.hp-drec span,.hp-dcr span{font:800 1.05rem ui-monospace,monospace}.hp-drec em{font-style:normal;color:#94a3b8;font-weight:700}
+.hp-dsc .up{color:#34d399}.hp-dsc .dn{color:#fb7185}
+.hp-db{display:flex;align-items:flex-end;gap:4px;height:54px}.hp-db i{flex:1;border-radius:3px 3px 1px 1px;background:#34d399;opacity:.85}.hp-db i.dn{background:#fb7185}
+.hp-dl{display:flex;gap:4px;margin-top:3px}.hp-dl span{flex:1;text-align:center;font:700 .6rem ui-monospace,monospace;color:#64748b}
+.hp-dcap{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.hp-dc{border:1px solid rgba(148,163,184,.14);border-radius:12px;padding:10px;background:rgba(15,23,42,.55);display:flex;flex-direction:column;gap:.25rem}.hp-dc .hp-db{height:30px;margin-top:.2rem}
+.hp-dch{display:flex;align-items:center;gap:.45rem;min-width:0}.hp-dch b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hp-dch img,.hp-dav{width:26px;height:26px;border-radius:50%;flex:none}.hp-dav{display:grid;place-items:center;background:#4f46e5;color:#fff;font-weight:900;font-size:.8rem}
+.hp-dcr{display:flex;align-items:baseline;gap:.5rem}.hp-dcr b{font:900 1.2rem ui-monospace,monospace}.hp-dcr span{font-size:.85rem}
+@media (max-width:700px){.hp-dteam{grid-template-columns:1fr}.hp-dcap{grid-template-columns:1fr 1fr}.hp-drec b{font-size:1.8rem}}
 </style>
 </head>
 <body>
@@ -1945,10 +1959,19 @@ async function hpLoad() {
       ${R.proven.length ? `<div class="hp-proven"><div class="xs b">🏅 Where the model beats the books</div>${R.proven.map(c => `<div class="hp-pv"><span>${esc(c.stat)} ${c.side.toLowerCase()}s · ${esc(c.line)} lines</span><b>${Math.round(c.hit * 100)}%</b><em>books ${Math.round(c.books * 100)}% · ${c.n}</em></div>`).join('')}</div>` : ''}</section>` : '';
   const inv = G.invite ? `<a class="hp-dj" href="${esc(G.invite)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.6 0L8.6 3a19.6 19.6 0 0 0-4.9 1.5C.6 9.1-.3 13.6.1 18.1a19.7 19.7 0 0 0 6 3l1.3-2a12.7 12.7 0 0 1-2-1l.5-.4a14 14 0 0 0 12.2 0l.5.4c-.6.4-1.3.7-2 1l1.3 2a19.6 19.6 0 0 0 6-3c.5-5.2-.8-9.7-3.6-13.7ZM8.3 15.3c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Zm7.4 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Z"/></svg>Join the Discord</a>` : '';
   const posts = G.posts || [];
-  const disc = posts.length || G.invite ? `<section class="hp-card c-indigo g-full"><div class="hp-h"><h2>${posts.length ? 'Daily recaps from the Discord' : 'Join the community'}</h2>${inv}</div>
-      ${posts.length ? `<div class="hp-disc">${posts.map(p => `<article class="hp-post"><div class="xs muted">${new Date(p.at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${p.by ? ` · ${esc(p.by)}` : ''}</div>
-        ${p.text ? `<div class="hp-txt">${esc(p.text)}</div>` : ''}${p.img.map(u => `<img src="${esc(u)}" alt="" loading="lazy" onerror="this.remove()">`).join('')}</article>`).join('')}</div>` : '<div class="sm muted">Daily recaps, cashes and model talk every night in the Discord.</div>'}</section>` : '';
+  // 💬 the Discord's last 7 days (owner, Dec 8 2026: "just highlight the collective last 7 days from the discord, adding the 4 cappers totals up")
+  const CP = G.cappers || [], TM = G.team, uTxt = u => `${u >= 0 ? '+' : '−'}${Math.abs(u).toFixed(1)}u`, pctTxt = (w, l) => w + l ? Math.round(w / (w + l) * 100) + '%' : '—';
+  const bars7 = days => { const mx = Math.max(1, ...days.map(Math.abs)); return `<div class="hp-db">${days.map(v => `<i class="${v >= 0 ? 'up' : 'dn'}" style="height:${Math.max(6, Math.abs(v) / mx * 100)}%"></i>`).join('')}</div>`; };
+  const dLab = (G.d7 || []).map(d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'narrow' }));
+  const disc = CP.length && TM ? `<section class="hp-card c-indigo g-full hp-dsc"><div class="hp-h"><h2>The Discord · last 7 days</h2>${inv}</div>
+      <div class="hp-dteam"><div><div class="hp-dk">ALL ${CP.length} CAPPERS COMBINED</div><div class="hp-drec"><b>${TM.w}–${TM.l}</b><span class="${TM.u >= 0 ? 'up' : 'dn'}">${uTxt(TM.u)}</span><em>${pctTxt(TM.w, TM.l)} hit</em></div>
+        <div class="xs muted">${hpDay(TM.from)} – ${hpDay(TM.to)} · read from each night's recap posts</div></div>
+        <div class="hp-dchart">${bars7(TM.days)}<div class="hp-dl">${dLab.map(x => `<span>${x}</span>`).join('')}</div></div></div>
+      <div class="hp-dcap">${CP.map(c => `<div class="hp-dc"><div class="hp-dch">${c.avatar ? `<img src="${esc(c.avatar)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'hp-dav',textContent:'${esc(c.name[0] || '?')}'}))">` : `<span class="hp-dav">${esc(c.name[0] || '?')}</span>`}<b>${esc(c.name)}</b></div>
+        <div class="hp-dcr"><b>${c.w}–${c.l}</b><span class="${c.u >= 0 ? 'up' : 'dn'}">${uTxt(c.u)}</span></div><div class="xs muted">${pctTxt(c.w, c.l)} hit</div>${bars7(c.days)}</div>`).join('')}</div></section>`
+    : G.invite ? `<section class="hp-card c-indigo g-full"><div class="hp-h"><h2>Join the community</h2>${inv}</div><div class="sm muted">Daily recaps, cashes and model talk every night in the Discord.</div></section>` : '';
   if (G.invite) { $('hpDj').innerHTML = inv.replace('class="hp-dj"', 'class="hp-dj hp-ghost"'); $('hpNavDj').innerHTML = inv.replace('Join the Discord', '<span class="hp-hide-s">Discord</span>'); }
+  if (T) hpGlow(T);
   const L = G.ledger || []; hpChart(R.curve || [], L); hpTape(Y.picks || [], L.length >= 3 ? L : R.curve || []);
   $('hpFloat').innerHTML = yHits.slice(0, 3).map((x, i) => `<div class="hp-fs f${i}"><span>${hpSp(x.sport)} ${esc(x.pick)}</span><b>CASHED</b></div>`).join('');
   $('hpBody').innerHTML = (T ? teaser + week : week) + yest + ue + rep + disc + `<div class="hp-note xs muted g-full">Every pick above was chosen before its game from the model's own numbers and graded on the final box score, wins and losses alike. Analytics, not betting advice.</div>`;
