@@ -1196,6 +1196,42 @@ body { font-variant-numeric: tabular-nums; }
 .lb-ic.lb-txt{font:900 .62rem/1 var(--mono);letter-spacing:.02em}
 .pf-search .ni{margin:0;width:15px;height:15px;opacity:.6}
 button > .ni:only-child{margin:0}
+
+/* 🗂️ Slate & Edges sub-tabs + slim rows (owner, Dec 8 2026) */
+.se-sub{margin-bottom:.2rem}.se-off{display:none!important}
+.se-ct{margin-left:.35rem;font:800 var(--fs-6) var(--mono);padding:.05rem .38rem;border-radius:999px;background:rgba(52,211,153,.16);color:#6ee7b7}
+#slateSched>summary,#slateWx>summary{pointer-events:none}#slateSched .sim-chev,#slateWx .sim-chev{display:none}
+.ib-rows,.mvb-rows{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r-ctl);overflow:hidden;background:var(--panel-2);margin-top:.5rem}
+.ib-slim,.mvb-row{border:0;border-radius:0;padding:0;background:none}.ib-slim+.ib-slim,.mvb-row+.mvb-row{border-top:1px solid rgba(30,41,59,.7)}
+.ib-sum,.mvb-sum{list-style:none;cursor:pointer;display:flex;align-items:center;gap:.6rem;padding:.55rem .8rem;font-size:var(--fs-4)}
+.ib-sum::-webkit-details-marker,.mvb-sum::-webkit-details-marker{display:none}
+.ib-sum:hover,.mvb-sum:hover{background:rgba(52,211,153,.05)}
+.ib-sum img{width:22px;height:22px;border-radius:50%;background:#fff;padding:1px}
+.ib-so{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}.ib-so .ib-tag{margin-right:.35rem}
+.ib-sl{font-weight:700;white-space:nowrap}.ib-sl.up{color:#4ade80}.ib-sl.dn{color:#fb7185}
+.ib-chev{color:var(--muted);transition:transform .15s}details[open]>summary .ib-chev{transform:rotate(180deg)}
+.ib-slim>:not(summary){margin:0 .8rem .6rem}.ib-slim>.ib-th,.ib-slim>.ib-chips{display:none}.mvb-row .mvb-top{display:none}
+.mvb-t{display:flex;align-items:center;gap:.3rem;min-width:9.5rem}.mvb-t em{font-style:normal;color:var(--muted)}
+.mvb-hot{font:800 var(--fs-6) var(--mono);color:#fbbf24;border:1px solid rgba(251,191,36,.4);border-radius:999px;padding:0 .35rem;margin-left:.2rem}
+.mvb-c{flex:1;display:flex;gap:.9rem;flex-wrap:wrap;color:var(--muted)}.mvb-c b{color:var(--text);font-family:var(--mono);font-weight:700}
+.mvb-v{display:flex;align-items:center;gap:.5rem;white-space:nowrap}.mvb-v em{font-style:normal;color:var(--muted);font-size:var(--fs-6)}
+.mvb-row .mvb-card{border:0;background:none;margin:0 .8rem .6rem;padding:0}
+@media (min-width:641px){.se-g,.se-b{flex-direction:row!important;gap:.45rem;align-items:baseline}.se-row:not(.se-hd){padding:.38rem .8rem}.se-n{flex-direction:row!important;gap:.35rem;align-items:baseline}}
+#view-slate [data-sepane="edges"] > .row .note{font-size:var(--fs-5)}
+@media (max-width:640px){#view-slate [data-sepane="edges"] > .row .note{display:none}}
+@media (max-width:640px){
+  .ib-sum,.mvb-sum{flex-wrap:wrap;gap:.25rem .5rem}.ib-so{flex-basis:calc(100% - 3rem);order:3}.ib-sl{order:4;font-size:var(--fs-5)}
+  .mvb-t{min-width:0}.mvb-c{order:3;flex-basis:100%;gap:.6rem;font-size:var(--fs-5)}.mvb-v{margin-left:auto}
+  /* edges: 2 lines — bet + EV, then game · model · price · edge */
+  .se-row{grid-template-columns:1.4rem minmax(0,1fr) auto auto auto;gap:.15rem .55rem;padding:.5rem .7rem}
+  .se-i{grid-row:1/3}
+  .se-b{grid-row:1;grid-column:2/5;flex-direction:row;gap:.4rem;align-items:baseline;min-width:0}.se-b b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .se-n.green{grid-row:1;grid-column:5;text-align:right}.se-n.green[data-l]{font-size:var(--fs-4)}.se-n.green::before{display:none}
+  .se-g{grid-row:2;grid-column:2;font-size:var(--fs-6);min-width:0}.se-g b{font-weight:600;color:var(--muted)}
+  .se-n[data-l="Model"]{grid-row:2;grid-column:3}.se-n[data-l="Price"]{grid-row:2;grid-column:4}.se-n[data-l="Edge"]{grid-row:2;grid-column:5;text-align:right}
+  .se-n[data-l]{flex-direction:row;gap:.25rem;align-items:baseline;font-size:var(--fs-6)}.se-n[data-l]::before{display:none}.se-g{white-space:nowrap;flex-wrap:nowrap!important}.se-g em{white-space:nowrap}
+  .se-n em{display:none}
+}
 </style>
 </head>
 <body>
@@ -1256,7 +1292,7 @@ button > .ni:only-child{margin:0}
     <div class="nav-scroll" id="navScroll">
       <button type="button" data-view="sim"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1"/><circle cx="15.5" cy="15.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/><circle cx="8.5" cy="15.5" r="1"/><circle cx="12" cy="12" r="1"/></svg>Simulator</button>
       <button type="button" data-view="slate"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 14h4M7 17h7"/></svg>Slate &amp; Edges</button>
-      <button type="button" data-view="trap"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1"/></svg>Trap Radar</button>
+      <button type="button" data-view="trap" class="hidden" data-merged><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1"/></svg>Trap Radar</button>
       <button type="button" data-view="ue"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l7 7 4-4 7 7"/><path d="M15 16h6v-6"/></svg>UnderEdge</button>
       <span class="nav-sep" aria-hidden="true"></span>
       <button type="button" data-view="props" data-needs-props><span class="ni-em" aria-hidden="true">🎯</span>Prop Finder</button>
@@ -1380,7 +1416,8 @@ button > .ni:only-child{margin:0}
 
   <!-- ===================== SLATE ===================== -->
   <section id="view-slate" class="stack hidden">
-    <details class="card sim-drop wx-panel hidden" data-drop="wx" id="slateWx">
+    <div class="pf-sub se-sub" id="seSub" role="tablist" aria-label="Slate & Edges sections"></div>
+    <details class="card sim-drop wx-panel hidden" data-drop="wx" id="slateWx" data-sepane="wx" open>
       <summary><span class="sim-drop-t" id="slateWxT">NFL weather</span><span class="xs muted" id="slateWxS">forecast at kickoff for every outdoor game this week</span><span class="sim-chev" aria-hidden="true">▾</span></summary>
       <div class="stack sim-drop-body">
         <div class="row between" style="flex-wrap:wrap;gap:.5rem">
@@ -1390,7 +1427,7 @@ button > .ni:only-child{margin:0}
         <div id="slateWxBody"></div>
       </div>
     </details>
-    <details class="card sim-drop hidden" data-drop="sched" id="slateSched">
+    <details class="card sim-drop hidden" data-drop="sched" id="slateSched" data-sepane="sched" open>
       <summary><span class="sim-drop-t">NBA schedules &amp; rest</span><span class="xs muted">back-to-backs, 3 games in 4 nights, rest days</span><span class="sim-chev" aria-hidden="true">▾</span></summary>
       <div class="stack sim-drop-body">
         <div class="row between" style="flex-wrap:wrap;gap:.5rem">
@@ -1401,7 +1438,10 @@ button > .ni:only-child{margin:0}
         <div id="scBody"></div>
       </div>
     </details>
-    <div class="card stack">
+    <div class="card stack" data-sepane="zone" id="seZone"></div>
+    <div class="card stack" data-sepane="inj" id="seInj"></div>
+    <div class="card stack" data-sepane="moves" id="seMoves"></div>
+    <div class="card stack" data-sepane="edges">
       <div class="row between">
         <div>
           <h2 class="sm xb" id="slateTitle">Slate &amp; edges</h2>
@@ -1750,7 +1790,7 @@ button > .ni:only-child{margin:0}
   </section>
 
   <section id="view-arb" class="stack hidden"><div id="arbWrap" class="stack"></div></section>
-  <section id="view-trap" class="stack hidden"><div id="trapWrap" class="stack"></div></section>
+  <section id="view-trap" class="stack hidden"><div class="pf-sub se-sub" id="seSubTr" role="tablist" aria-label="Slate & Edges sections"></div><div id="trapWrap" class="stack"></div></section>
   <section id="view-ue" class="stack hidden"><div id="ueWrap" class="stack"></div></section>
   <section id="view-coach" class="stack hidden"><div id="coachWrap" class="stack"></div></section>
   <section id="view-alerts" class="stack hidden"><div id="alrWrap" class="stack"></div></section>
@@ -4589,7 +4629,7 @@ function setStatus(t) { $('statusText').textContent = t; }
 function renderChrome() {
   document.querySelectorAll('#sportPills button').forEach(b => b.classList.toggle('pill-on', b.dataset.sport === APP.sport || (b.dataset.sport === 'SOC' && isSoc(APP.sport))));
   $('socLeague').classList.toggle('hidden', !isSoc(APP.sport)); if (isSoc(APP.sport)) $('socLeague').value = APP.sport;
-  document.querySelectorAll('#viewNav button').forEach(b => b.classList.toggle('on', b.dataset.view === APP.view || (b.dataset.view === 'props' && Object.values(PF_MERGED).includes(APP.view))));   // Outliers is a Prop Finder sub-tab
+  document.querySelectorAll('#viewNav button').forEach(b => b.classList.toggle('on', b.dataset.view === APP.view || (b.dataset.view === 'props' && Object.values(PF_MERGED).includes(APP.view)) || (b.dataset.view === 'slate' && APP.view === 'trap')));   // Outliers is a Prop Finder sub-tab
   { const wp = $('slateWx'); if (wp) wp.classList.toggle('hidden', !['NFL', 'CFB'].includes(APP.sport)); }
   { const sp = $('slateSched'); if (sp) { sp.classList.toggle('hidden', APP.sport !== 'NBA'); if (APP.sport === 'NBA' && APP.view === 'slate' && sp.open && !SC.data && !SC.busy) openSched(); } }
   { // a page under More: light up the More button and show that page's name on it; keep the active tab in view on narrow screens
@@ -6541,17 +6581,22 @@ function slateMoveHtml(sims) {
     const a = mv.a, b = mv.b, sp = b.spread, agree = moveVsModel(ev, mv, x).filter(i => i.agree != null);
     const ok = agree.filter(i => i.agree).length, no = agree.length - ok;
     const chips = mv.items.filter(i => i.k === 'spread' || i.k === 'total').map(i => `<span class="mvb-chip">${i.k === 'spread' ? `Spread ${esc(ev.homeAbbr)} ${sg(a.spread)} → ${sg(b.spread)}` : `Total ${a.total} → ${b.total}`} · <b>${esc(i.why)}</b></span>`).join('');
-    return `<div class="mvb-card" data-open="${esc(ev.eventId)}">
+    const wNow = b.fairHome != null ? 1 - b.fairHome : null, wOpen = a.fairHome != null ? 1 - a.fairHome : null, wd = wNow != null && wOpen != null ? Math.round((wNow - wOpen) * 100) : 0;
+    return `<details class="mvb-row"><summary class="mvb-sum">
+      <span class="mvb-t"><i class="mvb-dot" style="background:${P?.a?.c || '#3b82f6'}"></i><b>${esc(ev.awayAbbr)}</b><em>@</em><i class="mvb-dot" style="background:${P?.h?.c || '#94a3b8'}"></i><b>${esc(ev.homeAbbr)}</b>${mv.big ? '<span class="mvb-hot">BIG</span>' : ''}</span>
+      <span class="mvb-c">${sp != null ? `<span>Spread <b>${esc(ev.homeAbbr)} ${sg(a.spread)} → ${sg(b.spread)}</b></span>` : ''}${b.total != null ? `<span>Total <b>${a.total ?? '—'} → ${b.total}</b></span>` : ''}${wd ? `<span>Win % <b>${wd > 0 ? esc(ev.awayAbbr) : esc(ev.homeAbbr)} +${Math.abs(wd)}</b></span>` : ''}</span>
+      <span class="mvb-v">${agree.length ? (ok >= no ? '<span class="mv-ok">✓ model</span>' : '<span class="mv-no">✗ model</span>') : ''}<em>${ago(mv.t1)}</em><span class="ib-chev" aria-hidden="true">▾</span></span></summary>
+    <div class="mvb-card" data-open="${esc(ev.eventId)}">
       <div class="mvb-top"><span><i class="mvb-dot" style="background:${P?.a?.c || '#3b82f6'}"></i><b>${esc(ev.awayAbbr)}${sp != null ? ` ${sg(-sp)}` : ''}</b></span>${mv.big ? '<span title="Big move">🔥</span>' : ''}<span><b>${esc(ev.homeAbbr)}${sp != null ? ` ${sg(sp)}` : ''}</b><i class="mvb-dot" style="background:${P?.h?.c || '#94a3b8'}"></i></span></div>
       <div class="mvb-sub"><span>${agree.length ? (ok >= no ? `<span class="mv-ok">✓ moving toward the model</span>` : `<span class="mv-no">✗ moving against the model</span>`) : 'Market moves'}</span><span>updated ${ago(mv.t1)}</span></div>
       ${bar('Win % (market, no-vig)', ev.awayAbbr, ev.homeAbbr, b.fairHome != null ? 1 - b.fairHome : null, a.fairHome != null ? 1 - a.fairHome : null, cA, cH)}
       ${bar(`Total ${b.total ?? ''} · over/under %`, 'Over', 'Under', b.fairOver, a.total === b.total ? a.fairOver : null, '#34d39955', '#38bdf855')}
       ${chips ? `<div class="mvb-chips">${chips}</div>` : ''}
-    </div>`;
+    </div></details>`;
   };
-  return `<details class="card stack" style="margin-bottom:.6rem" ${rows.some(r => r.mv.big) ? 'open' : ''}><summary class="row between"><b>Line movement · ${rows.length} game${rows.length === 1 ? '' : 's'}</b><span class="xs muted">where the market moved since open</span></summary>
-    <div class="mvb-grid">${rows.slice(0, 14).map(card).join('')}</div>
-    <div class="xs muted">Bars = the books' own no-vig % now; the white tick = where it opened, "moved x pts" = how far and toward whom. 🔥 = spread 1+ pt, total 1.5+ or a 5-point win-% swing. These are line moves, not bets % / money % (those need a paid feed). The model never uses them.</div></details>`;
+  return `<div class="stack"><div class="row between"><b>Line movement · ${rows.length} game${rows.length === 1 ? '' : 's'}</b><span class="xs muted">since open · tap a game for the bars</span></div>
+    <div class="mvb-rows">${rows.slice(0, 14).map(card).join('')}</div>
+    <div class="xs muted">Bars = the books' own no-vig % now; the white tick = where it opened, "moved x pts" = how far and toward whom. 🔥 = spread 1+ pt, total 1.5+ or a 5-point win-% swing. These are line moves, not bets % / money % (those need a paid feed). The model never uses them.</div></div>`;
 }
 // 🩹 Who benefits (Slate & Edges, NBA; owner, Dec 6 2026: "where it shows players who are out … a cleaner method to show
 // who directly benefits"). For each team tonight: Out (regulars who've been playing, so their absence is NEW) vs
@@ -6624,7 +6669,11 @@ function ibHtml(sims) {
   if (!blocks.length) return '';
   const fmt = (x, k) => k === 'min' ? x.toFixed(1) : x.toFixed(1), bar = r => { const n = Math.min(5, Math.max(1, Math.round(Math.abs(r) / 0.1))); return `<span class="ibx-bar ${r > 0 ? 'up' : 'dn'}">${'<i></i>'.repeat(n)}${'<i class="o"></i>'.repeat(5 - n)}</span>`; };
   const chg = x => x.k === 'min' ? `${x.d > 0 ? '+' : ''}${x.d.toFixed(1)} min` : `${x.d > 0 ? '+' : ''}${Math.round(x.d * 100)}%`;
-  const team = ({ ev, T }) => `<div class="ib-team">
+  const team = ({ ev, T }) => { const lk = T.rows.find(x => x.look);
+    return `<details class="ib-team ib-slim"><summary class="ib-sum">${T.logo ? `<img src="${esc(T.logo)}" alt="" loading="lazy" onerror="this.remove()">` : ''}<b>${esc(T.abbr)}</b>
+      <span class="ib-so">${T.out.length ? `<span class="ib-tag out">Out</span>${T.out.map(o => esc(o.r.playerName)).join(', ')}` : `<span class="ib-tag pin">Priced in</span>${T.priced.map(o => esc(o.r.playerName)).join(', ')}`}</span>
+      ${lk ? `<span class="ib-sl ${lk.look.up ? 'up' : 'dn'}">${esc(lk.m.playerName)} · ${lk.look.up ? '▲ Over' : '▼ Under'} ${lk.look.lab}</span>` : T.rows.length ? `<span class="ib-sl">${T.rows.length} teammate${T.rows.length === 1 ? '' : 's'} move</span>` : ''}
+      <span class="ib-chev" aria-hidden="true">▾</span></summary>
     <div class="ib-th">${T.logo ? `<img src="${esc(T.logo)}" alt="" loading="lazy" onerror="this.remove()">` : ''}<b>${esc(T.abbr)}</b><span class="xs muted">${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)} · ${new Date(ev.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>
     <div class="ib-chips">${T.out.length ? `<span class="ib-tag out">Out</span><span>${T.out.map(o => esc(o.r.playerName)).join(', ')}</span>` : ''}
       ${T.priced.length ? `<span class="ib-tag pin" title="Out most of the season: the ratings and his teammates' recent numbers already reflect it">Priced in</span><span class="muted">${T.priced.map(o => esc(o.r.playerName)).join(', ')}</span>` : ''}</div>
@@ -6636,16 +6685,40 @@ function ibHtml(sims) {
       <div class="ib-k">Look at</div>
       ${x.look ? `<span class="ib-look ${x.look.up ? 'up' : 'dn'}">${x.look.up ? '▲ Over' : '▼ Under'} ${x.look.lab}</span><div class="xs muted">${esc(x.top[0].lab)} · ${esc(x.look.why)}</div>` : '<div class="muted">—</div>'}
     </div>`).join('')}</div>` : T.out.length ? '<div class="xs muted">No teammate\'s numbers moved much without them this season (or not enough games yet).</div>' : ''}
-  </div>`;
-  return `<details class="ib-card" open><summary><b>Injuries · who benefits</b><span class="xs muted">${blocks.length} team${blocks.length === 1 ? '' : 's'} with players out · per-36 this season with vs without them</span></summary>
-    <div class="ib-grid">${blocks.map(team).join('')}</div>
-    <div class="xs muted" style="margin-top:.4rem">"Look at" only shows when the model's own % (or projection) agrees with the split. Splits are this season only; small samples are tagged.</div></details>`;
+  </details>`; };
+  return `<div class="ib-card"><div class="row between"><b>Injuries · who benefits</b><span class="xs muted">${blocks.length} team${blocks.length === 1 ? '' : 's'} with players out · tap a team for the splits</span></div>
+    <div class="ib-rows">${blocks.map(team).join('')}</div>
+    <div class="xs muted" style="margin-top:.4rem">"Look at" only shows when the model's own % (or projection) agrees with the split. Splits are this season only; small samples are tagged.</div></div>`;
+}
+// 🗂️ Slate & Edges sub-tabs (owner, Dec 8 2026: "Trap Radar can be placed within the slate and edges … very scroll heavy … make it
+// more compact"): Edges · Totals zone · Traps · Injuries · Line moves · Schedule & rest (NBA) · Weather (NFL/CFB). One section
+// at a time (`STORE.se.sub`); Traps opens the Trap Radar page under a copy of this strip, like Prop Finder's Outliers.
+const SE = { n: {} };
+const SE_TABS = [['edges', 'Edges'], ['zone', 'Totals zone'], ['traps', 'Traps'], ['inj', 'Injuries'], ['moves', 'Line moves'], ['sched', 'Schedule & rest'], ['wx', 'Weather']];
+function seTabs() { return SE_TABS.filter(([k]) => !(k === 'sched' && APP.sport !== 'NBA') && !(k === 'wx' && !['NFL', 'CFB'].includes(APP.sport)) && !(k === 'inj' && APP.sport !== 'NBA')); }
+function seSub() { const t = seTabs().map(x => x[0]), k = (STORE.se || {}).sub; return t.includes(k) && k !== 'traps' ? k : 'edges'; }
+function seStrip(on) {
+  return seTabs().map(([k, l]) => { const n = SE.n[k]; return `<button type="button" role="tab" data-sesub="${k}" class="${k === on ? 'on' : ''}" aria-selected="${k === on}">${l}${n ? `<b class="se-ct">${n}</b>` : ''}</button>`; }).join('');
+}
+function sePaint() {
+  const on = APP.view === 'trap' ? 'traps' : seSub();
+  if ($('seSub')) $('seSub').innerHTML = seStrip(on);
+  if ($('seSubTr')) $('seSubTr').innerHTML = seStrip('traps');
+  document.querySelectorAll('#view-slate [data-sepane]').forEach(p => p.classList.toggle('se-off', p.dataset.sepane !== on));
+  if (on === 'sched' && APP.sport === 'NBA' && !SC.data && !SC.busy) openSched();
+}
+function seClick(e) {
+  const b = e.target.closest('[data-sesub]'); if (!b) return;
+  const k = b.dataset.sesub;
+  if (k === 'traps') { if (APP.view !== 'trap') document.querySelector('#viewNav [data-view="trap"]').click(); return; }
+  STORE.se = { ...(STORE.se || {}), sub: k }; save();
+  if (APP.view !== 'slate') document.querySelector('#viewNav [data-view="slate"]').click(); else sePaint();
 }
 function renderSlate() {
   const etDay = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'America/New_York' });
   let evs = eventsForSport();   // the game search lives in the strip that's hidden on this page, so it doesn't filter here
   { const up = evs.filter(e => e.state !== 'post').sort((a, b) => new Date(a.start) - new Date(b.start)); const d0 = up.length ? etDay(up[0].start) : null; if (d0) evs = evs.filter(e => etDay(e.start) === d0); }
-  if (!evs.length) { $('slateTitle').textContent = `${APP.sport === 'CBB' ? 'NCAAB' : APP.sport} Slate`; $('slateBody').innerHTML = '<div class="se-empty">No games on the slate right now.</div>'; return; }
+  if (!evs.length) { $('slateTitle').textContent = `${APP.sport === 'CBB' ? 'NCAAB' : APP.sport} Slate`; $('slateBody').innerHTML = '<div class="se-empty">No games on the slate right now.</div>'; SE.n = {}; sePaint(); return; }
   const picks = [];
   const games = evs.map(ev => {
     const key = `${ev.sport}:${ev.eventId}`;
@@ -6675,7 +6748,13 @@ function renderSlate() {
   const slateSims = evs.map(ev => APP.simCache.get(`${ev.sport}:${ev.eventId}`)).filter(Boolean);
   if (['NFL', 'CFB'].includes(APP.sport) && !WX.busy) wxRefresh();
   renderWxPanel();
-  $('slateBody').innerHTML = zoneHtml + ibHtml(slateSims) + slateMoveHtml(slateSims) + (!edges.length
+  const inj = ibHtml(slateSims), mv = slateMoveHtml(slateSims);
+  $('seZone').innerHTML = zoneHtml;
+  $('seInj').innerHTML = inj || '<div class="se-empty">No new injuries on today\'s slate.<div class="xs muted">' + (APP.sport === 'NBA' ? 'Teams with a regular out show here, with the teammates whose numbers move without him.' : 'Injury splits are NBA only for now.') + '</div></div>';
+  $('seMoves').innerHTML = mv || '<div class="se-empty">No saved line moves yet.<div class="xs muted">Moves show once the books have posted and the lines have been saved a couple of times.</div></div>';
+  SE.n = { edges: edges.length, zone: Z.length, inj: (inj.match(/class="ib-team/g) || []).length, moves: (mv.match(/class="mvb-row"/g) || []).length };
+  sePaint();
+  $('slateBody').innerHTML = (!edges.length
     ? `<div class="se-empty">No edges on this slate yet.<div class="xs muted">Edges on the moneyline, spread and total show up once the books post the day's lines. Player props are in Prop Finder.</div></div>`
     : `<div class="se-sum xs muted"><b>${edges.length}</b> game-line edges in <b>${withEdge.size}</b> of ${games.length} games${none.length ? ` · no edge: ${none.map(g => esc(`${g.ev.awayAbbr} @ ${g.ev.homeAbbr}`)).join(', ')}` : ''}</div>
       <div class="sort-chips"><span class="xs muted">Sort</span>${[['ev', 'EV'], ['model', 'Model %'], ['edge', 'Edge'], ['price', 'Price'], ['time', 'Start']].map(([k, l]) => sortHd('slate', k, l, 'button', `Sort by ${l}`)).join('')}</div>
@@ -9974,6 +10053,7 @@ function ueInit() {
 }
 
 function openTrap() {
+  try { sePaint(); } catch {}
   if (!TRAP.wired) {
     TRAP.wired = true;
     $('trapWrap').addEventListener('click', e => {
@@ -16858,6 +16938,7 @@ function bind() {
     honWeekly(); renderReport(); refreshAllSims?.(); });
   $('pfMoreBtn').addEventListener('click', () => { const m = $('pfMore'), open = m.classList.toggle('hidden') === false; $('pfMoreBtn').setAttribute('aria-expanded', String(open)); });
   $('syncMini').addEventListener('click', () => $('syncBtn').click());
+  $('seSub').addEventListener('click', seClick); $('seSubTr').addEventListener('click', seClick);
   if (innerWidth > 700) $('olSet').open = true;   // phones start folded (owner, Dec 4 2026: more compact)
   $('pfStrongUnder').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), strongUnder: e.target.checked }; save(); renderPropFinder(); });
   // 🔥 Outliers / 🧪 Player Lab = their own pages (`PF_MERGED`), shown under a copy of Prop Finder's sub-tab strip with
