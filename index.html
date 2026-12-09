@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="tp">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -1234,11 +1234,19 @@ button > .ni:only-child{margin:0}
 }
 
 
+
+/* ⚡ Speed (owner, Dec 9 2026: "sluggish since the new UI"): the browser skips layout + paint for list items that are off screen
+   (a full NBA slate is 400+ Prop Finder cards; before, every card was laid out on each tab open / redraw). Visual result unchanged. */
+.pf-row, .ol-tr:not(.ol-th), .se-row:not(.se-hd), .lb-card, .st-card, .mvb-row, .ib-slim { content-visibility: auto; contain-intrinsic-size: auto 120px; }
+.pf-row { contain-intrinsic-size: auto 132px; } .ol-tr:not(.ol-th), .se-row:not(.se-hd), .mvb-row, .ib-slim { contain-intrinsic-size: auto 64px; } .lb-card, .st-card { contain-intrinsic-size: auto 420px; }
+.pf-loadmore { text-align:center; color:var(--muted); font-size:var(--fs-5); padding:.9rem 0 1.2rem; }
+.pf-more-b { margin-left:.4rem; background:transparent; border:1px solid var(--line-2); color:var(--text); border-radius:var(--r-ctl); padding:.3rem .8rem; font:inherit; cursor:pointer; }
+body.tp .navwrap { background:rgba(8,24,44,.97) !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important; }
 /* 📋 TACTICAL PLAYBOOK theme (owner, Dec 8 2026: picked "Concept 1: Tactical Playbook" from his mockups): blueprint navy, chalk grid,
    thin light-blue outlines, square corners, monospace bracket labels, a faint play diagram behind the page. Visual only. */
 body.tp { --bg:#08182c; --panel:rgba(10,30,56,.82); --panel-2:#0a1d35; --line:rgba(140,195,255,.22); --line-2:rgba(140,195,255,.38);
   --text:#e6f1ff; --muted:#8fb0d6; --sky:#8fd0ff; --r-card:4px; --r-ctl:3px; }
-html:has(body.tp), body.tp { background:#08182c !important; }
+html.tp, body.tp { background:#08182c !important; }
 body.tp::before { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none; transform:translateZ(0);
   background:
   url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20900%20600%22%20fill%3D%22none%22%20stroke%3D%22%239ccbff%22%20stroke-opacity%3D%22.10%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%20%3Crect%20x%3D%2240%22%20y%3D%2240%22%20width%3D%22820%22%20height%3D%22520%22%20rx%3D%226%22/%3E%3Cline%20x1%3D%22450%22%20y1%3D%2240%22%20x2%3D%22450%22%20y2%3D%22560%22/%3E%3Ccircle%20cx%3D%22450%22%20cy%3D%22300%22%20r%3D%2270%22/%3E%20%3Crect%20x%3D%2240%22%20y%3D%22190%22%20width%3D%22110%22%20height%3D%22220%22/%3E%3Crect%20x%3D%22750%22%20y%3D%22190%22%20width%3D%22110%22%20height%3D%22220%22/%3E%20%3Cg%20stroke-width%3D%223%22%3E%3Ccircle%20cx%3D%22330%22%20cy%3D%22230%22%20r%3D%2212%22/%3E%3Ccircle%20cx%3D%22330%22%20cy%3D%22300%22%20r%3D%2212%22/%3E%3Ccircle%20cx%3D%22330%22%20cy%3D%22370%22%20r%3D%2212%22/%3E%3Ccircle%20cx%3D%22270%22%20cy%3D%22300%22%20r%3D%2212%22/%3E%3Ccircle%20cx%3D%22380%22%20cy%3D%22160%22%20r%3D%2212%22/%3E%20%3Cpath%20d%3D%22M548%20218l20%2020M568%20218l-20%2020M598%20288l20%2020M618%20288l-20%2020M548%20358l20%2020M568%20358l-20%2020M640%20160l20%2020M660%20160l-20%2020%22/%3E%3C/g%3E%20%3Cpath%20d%3D%22M342%20225%20C420%20190%20470%20140%20560%20120%22%20stroke-dasharray%3D%2210%209%22/%3E%3Cpath%20d%3D%22M552%20112l10%208-12%204%22/%3E%20%3Cpath%20d%3D%22M342%20370%20C400%20420%20480%20450%20600%20440%22%20/%3E%3Cpath%20d%3D%22M592%20432l10%208-12%204%22/%3E%20%3Cpath%20d%3D%22M282%20300%20C330%20260%20360%20300%20420%20300%20L520%20300%22/%3E%3Cpath%20d%3D%22M512%20292l10%208-10%208%22/%3E%20%3Cpath%20d%3D%22M392%20165%20C470%20170%20520%20220%20540%20260%22%20stroke-dasharray%3D%224%208%22/%3E%20%3C/svg%3E") no-repeat right -40px bottom -30px/min(900px,90vw) auto,
@@ -1247,7 +1255,7 @@ body.tp::before { content:""; position:fixed; inset:0; z-index:-1; pointer-event
   linear-gradient(rgba(140,195,255,.045) 1px,transparent 1px) 0 0/24px 24px,
   linear-gradient(90deg,rgba(140,195,255,.045) 1px,transparent 1px) 0 0/24px 24px,
   radial-gradient(1100px 700px at 50% -10%,#123257,transparent 70%); }
-body.tp header { background:rgba(8,24,44,.86) !important; border-bottom:1px solid var(--line-2) !important; }
+body.tp header { background:rgba(8,24,44,.97) !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important; border-bottom:1px solid var(--line-2) !important; }
 body.tp .brand { font-family:var(--mono); text-transform:uppercase; letter-spacing:.06em; font-size:1rem; }
 body.tp .brand .gold { color:#8fd0ff; -webkit-text-fill-color:#8fd0ff; background:none; }
 body.tp .brand::after { content:" // WAR ROOM"; font-weight:600; color:var(--muted); font-size:.72em; letter-spacing:.12em; }
@@ -1257,7 +1265,7 @@ body.tp h2::before, body.tp h3::before { content:"[ "; color:var(--sky); } body.
 body.tp #sportPills button, body.tp #viewNav button, body.tp :is(.pf-sub[role="tablist"], .pf-sub-ol) button, body.tp .se-sub button, body.tp .btn, body.tp button.soft, body.tp select, body.tp input { border-radius:var(--r-ctl) !important; }
 body.tp #sportPills button { font-family:var(--mono); letter-spacing:.06em; background:transparent !important; border:1px solid var(--line-2) !important; color:var(--muted) !important; box-shadow:none !important; }
 body.tp #sportPills button.on, body.tp #sportPills button[aria-pressed="true"] { background:rgba(143,208,255,.14) !important; color:#fff !important; border-color:#8fd0ff !important; }
-body.tp #viewNav { background:rgba(8,24,44,.9) !important; border-bottom:1px solid var(--line) !important; }
+body.tp #viewNav { background:rgba(8,24,44,.97) !important; border-bottom:1px solid var(--line) !important; }
 body.tp #viewNav button { font-family:var(--mono); text-transform:uppercase; letter-spacing:.06em; font-size:.74rem; }
 body.tp #viewNav button.on { background:transparent !important; color:#fff !important; border:1px solid #8fd0ff !important; box-shadow:inset 0 -2px 0 #8fd0ff !important; }
 body.tp :is(.pf-sub[role="tablist"], .pf-sub-ol), body.tp .se-sub { background:transparent !important; border:1px solid var(--line) !important; border-radius:var(--r-card) !important; }
@@ -7037,6 +7045,22 @@ function pfSubPaint() {
 }
 // Prop Finder redraws (lines arriving, lineup checks, the 1-min price watch) used to rebuild the whole list every time:
 // the page jumped, photos flashed and a card under your finger could move. `pfPaint` skips a redraw that changes nothing,
+// ⚡ Progressive Prop Finder list (owner, Dec 9 2026: "sluggish"): a full slate is 400+ cards (~36 elements each), so only the
+// first PF_STEP are built; a sentinel at the bottom adds PF_MORE more when it scrolls into view. Resets when the filters change.
+const PF_STEP = 60, PF_MORE = 80, PFL = { n: PF_STEP, sig: '', io: null };
+function pfLimit(rows, sig) {
+  if (sig !== PFL.sig) { PFL.sig = sig; PFL.n = PF_STEP; }
+  return rows.length > PFL.n ? rows.slice(0, PFL.n) : rows;
+}
+function pfMoreHtml(total) { return total > PFL.n ? `<div class="pf-loadmore" data-pfmore>Showing ${PFL.n} of ${total} · <button type="button" class="pf-more-b">Show more</button></div>` : ''; }
+function pfMoreWatch() {
+  const el = $('pfBody')?.querySelector('[data-pfmore]'); if (!el) return;
+  PFL.io?.disconnect();
+  if (!('IntersectionObserver' in window)) return;
+  PFL.io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { PFL.io.disconnect(); pfShowMore(); } }, { rootMargin: '900px 0px' });
+  PFL.io.observe(el);
+}
+function pfShowMore() { PFL.n += PF_MORE; PFP.html = ''; renderPropFinder(true); }
 // waits while you're scrolling / touching / typing in the list, and keeps the card at the top of the screen in place.
 const PFP = { html: '', touch: 0, timer: null };
 function pfBusy() { const a = document.activeElement; return Date.now() - PFP.touch < 1500 || (a && $('pfBody').contains(a) && /INPUT|SELECT|TEXTAREA/.test(a.tagName)); }
@@ -7048,10 +7072,11 @@ function pfPaint(html, now = false) {
   let anc = null, top = 0;
   for (const el of body.querySelectorAll('[data-pfrow],.st-card,.lb-card,.pf-gh')) { const r = el.getBoundingClientRect(); if (r.bottom > 60) { anc = el; top = r.top; break; } }
   const key = anc && (anc.dataset.pfrow ? `[data-pfrow="${CSS.escape(anc.dataset.pfrow)}"]` : null);
-  PFP.html = html; body.innerHTML = html;
+  PFP.html = html; body.innerHTML = html; pfMoreWatch();
   if (key) { const n = body.querySelector(key); if (n) { const d = n.getBoundingClientRect().top - top; if (Math.abs(d) > 1) window.scrollBy(0, d); } }
 }
 ['touchstart', 'wheel', 'pointerdown', 'keydown'].forEach(t => window.addEventListener(t, () => { PFP.touch = Date.now(); }, { passive: true, capture: true }));
+document.addEventListener('click', e => { if (e.target.closest('.pf-more-b')) pfShowMore(); });
 window.addEventListener('scroll', () => { PFP.touch = Date.now(); }, { passive: true });
 // 🕒 when Prop Finder's projections were last run and when the injury report was last checked
 // (owner, Dec 6 2026). Run time = the OLDEST of tonight's pre-game sims, so every card is at least that fresh.
@@ -7139,10 +7164,11 @@ function renderPropFinder(now = true) {
   const priced = rows.filter(r => propEval(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = propEval(r); return pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k === 'strong'; }).length;
   $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> best in game</span>` + pfqNote(all) + pfRunHtml() : '';
   if (strongTab && all.length) { pfPaint(lbView ? slBoard(preStrong, sPct) : pfStrongCards(rows, markets, sGap), now); return; }
-  if (STORE.pf.sub === 'earlier') { pfPaint(eaHtml(rows), now); return; }
+  const pfSig = [STORE.pf.sub, q, mk.value, gm.value, $('pfSort')?.value, STORE.pf.view, STORE.pf.side, STORE.pf.best, STORE.pf.top10, APP.sport].join('|'), lim = pfLimit(rows, pfSig);
+  if (STORE.pf.sub === 'earlier') { pfPaint(eaHtml(lim) + pfMoreHtml(rows.length), now); return; }
   if (STORE.pf.sub === 'stacked' && all.length) { pfPaint(stHtml(all.filter(r => (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)))), now); return; }
   if (STORE.pf.sub === 'pieces' && all.length) { pfPaint(ppHtml(new Set(all.filter(r => (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q))).map(r => r.id))), now); return; }
-  pfPaint(!all.length ? `<div class="pf-empty">${APP.loading || !eventsForSport().length ? '<span class="pf-spin"></span> Loading tonight\'s slate…' : 'No games with loaded rosters yet. They fill in by themselves as the rosters load.'}</div>` : view === 'table' ? propTable(rows.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(rows.filter(r => r.binary), true)}` : '') : t10 ? propCardsByStat(rows, markets) : propCards(rows), now);
+  pfPaint(!all.length ? `<div class="pf-empty">${APP.loading || !eventsForSport().length ? '<span class="pf-spin"></span> Loading tonight\'s slate…' : 'No games with loaded rosters yet. They fill in by themselves as the rosters load.'}</div>` : view === 'table' ? propTable(lim.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(lim.filter(r => r.binary), true)}` : '') + pfMoreHtml(rows.length) : t10 ? propCardsByStat(rows, markets) : propCards(lim) + pfMoreHtml(rows.length), now);
 }
 /* =====================================================================
    🧩 PARLAY BUILDER (Prop Finder sub-tab, Nov 2026)
