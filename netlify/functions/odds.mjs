@@ -3,7 +3,7 @@ import { requirePro } from './_access.mjs';
 // Opt-in shared cache: a request that adds `_c=<seconds>` is answered from Netlify Blobs when an identical request
 // (same path + params) was fetched within that many seconds, by any device. Only the Prop Outliers section and its
 // moneyline tool send `_c`; every other caller behaves exactly as before (no `_c` → always a live call).
-import { sameSite, json, logUsage } from './_shared.mjs';
+import { sameSite, json, logUsage, savePlines } from './_shared.mjs';
 const MAX_TTL = 7200;   // never serve odds older than 2 hours from the shared cache (NBA props reload every 2 h, owner Nov 2026)
 const PAID_PER_HOUR = +(process.env.ODDS_PAID_PER_HOUR || 150);
 async function underLimit(req) {
@@ -34,6 +34,14 @@ export default async (req) => {
     const r = await fetch(`https://api.the-odds-api.com/v4/sports/?all=true&apiKey=${key}`);
     return new Response(await r.text(), { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   }
+  if (path === 'plines') {                          // today's saved pre-game props boards for a sport (free: no Odds API call)
+    const sk = (url.searchParams.get('sport') || '').replace(/[^a-z0-9_]/gi, ''), day = url.searchParams.get('day') || '';
+    if (!sk || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return json({ error: 'sport + day' }, 400);
+    const st = globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({ name: 'apexquant', consistency: 'strong' }), out = {};
+    try { const { blobs } = await st.list({ prefix: `plines/${day}/` });
+      for (const b of (blobs || []).slice(0, 40)) { const v = await st.get(b.key, { type: 'json' }).catch(() => null); if (v?.sk === sk && v.data) out[v.data.id] = v; } } catch {}
+    return json(out);
+  }
   if (!/^[a-z0-9_]+(\/events(\/[a-z0-9]+\/odds)?|\/odds)?$/i.test(path)) return json({ error: 'bad path' }, 400);
   const qs = new URLSearchParams(url.search); qs.delete('apiKey');
   const src = (qs.get('_s') || 'app').replace(/[^a-z0-9_-]/gi, '').slice(0, 20) || 'app'; qs.delete('_s');
@@ -57,6 +65,9 @@ export default async (req) => {
   const body = await r.text(), rem = r.headers.get('x-requests-remaining') || '';
   if (st && ck && r.ok) { try { await st.setJSON(ck, { t: Date.now(), body, rem }); } catch {} }
   if (r.ok) await logUsage(path, r.headers.get('x-requests-last'), src);
+  if (r.ok && /\/events\/[a-z0-9]+\/odds$/i.test(path) && body.includes('"player_')) {   // keep the day's pre-game player lines (0 credits)
+    try { const pst = st || globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({ name: 'apexquant', consistency: 'strong' }); await savePlines(pst, path.split('/')[0], JSON.parse(body), src); } catch {}
+  }
   return new Response(body, { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-cache': ttl ? 'MISS' : 'OFF', 'x-requests-remaining': rem } });
 };
 export const config = { path: '/api/odds/*' };

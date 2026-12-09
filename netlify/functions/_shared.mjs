@@ -5,6 +5,29 @@ export const PROP_MARKETS = {
   NBA: 'player_points,player_rebounds,player_assists,player_threes,player_points_rebounds_assists',
   NFL: 'player_pass_yds,player_rush_yds,player_reception_yds,player_receptions,player_anytime_td'
 };
+// 🧊 Pre-game player lines of the day (owner, Dec 8 2026: "searchable no matter what as long as it doesn't go past the same day"):
+// every per-game props board that passes through the server before tip (the proxy's paid pulls and the background backstop)
+// is kept, alternates stripped, at `plines/<Eastern day of the game>/<odds event id>`. A device opened after tip reads it
+// (/api/odds/plines) to show each started game's pre-game lines. 0 extra credits for the proxy copies.
+export const PROP_BACKSTOP = {   // background pull ~1 h before tip when nobody loaded the game's props in the last 3 h (1 credit per market)
+  NBA: 'player_points,player_rebounds,player_assists,player_threes,player_points_rebounds_assists,player_points_rebounds,player_points_assists,player_rebounds_assists',
+  NFL: 'player_pass_yds,player_pass_tds,player_pass_completions,player_pass_attempts,player_rush_yds,player_rush_attempts,player_receptions,player_reception_yds,player_rush_reception_yds,player_anytime_td'
+};
+export const etDayOf = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(t));
+export async function savePlines(st, sk, data, src) {
+  try {
+    const ct = Date.parse(data?.commence_time); if (!data?.id || !(ct > Date.now()) || !Array.isArray(data.bookmakers)) return false;
+    const bookmakers = data.bookmakers.map(b => ({ key: b.key, title: b.title, markets: (b.markets || []).filter(m => /^player_/.test(m.key) && !/_alternate$/.test(m.key))
+      .map(m => ({ key: m.key, outcomes: (m.outcomes || []).map(o => ({ name: o.name, description: o.description, point: o.point, price: o.price })) })) })).filter(b => b.markets.length);
+    if (!bookmakers.length) return false;
+    const k = `plines/${etDayOf(ct)}/${data.id}`, old = await getJSON(st, k, null);
+    // keep markets the old copy had and the new one lacks (books pull rows as tip nears)
+    if (old?.data?.bookmakers) for (const ob of old.data.bookmakers) { let nb = bookmakers.find(b => b.key === ob.key); if (!nb) { bookmakers.push(ob); continue; }
+      for (const om of ob.markets) if (!nb.markets.some(m => m.key === om.key)) nb.markets.push(om); }
+    await st.setJSON(k, { t: Date.now(), sk, src: src || '', data: { id: data.id, sport_key: sk, commence_time: data.commence_time, home_team: data.home_team, away_team: data.away_team, bookmakers } });
+    return true;
+  } catch { return false; }
+}
 // Storage: Netlify Blobs in production; tests inject globalThis.__AQ_STORE__.
 export async function store() {
   if (globalThis.__AQ_STORE__) return globalThis.__AQ_STORE__;

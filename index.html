@@ -6884,6 +6884,37 @@ function stHtml(rows) {
       <footer>avg model <b>${pct(o.avg, 0)}</b> on the over</footer></section>`; }).join('')}</div>`;
 }
 
+// 🧊 Started games' pre-game lines from the server (owner, Dec 8 2026: "searchable no matter what as long as it doesn't go past
+// the same day"): the odds proxy keeps every pre-game props board of the day (`plines/<day>/<event>`, plus a background backstop
+// ~1 h before tip), so a device opened after tip fills any missing line of today's started games from it. Free (no Odds API call).
+const PLN = { at: {}, busy: false };
+function plNeed() {
+  const now = Date.now(), today = scDay(now);
+  return [...APP.simCache.values()].filter(s => s.ev?.sport === APP.sport && OL_SPORTS[APP.sport] && s.players?.length && scDay(s.ev.start) === today &&
+    (s.ev.state !== 'pre' || Date.parse(s.ev.start) <= now) && s.players.some(r => r.binary ? STORE.tdBook[r.id] == null : STORE.propBook[r.id]?.line == null));
+}
+async function plEnsure() {
+  const sims = plNeed(), sp = APP.sport, day = scDay(Date.now()), k = `${sp}:${day}`;
+  if (!sims.length || PLN.busy || Date.now() - (PLN.at[k] || 0) < 5 * 60e3) return;
+  PLN.busy = true; PLN.at[k] = Date.now(); let n = 0;
+  try {
+    const j = await serverJSON(`/api/odds/plines?sport=${OL_SPORTS[sp].key}&day=${day}`), list = Object.values(j || {}).map(v => v.data).filter(Boolean);
+    for (const sim of sims) {
+      const m = glMatch(sim.ev, list); if (!m) continue; const data = m.oe, t = j[data.id]?.t || Date.now();
+      const groups = buildGroups(data, sp), find = playerIndex(groups, sim.players.map(r => r.name));
+      for (const r of sim.players) {
+        const base = MODEL_TO_ODDS[r.market]; if (!base) continue; const g = find(r.name, base); if (!g) continue;
+        if (r.binary) { if (STORE.tdBook[r.id] != null) continue; const yes = g.quotes.filter(x => /^yes$/i.test(x.side)).sort((a, b) => payout(b.price) - payout(a.price))[0];
+          if (yes) { STORE.tdBook[r.id] = yes.price; (STORE.tdAuto ||= {})[r.id] = { book: yes.title, n: new Set(g.quotes.map(x => x.book)).size }; n++; } continue; }
+        if (STORE.propBook[r.id]?.line != null) continue;
+        const q = mainLineQuotes(g); if (!q || (!q.over && !q.under)) continue;
+        STORE.propBook[r.id] = { line: q.line, over: q.over?.price ?? null, under: q.under?.price ?? null, overBook: q.over?.title || '', underBook: q.under?.title || '', nBooks: q.nBooks, fairO: q.fairO, nFair: q.nFair, auto: true, frz: true, t };
+        n++;
+      }
+    }
+  } catch {} finally { PLN.busy = false; }
+  if (n) { save(); if (APP.view === 'props') renderPropFinder(false); }
+}
 // 🕘 Earlier today (owner, Dec 8 2026: "make the frozen lines or previous lines of the day in another tab in prop finder that we can
 // search from"): every game of today that has started, with each player's pre-game line + price (frozen at tip, shared through
 // the server), his frozen projection and the model's lean. Uses Prop Finder's search, game picker and stat chips. 0 credits.
@@ -7053,6 +7084,7 @@ function renderPropFinder(now = true) {
   if (!STORE.rc?.T || Date.now() - (STORE.rc.at || 0) > RC_TTL) rcEnsure().catch(() => {});   // user actions draw at once; background refreshes pass false
 
   pfSubPaint();
+  setTimeout(() => plEnsure().catch(() => {}), 0);   // started games: fill missing pre-game lines from the server's copy (free)
   if (STORE.pf?.sub === 'dvp') return openDvp();
   PF_HITC.clear();
   setTimeout(renderAfStatus, 0);

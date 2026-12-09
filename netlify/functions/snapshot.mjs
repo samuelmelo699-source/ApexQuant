@@ -6,7 +6,7 @@
 //  3. Optional alerts at ALERT_HOURS (Eastern, e.g. "12,17"): scans today's NBA/NFL props for
 //     prices ≥ ALERT_MIN_EV (default 8%) better than the other books, and pushes them to your
 //     phone with the free ntfy app if NTFY_TOPIC is set.                                     ≈5 credits per game per scan
-import { SPORTS, BOOKS, PROP_MARKETS, store, getJSON, odds, propOutliers } from './_shared.mjs';
+import { SPORTS, BOOKS, PROP_MARKETS, PROP_BACKSTOP, store, getJSON, odds, propOutliers, savePlines, etDayOf } from './_shared.mjs';
 export default async () => {
   const st = await store(), now = Date.now(), log = [];
   const state = await getJSON(st, 'state', {}); state.linesAt ||= {}; state.alertsDone ||= {};
@@ -32,6 +32,21 @@ export default async () => {
         await st.setJSON(k, cur.slice(-16));
         state.linesAt[sp] = now; log.push(`${sp} lines: ${list.length} games`);
       } catch (e) { log.push(`${sp} lines failed: ${e.message}`); }
+    }
+    // 1b. pre-game player lines backstop (owner, Dec 8 2026: started games' lines searchable all day, no matter what): a game
+    //     starting within 75 min whose props nobody loaded in the last 3 h gets one pull of the model's main markets
+    //     (NBA 8 / NFL 10 credits). Normally 0: any device that loads Prop Finder / Outliers saves the board for free.
+    //     Turn off with env PROP_BACKSTOP=0.
+    if (process.env.PROP_BACKSTOP !== '0') for (const sp of ['NBA', 'NFL']) {
+      try {
+        const events = (await call(`${SPORTS[sp]}/events`, {})).filter(e => { const t = Date.parse(e.commence_time); return t > now + 5 * 60e3 && t - now < 75 * 60e3; });
+        for (const e of events.slice(0, 16)) {
+          const have = await getJSON(st, `plines/${etDayOf(e.commence_time)}/${e.id}`, null);
+          if (have && now - have.t < 3 * 3600e3) continue;
+          const data = await call(`${SPORTS[sp]}/events/${e.id}/odds`, { bookmakers: BOOKS, markets: PROP_BACKSTOP[sp], oddsFormat: 'american' });
+          if (await savePlines(st, SPORTS[sp], data, 'background')) log.push(`${sp} props backstop ${e.id}`);
+        }
+      } catch (e) { log.push(`${sp} props backstop failed: ${e.message}`); }
     }
     // 2. closing prices for tracked bets
     const tracked = await getJSON(st, 'tracked', []);
