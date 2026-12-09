@@ -1233,6 +1233,16 @@ button > .ni:only-child{margin:0}
   .se-n em{display:none}
 }
 
+
+.ea-g { border:1px solid var(--line-2); border-radius:var(--r-card); background:var(--panel); margin:0 0 .7rem; overflow:hidden; }
+.ea-g header { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem .6rem; padding:.55rem .75rem; border-bottom:1px solid var(--line); }
+.ea-g header b { font-size:var(--fs-3); } .ea-sub { color:var(--muted); font-size:var(--fs-6); flex-basis:100%; }
+.ea-r { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1.5fr) auto 3rem; gap:.5rem; align-items:center; padding:.42rem .75rem; font-size:var(--fs-5); }
+.ea-r + .ea-r { border-top:1px solid var(--line); } .ea-r.nl { opacity:.55; }
+.ea-who { min-width:0; } .ea-who b { display:block; font-size:var(--fs-4); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .ea-who em { font-style:normal; color:var(--muted); font-size:var(--fs-6); }
+.ea-ln { font-family:var(--mono); } .ea-ln i { font-style:normal; color:var(--muted); font-size:var(--fs-6); } .ea-pj { font-family:var(--mono); color:var(--muted); }
+.ea-p { font-family:var(--mono); font-weight:700; text-align:right; } .ea-p.hi { color:var(--green); }
+@media (max-width:700px) { .ea-r { grid-template-columns:minmax(0,1fr) auto; } .ea-ln { grid-column:1; } .ea-pj { grid-column:2; grid-row:1; text-align:right; } .ea-p { grid-column:2; grid-row:2; } }
 /* 📋 TACTICAL PLAYBOOK theme (owner, Dec 8 2026: picked "Concept 1: Tactical Playbook" from his mockups): blueprint navy, chalk grid,
    thin light-blue outlines, square corners, monospace bracket labels, a faint play diagram behind the page. Visual only. */
 body.tp { --bg:#08182c; --panel:rgba(10,30,56,.82); --panel-2:#0a1d35; --line:rgba(140,195,255,.22); --line-2:rgba(140,195,255,.38);
@@ -1504,7 +1514,7 @@ body.tp .se-ct { background:transparent; border:1px solid rgba(74,222,128,.5); c
         </div>
         <div class="pf-actions"><button type="button" id="pfAutoBtn" class="btn-soft">↻ Refresh book lines</button><button type="button" id="csvBtn" class="btn-soft">⬇ CSV</button></div>
       </div>
-      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">Props</button><button type="button" role="tab" data-pfsub="strong">Strongest</button><button type="button" role="tab" data-pfsub="stacked">Stacked</button><button type="button" role="tab" data-pfsub="pieces">Parlay Pieces</button><button type="button" role="tab" data-pfsub="outliers">Outliers</button><button type="button" role="tab" data-pfsub="lab">Player Lab</button><button type="button" role="tab" data-pfsub="dvp">Defense vs Position</button></div>
+      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">Props</button><button type="button" role="tab" data-pfsub="strong">Strongest</button><button type="button" role="tab" data-pfsub="stacked">Stacked</button><button type="button" role="tab" data-pfsub="pieces">Parlay Pieces</button><button type="button" role="tab" data-pfsub="earlier">Earlier today</button><button type="button" role="tab" data-pfsub="outliers">Outliers</button><button type="button" role="tab" data-pfsub="lab">Player Lab</button><button type="button" role="tab" data-pfsub="dvp">Defense vs Position</button></div>
       <div id="pfStrongBar" class="pf-strongbar hidden"><span>Players the model projects well past tonight's Vegas line, every stat, all games.</span>
         <span class="seg lb-seg"><button type="button" data-lbview="board">Leaderboard</button><button type="button" data-lbview="cards">🃏 Cards</button></span>
         <label id="pfLbNL">Show <select id="pfLbN"><option value="10">top 10</option><option value="15">top 15</option></select> per stat</label>
@@ -3542,20 +3552,44 @@ function frzStep(ev, res) {
   const S = STORE.pfFrz ||= {}, k = `${ev.sport}:${ev.eventId}`, t0 = Date.parse(ev.start), now = Date.now();
   if (ev.state === 'pre' && t0 > now) {
     const r = {}; for (const p of res.players) r[p.id] = [+(+p.mean || 0).toFixed(3), +(+p.sd || 0).toFixed(3), p.prob != null ? +(+p.prob).toFixed(4) : null, p.fair ?? null];
-    S[k] = { day: scDay(ev.start), start: ev.start, at: now, r }; frzSave(); frzPost(k, S[k]); return;
+    S[k] = { day: scDay(ev.start), start: ev.start, at: now, r, b: frzBooks(res.players, S[k]?.b) }; frzSave(); frzPost(k, S[k]); return;
   }
   const a = S[k], b = FRZ.srv[k], f = a && b ? (b.at > a.at ? b : a) : a || b;
   if (!f) { frzFetch(scDay(ev.start)); return; }
+  frzBooksBack(a?.b, b?.b);   // the pre-game book lines too (owner, Dec 8 2026: started games lost their Vegas lines)
   res.players = res.players.filter(p => f.r[p.id]).map(p => { const [m, sd, pr, fair] = f.r[p.id];
     return Object.assign(p, { mean: m, sd, frozenAt: f.at }, pr != null ? { prob: pr } : {}, fair != null ? { fair } : {}); });
   res.frozenAt = f.at;
+}
+// 🧊 Pre-game book lines frozen with the projections (owner, Dec 8 2026: "I do not see the previous lines of players when the
+// game starts"). Each device keeps its own lines and the loader skips started games (books post only live lines after tip),
+// so a device opened after tip had no Vegas line for any started game. Every pre-game run now saves the game's main line +
+// prices per row (kept from the last copy when the books have pulled a row), sends them with the frozen projections, and a
+// started game fills any missing line from the frozen copy. 0 Odds API credits.
+function frzBooks(rows, prev) {
+  const b = {};
+  for (const p of rows) {
+    const bk = STORE.propBook[p.id], td = STORE.tdBook[p.id];
+    if (bk?.line != null && (bk.over || bk.under)) b[p.id] = { l: bk.line, o: bk.over ?? null, u: bk.under ?? null, ob: bk.overBook || '', ub: bk.underBook || '', f: bk.fairO ?? null, n: bk.nBooks ?? null };
+    else if (td) b[p.id] = { y: td, yb: STORE.tdAuto?.[p.id]?.book || '' };
+    else if (prev?.[p.id]) b[p.id] = prev[p.id];
+  }
+  return b;
+}
+function frzBooksBack(...copies) {
+  let n = 0;
+  for (const c of copies) for (const [id, x] of Object.entries(c || {})) {
+    if (x.l != null && STORE.propBook[id]?.line == null) { STORE.propBook[id] = { line: x.l, over: x.o, under: x.u, overBook: x.ob || '', underBook: x.ub || '', fairO: x.f, nBooks: x.n, auto: true, frz: true }; n++; }
+    else if (x.y != null && STORE.tdBook[id] == null) { STORE.tdBook[id] = x.y; (STORE.tdAuto ||= {})[id] = { book: x.yb || '', n: null }; n++; }
+  }
+  if (n) frzSave();
 }
 function frzSave() {
   clearTimeout(FRZ.t); FRZ.t = setTimeout(() => { const S = STORE.pfFrz || {}, cut = Date.now() - 2 * 864e5;
     for (const [k, v] of Object.entries(S)) if (!(Date.parse(v.start) > cut)) delete S[k]; save(); }, 4000);
 }
-function frzPost(k, f) {   // the last pre-tip copy goes to the server (within 45 min of tip, at most every 5 min per game)
-  const now = Date.now(); if (Date.parse(f.start) - now > 45 * 60e3 || now - (FRZ.sent[k] || 0) < 5 * 60e3) return; FRZ.sent[k] = now;
+function frzPost(k, f) {   // the last pre-tip copy goes to the server (within 6 h of tip every 20 min, the last 45 min every 5 min, per game)
+  const now = Date.now(); if (Date.parse(f.start) - now > (Date.parse(f.start) - now < 45 * 60e3 ? 45 : 6 * 60) * 60e3 || now - (FRZ.sent[k] || 0) < (Date.parse(f.start) - now < 45 * 60e3 ? 5 : 20) * 60e3) return; FRZ.sent[k] = now;
   fetch('/api/data/frz', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: k, ...f }) }).catch(() => {});
 }
 function frzFetch(day) {   // a started game with no copy in this browser: get the server's (once per 5 min per day)
@@ -6850,6 +6884,30 @@ function stHtml(rows) {
       <footer>avg model <b>${pct(o.avg, 0)}</b> on the over</footer></section>`; }).join('')}</div>`;
 }
 
+// 🕘 Earlier today (owner, Dec 8 2026: "make the frozen lines or previous lines of the day in another tab in prop finder that we can
+// search from"): every game of today that has started, with each player's pre-game line + price (frozen at tip, shared through
+// the server), his frozen projection and the model's lean. Uses Prop Finder's search, game picker and stat chips. 0 credits.
+function eaHtml(rows) {
+  const now = Date.now(), byG = new Map();
+  for (const r of rows) {
+    const ev = APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev; if (!ev || !(ev.state !== 'pre' || Date.parse(ev.start) <= now) || scDay(ev.start) !== scDay(now)) continue;
+    const g = byG.get(r.eventId) || { ev, rows: [] }; g.rows.push(r); byG.set(r.eventId, g);
+  }
+  if (!byG.size) return `<div class="pf-empty">No ${esc(spLabel(APP.sport))} game has started yet today. Once one tips off, its pre-game lines and projections stay here all day.</div>`;
+  const line = r => { if (r.binary) { const o = STORE.tdBook[r.id]; return o != null ? { txt: 'Yes', price: o, p: r.prob, side: 'Yes', has: true } : { has: false, p: r.prob, side: 'Yes' }; }
+    const x = propEval(r), bk = x.bk, d = Math.max(1e-9, x.p.over + x.p.under), pO = x.p.over / d, side = pO >= 0.5 ? 'O' : 'U';
+    return { has: bk?.line != null, ln: bk?.line ?? r.fair, side, p: side === 'O' ? pO : 1 - pO, price: bk ? (side === 'O' ? bk.over : bk.under) : null, book: bk ? (side === 'O' ? bk.overBook : bk.underBook) : '' }; };
+  const games = [...byG.values()].sort((a, b) => Date.parse(b.ev.start) - Date.parse(a.ev.start));
+  return games.map(({ ev, rows: rs }) => {
+    const L = rs.map(r => ({ r, l: line(r) })).sort((a, b) => (b.l.has - a.l.has) || b.l.p - a.l.p);
+    const nl = L.filter(x => x.l.has).length, st = ev.state === 'post' ? 'FINAL' : 'LIVE', fz = rs.find(r => r.frozenAt)?.frozenAt;
+    return `<section class="ea-g"><header><b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b><span class="pf-gtag ${st === 'LIVE' ? 'live' : ''}">${st === 'LIVE' ? '🔴 LIVE' : 'FINAL'}</span>
+      <span class="ea-sub">${esc(ev.statusText || '')}${fz ? ` · frozen ${new Date(fz).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''} · ${nl} of ${rs.length} with a pre-game line</span></header>
+      <div class="ea-rows">${L.map(({ r, l }) => `<div class="ea-r ${l.has ? '' : 'nl'}"><span class="ea-who"><b>${esc(r.name)}</b><em>${esc(r.team || '')} · ${esc(r.label)}</em></span>
+        <span class="ea-ln">${l.has ? (r.binary ? 'To score' : `${l.side === 'O' ? 'Over' : 'Under'} <b>${l.ln}</b>`) : '<i>no line saved</i>'}${l.price != null ? ` <i>${fmtOdds(l.price)}${l.book ? ' ' + esc(l.book) : ''}</i>` : ''}</span>
+        <span class="ea-pj">${r.binary ? '' : `proj <b>${(+r.mean).toFixed(1)}</b>`}</span><span class="ea-p ${l.p >= 0.58 ? 'hi' : ''}">${pct(l.p, 0)}</span></div>`).join('')}</div></section>`;
+  }).join('');
+}
 // 🏆 Strongest leaderboard (owner, Dec 4 2026: "players that are killing their projections today", then "have it under Prop
 // Finder → Strongest … make the UI look nice and easy"): for each key stat, the players whose projection clears tonight's
 // book main line by the most (overs, pre-game), top 10/15 (`STORE.pf.lbN`). Uses Prop Finder's own filtered rows (search,
@@ -6954,11 +7012,11 @@ function pfOpenLab(r) {
 }
 const PF_MERGED = { outliers: 'outliers', lab: 'testing' };   // Prop Finder sub-tab → the page it opens
 function pfSubPaint() {
-  const sub = ['dvp', 'strong', 'pieces', 'stacked'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props';
+  const sub = ['dvp', 'strong', 'pieces', 'stacked', 'earlier'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props';
   $('pfStrongBar').classList.toggle('hidden', sub !== 'strong');
   $('pfStackBar').classList.toggle('hidden', sub !== 'stacked');
   $('pfPiecesBar').classList.toggle('hidden', sub !== 'pieces');
-  for (const id of ['pfBestOnly', 'pfTop10']) $(id)?.closest('label')?.classList.toggle('hidden', sub === 'strong' || sub === 'pieces' || sub === 'stacked');   // not used on the Strongest tab
+  for (const id of ['pfBestOnly', 'pfTop10']) $(id)?.closest('label')?.classList.toggle('hidden', sub === 'strong' || sub === 'pieces' || sub === 'stacked' || sub === 'earlier');   // not used on the Strongest tab
   document.querySelectorAll('#view-props [data-pfsub]').forEach(b => { b.classList.toggle('on', b.dataset.pfsub === sub); b.setAttribute('aria-selected', String(b.dataset.pfsub === sub)); });
   $('dvpWrap').classList.toggle('hidden', sub !== 'dvp'); document.querySelector('.pf-main').classList.toggle('hidden', sub === 'dvp');
 }
@@ -7065,6 +7123,7 @@ function renderPropFinder(now = true) {
   const priced = rows.filter(r => propEval(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = propEval(r); return pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k === 'strong'; }).length;
   $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> best in game</span>` + pfqNote(all) + pfRunHtml() : '';
   if (strongTab && all.length) { pfPaint(lbView ? slBoard(preStrong, sPct) : pfStrongCards(rows, markets, sGap), now); return; }
+  if (STORE.pf.sub === 'earlier') { pfPaint(eaHtml(all.filter(r => (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)))), now); return; }
   if (STORE.pf.sub === 'stacked' && all.length) { pfPaint(stHtml(all.filter(r => (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)))), now); return; }
   if (STORE.pf.sub === 'pieces' && all.length) { pfPaint(ppHtml(new Set(all.filter(r => (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q))).map(r => r.id))), now); return; }
   pfPaint(!all.length ? `<div class="pf-empty">${APP.loading || !eventsForSport().length ? '<span class="pf-spin"></span> Loading tonight\'s slate…' : 'No games with loaded rosters yet. They fill in by themselves as the rosters load.'}</div>` : view === 'table' ? propTable(rows.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(rows.filter(r => r.binary), true)}` : '') : t10 ? propCardsByStat(rows, markets) : propCards(rows), now);
@@ -16633,7 +16692,7 @@ async function autoFillLines(sport, force = false, only = null) {
   // `only` = one game is open (Simulator): fetch just that game's props, not the whole slate
   // automatic loads only cover games starting soon (NHL within 12 h, NFL within 48 h; NBA the whole slate); Refresh book lines / an open game loads any game
   const soonMs = sport === 'NBA' ? Infinity : (sport === 'NFL' ? 48 : 12) * 3600e3;   // NBA: whole slate, as before
-  const sims = [...APP.simCache.values()].filter(x => x.ev.sport === sport && (!only || x.ev.eventId === only) && x.gate.players && x.players.length && x.ev.state === 'pre' &&
+  const sims = [...APP.simCache.values()].filter(x => x.ev.sport === sport && (!only || x.ev.eventId === only) && x.gate.players && x.players.length && x.ev.state === 'pre' && Date.parse(x.ev.start) > now &&
     (force || only || new Date(x.ev.start).getTime() - now < soonMs) && (only || pfDayOK(x.ev)) &&
     (force || !AF.evAt[`${sport}:${x.ev.eventId}`] || now - AF.evAt[`${sport}:${x.ev.eventId}`] > propTtlMin(sport, Date.parse(x.ev.start)) * 60e3));
   if (!sims.length) return 0;
@@ -16669,6 +16728,7 @@ async function autoFillLines(sport, force = false, only = null) {
         for (const r of sim.players) if (!STORE.tdBook[r.id] && !STORE.propBook[r.id]) AF.miss[r.id] = 'books haven\'t posted player props for this game yet (usually up by the afternoon) · retries every ' + ttlMin(sport) + ' min';
         continue;
       }
+      const nearTip = Date.parse(sim.ev.start) - Date.now();   // books pull pre-game props at the listed time: keep lines in the last 20 min
       for (const r of sim.players) {
         // 20+ / 30+ points → best Over 19.5 / 29.5 from the points ladder
         if (r.market in AF_LADDER) {
@@ -16678,7 +16738,7 @@ async function autoFillLines(sport, force = false, only = null) {
           const o = g?.quotes.filter(x => /^over$/i.test(x.side) && x.line === L0).sort((a, b) => payout(b.price) - payout(a.price))[0];
           if (o) { lhRecord(r.id, sim.ev.start, { price: o.price }); STORE.tdBook[r.id] = o.price; (STORE.tdAuto ||= {})[r.id] = { book: o.title, n: new Set(g.quotes.filter(x => x.line === L0 && /^over$/i.test(x.side)).map(x => x.book)).size }; delete AF.miss[r.id]; filled++; }
           else {
-            if (STORE.tdAuto?.[r.id]) { delete STORE.tdBook[r.id]; delete STORE.tdAuto[r.id]; }   // line was pulled: drop the old auto price
+            if (STORE.tdAuto?.[r.id] && nearTip > 20 * 60e3) { delete STORE.tdBook[r.id]; delete STORE.tdAuto[r.id]; }   // line was pulled: drop the old auto price
             const lines = g ? [...new Set(g.quotes.filter(x => /^over$/i.test(x.side)).map(x => x.line))].sort((a, b) => a - b) : [];
             AF.miss[r.id] = !g ? 'player not posted by the books' : `books have no ${Math.ceil(L0)}+ (O ${L0}) line · posted: ${lines.slice(0, 5).join(', ')}${lines.length > 5 ? '…' : ''}`;
             notPosted++;
@@ -16688,7 +16748,7 @@ async function autoFillLines(sport, force = false, only = null) {
         const base = MODEL_TO_ODDS[r.market];
         if (!base) continue;
         const g = find(r.name, base);
-        if (!g) { if (STORE.propBook[r.id]?.auto === true) delete STORE.propBook[r.id];   // a line filled earlier but not posted (anymore): drop it
+        if (!g) { if (STORE.propBook[r.id]?.auto === true && nearTip > 20 * 60e3) delete STORE.propBook[r.id];   // a line filled earlier but not posted (anymore): drop it
           AF.miss[r.id] = 'not posted by the books'; notPosted++; continue; }
         if (r.binary) {
           if (STORE.tdBook[r.id] && !STORE.tdAuto?.[r.id]) continue;               // manual price wins
@@ -16699,7 +16759,7 @@ async function autoFillLines(sport, force = false, only = null) {
         const cur = STORE.propBook[r.id];
         if (cur && cur.auto !== true) continue;                                    // manual entry wins
         const m = mainLineQuotes(g);
-        if (!m || (!m.over && !m.under)) { if (cur?.auto === true) delete STORE.propBook[r.id]; AF.miss[r.id] = 'only alternate lines posted'; notPosted++; continue; }
+        if (!m || (!m.over && !m.under)) { if (cur?.auto === true && nearTip > 20 * 60e3) delete STORE.propBook[r.id]; AF.miss[r.id] = 'only alternate lines posted'; notPosted++; continue; }
         lhRecord(r.id, sim.ev.start, { line: m.line, over: m.over?.price ?? null, under: m.under?.price ?? null });
         STORE.propBook[r.id] = { line: m.line, over: m.over?.price ?? null, under: m.under?.price ?? null,
           overBook: m.over?.title || '', underBook: m.under?.title || '', nBooks: m.nBooks, fairO: m.fairO, nFair: m.nFair, auto: true, t: entry.t };

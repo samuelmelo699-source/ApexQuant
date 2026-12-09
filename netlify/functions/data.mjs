@@ -74,7 +74,7 @@ export default async (req) => {
   //   GET  /api/data/lineup                       { day, statusOv: { 'NBA:team:player': 'verified' }, picks: { 'NBA:team': { S1: id } }, at }
   //   POST /api/data/lineup { day, statusOv, picks }   replaces today's set; only members flagged editor (access admin 'editor')
   // 🧊 tip-off freeze (owner, Dec 7 2026): each game's last pre-game player numbers, so a device opened after tip shows them
-  //   GET  /api/data/frz?day=YYYY-MM-DD        { 'NBA:<event>': { start, at, r: { rowId: [mean, sd, prob, fair] } } }
+  //   GET  /api/data/frz?day=YYYY-MM-DD        { 'NBA:<event>': { start, at, r: { rowId: [mean, sd, prob, fair] }, b: { rowId: book line } } }
   //   POST /api/data/frz { id, day, start, at, r }   kept when it's newer than the stored copy and taken before tip
   if (what === 'frz') {
     const dayQ = url.searchParams.get('day'), okDay = d => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
@@ -85,9 +85,15 @@ export default async (req) => {
       if (!okDay(b.day) || !/^[A-Z]+:\w+$/.test(String(b.id || '')) || !(at > 0) || !(start > 0) || at > start + 60e3 || at > Date.now() + 60e3) return json({ error: 'bad' }, 400);
       const r = b.r && typeof b.r === 'object' ? Object.fromEntries(Object.entries(b.r).slice(0, 900).filter(([, v]) => Array.isArray(v) && v.length === 4 && v.every(x => x === null || Number.isFinite(x))).map(([k, v]) => [String(k).slice(0, 80), v])) : {};
       if (!Object.keys(r).length) return json({ error: 'empty' }, 400);
+      // pre-game book lines per row (owner, Dec 8 2026): numbers or short book names only
+      const okV = v => v === null || v === undefined || Number.isFinite(v) || (typeof v === 'string' && v.length <= 40);
+      const bk = b.b && typeof b.b === 'object' ? Object.fromEntries(Object.entries(b.b).slice(0, 900).filter(([, v]) => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length <= 8 && Object.values(v).every(okV)).map(([k, v]) => [String(k).slice(0, 80), v])) : {};
       const key = `frz/${b.day}`, cur = await getJSON(st, key, {}), old = cur[b.id];
-      if (old && old.at >= at) return json({ ok: true, kept: old.at });
-      cur[b.id] = { start: b.start, at, r }; await st.setJSON(key, cur); return json({ ok: true, at });
+      if (old && old.at >= at) {   // older projections, but keep any book line the stored copy is missing
+        const add = Object.entries(bk).filter(([k]) => !old.b?.[k]); if (add.length) { old.b = { ...Object.fromEntries(add), ...(old.b || {}) }; await st.setJSON(key, cur); }
+        return json({ ok: true, kept: old.at });
+      }
+      cur[b.id] = { start: b.start, at, r, b: { ...(old?.b || {}), ...bk } }; await st.setJSON(key, cur); return json({ ok: true, at });
     }
     if (!okDay(dayQ)) return json({ error: 'day' }, 400);
     return json(await getJSON(st, `frz/${dayQ}`, {}));
