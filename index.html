@@ -1234,15 +1234,6 @@ button > .ni:only-child{margin:0}
 }
 
 
-.ea-g { border:1px solid var(--line-2); border-radius:var(--r-card); background:var(--panel); margin:0 0 .7rem; overflow:hidden; }
-.ea-g header { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem .6rem; padding:.55rem .75rem; border-bottom:1px solid var(--line); }
-.ea-g header b { font-size:var(--fs-3); } .ea-sub { color:var(--muted); font-size:var(--fs-6); flex-basis:100%; }
-.ea-r { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1.5fr) auto 3rem; gap:.5rem; align-items:center; padding:.42rem .75rem; font-size:var(--fs-5); }
-.ea-r + .ea-r { border-top:1px solid var(--line); } .ea-r.nl { opacity:.55; }
-.ea-who { min-width:0; } .ea-who b { display:block; font-size:var(--fs-4); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .ea-who em { font-style:normal; color:var(--muted); font-size:var(--fs-6); }
-.ea-ln { font-family:var(--mono); } .ea-ln i { font-style:normal; color:var(--muted); font-size:var(--fs-6); } .ea-pj { font-family:var(--mono); color:var(--muted); }
-.ea-p { font-family:var(--mono); font-weight:700; text-align:right; } .ea-p.hi { color:var(--green); }
-@media (max-width:700px) { .ea-r { grid-template-columns:minmax(0,1fr) auto; } .ea-ln { grid-column:1; } .ea-pj { grid-column:2; grid-row:1; text-align:right; } .ea-p { grid-column:2; grid-row:2; } }
 /* 📋 TACTICAL PLAYBOOK theme (owner, Dec 8 2026: picked "Concept 1: Tactical Playbook" from his mockups): blueprint navy, chalk grid,
    thin light-blue outlines, square corners, monospace bracket labels, a faint play diagram behind the page. Visual only. */
 body.tp { --bg:#08182c; --panel:rgba(10,30,56,.82); --panel-2:#0a1d35; --line:rgba(140,195,255,.22); --line-2:rgba(140,195,255,.38);
@@ -1263,15 +1254,15 @@ body.tp .brand::after { content:" // WAR ROOM"; font-weight:600; color:var(--mut
 body.tp .card, body.tp .inset, body.tp .pf-row, body.tp .se-tbl, body.tp details.card { background:var(--panel) !important; border:1px solid var(--line-2) !important; border-radius:var(--r-card) !important; box-shadow:none !important; }
 body.tp h1, body.tp h2, body.tp h3, body.tp .card > .row b:first-child, body.tp summary b { font-family:var(--mono); text-transform:uppercase; letter-spacing:.08em; }
 body.tp h2::before, body.tp h3::before { content:"[ "; color:var(--sky); } body.tp h2::after, body.tp h3::after { content:" ]"; color:var(--sky); }
-body.tp #sportPills button, body.tp #viewNav button, body.tp .pf-sub button, body.tp .se-sub button, body.tp .btn, body.tp button.soft, body.tp select, body.tp input { border-radius:var(--r-ctl) !important; }
+body.tp #sportPills button, body.tp #viewNav button, body.tp :is(.pf-sub[role="tablist"], .pf-sub-ol) button, body.tp .se-sub button, body.tp .btn, body.tp button.soft, body.tp select, body.tp input { border-radius:var(--r-ctl) !important; }
 body.tp #sportPills button { font-family:var(--mono); letter-spacing:.06em; background:transparent !important; border:1px solid var(--line-2) !important; color:var(--muted) !important; box-shadow:none !important; }
 body.tp #sportPills button.on, body.tp #sportPills button[aria-pressed="true"] { background:rgba(143,208,255,.14) !important; color:#fff !important; border-color:#8fd0ff !important; }
 body.tp #viewNav { background:rgba(8,24,44,.9) !important; border-bottom:1px solid var(--line) !important; }
 body.tp #viewNav button { font-family:var(--mono); text-transform:uppercase; letter-spacing:.06em; font-size:.74rem; }
 body.tp #viewNav button.on { background:transparent !important; color:#fff !important; border:1px solid #8fd0ff !important; box-shadow:inset 0 -2px 0 #8fd0ff !important; }
-body.tp .pf-sub, body.tp .se-sub { background:transparent !important; border:1px solid var(--line) !important; border-radius:var(--r-card) !important; }
-body.tp .pf-sub button.on, body.tp .se-sub button.on { background:rgba(143,208,255,.12) !important; color:#fff !important; box-shadow:inset 0 0 0 1px #8fd0ff !important; }
-body.tp .pf-sub button, body.tp .se-sub button { font-family:var(--mono); text-transform:uppercase; letter-spacing:.05em; font-size:.72rem; }
+body.tp :is(.pf-sub[role="tablist"], .pf-sub-ol), body.tp .se-sub { background:transparent !important; border:1px solid var(--line) !important; border-radius:var(--r-card) !important; }
+body.tp :is(.pf-sub[role="tablist"], .pf-sub-ol) button.on, body.tp .se-sub button.on { background:rgba(143,208,255,.12) !important; color:#fff !important; box-shadow:inset 0 0 0 1px #8fd0ff !important; }
+body.tp :is(.pf-sub[role="tablist"], .pf-sub-ol) button, body.tp .se-sub button { font-family:var(--mono); text-transform:uppercase; letter-spacing:.05em; font-size:.72rem; }
 body.tp .pf-pill, body.tp .tag, body.tp .chip { border-radius:3px !important; font-family:var(--mono); letter-spacing:.04em; }
 body.tp .pf-name, body.tp .se-b b { font-family:var(--mono); text-transform:uppercase; letter-spacing:.03em; }
 body.tp .se-tbl, body.tp .ib-rows, body.tp .mvb-rows { background:rgba(8,24,44,.7) !important; }
@@ -6918,26 +6909,18 @@ async function plEnsure() {
 // 🕘 Earlier today (owner, Dec 8 2026: "make the frozen lines or previous lines of the day in another tab in prop finder that we can
 // search from"): every game of today that has started, with each player's pre-game line + price (frozen at tip, shared through
 // the server), his frozen projection and the model's lean. Uses Prop Finder's search, game picker and stat chips. 0 credits.
-function eaHtml(rows) {
+function eaHtml(rows) {   // rows = Prop Finder's own filtered + sorted list; cards are Prop Finder's (pfCard)
   const now = Date.now(), byG = new Map();
   for (const r of rows) {
     const ev = APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev; if (!ev || !(ev.state !== 'pre' || Date.parse(ev.start) <= now) || scDay(ev.start) !== scDay(now)) continue;
     const g = byG.get(r.eventId) || { ev, rows: [] }; g.rows.push(r); byG.set(r.eventId, g);
   }
-  if (!byG.size) return `<div class="pf-empty">No ${esc(spLabel(APP.sport))} game has started yet today. Once one tips off, its pre-game lines and projections stay here all day.</div>`;
-  const line = r => { if (r.binary) { const o = STORE.tdBook[r.id]; return o != null ? { txt: 'Yes', price: o, p: r.prob, side: 'Yes', has: true } : { has: false, p: r.prob, side: 'Yes' }; }
-    const x = propEval(r), bk = x.bk, d = Math.max(1e-9, x.p.over + x.p.under), pO = x.p.over / d, side = pO >= 0.5 ? 'O' : 'U';
-    return { has: bk?.line != null, ln: bk?.line ?? r.fair, side, p: side === 'O' ? pO : 1 - pO, price: bk ? (side === 'O' ? bk.over : bk.under) : null, book: bk ? (side === 'O' ? bk.overBook : bk.underBook) : '' }; };
-  const games = [...byG.values()].sort((a, b) => Date.parse(b.ev.start) - Date.parse(a.ev.start));
-  return games.map(({ ev, rows: rs }) => {
-    const L = rs.map(r => ({ r, l: line(r) })).sort((a, b) => (b.l.has - a.l.has) || b.l.p - a.l.p);
-    const nl = L.filter(x => x.l.has).length, st = ev.state === 'post' ? 'FINAL' : 'LIVE', fz = rs.find(r => r.frozenAt)?.frozenAt;
-    return `<section class="ea-g"><header><b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b><span class="pf-gtag ${st === 'LIVE' ? 'live' : ''}">${st === 'LIVE' ? '🔴 LIVE' : 'FINAL'}</span>
-      <span class="ea-sub">${esc(ev.statusText || '')}${fz ? ` · frozen ${new Date(fz).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''} · ${nl} of ${rs.length} with a pre-game line</span></header>
-      <div class="ea-rows">${L.map(({ r, l }) => `<div class="ea-r ${l.has ? '' : 'nl'}"><span class="ea-who"><b>${esc(r.name)}</b><em>${esc(r.team || '')} · ${esc(r.label)}</em></span>
-        <span class="ea-ln">${l.has ? (r.binary ? 'To score' : `${l.side === 'O' ? 'Over' : 'Under'} <b>${l.ln}</b>`) : '<i>no line saved</i>'}${l.price != null ? ` <i>${fmtOdds(l.price)}${l.book ? ' ' + esc(l.book) : ''}</i>` : ''}</span>
-        <span class="ea-pj">${r.binary ? '' : `proj <b>${(+r.mean).toFixed(1)}</b>`}</span><span class="ea-p ${l.p >= 0.58 ? 'hi' : ''}">${pct(l.p, 0)}</span></div>`).join('')}</div></section>`;
-  }).join('');
+  if (!byG.size) return `<div class="pf-empty">No ${esc(spLabel(APP.sport))} game has started yet today. Once one tips off, its pre-game lines, projections and EV stay here all day (search works too).</div>`;
+  PF_NOTAG = true;
+  try {
+    return [...byG.values()].sort((a, b) => Date.parse(b.ev.start) - Date.parse(a.ev.start)).map(({ ev, rows: rs }) =>
+      `<div class="pf-game"><div class="pf-gh"><b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b><span>${rs.length} prop${rs.length === 1 ? '' : 's'}</span></div>${rs.map(pfCard).join('')}</div>`).join('');
+  } finally { PF_NOTAG = false; }
 }
 // 🏆 Strongest leaderboard (owner, Dec 4 2026: "players that are killing their projections today", then "have it under Prop
 // Finder → Strongest … make the UI look nice and easy"): for each key stat, the players whose projection clears tonight's
@@ -6982,7 +6965,8 @@ const PF_HIDE = new Set(['nba_stl', 'nba_blk', 'nba_sb']);
 const PF_WEEKLY = new Set(['NFL', 'CFB']);
 // started games stay on Prop Finder all day (owner, Dec 7 2026: "already started player lines … stacked should remain throughout
 // the day"): their pre-game line and projection, tagged LIVE / FINAL. Parlay Pieces stays pre-game (it builds bets to place).
-const pfGameTag = r => { const ev = APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev; if (!ev) return '';
+let PF_NOTAG = false;   // Earlier today: clean cards for screenshots (owner, Dec 8 2026: no LIVE / FINAL / frozen time)
+const pfGameTag = r => { if (PF_NOTAG) return ''; const ev = APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev; if (!ev) return '';
   const st = ev.state === 'post' ? 'FINAL' : ev.state === 'in' || Date.parse(ev.start) <= Date.now() ? 'LIVE' : '';
   const fz = r.frozenAt ? ` · numbers frozen at ${new Date(r.frozenAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
   return st ? `<span class="pf-gtag ${st === 'LIVE' ? 'live' : ''}" title="Game ${st === 'LIVE' ? 'in progress' : 'over'}: pre-game line and projection${fz}">${st === 'LIVE' ? '🔴 LIVE' : 'FINAL'}</span>` : ''; };
@@ -7127,7 +7111,7 @@ function renderPropFinder(now = true) {
   $('pfBestOnly').checked = Boolean(STORE.pf.best);
   { const f = STORE.pf, n = [$('pfPriced').checked, f.best, f.top10, (f.hitWin || 'L10') !== 'L10', +f.minHit > 0, +f.minGames > 0, +f.minUnits > 0, f.minOdds != null && f.minOdds !== '', f.maxOdds != null && f.maxOdds !== ''].filter(Boolean).length;
     $('pfMoreN').textContent = n ? ` · ${n}` : ''; $('pfMoreBtn').classList.toggle('act', n > 0); }
-  let rows = all.filter(r => (!STORE.pf.best || STORE.pf.sub === 'strong' || PF_HL.best.has(r.id)) && (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) &&
+  let rows = all.filter(r => (!STORE.pf.best || STORE.pf.sub === 'strong' || STORE.pf.sub === 'earlier' || PF_HL.best.has(r.id)) && (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) &&
     (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)) && (!$('pfPriced').checked || propEval(r).priced) &&
     (STORE.pf.side === 'all' || lean(r).side === STORE.pf.side) && pfHitOK(r, lean(r).side) && pfOddsOK(r, lean(r).side) && (!STORE.pf.minUnits || (pfUnits(r, lean(r)) ?? 0) >= STORE.pf.minUnits))
     .map(r => [r, sortVal(r)]).sort((a, b) => (b[1] ?? -9) - (a[1] ?? -9)).map(x => x[0]);
@@ -7147,7 +7131,7 @@ function renderPropFinder(now = true) {
     document.querySelectorAll('[data-lbview]').forEach(b => b.classList.toggle('on', b.dataset.lbview === (lbView ? 'board' : 'cards')));
     rows = rows.filter(sOK).sort((a, b) => Math.abs(sGap(b)) - Math.abs(sGap(a))); }
   let t10 = null;
-  if (STORE.pf.top10 && !strongTab) { t10 = new Map(); for (const r of rows) { const a = t10.get(r.market) || []; if (a.length < 10) a.push(r); t10.set(r.market, a); } rows = markets.filter(([k]) => t10.has(k)).flatMap(([k]) => t10.get(k)); }
+  if (STORE.pf.top10 && !strongTab && STORE.pf.sub !== 'earlier') { t10 = new Map(); for (const r of rows) { const a = t10.get(r.market) || []; if (a.length < 10) a.push(r); t10.set(r.market, a); } rows = markets.filter(([k]) => t10.has(k)).flatMap(([k]) => t10.get(k)); }
   // market chips (drive the hidden market select), view switch, summary
   $('pfChips').innerHTML = `<button type="button" class="pf-chip ${!mk.value ? 'on' : ''}" data-pfmk="">All</button>${markets.map(([k, l]) => `<button type="button" class="pf-chip ${mk.value === k ? 'on' : ''}" data-pfmk="${k}">${esc(l)}</button>`).join('')}`;
   const view = STORE.pf.view || 'cards';
@@ -7155,7 +7139,7 @@ function renderPropFinder(now = true) {
   const priced = rows.filter(r => propEval(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = propEval(r); return pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k === 'strong'; }).length;
   $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> best in game</span>` + pfqNote(all) + pfRunHtml() : '';
   if (strongTab && all.length) { pfPaint(lbView ? slBoard(preStrong, sPct) : pfStrongCards(rows, markets, sGap), now); return; }
-  if (STORE.pf.sub === 'earlier') { pfPaint(eaHtml(all.filter(r => (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)))), now); return; }
+  if (STORE.pf.sub === 'earlier') { pfPaint(eaHtml(rows), now); return; }
   if (STORE.pf.sub === 'stacked' && all.length) { pfPaint(stHtml(all.filter(r => (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)))), now); return; }
   if (STORE.pf.sub === 'pieces' && all.length) { pfPaint(ppHtml(new Set(all.filter(r => (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q))).map(r => r.id))), now); return; }
   pfPaint(!all.length ? `<div class="pf-empty">${APP.loading || !eventsForSport().length ? '<span class="pf-spin"></span> Loading tonight\'s slate…' : 'No games with loaded rosters yet. They fill in by themselves as the rosters load.'}</div>` : view === 'table' ? propTable(rows.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(rows.filter(r => r.binary), true)}` : '') : t10 ? propCardsByStat(rows, markets) : propCards(rows), now);
