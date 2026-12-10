@@ -1333,6 +1333,9 @@ body.tp.hy.bk .bga-p2 { right:7vw; top:17vh; transform:scaleX(-1) rotate(-5deg);
 body.tp.hy.bk .bga-p3 { left:30vw; bottom:6vh; transform:rotate(4deg); width:min(250px,22vw); }
 body.tp.hy.bk .bga-coach { right:2vw; bottom:1vh; height:min(40vh,380px); opacity:.07 !important; }
 @media (max-width:700px) { body.tp.hy.bk .bga-p1 { width:52vw; left:-6vw; top:66vh; } body.tp.hy.bk .bga-p2 { width:50vw; right:-6vw; top:42vh; } body.tp.hy.bk .bga-p3 { display:none; } body.tp.hy.bk .bga-coach { height:30vh; right:-4vw; } }
+
+/* selected sport stays clearly lit in every theme (the app marks it with .pill-on; the playbook only styled .on) */
+body.tp #sportPills button.pill-on { background:linear-gradient(135deg,#10b981,#059669) !important; color:#04130d !important; border-color:#34d399 !important; font-weight:800; box-shadow:0 0 0 2px rgba(52,211,153,.25), 0 0 18px rgba(52,211,153,.35) !important; }
 </style>
 </head>
 <body class="tp hy bk">
@@ -4808,6 +4811,53 @@ function bgArtPaint() {
     <svg class="bga-play bga-p2" viewBox="0 0 600 460" ${BGA_S}>${play}</svg>
     <svg class="bga-play bga-p3" viewBox="0 0 600 460" ${BGA_S}>${play}</svg>
     <svg class="bga-coach" viewBox="0 0 400 680" ${BGA_S}>${bgaCoach()}</svg>`;
+}
+
+// 🖱️ Click counts + sport order by use (owner, Dec 10 2026: "highlighted in some way when we click on a sport … rearrange based
+// on click volume"). Every sport-pill, tab-bar and Prop Finder / Slate sub-tab click adds 1 to a local tally that's sent every
+// 60 s (and when the page hides) to /api/data/clicks (anonymous daily counts). The sport pills are ordered by the site's last
+// 14 days of sport clicks once there are CLK_MIN of them; until then by the credit log (which sports people load lines/props
+// for, /api/odds/usage, background job left out). Order cached 6 h (apexquant.sportord). Free, no Odds API credits.
+const CLK = { q: { s: {}, v: {} }, n: 0, t: null }, CLK_MIN = 60;
+function clkAdd(g, k) { if (!k) return; CLK.q[g][k] = (CLK.q[g][k] || 0) + 1; CLK.n++; if (!CLK.t) CLK.t = setTimeout(clkFlush, 60e3); }
+function clkFlush() {
+  clearTimeout(CLK.t); CLK.t = null; if (!CLK.n) return;
+  const body = JSON.stringify(CLK.q); CLK.q = { s: {}, v: {} }; CLK.n = 0;
+  fetch('/api/data/clicks', { method: 'POST', headers: { 'content-type': 'application/json' }, body, keepalive: true }).catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) clkFlush(); });
+document.addEventListener('click', e => {
+  const sp = e.target.closest('#sportPills [data-sport]'); if (sp) return clkAdd('s', sp.dataset.sport);
+  const v = e.target.closest('#viewNav [data-view], #navMenu [data-view]'); if (v) return clkAdd('v', v.dataset.view);
+  const pf = e.target.closest('[data-pfsub]'); if (pf) return clkAdd('v', 'pf-' + pf.dataset.pfsub);
+  const se = e.target.closest('[data-sesub]'); if (se) return clkAdd('v', 'se-' + se.dataset.sesub);
+}, true);
+function sportOrderApply(order) {
+  const box = $('sportPills'); if (!box || !order?.length) return;
+  const btns = [...box.querySelectorAll(':scope > [data-sport]')], tail = box.querySelector('#socLeague');
+  const rank = k => { const i = order.indexOf(k); return i < 0 ? 99 + btns.findIndex(b => b.dataset.sport === k) : i; };
+  btns.sort((a, b) => rank(a.dataset.sport) - rank(b.dataset.sport)).forEach(b => box.insertBefore(b, tail));
+}
+async function sportOrderLoad() {
+  try { const c = JSON.parse(localStorage.getItem('apexquant.sportord') || 'null'); if (c?.order) sportOrderApply(c.order); if (c && Date.now() - c.at < 6 * 3600e3) return; } catch {}
+  try {
+    const keys = [...document.querySelectorAll('#sportPills > [data-sport]')].map(b => b.dataset.sport);
+    let score = {}, src = 'clicks';
+    const c = await serverJSON('/api/data/clicks');
+    const tot = Object.values(c?.s || {}).reduce((a, b) => a + b, 0);
+    if (tot >= CLK_MIN) for (const k of keys) score[k] = c.s[k] || 0;
+    else {   // not enough clicks yet: what people load lines / props for (credit log, last 14 days)
+      src = 'usage'; const u = await serverJSON('/api/odds/usage');
+      for (const d of Object.values(u?.days || u || {})) for (const [b, cost] of Object.entries(d?.by || {})) {
+        const [sp, , who] = b.split(' · '); if (who === 'background') continue;
+        const k = sp === 'SOC' || (typeof isSoc === 'function' && isSoc(sp)) ? 'SOC' : sp; if (keys.includes(k)) score[k] = (score[k] || 0) + (+cost || 0);
+      }
+    }
+    if (!Object.values(score).some(x => x > 0)) return;
+    const order = keys.slice().sort((a, b) => (score[b] || 0) - (score[a] || 0));
+    localStorage.setItem('apexquant.sportord', JSON.stringify({ at: Date.now(), order, src, score }));
+    sportOrderApply(order);
+  } catch {}
 }
 
 function renderChrome() {
@@ -16990,6 +17040,7 @@ function bind() {
   $('socLeague').addEventListener('change', e => switchSport(e.target.value));
   $('olSocLeague').addEventListener('change', e => { if (OL.busy || true) return; STORE.ol.tab = STORE.ol.socLeague = e.target.value; OL.errors = []; $('olMarket').value = ''; save(); renderOutliers(); });
   $('gloSocLeague').addEventListener('change', e => { if (GLO.busy || true) return; STORE.glo.tab = STORE.glo.socLeague = e.target.value; GLO.err = ''; save(); renderGLO(); });
+  setTimeout(() => sportOrderLoad(), 2500);   // order sports by use (clicks, else credit log)
   $('sportPills').addEventListener('click', e => {
     const b = e.target.closest('[data-sport]'); if (!b) return;
     switchSport(b.dataset.sport === 'SOC' ? (isSoc(APP.sport) ? APP.sport : STORE.socLeague || 'EPL') : b.dataset.sport);

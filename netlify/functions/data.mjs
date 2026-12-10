@@ -6,6 +6,7 @@ import { requirePro, whoIs, isEditor } from './_access.mjs';
 //   GET  /api/data/status                             last run, credits left, settings
 //   POST /api/data/bets   { bets: [{ eventId, sportKey, market, alt, start }] }
 //   GET/POST /api/data/ue                             UnderEdge TAKE NOW record (shared)
+//   GET/POST /api/data/clicks                         anonymous sport / tab click counts (last 14 days)
 //   GET/POST /api/data/lineup                         today's manual lineup picks / status changes (site-wide; POST = editors only)
 import { store, getJSON, sameSite, json } from './_shared.mjs';
 const etDay = t => Number.isFinite(t) ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t) : null;
@@ -20,6 +21,26 @@ function mergePred(old, r) {
 export default async (req) => {
   { const g = await requirePro(req); if (g) return g; }   // PRO only when PAYWALL_ON=1 (else no-op)
   const url = new URL(req.url), st = await store(), what = url.pathname.split('/').pop();
+  // 🖱️ Click counts (owner, Dec 10 2026: "rearrange based on click volume"): anonymous per-day tallies of sport and tab clicks,
+  // no user ids. POST { s: {NBA: 3}, v: {props: 2} } (batched by the browser); GET = last 14 days summed.
+  if (what === 'clicks') {
+    const day = etDay(Date.now());
+    if (req.method === 'POST') {
+      if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
+      const b = await req.json().catch(() => ({})), k = `clicks/${day}`, cur = await getJSON(st, k, { s: {}, v: {} });
+      for (const g of ['s', 'v']) for (const [n, c] of Object.entries(b[g] || {}).slice(0, 40)) {
+        const key = String(n).replace(/[^\w-]/g, '').slice(0, 24), add = Math.min(50, Math.max(0, Math.floor(+c) || 0));
+        if (key && add) (cur[g] ||= {})[key] = (cur[g][key] || 0) + add;
+      }
+      await st.setJSON(k, cur); return json({ ok: true });
+    }
+    const out = { s: {}, v: {}, days: 0 };
+    for (let i = 0; i < 14; i++) {
+      const c = await getJSON(st, `clicks/${etDay(Date.now() - i * 864e5)}`, null); if (!c) continue; out.days++;
+      for (const g of ['s', 'v']) for (const [n, x] of Object.entries(c[g] || {})) out[g][n] = (out[g][n] || 0) + x;
+    }
+    return json(out);
+  }
   if (req.method === 'POST' && what === 'bets') {
     if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
     const body = await req.json().catch(() => ({}));
