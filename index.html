@@ -1327,9 +1327,12 @@ body.tp.hy.bk h2::before, body.tp.hy.bk h3::before, body.tp.hy.bk h2::after, bod
 #bgArt { display:none; }
 body.tp.hy.bk #bgArt { display:block; position:fixed; inset:0; z-index:-1; pointer-events:none; overflow:hidden; transform:translateZ(0); }
 body.tp.hy.bk #bgArt svg { position:absolute; opacity:.055; }
-body.tp.hy.bk .bga-play { left:-2vw; top:14vh; width:min(760px,78vw); transform:rotate(-6deg); }
-body.tp.hy.bk .bga-coach { right:-1vw; bottom:-3vh; height:min(78vh,720px); opacity:.07 !important; }
-@media (max-width:700px) { body.tp.hy.bk .bga-play { top:22vh; width:110vw; left:-12vw; } body.tp.hy.bk .bga-coach { height:52vh; right:-14vw; } }
+body.tp.hy.bk .bga-play { width:min(330px,30vw); }
+body.tp.hy.bk .bga-p1 { left:3vw; top:30vh; transform:rotate(-7deg); }
+body.tp.hy.bk .bga-p2 { right:7vw; top:17vh; transform:scaleX(-1) rotate(-5deg); width:min(290px,26vw); }
+body.tp.hy.bk .bga-p3 { left:30vw; bottom:6vh; transform:rotate(4deg); width:min(250px,22vw); }
+body.tp.hy.bk .bga-coach { right:2vw; bottom:1vh; height:min(40vh,380px); opacity:.07 !important; }
+@media (max-width:700px) { body.tp.hy.bk .bga-p1 { width:52vw; left:-6vw; top:66vh; } body.tp.hy.bk .bga-p2 { width:50vw; right:-6vw; top:42vh; } body.tp.hy.bk .bga-p3 { display:none; } body.tp.hy.bk .bga-coach { height:30vh; right:-4vw; } }
 </style>
 </head>
 <body class="tp hy bk">
@@ -4799,7 +4802,11 @@ function bgaCoach() {   // artist's wooden mannequin (capsule limbs, ball joints
 function bgArtPaint() {
   const el = $('bgArt'); if (!el) return;
   const sp = APP.sport || 'NBA'; if (BGA.sp === sp) return; BGA.sp = sp;
-  el.innerHTML = `<svg class="bga-play" viewBox="0 0 600 460" ${BGA_S}><defs><marker id="bgaHead" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#fff" stroke="none"/></marker></defs>${bgaPlay(sp)}</svg>
+  const play = bgaPlay(sp), defs = `<defs><marker id="bgaHead" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#fff" stroke="none"/></marker></defs>`;
+  // smaller pieces spread over the page (owner, Dec 10 2026: "a bit smaller so they're more spaced out")
+  el.innerHTML = `<svg class="bga-play bga-p1" viewBox="0 0 600 460" ${BGA_S}>${defs}${play}</svg>
+    <svg class="bga-play bga-p2" viewBox="0 0 600 460" ${BGA_S}>${play}</svg>
+    <svg class="bga-play bga-p3" viewBox="0 0 600 460" ${BGA_S}>${play}</svg>
     <svg class="bga-coach" viewBox="0 0 400 680" ${BGA_S}>${bgaCoach()}</svg>`;
 }
 
