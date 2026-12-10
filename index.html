@@ -1326,16 +1326,50 @@ body.tp.hy.bk h2::before, body.tp.hy.bk h3::before, body.tp.hy.bk h2::after, bod
 
 #bgArt { display:none; }
 body.tp.hy.bk #bgArt { display:block; position:fixed; inset:0; z-index:-1; pointer-events:none; overflow:hidden; transform:translateZ(0); }
-body.tp.hy.bk #bgArt svg { position:absolute; opacity:.055; }
+body.tp.hy.bk #bgArt svg { position:absolute; opacity:.075; }
 body.tp.hy.bk .bga-play { width:min(330px,30vw); }
 body.tp.hy.bk .bga-p1 { left:3vw; top:30vh; transform:rotate(-7deg); }
 body.tp.hy.bk .bga-p2 { right:7vw; top:17vh; transform:scaleX(-1) rotate(-5deg); width:min(290px,26vw); }
 body.tp.hy.bk .bga-p3 { left:30vw; bottom:6vh; transform:rotate(4deg); width:min(250px,22vw); }
-body.tp.hy.bk .bga-coach { right:2vw; bottom:1vh; height:min(40vh,380px); opacity:.07 !important; }
+body.tp.hy.bk .bga-coach { right:2vw; bottom:1vh; height:min(40vh,380px); opacity:.09 !important; }
 @media (max-width:700px) { body.tp.hy.bk .bga-p1 { width:52vw; left:-6vw; top:66vh; } body.tp.hy.bk .bga-p2 { width:50vw; right:-6vw; top:42vh; } body.tp.hy.bk .bga-p3 { display:none; } body.tp.hy.bk .bga-coach { height:30vh; right:-4vw; } }
 
 /* selected sport stays clearly lit in every theme (the app marks it with .pill-on; the playbook only styled .on) */
 body.tp #sportPills button.pill-on { background:linear-gradient(135deg,#10b981,#059669) !important; color:#04130d !important; border-color:#34d399 !important; font-weight:800; box-shadow:0 0 0 2px rgba(52,211,153,.25), 0 0 18px rgba(52,211,153,.35) !important; }
+
+
+/* ⬛ Black with navy + gold accents (owner, Dec 10 2026: "keep the black, just some of the hints of the other colors … right now
+   it's more white and green"): highlights gold, outlines / glow / grid / background art navy; data colors (EV, tiers, pills) unchanged. */
+body.tp.hy.bk { --gold:#e2b854; --gold-2:#f5d27a; --navy:#1e3a6e; --line:rgba(90,130,210,.14); --line-2:rgba(90,130,210,.22); }
+body.tp.hy.bk::before { background:
+  linear-gradient(rgba(90,130,210,.06) 1px,transparent 1px) 0 0/120px 120px,
+  linear-gradient(90deg,rgba(90,130,210,.06) 1px,transparent 1px) 0 0/120px 120px,
+  radial-gradient(900px 520px at 50% -12%,rgba(30,58,110,.35),transparent 70%),
+  radial-gradient(700px 500px at 100% 100%,rgba(226,184,84,.05),transparent 70%) !important; }
+body.tp.hy.bk .card, body.tp.hy.bk .inset, body.tp.hy.bk .pf-row, body.tp.hy.bk .se-tbl, body.tp.hy.bk details.card { background:rgba(20,36,70,.16) !important; border-color:rgba(90,130,210,.2) !important; }
+body.tp.hy.bk header, body.tp.hy.bk #viewNav, body.tp.hy.bk .navwrap { border-color:rgba(90,130,210,.18) !important; }
+body.tp.hy.bk .brand .gold { color:var(--gold); -webkit-text-fill-color:var(--gold); }
+body.tp.hy.bk h2::before, body.tp.hy.bk h3::before, body.tp.hy.bk h2::after, body.tp.hy.bk h3::after { color:var(--gold); }
+body.tp.hy.bk #sportPills button { border-color:rgba(90,130,210,.22) !important; }
+body.tp.hy.bk #sportPills button.pill-on { background:linear-gradient(135deg,#f5d27a,#d4a537) !important; color:#1a1405 !important; border-color:#f5d27a !important; box-shadow:0 0 0 2px rgba(226,184,84,.22), 0 0 18px rgba(226,184,84,.3) !important; }
+body.tp.hy.bk #viewNav button.on { border-color:rgba(226,184,84,.55) !important; box-shadow:inset 0 -2px 0 var(--gold) !important; color:#fff !important; }
+body.tp.hy.bk :is(.pf-sub[role="tablist"], .pf-sub-ol) button.on, body.tp.hy.bk .se-sub button.on { background:rgba(226,184,84,.1) !important; color:#fff !important; box-shadow:inset 0 -2px 0 var(--gold), inset 0 0 0 1px rgba(226,184,84,.45) !important; }
+body.tp.hy.bk :is(.pf-sub[role="tablist"], .pf-sub-ol), body.tp.hy.bk .se-sub { border-color:rgba(90,130,210,.18) !important; }
+body.tp.hy.bk select, body.tp.hy.bk input { background:rgba(20,36,70,.22) !important; border-color:rgba(90,130,210,.22) !important; }
+body.tp.hy.bk .nav-menu { background:#05080f !important; border-color:rgba(90,130,210,.25) !important; }
+body.tp.hy.bk .seg button.on, body.tp.hy.bk [data-pfview].on { background:rgba(226,184,84,.14) !important; color:#f5d27a !important; }
+body.tp.hy.bk .pf-chip.on { background:rgba(226,184,84,.14) !important; border-color:rgba(226,184,84,.55) !important; color:#f5d27a !important; }
+
+/* 🚀 Strongest = ranked cards, navy + gold (owner, Dec 10 2026) */
+.sg-sec { margin:0 0 1rem; padding:.55rem .55rem .2rem; border-radius:var(--r-card); background:linear-gradient(180deg,rgba(18,36,72,.55),rgba(8,16,34,.45)); border:1px solid rgba(226,184,84,.22); }
+.sg-hd { display:flex; align-items:baseline; justify-content:space-between; gap:.6rem; padding:.15rem .3rem .55rem; border-bottom:1px solid rgba(226,184,84,.18); margin-bottom:.5rem; }
+.sg-hd b { color:#e2b854; font-size:var(--fs-2); } .sg-hd span { color:#9fb3d1; font-size:var(--fs-6); }
+.sg-card { position:relative; margin-bottom:.45rem; } .sg-card .pf-row { margin:0; }
+body.tp .sg-card.sg-top .pf-row, .sg-card.sg-top .pf-row { border-color:rgba(226,184,84,.55) !important; box-shadow:0 0 0 1px rgba(226,184,84,.12), 0 6px 18px rgba(226,184,84,.06); }
+.sg-tags { display:flex; align-items:center; gap:.35rem; margin-bottom:.2rem; }
+.sg-rk { display:inline-grid; place-items:center; min-width:1.45rem; height:1.45rem; padding:0 .3rem; border-radius:999px; font:800 var(--fs-6)/1 var(--mono); color:#e2b854; border:1px solid rgba(226,184,84,.6); }
+.sg-top .sg-rk { background:linear-gradient(135deg,#f5d27a,#d4a537); color:#1a1405; border-color:#f5d27a; }
+.sg-gap { white-space:nowrap; font-size:var(--fs-6); font-weight:800; color:#1a1405; background:#e2b854; border-radius:999px; padding:.12rem .5rem; } .sg-gap.dn { background:#f87171; color:#1a0505; }
 </style>
 </head>
 <body class="tp hy bk">
@@ -1570,7 +1604,6 @@ body.tp #sportPills button.pill-on { background:linear-gradient(135deg,#10b981,#
       </div>
       <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">Props</button><button type="button" role="tab" data-pfsub="strong">Strongest</button><button type="button" role="tab" data-pfsub="stacked">Overload</button><button type="button" role="tab" data-pfsub="pieces">Parlay Pieces</button><button type="button" role="tab" data-pfsub="earlier">Locked In</button><button type="button" role="tab" data-pfsub="outliers">Outliers</button><button type="button" role="tab" data-pfsub="lab">Player Lab</button><button type="button" role="tab" data-pfsub="dvp">Defense vs Position</button></div>
       <div id="pfStrongBar" class="pf-strongbar hidden"><span>Players the model projects well past tonight's Vegas line, every stat, all games.</span>
-        <span class="seg lb-seg"><button type="button" data-lbview="board">Leaderboard</button><button type="button" data-lbview="cards">🃏 Cards</button></span>
         <label id="pfLbNL">Show <select id="pfLbN"><option value="10">top 10</option><option value="15">top 15</option></select> per stat</label>
         <label>Projection at least <select id="pfStrongPct"><option value="15">15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option></select> over the line</label>
         <label class="chk"><input type="checkbox" id="pfStrongUnder"> also unders (that far below)</label></div>
@@ -4761,7 +4794,7 @@ function setStatus(t) { $('statusText').textContent = t; }
 // only. A jointed mannequin coach with a clipboard (bottom right) + a play for the current sport (top left). Redrawn only when
 // the sport changes (bgArtPaint from renderChrome), so it costs nothing while scrolling.
 const BGA = { sp: '' };
-const BGA_S = 'fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"';
+const BGA_S = 'fill="none" stroke="#9db8ec" stroke-linecap="round" stroke-linejoin="round"';
 function bgaArrow(d, dash) { return `<path d="${d}" stroke-width="3"${dash ? ' stroke-dasharray="10 9"' : ''} marker-end="url(#bgaHead)"/>`; }
 const bgaO = (x, y) => `<circle cx="${x}" cy="${y}" r="14" stroke-width="3.5"/>`;
 const bgaX = (x, y) => `<path d="M${x - 12} ${y - 12}l24 24M${x + 12} ${y - 12}l-24 24" stroke-width="3.5"/>`;
@@ -4805,7 +4838,7 @@ function bgaCoach() {   // artist's wooden mannequin (capsule limbs, ball joints
 function bgArtPaint() {
   const el = $('bgArt'); if (!el) return;
   const sp = APP.sport || 'NBA'; if (BGA.sp === sp) return; BGA.sp = sp;
-  const play = bgaPlay(sp), defs = `<defs><marker id="bgaHead" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#fff" stroke="none"/></marker></defs>`;
+  const play = bgaPlay(sp), defs = `<defs><marker id="bgaHead" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9db8ec" stroke="none"/></marker></defs>`;
   // smaller pieces spread over the page (owner, Dec 10 2026: "a bit smaller so they're more spaced out")
   el.innerHTML = `<svg class="bga-play bga-p1" viewBox="0 0 600 460" ${BGA_S}>${defs}${play}</svg>
     <svg class="bga-play bga-p2" viewBox="0 0 600 460" ${BGA_S}>${play}</svg>
@@ -7311,9 +7344,9 @@ function renderPropFinder(now = true) {
   const sGap = r => { if (r.binary) return null; const ln = propEval(r).bk?.line; if (ln == null || !(ln > 0)) return null; return (r.mean - ln) / ln; };
   const sOK = r => { const g = sGap(r); if (g == null) return false; const ln = propEval(r).bk.line, abs = Math.abs(r.mean - ln);
     if (ln < 2 && abs < 0.75) return false; return g >= sPct || (STORE.pf.strongUnder && g <= -sPct); };
-  const lbView = strongTab && (STORE.pf.lbView || 'board') === 'board' && PE_MKTS[APP.sport], preStrong = rows;
+  const lbView = false, preStrong = rows;   // leaderboard removed from Strongest (owner, Dec 10 2026); slBoard stays for reuse
   if (strongTab) { $('pfStrongPct').value = String(STORE.pf.strongPct ?? 25); $('pfStrongUnder').checked = Boolean(STORE.pf.strongUnder);
-    $('pfLbN').value = String(STORE.pf.lbN || 10); $('pfLbNL').classList.toggle('hidden', !lbView); $('pfStrongUnder').closest('label').classList.toggle('hidden', Boolean(lbView));
+    $('pfLbN').value = String(STORE.pf.lbN || 10); $('pfLbNL').classList.remove('hidden'); $('pfStrongUnder').closest('label').classList.remove('hidden');
     document.querySelectorAll('[data-lbview]').forEach(b => b.classList.toggle('on', b.dataset.lbview === (lbView ? 'board' : 'cards')));
     rows = rows.filter(sOK).sort((a, b) => Math.abs(sGap(b)) - Math.abs(sGap(a))); }
   let t10 = null;
@@ -7675,11 +7708,12 @@ function pbChange(e) {
   clearTimeout(PB.tmr); PB.tmr = setTimeout(pbRun, 250);   // every change rebuilds the slips on its own
 }
 // 🚀 Strongest: one group per stat, every player whose projection clears the line by the chosen margin, biggest gap first
-function pfStrongCards(rows, markets, gap) {
-  if (!rows.length) return `<div class="pf-empty">No player is projected ${STORE.pf.strongPct ?? 25}%+ past a Vegas line right now${propFinderRows().some(r => propEval(r).bk?.line != null) ? ' — try a lower % or include unders.' : ' — Vegas prop lines haven\'t loaded yet.'}</div>`;
-  return markets.filter(([k]) => rows.some(r => r.market === k)).map(([k, l]) => { const g = rows.filter(r => r.market === k);
-    return `<div class="pf-game"><div class="pf-gh"><b>${esc(l)}</b><span>${g.length} player${g.length === 1 ? '' : 's'} · all games</span></div>${g.map(r => { const v = gap(r);
-      return pfCard(r).replace('<div class="pf-who">', `<div class="pf-who"><span class="pf-rank ${v < 0 ? 'dn' : ''}">${v > 0 ? '+' : ''}${Math.round(v * 100)}% vs line</span>`); }).join('')}</div>`; }).join('');
+function pfStrongCards(rows, markets, gap) {   // owner, Dec 10 2026: one Strongest view = the leaderboard's ranking on Prop Finder's cards, navy + gold
+  if (!rows.length) return `<div class="pf-empty">No player is projected ${STORE.pf.strongPct ?? 25}%+ past a Vegas line right now${propFinderRows().some(r => propEval(r).bk?.line != null) ? ' — try a lower % or include unders.' : ' — Vegas prop lines haven\'t loaded yet; tap ↻ Refresh book lines.'}</div>`;
+  const n = +(STORE.pf.lbN || 10);
+  return markets.filter(([k]) => rows.some(r => r.market === k)).map(([k, l]) => { const all = rows.filter(r => r.market === k), g = all.slice(0, n);
+    return `<section class="sg-sec"><div class="sg-hd"><b>${esc(l)}</b><span>top ${g.length}${all.length > g.length ? ` of ${all.length}` : ''} · all games</span></div>${g.map((r, i) => { const v = gap(r);
+      return `<div class="sg-card ${i < 3 ? 'sg-top' : ''}">${pfCard(r).replace('<div class="pf-who">', `<div class="pf-who"><span class="sg-tags"><span class="sg-rk">${i + 1}</span><span class="sg-gap ${v < 0 ? 'dn' : ''}">${v > 0 ? '+' : ''}${Math.round(v * 100)}% vs line</span></span>`)}</div>`; }).join('')}</section>`; }).join('');
 }
 // 🧱 Parlay Pieces (Prop Finder sub-tab, owner Nov 2026): heavy favorites (−400 to −200 by default) the model rates
 // above the price, for bankroll-builder parlays. Every line the books post (main + alternates, best book, via pbLegs) at
