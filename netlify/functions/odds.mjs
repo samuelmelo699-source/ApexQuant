@@ -16,7 +16,7 @@ async function underLimit(req) {
   } catch { return true; }   // limiter trouble never blocks the app
 }
 const hashKey = async s => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 40); };
-export default async (req) => {
+export default async (req, context) => {
   const url = new URL(req.url);
   const key = process.env.ODDS_API_KEY;
   if (url.pathname.endsWith('/ping')) return json({ ok: true, key: Boolean(key) });
@@ -66,7 +66,9 @@ export default async (req) => {
   if (st && ck && r.ok) { try { await st.setJSON(ck, { t: Date.now(), body, rem }); } catch {} }
   if (r.ok) await logUsage(path, r.headers.get('x-requests-last'), src);
   if (r.ok && /\/events\/[a-z0-9]+\/odds$/i.test(path) && body.includes('"player_')) {   // keep the day's pre-game player lines (0 credits)
-    try { const pst = st || globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({ name: 'apexquant', consistency: 'strong' }); await savePlines(pst, path.split('/')[0], JSON.parse(body), src); } catch {}
+    // after the response (owner, Dec 10 2026: lines were slow): the copy never delays the lines going back to the browser
+    const job = (async () => { try { const pst = st || globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({ name: 'apexquant', consistency: 'strong' }); await savePlines(pst, path.split('/')[0], JSON.parse(body), src); } catch {} })();
+    if (context?.waitUntil) context.waitUntil(job);
   }
   return new Response(body, { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-cache': ttl ? 'MISS' : 'OFF', 'x-requests-remaining': rem } });
 };

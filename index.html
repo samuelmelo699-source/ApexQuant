@@ -1237,8 +1237,6 @@ button > .ni:only-child{margin:0}
 
 /* ⚡ Speed (owner, Dec 9 2026: "sluggish since the new UI"): the browser skips layout + paint for list items that are off screen
    (a full NBA slate is 400+ Prop Finder cards; before, every card was laid out on each tab open / redraw). Visual result unchanged. */
-.pf-row, .ol-tr:not(.ol-th), .se-row:not(.se-hd), .lb-card, .st-card, .mvb-row, .ib-slim { content-visibility: auto; contain-intrinsic-size: auto 120px; }
-.pf-row { contain-intrinsic-size: auto 132px; } .ol-tr:not(.ol-th), .se-row:not(.se-hd), .mvb-row, .ib-slim { contain-intrinsic-size: auto 64px; } .lb-card, .st-card { contain-intrinsic-size: auto 420px; }
 .pf-loadmore { text-align:center; color:var(--muted); font-size:var(--fs-5); padding:.9rem 0 1.2rem; }
 .pf-more-b { margin-left:.4rem; background:transparent; border:1px solid var(--line-2); color:var(--text); border-radius:var(--r-ctl); padding:.3rem .8rem; font:inherit; cursor:pointer; }
 body.tp .navwrap { background:rgba(8,24,44,.97) !important; backdrop-filter:none !important; -webkit-backdrop-filter:none !important; }
@@ -6886,20 +6884,20 @@ function stHtml(rows) {
 // 🧊 Started games' pre-game lines from the server (owner, Dec 8 2026: "searchable no matter what as long as it doesn't go past
 // the same day"): the odds proxy keeps every pre-game props board of the day (`plines/<day>/<event>`, plus a background backstop
 // ~1 h before tip), so a device opened after tip fills any missing line of today's started games from it. Free (no Odds API call).
-const PLN = { at: {}, busy: false };
+const PLN = { at: {}, busy: false, done: {} };   // done[eventId]: the server's board was applied once (owner, Dec 10 2026: no re-download every 5 min)
 function plNeed() {
   const now = Date.now(), today = scDay(now);
   return [...APP.simCache.values()].filter(s => s.ev?.sport === APP.sport && OL_SPORTS[APP.sport] && s.players?.length && scDay(s.ev.start) === today &&
-    (s.ev.state !== 'pre' || Date.parse(s.ev.start) <= now) && s.players.some(r => r.binary ? STORE.tdBook[r.id] == null : STORE.propBook[r.id]?.line == null));
+    !PLN.done[s.ev.eventId] && (s.ev.state !== 'pre' || Date.parse(s.ev.start) <= now) && s.players.some(r => r.binary ? STORE.tdBook[r.id] == null : STORE.propBook[r.id]?.line == null));
 }
 async function plEnsure() {
   const sims = plNeed(), sp = APP.sport, day = scDay(Date.now()), k = `${sp}:${day}`;
-  if (!sims.length || PLN.busy || Date.now() - (PLN.at[k] || 0) < 5 * 60e3) return;
+  if (!sims.length || PLN.busy || Date.now() - (PLN.at[k] || 0) < 10 * 60e3) return;
   PLN.busy = true; PLN.at[k] = Date.now(); let n = 0;
   try {
     const j = await serverJSON(`/api/odds/plines?sport=${OL_SPORTS[sp].key}&day=${day}`), list = Object.values(j || {}).map(v => v.data).filter(Boolean);
     for (const sim of sims) {
-      const m = glMatch(sim.ev, list); if (!m) continue; const data = m.oe, t = j[data.id]?.t || Date.now();
+      const m = glMatch(sim.ev, list); if (!m) continue; const data = m.oe, t = j[data.id]?.t || Date.now(); PLN.done[sim.ev.eventId] = true;
       const groups = buildGroups(data, sp), find = playerIndex(groups, sim.players.map(r => r.name));
       for (const r of sim.players) {
         const base = MODEL_TO_ODDS[r.market]; if (!base) continue; const g = find(r.name, base); if (!g) continue;
