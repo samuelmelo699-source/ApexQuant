@@ -590,6 +590,12 @@ body.hdr-min #hdrGate{display:none}
 .pf-game{display:flex;flex-direction:column;gap:.4rem;margin-bottom:.9rem}.pf-gh{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;padding:.2rem .15rem;border-bottom:1px solid var(--line)}.pf-gh b{font-size:var(--fs-3)}.pf-gh span{font-size:var(--fs-5);color:var(--muted)}
 .pf-row{display:grid;grid-template-columns:minmax(150px,1.5fr) minmax(130px,1.1fr) 112px minmax(92px,.8fr) 64px minmax(96px,.9fr) auto;gap:.4rem .8rem;align-items:center;padding:.6rem .75rem;border:1px solid var(--line);border-left:4px solid var(--line-2);border-radius: var(--r-ctl);background:var(--panel-2);transition:border-color .15s,background .15s}
 .pf-row:hover{border-color:var(--line-2)}.pf-row.t-strong{border-left-color:#22c55e}.pf-row.t-lean{border-left-color:#eab308}.pf-row.t-pass{border-left-color:#f43f5e}.pf-row.t-split{border-left-color:#a855f7}
+/* Prop Finder colors by side (owner, Dec 11 2026): overs green, unders red, 🟣 Split stays purple; strength = fill (Strong solid, Lean tinted, Pass outline) */
+.pf-row.sd-O:not(.t-split){border-left-color:#22c55e}.pf-row.sd-U:not(.t-split){border-left-color:#ef4444}.pf-row.t-pass:not(.t-split){border-left-color:rgba(148,163,184,.35)}
+.pf-pill.sd-O.strong{background:#22c55e;color:#04140a}.pf-pill.sd-U.strong{background:#ef4444;color:#fff}
+.pf-pill.sd-O.lean{background:rgba(34,197,94,.22);color:#86efac;box-shadow:inset 0 0 0 1px rgba(34,197,94,.45)}.pf-pill.sd-U.lean{background:rgba(239,68,68,.2);color:#fca5a5;box-shadow:inset 0 0 0 1px rgba(239,68,68,.45)}
+.pf-pill.sd-O.pass{background:none;color:rgba(134,239,172,.75);box-shadow:inset 0 0 0 1px rgba(34,197,94,.3)}.pf-pill.sd-U.pass{background:none;color:rgba(252,165,165,.75);box-shadow:inset 0 0 0 1px rgba(239,68,68,.3)}
+.pf-tier.sd-O:not(.split){background:rgba(34,197,94,.15);color:#4ade80}.pf-tier.sd-U:not(.split){background:rgba(239,68,68,.15);color:#fca5a5}.pf-tier.pass:not(.split){opacity:.65}
 .pf-row.top{background:linear-gradient(90deg,rgba(250,204,21,.08),transparent 60%),var(--panel-2);border-color:rgba(250,204,21,.35)}
 .pf-flame{display:inline-block;font-size:var(--fs-6);font-weight:900;color:#1a1305;background:linear-gradient(180deg,#fde68a,#f59e0b);border-radius:6px;padding:.05rem .4rem;margin-bottom:.15rem}
 .pf-name{font-weight:800;font-size:var(--fs-3);line-height:1.2}.pf-sub{font-size:var(--fs-5);color:var(--muted)}.pf-sub b{color:var(--text);font-weight:600}
@@ -6561,7 +6567,7 @@ function propTable(rows, withGame) {
       const sideEv = !hl ? null : L.side === 'O' ? x.evO : x.evU, tier = hl ? (pfSplit(r, L.side, x.line) != null ? PF_SPLIT_T : pfTier(L.p, sideEv)) : null;
       return `<tr class="${top ? 'pf-top' : ''}">
         ${withGame ? `<td class="mono">${esc(r.game)}</td>` : ''}
-        <td>${top ? `<div class="pf-best">Best in game · ${esc(r.label)} ${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</div>` : ''}${hl ? `<span class="pf-tier ${tier.k}">${tier.t}</span> ` : ''}<b>${esc(r.name)}</b> <span class="muted mono">${esc(r.team)}</span>${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}<div style="margin-top:.25rem">${whyBtn(r.id)}</div></td>
+        <td>${top ? `<div class="pf-best">Best in game · ${esc(r.label)} ${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</div>` : ''}${hl ? `<span class="pf-tier ${tier.k} sd-${L.side}">${tier.t.replace(/^\S+ /, '')}</span> ` : ''}<b>${esc(r.name)}</b> <span class="muted mono">${esc(r.team)}</span>${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}<div style="margin-top:.25rem">${whyBtn(r.id)}</div></td>
         <td class="mono">${r.slot}</td><td>${r.label}</td>
         <td class="mono b green">${r.mean.toFixed(1)}<div class="xs muted">${esc(r.basis || 'role')}</div></td>
         <td class="mono">${r.fair.toFixed(1)}</td>
@@ -7842,12 +7848,12 @@ function pfCard(r) {
     const w = l10.filter(gm => gm.v !== line), o = w.filter(gm => gm.v > line).length, h = L.side === 'O' ? o : w.length - o;
     dots = l10.map(gm => `<i class="${gm.v === line ? 'push' : (gm.v > line) === (L.side === 'O') ? 'w' : 'l'}" title="${gm.v}"></i>`).join(''); hit = `${h}/${w.length}`; } } catch {}
   const open = APP.whyOpen.has(r.id), edit = PF_EDIT.has(r.id);
-  return `<div class="pf-row t-${tier.k} ${top ? 'top' : ''}" data-pfrow="${esc(r.id)}">
+  return `<div class="pf-row t-${tier.k} sd-${L.side} ${top ? 'top' : ''}" data-pfrow="${esc(r.id)}">
     <div class="pf-who">${top ? `<span class="pf-flame">Best in game</span>` : ''}<div class="pf-name">${esc(r.name)}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
       <div class="pf-sub">${esc(r.team)} · ${esc(r.slot)} · <b>${esc(r.label)}</b>${pfGameTag(r) ? ' ' + pfGameTag(r) : ''}${PF_FUT.has(r.id) ? ` · <span class="pf-fut" title="Not today: shown because you searched">${esc(PF_FUT.get(r.id))}</span>` : ''}</div></div>
     <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>${spl != null ? `<div class="pf-typ" title="Split signal: his average (${r.mean.toFixed(1)}) is ${r.mean > line ? 'above' : 'below'} the line, but his typical night (median ${spl.toFixed(1)}) is ${spl > line ? 'above' : 'below'} it — a few big games pull the average up. The % follows the typical night.">typical night ${spl.toFixed(1)}</div>` : ''}
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
-    <div class="pf-pick"><span class="pf-pill ${tier.k}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2" title="the odds the model's chance is worth: a price longer than this is +EV">fair <b class="mono">${fmtOdds(toAmerican(L.p))}</b> · ${tier.t}</span>${pfTrueHtml(r, L)}</div>
+    <div class="pf-pick"><span class="pf-pill ${tier.k} sd-${L.side}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2" title="the odds the model's chance is worth: a price longer than this is +EV">fair <b class="mono">${fmtOdds(toAmerican(L.p))}</b> · ${tier.t.replace(/^\S+ /, '')}</span>${pfTrueHtml(r, L)}</div>
     <div class="pf-price">${price ? `<b class="mono">${fmtOdds(price)}</b><span>${esc(book || 'book')}</span><span class="mono nw" title="implied by this price (vig included)">implied ${pct(1 / (1 + payout(price)), 0)}</span>${nvSide != null ? `<span class="mono nw" title="the books' consensus chance with the vig taken out">no-vig ${pct(nvSide, 0)}</span>` : ''}` : '<span class="muted">no price yet</span>'}</div>
     <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span>${unitBadge(pfUnits(r))}</div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>L10 ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
@@ -15331,7 +15337,7 @@ function dveChip(r) {
   if (r.binary) return `<span class="dve-c" title="${esc(r.name)} · ${esc(r.label)}"><span class="dve-st">${lab}</span><span class="pf-pill ${r.prob >= 0.5 ? 'strong' : r.prob >= 0.35 ? 'lean' : 'pass'}">YES ${pct(r.prob, 0)}</span></span>`;
   const x = propEval(r), d0 = Math.max(1e-9, x.p.over + x.p.under), pO = x.p.over / d0, side = pO >= 0.5 ? 'O' : 'U', p = Math.max(pO, 1 - pO), line = x.line, hasBk = x.bk?.line != null;
   const ev = side === 'O' ? x.evO : x.evU, tier = pfSplit(r, side, line) != null ? PF_SPLIT_T : pfTier(p, ev);
-  return `<span class="dve-c" title="${esc(r.name)} · ${esc(r.label)}: projection ${r.mean.toFixed(1)} vs ${hasBk ? 'book line' : "the model's own fair line"} ${line}"><span class="dve-st">${lab}</span><span class="mono">${r.mean.toFixed(1)}</span><span class="dve-vs">${hasBk ? 'vs ' + line : 'no line'}</span>${dTxt}${hasBk ? `<span class="pf-pill ${tier.k}">${side} ${pct(p, 0)}</span>` : ''}</span>`;
+  return `<span class="dve-c" title="${esc(r.name)} · ${esc(r.label)}: projection ${r.mean.toFixed(1)} vs ${hasBk ? 'book line' : "the model's own fair line"} ${line}"><span class="dve-st">${lab}</span><span class="mono">${r.mean.toFixed(1)}</span><span class="dve-vs">${hasBk ? 'vs ' + line : 'no line'}</span>${dTxt}${hasBk ? `<span class="pf-pill ${tier.k} sd-${side}">${side} ${pct(p, 0)}</span>` : ''}</span>`;
 }
 function dvpEdgesHtml(sp, evs, win, teams) {
   const E = DVP_EDGE[sp], N = DVP.top || 10, memo = {};
