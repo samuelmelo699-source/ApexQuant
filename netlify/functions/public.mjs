@@ -117,7 +117,8 @@ function parseCards(m) {
 
 // the recap channel: up to ~35 days of posts (4 pages of 100); the last 7 days are shown as posts, all of them feed the ledger
 async function discordRecaps() {
-  const tok = process.env.DISCORD_BOT_TOKEN; if (!tok) return { on: false, invite: DISCORD_INVITE, posts: [], ledger: [] };
+  // tolerate how the token was pasted into Netlify: spaces/newlines, quotes, or a leading "Bot " (we add that ourselves)
+  const tok = String(process.env.DISCORD_BOT_TOKEN || '').trim().replace(/^['"]+|['"]+$/g, '').replace(/^Bot\s+/i, '').trim(); if (!tok) return { on: false, invite: DISCORD_INVITE, posts: [], ledger: [] };
   try {
     let all = [], before = '';
     const cutL = Date.now() - 35 * 864e5;
