@@ -236,6 +236,22 @@
   .dvp-legend { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; font-size:var(--fs-6); color: var(--muted); }
   .dvp-legend i { width: 14px; height: 10px; border-radius: 2px; display: inline-block; } .dvp-legend i:first-of-type { margin-left: .3rem; } .dvp-legend i:last-of-type { margin-right: .3rem; }
   .dvp-games { display: grid; gap: .8rem; }
+  .dve-game { border: 1px solid #1f2937; border-radius: var(--r-card); overflow: hidden; }
+  .dve-li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .5rem; padding: .42rem .85rem; border-top: 1px solid rgba(148,163,184,.08); font-size: var(--fs-4); line-height: 1.45; }
+  .dve-li:first-of-type { border-top: 0; } .dve-li.hot { background: rgba(52,211,153,.04); }
+  .dve-tx i { font-style: normal; color: var(--muted); font-family: var(--mono); font-size: var(--fs-5); } .dve-tx em, .dve-who em { font-style: normal; color: var(--muted); margin: 0 .2rem; }
+  .dve-top { color: #6ee7b7; } .dve-tx > b { letter-spacing: .02em; }
+  .dve-who { font-weight: 800; white-space: nowrap; } .dve-p { background: none; border: 0; padding: 0; color: #e2e8f0; font: inherit; font-weight: 800; text-decoration: underline dotted rgba(226,232,240,.5); text-underline-offset: 3px; cursor: pointer; } .dve-p:hover { color: #6ee7b7; }
+  /* edges + projections (Dec 11 2026) */
+  .dve-li:has(.dve-cs) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: .35rem 1rem; align-items: center; }
+  .dve-li:has(.dve-cs) .dve-who { white-space: normal; display: flex; flex-direction: column; gap: .3rem; }
+  .dve-pl { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .45rem; }
+  .dve-cs { display: contents; } .dve-li:has(.dve-cs) .dve-ar { display: none; }
+  .dve-c { display: inline-flex; align-items: center; gap: .35rem; border: 1px solid rgba(255,255,255,.1); border-radius: var(--r-ctl); padding: .16rem .3rem .16rem .5rem; background: rgba(255,255,255,.03); font-weight: 600; font-size: var(--fs-5); white-space: nowrap; }
+  .dve-st { font: 800 var(--fs-6) var(--mono); color: var(--muted); letter-spacing: .04em; } .dve-vs { color: var(--muted); font-family: var(--mono); font-size: var(--fs-6); }
+  .dve-d { font: 800 var(--fs-6) var(--mono); border-radius: 999px; padding: .05rem .38rem; } .dve-d.up { background: rgba(52,211,153,.14); color: #34d399; } .dve-d.dn { background: rgba(244,63,94,.12); color: #fda4af; }
+  .dve-c .pf-pill { padding: .12rem .45rem; font-size: var(--fs-6); }
+  @media (max-width: 700px) { .dve-li:has(.dve-cs) { grid-template-columns: 1fr; } }
   .dvp-game { border: 1px solid #1f2937; border-radius: var(--r-card); background: #0b1220; overflow: hidden; }
   .dvp-gh { display: flex; justify-content: space-between; align-items: baseline; padding: .6rem .85rem; background: rgba(148,163,184,.06); border-bottom: 1px solid #1f2937; }
   .dvp-gh b { font-size:var(--fs-3); letter-spacing: .02em; } .dvp-gh span { font-size:var(--fs-5); color: var(--muted); }
@@ -15297,7 +15313,55 @@ function scWire() {
    (msData / msnData, this season's ESPN box scores, loaded once via anEnsureLeague). Free: no Odds API.
    NBA positions are ESPN's G / F / C; window = last 14 days or the season. NFL: QB / RB / WR / TE; last 5 games or season.
    ===================================================================== */
-const DVP = { pos: { NBA: 'PG', NFL: 'WR1' }, win: { NBA: 'L14', NFL: 'L5' }, sort: null, dir: -1, tonightOnly: false };
+const DVP = { pos: { NBA: 'PG', NFL: 'WR1' }, win: { NBA: 'L14', NFL: 'L5' }, sort: null, dir: -1, tonightOnly: false, view: 'edges', top: 10 };
+/* 🎯 Matchup edges (owner, Dec 11 2026, from a "CHA allows the 7th most RPG to PG → Brunson/Alvarado" sheet): for every game tonight,
+   each defense × position where it ranks top-N in what it ALLOWS, with the offense's players at that position who benefit
+   (healthy, by season minutes / role). Same data and window as the rest of the page. Display only, 0 credits. */
+const DVP_EDGE = { NBA: { pos: ['PG', 'SG', 'SF', 'PF', 'C'], st: [['pts', 'PPG', l => l.pts], ['reb', 'RPG', l => l.reb], ['ast', 'APG', l => l.ast], ['tpm', '3s', l => l.tpm], ['stl', 'STL', l => l.stl || 0], ['blk', 'BLK', l => l.blk || 0]] },
+  NFL: { pos: ['QB', 'RB1', 'WR1', 'WR2', 'TE1'] } };
+const ordN = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+// 🛡️ Matchup edges + tonight's projections (owner, Dec 11 2026, option A): each player named under an edge line gets a chip per
+// edge stat with the model's projection vs the book line, how much tonight's defense moves that projection (r.mx.defF, the factor
+// the model already uses) and the model's pick (tier colors, 🟣 Split). Display only, 0 credits.
+const DVE_MKT = { NBA: { pts: 'nba_pts', reb: 'nba_reb', ast: 'nba_ast', tpm: 'nba_3pm' },
+  NFL: { pyd: 'pass_yds', ptd: 'pass_td', cmp: 'pass_cmp', att: 'pass_att', ryd: 'rush_yds', car: 'rush_att', rec: 'rec', cyd: 'rec_yds', td: 'anytime_td' } };
+const DVE_LAB = { nba_pts: 'PTS', nba_reb: 'REB', nba_ast: 'AST', nba_3pm: '3PM', pass_yds: 'PASS YDS', pass_td: 'PASS TD', pass_cmp: 'CMP', pass_att: 'ATT', rush_yds: 'RUSH YDS', rush_att: 'CAR', rec: 'REC', rec_yds: 'REC YDS', anytime_td: 'TD' };
+function dveChip(r) {
+  const lab = DVE_LAB[r.market] || r.label, d = r.mx?.defF, dTxt = Number.isFinite(d) && Math.abs(d - 1) >= 0.01 ? `<span class="dve-d ${d > 1 ? 'up' : 'dn'}" title="tonight's defense moves this projection ${d > 1 ? '+' : ''}${Math.round((d - 1) * 100)}% (already in the model)">D ${d > 1 ? '+' : ''}${Math.round((d - 1) * 100)}%</span>` : '';
+  if (r.binary) return `<span class="dve-c" title="${esc(r.name)} · ${esc(r.label)}"><span class="dve-st">${lab}</span><span class="pf-pill ${r.prob >= 0.5 ? 'strong' : r.prob >= 0.35 ? 'lean' : 'pass'}">YES ${pct(r.prob, 0)}</span></span>`;
+  const x = propEval(r), d0 = Math.max(1e-9, x.p.over + x.p.under), pO = x.p.over / d0, side = pO >= 0.5 ? 'O' : 'U', p = Math.max(pO, 1 - pO), line = x.line, hasBk = x.bk?.line != null;
+  const ev = side === 'O' ? x.evO : x.evU, tier = pfSplit(r, side, line) != null ? PF_SPLIT_T : pfTier(p, ev);
+  return `<span class="dve-c" title="${esc(r.name)} · ${esc(r.label)}: projection ${r.mean.toFixed(1)} vs ${hasBk ? 'book line' : "the model's own fair line"} ${line}"><span class="dve-st">${lab}</span><span class="mono">${r.mean.toFixed(1)}</span><span class="dve-vs">${hasBk ? 'vs ' + line : 'no line'}</span>${dTxt}${hasBk ? `<span class="pf-pill ${tier.k}">${side} ${pct(p, 0)}</span>` : ''}</span>`;
+}
+function dvpEdgesHtml(sp, evs, win, teams) {
+  const E = DVP_EDGE[sp], N = DVP.top || 10, memo = {};
+  let rowIdx = null;   // tonight's model rows of the game being drawn, by player id + market
+  const statsFor = pos => sp === 'NBA' ? E.st : DVP_COLS.NFL[dvpSlot(pos).grp].map(([k, lab]) => [k, lab, l => msnVal(l, k)]);
+  const ranked = (pos, k, f) => memo[pos + k] ||= (v => ({ v, r: dvpRanks(v) }))(dvpAllowed(sp, pos, win, f));
+  const posLab = pos => sp === 'NBA' ? pos : pos;
+  const line = (defTid, offTid, pos) => {
+    const hits = [];
+    for (const [k, lab, f] of statsFor(pos)) { const R = ranked(pos, k, f), o = R.v[defTid], r = R.r[defTid]; if (o && r <= N && o.v > 0) hits.push({ k, lab, r, v: o.v }); }
+    if (!hits.length) return '';
+    const who = dvpFacing(sp, offTid, pos, 'pts').slice(0, sp === 'NBA' ? 2 : 1).filter(x => x.name);
+    const chips = x => { if (!rowIdx) return ''; const seen = new Set(); return hits.map(h => { const m = DVE_MKT[sp]?.[h.k], r = m && rowIdx.get(`${x.pid}|${m}`); if (!r || seen.has(m)) return ''; seen.add(m); return dveChip(r); }).join(''); };
+    const dA = teams[defTid]?.abbr || defTid, dec = v => v >= 10 ? v.toFixed(1) : v.toFixed(2).replace(/0$/, '');
+    const best = Math.min(...hits.map(h => h.r));
+    return `<div class="dve-li ${best <= 3 ? 'hot' : ''}"><div class="dve-tx"><b>${esc(dA)}</b> allows ${hits.map(h => `<span class="${h.r <= 3 ? 'dve-top' : ''}">the ${h.r === 1 ? '<b>most</b>' : ordN(h.r) + ' most'} ${esc(h.lab)}${hits[0] === h ? ` to ${esc(posLab(pos))}` : ''} <i>(${dec(h.v)})</i></span>`).join('<em>/</em>')}</div>
+      <div class="dve-who"><span class="dve-ar">→</span> ${(() => { if (!who.length) return '<span class="muted">no healthy player listed</span>';
+        const cs = who.map(chips), any = cs.some(Boolean), nm = x => `<button type="button" class="dve-p" data-dvpfind="${esc(x.name)}" title="Show ${esc(x.name)} in Prop Finder">${esc(x.name.split(' ').slice(1).join(' ') || x.name)}</button>`;
+        return any ? who.map((x, i) => `<span class="dve-pl">${nm(x)}${cs[i] ? `<span class="dve-cs">${cs[i]}</span>` : ''}</span>`).join('') : who.map(nm).join('<em>/</em>'); })()}</div></div>`;
+  };
+  const html = evs.map(ev => {
+    const sim = APP.simCache.get(`${sp}:${ev.eventId}`); rowIdx = sim?.players?.length ? new Map(sim.players.map(r => [`${r.playerId}|${r.market}`, r])) : null;
+    const rows = [];
+    for (const pos of E.pos) { rows.push(line(ev.homeTeamId, ev.awayTeamId, pos)); rows.push(line(ev.awayTeamId, ev.homeTeamId, pos)); }
+    const body = rows.filter(Boolean).join('');
+    return `<div class="dve-game"><div class="dvp-gh"><b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b><span>${new Date(ev.start).toLocaleString([], sp === 'NFL' ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { hour: 'numeric', minute: '2-digit' })}</span></div>
+      ${body || `<div class="note">Neither defense ranks top ${N} against any position.</div>`}</div>`;
+  }).join('');
+  return `<div class="xs muted" style="margin:-.2rem 0 .5rem">Top ${N} of every defense's "most allowed" ranks by position (#1 = allows the most) → the players at that position tonight who benefit. Tap a name to see his props.</div><div class="dvp-games">${html}</div>`;
+}
 const DVP_POSNAME = { PG: 'point guards', SG: 'shooting guards', SF: 'small forwards', PF: 'power forwards', G: 'guards', F: 'forwards', C: 'centers', '': 'all positions',
   QB: 'QB', RB1: 'RB1', RB2: 'RB2', WR1: 'WR1', WR2: 'WR2', WR3: 'WR3', TE1: 'TE1', TE2: 'TE2', RB: 'running backs', WR: 'wide receivers', TE: 'tight ends' };
 // NFL depth slots: "WR1" = group WR, slot 1. In each game the offense's players at the group are ordered by their season role
@@ -15314,7 +15378,7 @@ function dvpFacing(sp, offTid, pos, statKey) {
   const sorted = ros.sort((a, b) => use(b) - use(a));   // tonight's depth: healthy players by season role
   return (n ? sorted.slice(n - 1, n) : sorted).map(r => { const o = P[r.playerId];
     const v = !o?.g ? null : sp === 'NBA' ? (statKey === 'pra' ? (o.pts + o.reb + o.ast) / o.g : o[statKey] / o.g) : (statKey === 'td' ? o.td : o[statKey]) / o.g;
-    return { name: r.playerName, v, out: false }; });
+    return { name: r.playerName, pid: r.playerId, v, out: false }; });
 }
 const DVP_COLS = {
   NBA: [['pts', 'PTS', l => l.pts], ['reb', 'REB', l => l.reb], ['ast', 'AST', l => l.ast], ['tpm', '3PM', l => l.tpm], ['pra', 'PRA', l => l.pts + l.reb + l.ast]],
@@ -15373,8 +15437,10 @@ function renderDvp() {
   const games = data[0] ? Math.round(anAvg(Object.values(data[0][1]).map(o => o.g))) : 0;
   $('dvpMeta').textContent = n ? `${n} defenses · ${win === 'S' ? 'season' : wins.find(w => w[0] === win)[1].toLowerCase()} · ~${games} games each` : '';
   const chip = (attr, val, cur, lab) => `<button type="button" class="pf-chip ${val === cur ? 'on' : ''}" ${attr}="${val}">${lab}</button>`;
-  const head = `<div class="dvp-ctl"><div class="dvp-ctl-row"><span class="dvp-lbl">Position</span>${posList.map(([v, l]) => chip('data-dvppos', v, pos, l)).join('')}</div>
-    <div class="dvp-ctl-row"><span class="dvp-lbl">Stat</span>${cols.map(([k, l]) => chip('data-dvpsort', k, statK, l)).join('')}</div>
+  const edges = DVP.view !== 'pos';
+  const head = `<div class="dvp-ctl"><div class="dvp-ctl-row"><span class="dvp-lbl">View</span>${chip('data-dvpview', 'edges', edges ? 'edges' : 'pos', 'Matchup edges')}${chip('data-dvpview', 'pos', edges ? 'edges' : 'pos', 'By position')}${edges ? `<span style="width:.6rem"></span>${chip('data-dvptop', '5', String(DVP.top), 'Top 5')}${chip('data-dvptop', '10', String(DVP.top), 'Top 10')}` : ''}</div>
+    ${edges ? '' : `<div class="dvp-ctl-row"><span class="dvp-lbl">Position</span>${posList.map(([v, l]) => chip('data-dvppos', v, pos, l)).join('')}</div>
+    <div class="dvp-ctl-row"><span class="dvp-lbl">Stat</span>${cols.map(([k, l]) => chip('data-dvpsort', k, statK, l)).join('')}</div>`}
     <div class="dvp-ctl-row"><span class="dvp-lbl">Window</span>${wins.map(([v, l]) => chip('data-dvpwin', v, win, l)).join('')}
       <span class="dvp-legend">Tough <i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><i class="h5"></i> Soft · #1 = allows the most</span></div></div>`;
   if (!n) { $('dvpBody').innerHTML = head + `<div class="note">${prog ? `Loading this season's ${sp} box scores from ESPN: ${prog.d}/${prog.t} games (first time only, then it's saved)…` : MS.loading ? 'Loading this season\'s box scores from ESPN (first time only)…' : 'No box scores yet.'}</div>`; return; }
@@ -15397,7 +15463,7 @@ function renderDvp() {
       return `<tr><td><div class="dvp-team">${t.logo ? `<img src="${esc(t.logo)}" alt="" loading="lazy">` : ''}<div><b>${esc(t.abbr)}</b><span class="dvp-tn">${esc(t.name || '')}</span></div></div></td>
         ${data.map(([k, v, rk]) => { const o = v[tid]; return o ? `<td class="dvp-stat ${heat(rk[tid])}"><b>${o.v.toFixed(dec(k))}</b><span class="dvp-rk">#${rk[tid]}</span></td>` : '<td class="muted">—</td>'; }).join('')}</tr>`; }).join('')}
   </tbody></table></div>`;
-  $('dvpBody').innerHTML = head + (cards ? `<div class="dvp-games">${cards}</div>` : `<div class="note">No ${sp} games ${sp === 'NFL' ? 'this week' : 'tonight'} — the full table is below.</div>`)
+  $('dvpBody').innerHTML = head + (edges && evs.length ? dvpEdgesHtml(sp, evs, win, teams) : cards ? `<div class="dvp-games">${cards}</div>` : `<div class="note">No ${sp} games ${sp === 'NFL' ? 'this week' : 'tonight'} — the full table is below.</div>`)
     + `<details class="dvp-all" ${cards ? '' : 'open'}><summary>All ${n} defenses vs ${esc(DVP_POSNAME[pos])} (league table)</summary>${table}</details>`
     + (prog ? `<div class="note">Still loading box scores: ${prog.d}/${prog.t}…</div>` : '');
 }
@@ -15406,6 +15472,9 @@ function bindDvp() {
     const p = e.target.closest('[data-dvppos]'); if (p) { DVP.pos[APP.sport] = p.dataset.dvppos; DVP.sort = null; DVP.dir = -1; return renderDvp(); }
     const w = e.target.closest('[data-dvpwin]'); if (w) { DVP.win[APP.sport] = w.dataset.dvpwin; return renderDvp(); }
     const s = e.target.closest('[data-dvpsort]'); if (s) { DVP.sort = s.dataset.dvpsort; return renderDvp(); }
+    const v = e.target.closest('[data-dvpview]'); if (v) { DVP.view = v.dataset.dvpview; return renderDvp(); }
+    const t = e.target.closest('[data-dvptop]'); if (t) { DVP.top = +t.dataset.dvptop; return renderDvp(); }
+    const f = e.target.closest('[data-dvpfind]'); if (f) { STORE.pf = { ...(STORE.pf || {}), sub: 'props' }; save(); pfSubPaint(); $('pfSearch').value = f.dataset.dvpfind; renderPropFinder(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   });
 }
 /* =====================================================================
