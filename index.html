@@ -10128,6 +10128,34 @@ async function uePreShare() {
       if (T?.line != null) { (st.lines[g.id] ||= {}).preAuto = T.line; g.pre = T.line; break; }
     }
   }
+  await ueKalshiPre(games).catch(() => {});
+}
+// Kalshi (owner, Dec 11 2026: "pull for all games no matter what … even small schools using information like kalshi"): Kalshi lists a
+// point-total ladder for almost every D-I men's and women's game; its implied total (where the over price crosses 50%) is the last
+// resort for the pre-game total. Live games: the last reading saved before tip (/api/kalshi/pre, background job every 30 min);
+// games not started yet: the current board (/api/kalshi, 90 s server cache). Both teams must match. Free, 0 Odds API credits.
+const UEK = { at: {}, d: {} };
+// strict name match (a loose one would pair "Texas Southern" with "Texas"): same words after St. → state and dropping filler words
+const ueKalKey = s => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[.'’()-]/g, ' ').split(/\s+/).map(w => w === 'st' ? 'state' : w).filter(w => w && !['the', 'of', 'university', 'univ', 'at'].includes(w)).sort().join(' ');
+const ueKalOne = (k, g, side) => [side === 'h' ? g.h : g.a, side === 'h' ? g.hf : g.af].some(n => n && ueKalKey(n) === k);
+const ueKalMatch = (g, x) => { const A = ueKalKey(x.a), H = ueKalKey(x.h); return (ueKalOne(H, g, 'h') && ueKalOne(A, g, 'a')) || (ueKalOne(H, g, 'a') && ueKalOne(A, g, 'h')); };
+async function ueKalshiPre(games) {
+  const st = ueSt(), now = Date.now(), dayOf = g => scDay(g.start || now);
+  const need = games.filter(g => /^(NCAA|WNCAA)$/.test(g.lg) && g.state !== 'post' && g.pre == null && st.lines[g.id]?.preAuto == null);
+  if (!need.length) return;
+  const get = async (k, url, ttl) => { if (now - (UEK.at[k] || 0) > ttl) { UEK.at[k] = now; UEK.d[k] = await serverJSON(url).catch(() => UEK.d[k] ?? null); } return UEK.d[k]; };
+  for (const g of need) {
+    let tot = null;
+    if (g.state === 'in') {
+      const m = await get(`pre|${g.lg}|${dayOf(g)}`, `/api/kalshi/pre?lg=${g.lg}&day=${dayOf(g)}`, 300e3), tip = Date.parse(g.start);
+      const e = m && typeof m === 'object' ? Object.values(m).find(x => ueKalMatch(g, x)) : null;
+      const r = e?.r?.filter(([t]) => t < tip).pop(); if (r) tot = r[1];
+    } else {
+      const b = await get(`live|${g.lg}`, `/api/kalshi?lg=${g.lg}`, 180e3);
+      const x = (b?.list || []).find(x => ueKalMatch(g, x)); if (x) tot = x.total;
+    }
+    if (Number.isFinite(tot)) { const L = st.lines[g.id] ||= {}; L.preAuto = tot; L.preSrc = 'Kalshi'; g.pre = tot; }
+  }
 }
 async function ueRefresh(force = false) {
   if (UE.busy) return; UE.busy = true;
@@ -10317,7 +10345,7 @@ function ueCard(e, hero = false) {
         <div class="ue-right"><div class="ue-k">Model</div><div class="ue-p mono">${pTxt}</div></div></div>
       <div class="ue-chips">${chips}</div>
       <p class="ue-why">${esc(ueWhy(e))}</p></button>`;
-  const src = L.live != null ? 'your line' : g.sim ? 'sim book' : g.liveAuto ? `${g.liveAuto.books} books` : '';
+  const src = (L.live != null ? 'your line' : g.sim ? 'sim book' : g.liveAuto ? `${g.liveAuto.books} books` : '') + (L.preSrc === 'Kalshi' && L.pre == null ? `${g.liveAuto || L.live != null ? ' · ' : ''}pre from Kalshi` : '');
   const cell = (k, v, sub = '', c = '') => `<div class="ue-cell"><div class="ue-k">${k}</div><div class="mono ${c}">${v}</div>${sub ? `<div class="ue-sub">${sub}</div>` : ''}</div>`;
   return `<div class="ue-row ue-${cls}" data-ueopen="${esc(g.id)}" role="button" tabindex="0">
     <div class="ue-main">

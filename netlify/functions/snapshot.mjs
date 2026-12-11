@@ -6,6 +6,7 @@
 //  3. Optional alerts at ALERT_HOURS (Eastern, e.g. "12,17"): scans today's NBA/NFL props for
 //     prices ≥ ALERT_MIN_EV (default 8%) better than the other books, and pushes them to your
 //     phone with the free ntfy app if NTFY_TOPIC is set.                                     ≈5 credits per game per scan
+import { kalBoard, KAL_SERIES } from './_kalshi.mjs';
 import { SPORTS, BOOKS, PROP_MARKETS, PROP_BACKSTOP, store, getJSON, odds, propOutliers, savePlines, etDayOf } from './_shared.mjs';
 export default async () => {
   const st = await store(), now = Date.now(), log = [];
@@ -48,6 +49,17 @@ export default async () => {
         state.linesAt.WCBB = now; log.push(`WCBB totals: ${list.length} games`);
       }
     } catch (e) { log.push(`WCBB totals failed: ${e.message}`); }
+    // 1c. Kalshi college point totals (owner, Dec 11 2026: UnderEdge needs a pre-game total for every game, small schools too): free
+    //     public market data, no Odds API credits. Each run saves every open game's implied total at kal/<lg>/<ET day> as
+    //     {event ticker: {a, h, r: [[time, total], …last 16]}}; UnderEdge takes the last reading before tip.
+    for (const lg of Object.keys(KAL_SERIES)) {
+      try {
+        const board = await kalBoard(lg); if (!board.length) continue;
+        const k = `kal/${lg}/${etDay}`, cur = await getJSON(st, k, {});
+        for (const x of board) { const e = cur[x.tk] ||= { a: x.a, h: x.h, r: [] }; e.r.push([now, x.total]); if (e.r.length > 16) e.r.splice(0, e.r.length - 16); }
+        await st.setJSON(k, cur); log.push(`Kalshi ${lg}: ${board.length} games`);
+      } catch (e) { log.push(`Kalshi ${lg} failed: ${e.message}`); }
+    }
     // 1b. pre-game player lines backstop (owner, Dec 8 2026: started games' lines searchable all day, no matter what): a game
     //     starting within 75 min whose props nobody loaded in the last 3 h gets one pull of the model's main markets
     //     (NBA 8 / NFL 10 credits). Normally 0: any device that loads Prop Finder / Outliers saves the board for free.
