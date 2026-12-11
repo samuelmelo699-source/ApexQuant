@@ -10092,6 +10092,43 @@ async function ueEuroPre() {
     } catch {}
   }
 }
+// 📉 No more "waiting for the pre-game total" when one device saw it (owner, Dec 11 2026: "most games never show because there's no
+// pre-game line"): the pre-game total was only kept on the device that had UnderEdge open before tip, and ESPN's game summary often has
+// no odds for smaller college games. Now (1) every pre-game total any device sees is shared through the server (/api/data/uepre,
+// per ET day, first value kept) and filled in on every device; (2) NBA / men's college fall back to the background job's saved game
+// lines (/api/data/lines, the last snapshot before tip, median closest-to-even total). Both free: 0 Odds API credits.
+const UEP = { sent: new Set(), getAt: {}, lnAt: {}, ln: {} };
+const UE_LN_SPORT = { NBA: 'NBA', NCAA: 'CBB' };
+async function uePreShare() {
+  if (!/^https?:$/.test(location.protocol)) return;
+  const st = ueSt(), now = Date.now(), games = UE.games.filter(g => !g.sim && /^(NBA|NCAA|WNCAA)$/.test(g.lg));
+  const dayOf = g => scDay(g.start || now), byDay = {};
+  for (const g of games) { const L = st.lines[g.id] ||= {}; const v = g.pre ?? L.preAuto; if (v != null && !UEP.sent.has(g.id) && g.state !== 'post') ((byDay[dayOf(g)] ||= {})[g.id] = v); }
+  for (const [day, pre] of Object.entries(byDay)) {
+    serverJSON(`/api/data/uepre?day=${day}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pre }) })
+      .then(() => Object.keys(pre).forEach(id => UEP.sent.add(id))).catch(() => {});
+  }
+  const need = games.filter(g => g.state === 'in' && g.pre == null && st.lines[g.id]?.preAuto == null);
+  if (!need.length) return;
+  for (const day of new Set(need.map(dayOf))) {
+    if (now - (UEP.getAt[day] || 0) < 120e3) continue; UEP.getAt[day] = now;
+    const m = await serverJSON(`/api/data/uepre?day=${day}`).catch(() => null);
+    if (m && typeof m === 'object') for (const g of need) if (dayOf(g) === day && Number.isFinite(+m[g.id])) { (st.lines[g.id] ||= {}).preAuto = +m[g.id]; g.pre = +m[g.id]; UEP.sent.add(g.id); }
+  }
+  // men's college / NBA: the background job's saved game lines
+  for (const g of need) {
+    if (g.pre != null || !UE_LN_SPORT[g.lg]) continue;
+    const key = `${UE_LN_SPORT[g.lg]}|${dayOf(g)}`;
+    if (now - (UEP.lnAt[key] || 0) > 600e3) { UEP.lnAt[key] = now; UEP.ln[key] = await serverJSON(`/api/data/lines?sport=${UE_LN_SPORT[g.lg]}&day=${dayOf(g)}`).catch(() => UEP.ln[key] || []); }
+    const snaps = Array.isArray(UEP.ln[key]) ? UEP.ln[key] : [], tip = Date.parse(g.start);
+    for (let i = snaps.length - 1; i >= 0; i--) {
+      if (!(snaps[i].t < tip)) continue;
+      const ev = (snaps[i].list || []).find(e => ueSame(e.home_team, g.hf || g.h) && ueSame(e.away_team, g.af || g.a) && Math.abs(Date.parse(e.commence_time) - tip) < 8 * 3600e3);
+      const T = ev && ueTotals(ev);
+      if (T?.line != null) { (st.lines[g.id] ||= {}).preAuto = T.line; g.pre = T.line; break; }
+    }
+  }
+}
 async function ueRefresh(force = false) {
   if (UE.busy) return; UE.busy = true;
   const st = ueSt();
@@ -10101,7 +10138,7 @@ async function ueRefresh(force = false) {
       const [nba, cbb, wcbb, eu] = await Promise.allSettled([ueEspn('NBA', 'NBA'), ueEspn('CBB', 'NCAA'), ueEspn('WCBB', 'WNCAA'), UE_EURO ? ueEuro(force) : Promise.resolve([])]);
       UE.games = [...(eu.value || []), ...(nba.value || []), ...(cbb.value || []), ...(wcbb.value || [])];
       UE.err = [nba, cbb, wcbb].filter(r => r.status === 'rejected').map(r => r.reason?.message).join(' · ');
-      await ueEspnPre(); await ueOdds(); if (UE_EURO) ueEuroPre().then(() => APP.view === 'ue' && renderUE()).catch(() => {});
+      await ueEspnPre(); await ueOdds(); await uePreShare().catch(() => {}); if (UE_EURO) ueEuroPre().then(() => APP.view === 'ue' && renderUE()).catch(() => {});
       // owner, Dec 4 2026: "remove the games that are not live on any books" — a live game no book in the feed has a live
       // total for can't be bet, so it's hidden, in every league, once that league's live pull has just come back fine
       // (a failed or skipped pull hides nothing). A line typed by hand keeps it.

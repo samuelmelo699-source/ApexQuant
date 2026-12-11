@@ -8,7 +8,7 @@ import { requirePro, whoIs, isEditor } from './_access.mjs';
 //   GET/POST /api/data/ue                             UnderEdge TAKE NOW record (shared)
 //   GET/POST /api/data/clicks                         anonymous sport / tab click counts (last 14 days)
 //   GET/POST /api/data/lineup                         today's manual lineup picks / status changes (site-wide; POST = editors only)
-import { store, getJSON, sameSite, json } from './_shared.mjs';
+import { store, getJSON, sameSite, json, etDayOf } from './_shared.mjs';
 const etDay = t => Number.isFinite(t) ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t) : null;
 // a graded record wins; otherwise the one logged closest to the start (latest t); grades are never lost
 const graded = r => r && (r.y === 0 || r.y === 1 || r.y === null);
@@ -132,6 +132,24 @@ export default async (req) => {
       await st.setJSON(key, rec); return json({ ok: true, ...rec });
     }
     return json(await getJSON(st, key, { day, statusOv: {}, picks: {}, at: 0 }));
+  }
+  // 📉 UnderEdge pre-game totals shared between devices (owner, Dec 11 2026: "most games never show because there's no pre-game line"):
+  // a device that saw a game's pre-game total (ESPN scoreboard before tip, the Odds API pull, ESPN pickcenter) posts it; every device reads
+  // the day's set. Keyed by UnderEdge game id (league:ESPN id), first value kept. Free.
+  if (what === 'uepre') {
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('day') || '') ? url.searchParams.get('day') : etDayOf(new Date().toISOString());
+    const key = `ue/pre/${day}`;
+    if (req.method === 'POST') {
+      if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
+      const b = await req.json().catch(() => ({})), cur = await getJSON(st, key, {}); let n = 0;
+      for (const [id, v] of Object.entries(b.pre && typeof b.pre === 'object' ? b.pre : {}).slice(0, 400)) {
+        const t = +v; if (typeof id !== 'string' || id.length > 40 || !/^[A-Z]+:\w+$/.test(id) || !(t >= 60 && t <= 400) || cur[id] != null) continue;
+        cur[id] = t; n++;
+      }
+      if (n) await st.setJSON(key, cur);
+      return json({ ok: true, n });
+    }
+    return json(await getJSON(st, key, {}));
   }
   if (what === 'ue') {
     if (req.method === 'POST') {
