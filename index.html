@@ -4938,6 +4938,9 @@ async function sportOrderLoad() {
 
 function renderChrome() {
   try { bgArtPaint(); } catch {}
+  // remember where this device was (owner, Dec 11 2026: "when a device is last on a sport, it loads back to their latest point
+  // instead of defaulting to NFL and simulator"); restored at start by lastPlaceRestore
+  if (STORE.last?.sport !== APP.sport || STORE.last?.view !== APP.view) { STORE.last = { sport: APP.sport, view: APP.view }; save(); }
   document.querySelectorAll('#sportPills button').forEach(b => b.classList.toggle('pill-on', b.dataset.sport === APP.sport || (b.dataset.sport === 'SOC' && isSoc(APP.sport))));
   $('socLeague').classList.toggle('hidden', !isSoc(APP.sport)); if (isSoc(APP.sport)) $('socLeague').value = APP.sport;
   document.querySelectorAll('#viewNav button').forEach(b => b.classList.toggle('on', b.dataset.view === APP.view || (b.dataset.view === 'props' && Object.values(PF_MERGED).includes(APP.view)) || (b.dataset.view === 'slate' && APP.view === 'trap')));   // Outliers is a Prop Finder sub-tab
@@ -6847,6 +6850,14 @@ function alrInit() {
   const q = new URLSearchParams(location.search), qv = q.get('view'), qs = q.get('sport');
   if (qs && SPORTS[qs] && qs !== APP.sport) setTimeout(() => document.querySelector(`#sportPills [data-sport="${qs}"]`)?.click(), 1200);
   if (qv) setTimeout(() => document.querySelector(`#viewNav [data-view="${qv}"]`)?.click(), 1500);
+}
+// Start where this device left off: its last sport (before the first sync, so the right slate loads straight away) and its last
+// tab (opened right after, like a tap on it, so that tab loads its data as usual). A link with ?view= / ?sport= (phone alerts) wins.
+function lastPlaceRestore() {
+  const q = new URLSearchParams(location.search), L = STORE.last;
+  if (!L || q.get('view') || q.get('sport')) return null;
+  if (L.sport && SPORTS[L.sport] && L.sport !== APP.sport) { APP.sport = L.sport; APP.eventId = null; }
+  return L.view && L.view !== 'sim' && document.querySelector(`#viewNav [data-view="${L.view}"]`) ? L.view : null;
 }
 // sortable column headers (owner, Nov 2026): tap a header to sort by it (highest first ▼), tap again to flip (▲).
 // Remembered per list in STORE.sorts; Slate & Edges, the Simulator's Game markets and Player props.
@@ -17524,8 +17535,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   bindGLO();
   bindAnalyzer();
   bindRatings();
+  const goView = lastPlaceRestore();
   renderChrome();
   syncSport();
+  if (goView) setTimeout(() => document.querySelector(`#viewNav [data-view="${goView}"]`)?.click(), 300);
   startAutoRefresh();
   serverInit();
 });
