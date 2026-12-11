@@ -10311,7 +10311,7 @@ function ueRecordHtml(log, mode = 'all') {   // 'today' on the UnderEdge tab (ow
   const pendN = TD ? L.filter(x => x.y == null && !x.push && dayOf(x.at) === today).length : pend;
   if (!L.length && !TD) return `<section class="ue-rec"><div class="uer-head"><span class="uer-k">Record</span></div><div class="ue-empty">No TAKE NOW plays graded yet. Every first TAKE NOW per game is logged and graded on the final score.</div></section>`;
   return `<section class="ue-rec">
-    <div class="uer-head"><span class="uer-k">${TD ? "Today's record" : 'UnderEdge record · all time'}</span><span class="uer-sub">TAKE NOW unders · 1u each at the logged price · graded on the final score${TD ? ' · all-time record in Model Report' : ''}</span><span class="uer-foot" style="margin:0 0 0 auto">${pendN} pending${pushes ? ` · ${pushes} push${pushes === 1 ? '' : 'es'}` : ''}</span></div>
+    <div class="uer-head"><span class="uer-k">${TD ? "Today's record" : 'UnderEdge record · all time'}</span><span class="uer-sub">TAKE NOW unders · 1u each at the logged price · graded on the final score${TD ? ' · all-time record in Model Report' : ''}</span><span class="uer-foot" style="margin:0 0 0 auto">${pendN} pending${pushes ? ` · ${pushes} push${pushes === 1 ? '' : 'es'}` : ''}</span>${TD ? '' : '<button type="button" class="btn xs" data-uecsv title="Every logged TAKE NOW play (all time) as a spreadsheet">⬇ Download plays</button>'}</div>
     <div class="uer-main">
       <div class="uer-big"><b class="mono">${top.w}-${top.l}</b><span class="mono">${top.n ? Math.round(top.hit * 100) + '% hit' : TD ? 'no graded plays yet today' : ''}</span></div>
       ${top.n ? `<div class="uer-u"><b class="mono ${cls(top.u)}">${uTxt(top.u)}</b><span>ROI ${top.roi >= 0 ? '+' : '−'}${Math.abs(top.roi * 100).toFixed(1)}%</span></div>` : ''}
@@ -10322,6 +10322,18 @@ function ueRecordHtml(log, mode = 'all') {   // 'today' on the UnderEdge tab (ow
     ${recent.length ? `<details class="uer-list"><summary>${TD ? "Today's plays" : 'Recent plays'}</summary>${recent.map(x => `<div class="uer-r"><span class="uer-res ${x.y === 1 ? 'w' : 'l'}">${x.y === 1 ? 'W' : 'L'}</span><span class="uer-m">${esc(x.m)}</span><span class="mono">u${x.line}${x.price ? ` (${x.price > 0 ? '+' : ''}${x.price})` : ''}</span><span class="mono muted">final ${x.fin ?? '?'}</span><span class="muted">${esc(UE_CFG[x.lg]?.label || x.lg)} · ${new Date(x.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span></div>`).join('')}</details>` : ''}
   </section>`;
 }
+// ⬇ every logged TAKE NOW (owner, Dec 11 2026: to review the record from a phone): one CSV row per play
+function ueCsv() {
+  const L = (ueSt().log || []).slice().sort((a, b) => a.at - b.at);
+  const head = ['date_et', 'time_et', 'league', 'matchup', 'under_line', 'price', 'model_p', 'trigger', 'min_played', 'score_at_signal', 'final', 'result', 'margin_under'];
+  const rows = L.map(x => { const d = new Date(x.at); return [d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), d.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }),
+    x.lg, x.m, x.line, x.price ?? '', x.p ?? '', x.trig || '', x.el ?? '', x.score ?? '', x.fin ?? '', x.push ? 'push' : x.y === 1 ? 'W' : x.y === 0 ? 'L' : 'pending', x.fin != null ? +(x.line - x.fin).toFixed(1) : '']; });
+  const csv = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n'), name = `underedge_plays_${scDay(new Date())}.csv`;
+  const file = new File([csv], name, { type: 'text/csv' });
+  if (navigator.canShare?.({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-uecsv]')) { e.preventDefault(); ueCsv(); } });
 function renderUE() {
   const w = $('ueWrap'); if (!w) return;
   UE.pending = false;
