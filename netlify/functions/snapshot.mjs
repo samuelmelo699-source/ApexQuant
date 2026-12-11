@@ -33,6 +33,21 @@ export default async () => {
         state.linesAt[sp] = now; log.push(`${sp} lines: ${list.length} games`);
       } catch (e) { log.push(`${sp} lines failed: ${e.message}`); }
     }
+    // 1a. women's college pre-game totals for UnderEdge (owner, Dec 11 2026: games had no pre-game total, so no model): totals only
+    //     (~1 credit per pull), every 3 h with games in the next 36 h, plus one pull when a game starts within 75 min and the last
+    //     is 2+ h old. Saved like the other game lines at lines/WCBB/<ET day>; UnderEdge reads it via /api/data/lines?sport=WCBB.
+    try {
+      const wk = 'basketball_wncaab', events = await call(`${wk}/events`, {});
+      const soon = events.filter(e => { const t = Date.parse(e.commence_time); return t > now && t - now < 36 * 3600e3; });
+      const lastAt = state.linesAt.WCBB || 0, near = soon.some(e => Date.parse(e.commence_time) - now < 75 * 60e3);
+      if (soon.length && (now - lastAt >= 3 * 3600e3 || (near && now - lastAt > 115 * 60e3))) {
+        const list = await call(`${wk}/odds`, { bookmakers: BOOKS, markets: 'totals', oddsFormat: 'american' });
+        const k = `lines/WCBB/${etDay}`, cur = await getJSON(st, k, []);
+        cur.push({ t: now, list: list.filter(e => Date.parse(e.commence_time) > now) });
+        await st.setJSON(k, cur.slice(-12));
+        state.linesAt.WCBB = now; log.push(`WCBB totals: ${list.length} games`);
+      }
+    } catch (e) { log.push(`WCBB totals failed: ${e.message}`); }
     // 1b. pre-game player lines backstop (owner, Dec 8 2026: started games' lines searchable all day, no matter what): a game
     //     starting within 75 min whose props nobody loaded in the last 3 h gets one pull of the model's main markets
     //     (NBA 8 / NFL 10 credits). Normally 0: any device that loads Prop Finder / Outliers saves the board for free.

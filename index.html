@@ -10098,7 +10098,7 @@ async function ueEuroPre() {
 // per ET day, first value kept) and filled in on every device; (2) NBA / men's college fall back to the background job's saved game
 // lines (/api/data/lines, the last snapshot before tip, median closest-to-even total). Both free: 0 Odds API credits.
 const UEP = { sent: new Set(), getAt: {}, lnAt: {}, ln: {} };
-const UE_LN_SPORT = { NBA: 'NBA', NCAA: 'CBB' };
+const UE_LN_SPORT = { NBA: 'NBA', NCAA: 'CBB', WNCAA: 'WCBB' };   // WCBB = the job's women's totals (snapshot.mjs step 1a)
 async function uePreShare() {
   if (!/^https?:$/.test(location.protocol)) return;
   const st = ueSt(), now = Date.now(), games = UE.games.filter(g => !g.sim && /^(NBA|NCAA|WNCAA)$/.test(g.lg));
