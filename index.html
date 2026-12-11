@@ -9833,7 +9833,7 @@ const UE_CFG = {
   FIBA: { label: 'EuroLeague', icon: '🇪🇺', min: 40, per: 4, plen: 10, ot: 5, inf: [7, 11], blowHome: 18, blowRoad: 20, dead: 4, deadQ4: false, buf: 5.0, sdK: 2.9, K: 20, last: 10 },
   NCAA: { label: 'NCAA', icon: '🎓', min: 40, per: 2, plen: 20, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 3.0, K: 24, last: 8 },
   // women's college (owner, Dec 3 2026): 4 × 10-min quarters; same college rules as the men (tier rule, home/road blowout, deadlock)
-  WNCAA: { label: 'NCAA W', icon: '🎓', take: 0.60, min: 40, per: 4, plen: 10, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 2.9, K: 24, last: 10 },
+  WNCAA: { label: 'NCAA W', icon: '🎓', take: 0.60, blowMinEl: 24, noBleed: true, min: 40, per: 4, plen: 10, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 2.9, K: 24, last: 10 },
   NBA:  { label: 'NBA', icon: '🏀', min: 48, per: 4, plen: 12, ot: 5, inf: [11, 16], blowHT: 20, blow4: 18, dead: 8, deadQ4: true, buf: 6.5, sdK: 3.1, K: 24, last: 12 }
 };
 // owner's rules after the Dec 3 2026 review: blowouts need 18+ when the HOME team leads, 20+ when the ROAD team leads
@@ -9846,7 +9846,9 @@ const UE_HIGH_MAJOR = new Set(['2', '4', '7', '8', '23']);
 function ueProf(lg, x) {
   x = clamp(x, 0, 1);
   if (lg === 'NCAA') return x <= 0.5 ? 0.95 * x : 0.475 + 1.05 * (x - 0.5);
-  if (lg === 'FIBA' || lg === 'WNCAA') return x <= 0.75 ? 0.98 * x : 0.735 + 1.06 * (x - 0.75);
+  // women's college (owner, Dec 11 2026, from the TAKE NOW log: 2nd halves scored ~20% more than 1st halves): quarters 23.5 / 23.5 / 25.5 / 27.5%
+  if (lg === 'WNCAA') return x <= 0.5 ? 0.94 * x : x <= 0.75 ? 0.47 + 1.02 * (x - 0.5) : 0.725 + 1.10 * (x - 0.75);
+  if (lg === 'FIBA') return x <= 0.75 ? 0.98 * x : 0.735 + 1.06 * (x - 0.75);
   return x;
 }
 const UE_RATE_SD = 0.3, UE_TAKE = 0.57,   // per league `take` in UE_CFG overrides (owner, Dec 8 2026: NCAA W 60%)
@@ -9901,12 +9903,15 @@ function ueEval(g) {
   const band = tier1 ? C.inf : C.infLow;
   if (delta != null && delta >= band[0] && delta <= band[1]) out.trig.push({ k: 'inf', t: `Peak Inflation Fade ${signed(delta)}` });
   const blowThr = g.lg === 'NBA' ? (enter4 ? C.blow4 : C.blowHT) : homeLeads ? C.blowHome : C.blowRoad;
-  const blow = tier1 && secondHalf && margin >= blowThr;
+  // NCAA W (owner, Dec 11 2026): halftime blowouts went 7-10 (benches, fouls → hotter 2nd halves), every other play 8-0: wait until 4:00 into the 3rd
+  const blowEarly = !!C.blowMinEl && el < C.blowMinEl;
+  const blow = tier1 && secondHalf && margin >= blowThr && !blowEarly;
+  if (tier1 && secondHalf && margin >= blowThr && blowEarly) out.notes.push(`Blowout +${margin}: NCAA W waits until 4:00 into the 3rd (2nd halves run hot)`);
   if (blow) out.trig.push({ k: 'blow', t: `${enter4 ? 'Entering 4Q' : 'Halftime'} Blowout +${margin}${g.lg === 'NBA' ? '' : homeLeads ? ' (home)' : ' (road)'}` });
   if (!tier1) out.notes.push('Lower-tier: blowout rule off, needs a +12 spike');
   else if (g.lg !== 'NBA' && secondHalf && !homeLeads && margin >= C.blowHome && margin < C.blowRoad) out.notes.push(`Road lead +${margin}: needs 20+`);
   // pace bleed: a blowout's 2nd half slows down (bench minutes, clock running, no fouling)
-  const bleed = blow ? Math.min(0.12, 0.06 + 0.004 * (margin - blowThr)) : 0;
+  const bleed = blow && !C.noBleed ? Math.min(0.12, 0.06 + 0.004 * (margin - blowThr)) : 0;
   const raw = pts + pace * rem, rawAdj = pts + pace * rem * (1 - bleed);
   // model (recalibrated Dec 3 2026: it read slow starts as slow games, e.g. 82% under at 12-13 eight minutes in):
   // games don't score evenly — college 2nd halves and last quarters run hotter (bonus, fouls) — so the pre-game total is
@@ -10119,7 +10124,9 @@ function ueAfterData(quiet = false) {
     if (e.status === 'TAKE') {
       if (was && was !== 'TAKE') chime = true;
       if (st.mode !== 'sim' && !st.log.some(x => x.id === e.g.id)) {   // first TAKE NOW per game only, so the record isn't padded
-        st.log.push({ id: e.g.id, lg: e.g.lg, m: `${e.g.a} @ ${e.g.h}`, line: e.live, price: e.price, p: +e.p.toFixed(3), trig: e.trig.map(x => x.k).join('+'), at: now, score: e.pts, el: +e.el.toFixed(1), y: null });
+        st.log.push({ id: e.g.id, lg: e.g.lg, m: `${e.g.a} @ ${e.g.h}`, line: e.live, price: e.price, p: +e.p.toFixed(3), trig: e.trig.map(x => x.k).join('+'), at: now, score: e.pts, el: +e.el.toFixed(1), y: null,
+          // for the next review (owner, Dec 11 2026): lead size, which side leads, both conferences (ESPN ids)
+          mg: e.margin, ld: (e.g.hs || 0) > (e.g.as || 0) ? 'h' : (e.g.hs || 0) < (e.g.as || 0) ? 'a' : '', hc: e.g.hc ?? null, ac: e.g.ac ?? null });
         if (st.log.length > 1000) st.log.splice(0, st.log.length - 1000);
         UE.dirty = true; uePush(e);
       }
@@ -10325,9 +10332,9 @@ function ueRecordHtml(log, mode = 'all') {   // 'today' on the UnderEdge tab (ow
 // ⬇ every logged TAKE NOW (owner, Dec 11 2026: to review the record from a phone): one CSV row per play
 function ueCsv() {
   const L = (ueSt().log || []).slice().sort((a, b) => a.at - b.at);
-  const head = ['date_et', 'time_et', 'league', 'matchup', 'under_line', 'price', 'model_p', 'trigger', 'min_played', 'score_at_signal', 'final', 'result', 'margin_under'];
+  const head = ['date_et', 'time_et', 'league', 'matchup', 'under_line', 'price', 'model_p', 'trigger', 'min_played', 'score_at_signal', 'final', 'result', 'margin_under', 'lead', 'leader', 'home_conf', 'away_conf'];
   const rows = L.map(x => { const d = new Date(x.at); return [d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), d.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }),
-    x.lg, x.m, x.line, x.price ?? '', x.p ?? '', x.trig || '', x.el ?? '', x.score ?? '', x.fin ?? '', x.push ? 'push' : x.y === 1 ? 'W' : x.y === 0 ? 'L' : 'pending', x.fin != null ? +(x.line - x.fin).toFixed(1) : '']; });
+    x.lg, x.m, x.line, x.price ?? '', x.p ?? '', x.trig || '', x.el ?? '', x.score ?? '', x.fin ?? '', x.push ? 'push' : x.y === 1 ? 'W' : x.y === 0 ? 'L' : 'pending', x.fin != null ? +(x.line - x.fin).toFixed(1) : '', x.mg ?? '', x.ld === 'h' ? 'home' : x.ld === 'a' ? 'road' : '', x.hc ?? '', x.ac ?? '']; });
   const csv = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n'), name = `underedge_plays_${scDay(new Date())}.csv`;
   const file = new File([csv], name, { type: 'text/csv' });
   if (navigator.canShare?.({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return; }
