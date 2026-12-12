@@ -69,8 +69,8 @@ export async function whoIs(req) {
 // (/api/access/admin, source 'admin') whose name starts with one of these, or any key flagged with the admin 'editor' action.
 // Whop buyers can't match by name (their records are source 'whop').
 export const LINEUP_EDITORS = ['jawad', 'melo', 'shuzon'];
-export const isEditor = m => !!m && (m.editor === true || (m.editor !== false && m.source === 'admin' &&
-  LINEUP_EDITORS.includes(String(m.name || '').trim().toLowerCase().split(/[^a-z]+/)[0])));
+// owner, Dec 12 2026: "we don't need it to be an editor, just the admin should cover both": lineup editing = admin (see isAdmin below)
+export const isEditor = m => isAdmin(m);
 // site admins (owner, Dec 12 2026: "admin keys don't need to enter passwords … only visible for admin keys"): the same three
 // hand-made keys by name, or any key flagged with the admin action 'admin' ({on: false} removes one, even a named one).
 // A signed-in admin key can use /api/access/admin and /admin.html without the ACCESS_ADMIN_TOKEN password.

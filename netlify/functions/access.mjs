@@ -106,7 +106,7 @@ export default async (req) => {
     if (b.action === 'reset') { if (m) { delete m.sid; m.sids = []; await putMember(id, m); } return json({ ok: true }); }
     // lineup editor (owner, Dec 7 2026): this key's manual lineup picks / status changes apply to the whole site
     if (b.action === 'admin') { if (!m) return json({ error: 'no_member' }, 404); m.admin = b.on !== false; await putMember(id, m); return json({ ok: true, admin: isAdmin(m) }); }
-    if (b.action === 'editor') { if (!m) return json({ error: 'no_member' }, 404); m.editor = b.on !== false; await putMember(id, m); return json({ ok: true, editor: isEditor(m) }); }
+    if (b.action === 'editor') { if (!m) return json({ error: 'no_member' }, 404); m.admin = b.on !== false; delete m.editor; await putMember(id, m); return json({ ok: true, admin: isAdmin(m) }); }   // old name for 'admin'
     if (b.action === 'add') {
       const base = m?.expires && Date.parse(m.expires) > Date.now() ? Date.parse(m.expires) : Date.now();
       m = { ...(m || {}), plan: b.plan || m?.plan || 'comp', status: 'active', name: b.name || m?.name || '', source: m?.source || 'admin',

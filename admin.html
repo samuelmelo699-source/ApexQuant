@@ -94,7 +94,7 @@
         <label>Key (optional)<input id="aKey" placeholder="made for you if empty" maxlength="60"></label>
         <button class="pri" type="submit">Make key</button>
       </form>
-      <p class="muted" style="margin:8px 0 0">Names starting with Jawad, Melo or Shuzon also become admins and lineup editors. Use Make admin / Make editor in the list for anyone else.</p>
+      <p class="muted" style="margin:8px 0 0">Names starting with Jawad, Melo or Shuzon also become admins (this page with no password, plus site-wide lineup changes). Use Make admin in the list for anyone else.</p>
       <div class="msg" id="addMsg"></div>
       <div class="newkey" id="newKey">
         <div class="muted">New key for <b id="nkWho"></b> · <span id="nkLen"></span>. Copy it now: the site only keeps its last 4 characters.</div>
@@ -165,14 +165,13 @@
     $('count').textContent = `· ${S.list.filter(m => m.active).length} active of ${S.list.length}`;
     $('list').innerHTML = rows.length ? rows.map(m => `<div class="m" data-id="${esc(m.id)}">
       <div><div class="nm">${esc(m.name || '(no name)')}${m.hint ? `<small>…${esc(m.hint)}</small>` : ''}</div>
-        <div class="sub"><span class="pill ${m.active ? 'p-on' : 'p-off'}">${m.active ? 'active' : m.status === 'revoked' ? 'revoked' : 'off'}</span>${m.admin ? '<span class="pill p-ed">admin</span>' : ''}${m.editor ? '<span class="pill p-ed">editor</span>' : ''}<span class="pill p-src">${m.source === 'admin' ? 'made here' : 'whop'}</span></div></div>
+        <div class="sub"><span class="pill ${m.active ? 'p-on' : 'p-off'}">${m.active ? 'active' : m.status === 'revoked' ? 'revoked' : 'off'}</span>${m.admin ? '<span class="pill p-ed">admin</span>' : ''}<span class="pill p-src">${m.source === 'admin' ? 'made here' : 'whop'}</span></div></div>
       <div class="sub">${esc(left(m))}<br>${esc(m.plan || '')}</div>
       <div class="sub">${esc(ago(m.lastLogin))}<br>${m.devices} of 3 devices · ${m.logins} sign-ins</div>
       <div class="acts">
         <select class="xs" data-ext title="Add time"><option value="">+ time</option><option value="7">+1 week</option><option value="30">+1 month</option><option value="365">+1 year</option><option value="0">Lifetime</option></select>
         <button class="xs" data-act="reset" title="Sign this key out of every device">Sign out devices</button>
-        <button class="xs" data-act="editor" title="Lineup editor on/off">${m.editor ? 'Remove editor' : 'Make editor'}</button>
-        <button class="xs" data-act="admin" title="Admin key on/off: opens this page with no password and sees Admin in the menu">${m.admin ? 'Remove admin' : 'Make admin'}</button>
+        <button class="xs" data-act="admin" title="Admin on/off: opens this page with no password, sees Admin in the menu, and its lineup changes apply to the whole site">${m.admin ? 'Remove admin' : 'Make admin'}</button>
         ${m.status === 'revoked' ? '' : '<button class="xs bad" data-act="revoke">Revoke</button>'}
       </div></div>`).join('') : '<p class="muted">No members match.</p>';
   }
@@ -187,8 +186,8 @@
     b.disabled = true;
     try {
       if (act === 'admin' && m.admin && !confirm(`Take admin away from ${m.name || 'this key'}?`)) { b.disabled = false; return; }
-      await api(act === 'editor' ? { action: 'editor', id, on: !m.editor } : act === 'admin' ? { action: 'admin', id, on: !m.admin } : { action: act, id });
-      await load(); setMsg($('listMsg'), act === 'reset' ? `${m.name || 'Key'}: signed out of every device.` : act === 'revoke' ? `${m.name || 'Key'} revoked.` : act === 'admin' ? `${m.name || 'Key'}: admin ${m.admin ? 'removed' : 'on'}.` : `${m.name || 'Key'}: editor ${m.editor ? 'removed' : 'on'}.`, true);
+      await api(act === 'admin' ? { action: 'admin', id, on: !m.admin } : { action: act, id });
+      await load(); setMsg($('listMsg'), act === 'reset' ? `${m.name || 'Key'}: signed out of every device.` : act === 'revoke' ? `${m.name || 'Key'} revoked.` : `${m.name || 'Key'}: admin ${m.admin ? 'removed' : 'on'}.`, true);
     } catch (er) { setMsg($('listMsg'), er.message); b.disabled = false; }
   };
   $('list').onchange = async e => {
