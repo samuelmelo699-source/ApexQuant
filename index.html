@@ -851,7 +851,6 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .pf-grade { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 20px; padding: 0 5px; border-radius: 6px; font-family: var(--mono); font-size: var(--fs-5); font-weight: 800; border: 1px solid; }
   .pf-grade.a { color: #34d399; border-color: rgba(52,211,153,.5); background: rgba(16,185,129,.1); } .pf-grade.b { color: #fbbf24; border-color: rgba(251,191,36,.45); background: rgba(245,158,11,.08); }
   .pf-grade.c { color: #fb923c; border-color: rgba(251,146,60,.45); background: rgba(249,115,22,.08); } .pf-grade.d { color: #fb7185; border-color: rgba(251,113,133,.45); background: rgba(244,63,94,.08); }
-  .ch-tbl .ch-n { display: flex; align-items: center; gap: 9px; } .ch-tbl .ch-n .pf-face { width: 32px !important; height: 32px !important; }
 
   /* Owed Meter */
   .ow-head { display: flex; flex-wrap: wrap; gap: 14px; align-items: baseline; font-size: var(--fs-4); margin-bottom: .6rem; } .ow-head b { font-size: var(--fs-1); }
@@ -1730,12 +1729,12 @@ body.tp.hy.bk .pf-game > .pf-gh { background:linear-gradient(90deg,rgba(30,58,11
         </div>
         <div class="pf-actions"><button type="button" id="pfAutoBtn" class="btn-soft">↻ Refresh book lines</button><button type="button" id="csvBtn" class="btn-soft">⬇ CSV</button></div>
       </div>
-      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">Props</button><button type="button" role="tab" data-pfsub="strong">Strongest</button><button type="button" role="tab" data-pfsub="stacked">Overload</button><button type="button" role="tab" data-pfsub="owed">Owed Meter</button><button type="button" role="tab" data-pfsub="pieces">Parlay Pieces</button><button type="button" role="tab" data-pfsub="earlier">Locked In</button><button type="button" role="tab" data-pfsub="outliers">Outliers</button><button type="button" role="tab" data-pfsub="lab">Player Lab</button><button type="button" role="tab" data-pfsub="dvp">Defense vs Position</button></div>
+      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">Props</button><button type="button" role="tab" data-pfsub="strong">Strongest</button><button type="button" role="tab" data-pfsub="stacked">Overload</button><button type="button" role="tab" data-pfsub="owed">Heat Check</button><button type="button" role="tab" data-pfsub="pieces">Parlay Pieces</button><button type="button" role="tab" data-pfsub="earlier">Locked In</button><button type="button" role="tab" data-pfsub="outliers">Outliers</button><button type="button" role="tab" data-pfsub="lab">Player Lab</button><button type="button" role="tab" data-pfsub="dvp">Defense vs Position</button></div>
       <div id="pfStrongBar" class="pf-strongbar hidden"><span>Players the model projects well past tonight's Vegas line, every stat, all games.</span>
         <label id="pfLbNL">Show <select id="pfLbN"><option value="10">top 10</option><option value="15">top 15</option></select> per stat</label>
         <label>Projection at least <select id="pfStrongPct"><option value="15">15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option></select> over the line</label>
         <label class="chk"><input type="checkbox" id="pfStrongUnder"> also unders (that far below)</label></div>
-      <div id="pfOwedBar" class="pf-strongbar hidden"><span>Players shooting well under (due) or well over (hot) what their recent three-point attempts should have made, by their own season shooting.</span><label>Show <select id="pfOwedF"><option value="all">due + hot</option><option value="due">due only</option><option value="hot">hot only</option></select></label></div>
+      <div id="pfOwedBar" class="pf-strongbar hidden"><span>Heat check on threes: who is running hot, and who is cold and due to heat up, measured against what their recent attempts should have made at their own season shooting.</span><label>Show <select id="pfOwedF"><option value="all">hot + cold</option><option value="due">cold (due to heat up)</option><option value="hot">running hot</option></select></label></div>
       <div id="pfStackBar" class="pf-strongbar hidden"><span>Players the model has over on several stats tonight: the more of their lines it likes, the higher they rank.</span>
         <label>Model at least <select id="stMinP"><option value="58">58%</option><option value="60">60%</option><option value="65">65%</option></select> on the over</label>
         <label>on at least <select id="stMinN"><option value="3">3 stats</option><option value="4">4 stats</option><option value="5">5 stats</option></select></label></div>
@@ -7292,7 +7291,7 @@ function renderSlate() {
 // `STORE.pf.stMinN` (default 3) stats, pre-game, Prop Finder's rows (PF_HIDE applies). Ranked by how many, then average %.
 // Each player = one card with a chip per qualifying stat (line, %, projection), strongest first. 0 credits.
 
-/* ===== 🧮 Owed Meter (Prop Finder sub-tab, owner Dec 11 2026, idea from Propedia): threes made vs what his attempts "should" have made =====
+/* ===== 🌡️ Heat Check (was 'Owed Meter'; Prop Finder sub-tab, owner Dec 11 2026, idea from Propedia): threes made vs what his attempts "should" have made =====
    Expected makes (last 3 games) = his 3PA per game × his season 3P% (shrunk toward the league's by OWED_K attempts). Ahead / behind
    that = banked makes per game. DUE = shooting well under his own baseline on real volume, HOT = well over. Display only (free ESPN
    logs already loaded): it never changes the model's projection, % or EV, and the lines are shown next to it, not used by it. */
@@ -7317,25 +7316,25 @@ function owedCalc(pid) {
 function owedHtml(rows) {
   const f = STORE.pf.owedF || 'all', by = new Map();
   $('pfOwedF').value = f;
-  if (APP.sport !== 'NBA') return '<div class="pf-empty">The Owed Meter covers NBA threes. Pick NBA at the top.</div>';
+  if (APP.sport !== 'NBA') return '<div class="pf-empty">Heat Check covers NBA threes. Pick NBA at the top.</div>';
   for (const r of rows) { if (r.market !== 'nba_3pm' || r.binary || by.has(r.playerId)) continue;
     const O = owedCalc(r.playerId); if (!O || O.att < OWED_MINATT) continue;
     const kind = O.banked <= -OWED_GAP ? 'due' : O.banked >= OWED_GAP ? 'hot' : null; if (!kind) continue;
     by.set(r.playerId, { r, O, kind }); }
   let list = [...by.values()].filter(o => f === 'all' || o.kind === f).sort((a, b) => Math.abs(b.O.banked) - Math.abs(a.O.banked));
   const nd = [...by.values()].filter(o => o.kind === 'due').length, nh = by.size - nd;
-  if (!list.length) return `<div class="pf-empty">No one is far enough off his own shooting baseline right now (needs ${OWED_GAP}+ makes a game off, on ${OWED_MINATT}+ attempts). Game logs may still be loading.</div>`;
+  if (!list.length) return `<div class="pf-empty">Nobody is far enough from his own shooting baseline right now (needs ${OWED_GAP}+ makes a game off, on ${OWED_MINATT}+ attempts). Game logs may still be loading.</div>`;
   const lg = 'nba';
   const card = (o, i) => { const { r, O, kind } = o, x = propEval(r), line = x.bk?.line ?? null, L = PF_HL?.lean.get(r.id);
     const ev = APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev, home = ev && r.team === ev.homeAbbr, P = ev ? teamPal(ev) : null, col = P ? (home ? P.h.c : P.a.c) : '#7c3aed';
     const mx = Math.max(6, ...O.L3.map(g => g.a), O.exp * 1.4);
     const bars = O.L3.map(g => `<div class="ow-b"><div class="ow-att" style="height:${Math.round(g.a / mx * 64)}px"><i style="height:${g.a ? Math.round(g.m / g.a * 100) : 0}%"></i><em style="bottom:${Math.round(Math.min(1, O.base) * 100)}%"></em></div><span class="mono">${g.m}/${g.a}</span><small>${esc(g.opp || '')}</small></div>`).join('');
     return `<section class="ow-card ${kind}" style="--tc:${col}"><div class="ow-hd">${pfFace(r, 40)}<span class="ow-who"><b>${esc(r.name)}</b><em>${esc(r.team || '')} · ${esc(r.game || '')} ${pfGameTag(r)}</em></span>
-      <span class="ow-tag ${kind}">${kind === 'due' ? 'DUE' : 'HOT'}</span><span class="ow-big ${kind}"><b class="mono">${O.banked > 0 ? '+' : '−'}${Math.abs(O.banked).toFixed(2)}</b><em>${kind === 'due' ? 'behind' : 'ahead'} / game</em></span></div>
+      <span class="ow-tag ${kind}">${kind === 'due' ? 'COLD · DUE' : 'RUNNING HOT'}</span><span class="ow-big ${kind}"><b class="mono">${O.banked > 0 ? '+' : '−'}${Math.abs(O.banked).toFixed(2)}</b><em>${kind === 'due' ? 'below' : 'above'} baseline / game</em></span></div>
       <div class="ow-line mono">EXP <b>${O.exp.toFixed(1)}</b> vs ACT <b>${O.made.toFixed(1)}</b> L3 · 3PA L3 <b>${O.att.toFixed(1)}</b> (${O.pgA.toFixed(1)} avg) · baseline <b>${(O.base * 100).toFixed(0)}%</b></div>
       <div class="ow-tonight"><span>TONIGHT</span>${line != null ? `LINE <b class="mono">${line}</b> ` : ''}PROJ <b class="mono">${r.mean.toFixed(1)}</b>${L ? ` · ${L.side === 'O' ? 'OVER' : 'UNDER'} <b class="mono">${pct(L.p, 0)}</b>` : ''}${pfGradeChip(L ? pfGrade(r, L.side, L.p) : null)}</div>
-      <div class="ow-chart"><div class="ow-lab">LAST 3 · 3PM vs EXPECTED <small>bar = attempts · fill = made · tick = baseline</small></div><div class="ow-bars">${bars}</div></div></section>`; };
-  return `<div class="ow-head"><span><b>${nd}</b> due</span><span><b>${nh}</b> running hot</span><span class="muted">threes made over his last 3 games vs his own attempts × season 3P% · display only, the model's numbers don't use it</span></div>
+      <div class="ow-chart"><div class="ow-lab">HEAT CHECK · LAST 3 · 3PM vs EXPECTED <small>bar = attempts · fill = made · tick = baseline</small></div><div class="ow-bars">${bars}</div></div></section>`; };
+  return `<div class="ow-head"><span><b>${nh}</b> running hot</span><span><b>${nd}</b> cold, due to heat up</span><span class="muted">threes made over his last 3 games vs his own attempts × season 3P% · display only, the model's numbers don't use it</span></div>
     <div class="ow-grid">${list.map(card).join('')}</div>`;
 }
 function stHtml(rows) {
@@ -15947,7 +15946,7 @@ function msCheat() {
     const ps = Object.values(P).filter(o => o.team === k).sort((a, b) => (b.min || b.rows.nba_pts?.mean || 0) - (a.min || a.rows.nba_pts?.mean || 0));
     const out = (inj?.list || []).filter(x => /out|inactive/i.test(x.status || '')).map(x => x.name);
     return `<tr class="ch-team" style="--tc:${T.c}"><td colspan="5">${teamLogo(logo, 20, abbr)} <b>${esc(name)}</b>${out.length ? ` <span class="muted">out ${esc(out.slice(0, 3).join(', '))}${out.length > 3 ? ` +${out.length - 3} more` : ''}</span>` : ''}</td></tr>`
-      + (ps.length ? ps.map(o => `<tr><td><div class="ch-n">${pfFace({ name: o.name, playerId: o.id })}<div><b>${esc(o.name)}</b>${o.min ? `<div class="xs muted">${o.min.toFixed(1)} min proj</div>` : ''}</div></div></td>${cols.map(c => cell(o.rows[c[0]])).join('')}</tr>`).join('') : '<tr><td colspan="5" class="xs muted">No players loaded yet.</td></tr>');
+      + (ps.length ? ps.map(o => `<tr><td class="ch-n"><b>${esc(o.name)}</b>${o.min ? `<div class="xs muted">${o.min.toFixed(1)} min proj</div>` : ''}</td>${cols.map(c => cell(o.rows[c[0]])).join('')}</tr>`).join('') : '<tr><td colspan="5" class="xs muted">No players loaded yet.</td></tr>');
   };
   const chips = sims.map(x => `<button type="button" class="ts-chip ${x === sim ? 'on' : ''}" data-msgame="${esc(String(x.ev.eventId))}">${esc(x.ev.awayAbbr)} @ ${esc(x.ev.homeAbbr)}</button>`).join('');
   const noLines = !Object.values(P).some(o => Object.values(o.rows).some(r => STORE.propBook[r.id]?.line != null));
