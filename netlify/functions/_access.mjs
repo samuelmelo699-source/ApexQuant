@@ -71,6 +71,11 @@ export async function whoIs(req) {
 export const LINEUP_EDITORS = ['jawad', 'melo', 'shuzon'];
 export const isEditor = m => !!m && (m.editor === true || (m.editor !== false && m.source === 'admin' &&
   LINEUP_EDITORS.includes(String(m.name || '').trim().toLowerCase().split(/[^a-z]+/)[0])));
+// site admins (owner, Dec 12 2026: "admin keys don't need to enter passwords … only visible for admin keys"): the same three
+// hand-made keys by name, or any key flagged with the admin action 'admin' ({on: false} removes one, even a named one).
+// A signed-in admin key can use /api/access/admin and /admin.html without the ACCESS_ADMIN_TOKEN password.
+export const isAdmin = m => !!m && (m.admin === true || (m.admin !== false && m.source === 'admin' &&
+  LINEUP_EDITORS.includes(String(m.name || '').trim().toLowerCase().split(/[^a-z]+/)[0])));
 // gate for paid endpoints: returns a Response to send back, or null when the caller may continue
 export async function requirePro(req) {
   if (!paywallOn()) return null;

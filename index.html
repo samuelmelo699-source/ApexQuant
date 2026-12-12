@@ -1287,6 +1287,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 #viewNav button.on .ni,#viewNav button:hover .ni{opacity:1}
 .nav-menu button{display:grid!important;grid-template-columns:26px 1fr;column-gap:4px;align-items:center}.nav-menu button .ni{width:17px;height:17px;margin:0;grid-row:span 2;align-self:start;margin-top:2px}.nav-menu button small{grid-column:2}
 body.cust .dev-only{display:none!important}
+  body:not(.adm) .admin-only { display: none !important; }
 
 /* one look with the homepage, in the app's navy + teal (owner, Dec 8 2026): grid background, blurred top bar, ticker under it */
 html, body { background: linear-gradient(rgba(56,189,248,.035) 1px,transparent 1px) 0 0/40px 40px fixed, linear-gradient(90deg,rgba(56,189,248,.035) 1px,transparent 1px) 0 0/40px 40px fixed, radial-gradient(900px 500px at 50% 0,#10192d,transparent 70%) fixed, #070b14 !important; }
@@ -1640,7 +1641,7 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
         <button type="button" data-view="recap" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Daily Recap</button>
         <button type="button" data-view="tracker" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>Model Report</button>
         <button type="button" data-view="audit" role="menuitem" class="dev-only"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/><path d="M9 12l2 2 4-4"/></svg>Roster Audit</button>
-        <button type="button" role="menuitem" class="dev-only" onclick="location.href='/admin.html'"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M17 6l3 3M14 9l2 2"/></svg>Admin · keys</button>
+        <button type="button" role="menuitem" class="admin-only" onclick="location.href='/admin.html'"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M17 6l3 3M14 9l2 2"/></svg>Admin · keys</button>
         <div class="nav-menu-sep"><span>Runs in the background</span></div>
         <button type="button" data-view="ratings" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><rect x="5" y="11" width="3" height="7"/><rect x="10.5" y="6" width="3" height="12"/><rect x="16" y="13" width="3" height="5"/></svg>Team Ratings<small id="navRtNote">auto-updates hourly · used by every sim</small></button>
       </div>
@@ -2180,7 +2181,9 @@ async function accInit() {
   return false;
 }
 // owner, Dec 8 2026: developer controls (sims, roster age, refresh, roster gate, status line, version, Roster Audit) only for admin keys
-function devPaint() { document.body.classList.toggle('cust', accOn() && !ACC.me?.editor); }
+function devPaint() { document.body.classList.toggle('cust', accOn() && !ACC.me?.editor);
+  // Admin · keys menu item: admin keys only (owner, Dec 12 2026); paywall off (previews / tests) shows it
+  document.body.classList.toggle('adm', !accOn() || !!ACC.me?.admin); }
 async function accCheck() {
   if (ACC.checking) return ACC.checking;
   ACC.checking = (async () => {

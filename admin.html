@@ -61,11 +61,11 @@
 <div class="wrap">
   <header>
     <h1><img src="img/icon-512.png" alt="">Model<span>Citizens</span> · Admin keys</h1>
-    <div class="row"><a href="/">← Back to the site</a><button class="xs hide" id="outBtn">Lock</button></div>
+    <div class="row"><span class="muted" id="who"></span><a href="/">← Back to the site</a><button class="xs hide" id="outBtn">Lock</button></div>
   </header>
 
   <!-- 1. password -->
-  <div class="card lock" id="lockCard">
+  <div class="card lock hide" id="lockCard">
     <h2>Admin password</h2>
     <p class="muted">The <b>ACCESS_ADMIN_TOKEN</b> value from Netlify (Site settings → Environment variables). It stays in this tab only and is forgotten when you close it. 5 wrong tries lock the page for 15 minutes.</p>
     <form id="lockForm" class="row">
@@ -94,7 +94,7 @@
         <label>Key (optional)<input id="aKey" placeholder="made for you if empty" maxlength="60"></label>
         <button class="pri" type="submit">Make key</button>
       </form>
-      <p class="muted" style="margin:8px 0 0">Names starting with Jawad, Melo or Shuzon also become lineup editors (their lineup changes apply to the whole site).</p>
+      <p class="muted" style="margin:8px 0 0">Names starting with Jawad, Melo or Shuzon also become admins and lineup editors. Use Make admin / Make editor in the list for anyone else.</p>
       <div class="msg" id="addMsg"></div>
       <div class="newkey" id="newKey">
         <div class="muted">New key for <b id="nkWho"></b> · <span id="nkLen"></span>. Copy it now: the site only keeps its last 4 characters.</div>
@@ -122,12 +122,16 @@
 (() => {
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const S = { pw: sessionStorage.getItem('mc.adm') || '', list: [], f: 'all' };
+  // owner, Dec 12 2026: an admin key signed in on this site opens the page with no password (its session token goes along);
+  // the ACCESS_ADMIN_TOKEN password stays as the fallback for anyone else.
+  let tok = ''; try { tok = localStorage.getItem('apexquant.access') || ''; } catch {}
+  const S = { pw: sessionStorage.getItem('mc.adm') || '', list: [], f: 'all', key: false };
 
   async function api(body) {
-    const r = await fetch('/api/access/admin', { method: 'POST', headers: { 'content-type': 'application/json', 'x-admin-token': S.pw }, body: JSON.stringify(body) });
+    const h = { 'content-type': 'application/json' }; if (S.pw) h['x-admin-token'] = S.pw; else if (tok) h['x-access'] = tok;
+    const r = await fetch('/api/access/admin', { method: 'POST', headers: h, body: JSON.stringify(body), credentials: 'same-origin' });
     const j = await r.json().catch(() => ({}));
-    if (r.status === 403) throw Object.assign(new Error('Wrong password.'), { auth: true });
+    if (r.status === 403) throw Object.assign(new Error(j.error === 'not_admin' ? (j.reason === 'not_admin_key' ? 'This key isn\'t an admin key. Enter the admin password instead.' : '') : 'Wrong password.'), { auth: true });
     if (r.status === 429) throw new Error('Too many wrong passwords: locked for a few minutes.');
     if (!r.ok || j.error) throw new Error(j.error === 'admin not configured (ACCESS_ADMIN_TOKEN needs 24+ characters)' ? 'ACCESS_ADMIN_TOKEN isn\'t set in Netlify (needs 24+ characters).' : (j.error || `Error ${r.status}`));
     return j;
@@ -136,11 +140,13 @@
 
   // ---- unlock
   async function unlock() {
-    try { await load(); sessionStorage.setItem('mc.adm', S.pw); $('lockCard').classList.add('hide'); $('main').classList.remove('hide'); $('outBtn').classList.remove('hide'); setMsg($('lockMsg'), ''); }
+    try { await load(); if (S.pw) sessionStorage.setItem('mc.adm', S.pw); $('lockCard').classList.add('hide'); $('main').classList.remove('hide'); $('outBtn').classList.remove('hide'); setMsg($('lockMsg'), ''); }
     catch (e) { S.pw = ''; sessionStorage.removeItem('mc.adm'); $('lockCard').classList.remove('hide'); $('main').classList.add('hide'); setMsg($('lockMsg'), e.message); }
   }
   $('lockForm').onsubmit = e => { e.preventDefault(); S.pw = $('pw').value.trim(); $('pw').value = ''; unlock(); };
   $('outBtn').onclick = () => { S.pw = ''; sessionStorage.removeItem('mc.adm'); location.reload(); };
+  // Lock only matters for the password; an admin key stays in.
+  const keyMode = on => { S.key = on; $('outBtn').classList.toggle('hide', on); $('who').textContent = on ? 'Signed in with your admin key' : ''; };
 
   // ---- list
   async function load() { const j = await api({ action: 'list' }); S.list = j.members || []; paint(); }
@@ -159,13 +165,14 @@
     $('count').textContent = `· ${S.list.filter(m => m.active).length} active of ${S.list.length}`;
     $('list').innerHTML = rows.length ? rows.map(m => `<div class="m" data-id="${esc(m.id)}">
       <div><div class="nm">${esc(m.name || '(no name)')}${m.hint ? `<small>…${esc(m.hint)}</small>` : ''}</div>
-        <div class="sub"><span class="pill ${m.active ? 'p-on' : 'p-off'}">${m.active ? 'active' : m.status === 'revoked' ? 'revoked' : 'off'}</span>${m.editor ? '<span class="pill p-ed">editor</span>' : ''}<span class="pill p-src">${m.source === 'admin' ? 'made here' : 'whop'}</span></div></div>
+        <div class="sub"><span class="pill ${m.active ? 'p-on' : 'p-off'}">${m.active ? 'active' : m.status === 'revoked' ? 'revoked' : 'off'}</span>${m.admin ? '<span class="pill p-ed">admin</span>' : ''}${m.editor ? '<span class="pill p-ed">editor</span>' : ''}<span class="pill p-src">${m.source === 'admin' ? 'made here' : 'whop'}</span></div></div>
       <div class="sub">${esc(left(m))}<br>${esc(m.plan || '')}</div>
       <div class="sub">${esc(ago(m.lastLogin))}<br>${m.devices} of 3 devices · ${m.logins} sign-ins</div>
       <div class="acts">
         <select class="xs" data-ext title="Add time"><option value="">+ time</option><option value="7">+1 week</option><option value="30">+1 month</option><option value="365">+1 year</option><option value="0">Lifetime</option></select>
         <button class="xs" data-act="reset" title="Sign this key out of every device">Sign out devices</button>
         <button class="xs" data-act="editor" title="Lineup editor on/off">${m.editor ? 'Remove editor' : 'Make editor'}</button>
+        <button class="xs" data-act="admin" title="Admin key on/off: opens this page with no password and sees Admin in the menu">${m.admin ? 'Remove admin' : 'Make admin'}</button>
         ${m.status === 'revoked' ? '' : '<button class="xs bad" data-act="revoke">Revoke</button>'}
       </div></div>`).join('') : '<p class="muted">No members match.</p>';
   }
@@ -179,8 +186,9 @@
     if (act === 'revoke' && !confirm(`Revoke ${m.name || 'this key'}? They lose access right away (you can add time later to turn it back on).`)) return;
     b.disabled = true;
     try {
-      await api(act === 'editor' ? { action: 'editor', id, on: !m.editor } : { action: act, id });
-      await load(); setMsg($('listMsg'), act === 'reset' ? `${m.name || 'Key'}: signed out of every device.` : act === 'revoke' ? `${m.name || 'Key'} revoked.` : `${m.name || 'Key'}: editor ${m.editor ? 'removed' : 'on'}.`, true);
+      if (act === 'admin' && m.admin && !confirm(`Take admin away from ${m.name || 'this key'}?`)) { b.disabled = false; return; }
+      await api(act === 'editor' ? { action: 'editor', id, on: !m.editor } : act === 'admin' ? { action: 'admin', id, on: !m.admin } : { action: act, id });
+      await load(); setMsg($('listMsg'), act === 'reset' ? `${m.name || 'Key'}: signed out of every device.` : act === 'revoke' ? `${m.name || 'Key'} revoked.` : act === 'admin' ? `${m.name || 'Key'}: admin ${m.admin ? 'removed' : 'on'}.` : `${m.name || 'Key'}: editor ${m.editor ? 'removed' : 'on'}.`, true);
     } catch (er) { setMsg($('listMsg'), er.message); b.disabled = false; }
   };
   $('list').onchange = async e => {
@@ -214,7 +222,12 @@
   $('nkCopy').onclick = e => copy($('nkCode').textContent, e.target);
   $('nkShare').onclick = e => copy(`Your ModelCitizens access key: ${$('nkCode').textContent}\n\n1. Go to https://modelcitizensapp.com\n2. Tap Sign in at the top\n3. Paste the key in the license key box\n\nWorks on up to 3 devices.`, e.target);
 
-  if (S.pw) unlock();
+  // first try the admin key this browser is signed in with; only show the password box if that isn't one
+  (async () => {
+    if (!S.pw) { try { await load(); keyMode(true); $('lockCard').classList.add('hide'); $('main').classList.remove('hide'); return; } catch (e) { if (e.message) setMsg($('lockMsg'), e.message); } }
+    $('lockCard').classList.remove('hide');
+    if (S.pw) unlock();
+  })();
 })();
 </script>
 </body>

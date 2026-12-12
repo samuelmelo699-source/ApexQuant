@@ -11,7 +11,7 @@
 // Brakes: sign-in 10 tries / 10 min per IP; admin 5 wrong passwords / 15 min per IP (and 30 site-wide per hour)
 // lock the admin endpoint for everyone. ACCESS_ADMIN_TOKEN must be 24+ characters or the admin endpoint stays shut.
 import { json, sameSite } from './_shared.mjs';
-import { paywallOn, plans, PRO_VIEWS, sha, sign, unsign, whoIs, getMember, putMember, activeNow, newSid, setCookie, cookieTok, members, addSid, dropSid, memberSids, isEditor } from './_access.mjs';
+import { paywallOn, plans, PRO_VIEWS, sha, sign, unsign, whoIs, getMember, putMember, activeNow, newSid, setCookie, cookieTok, members, addSid, dropSid, memberSids, isEditor, isAdmin } from './_access.mjs';
 import { verifyWithProvider } from './_billing.mjs';
 import { ip, count, peek, sameSecret } from './_guard.mjs';
 const SESSION_DAYS = 30;
@@ -55,7 +55,7 @@ export default async (req) => {
     if (!w.ok && w.reason === 'inactive' || w.ok && w.member.source === 'whop' && Date.now() - Date.parse(w.member.checked || 0) > 12 * 3600e3) w = await recheck(req, w);
     // keep the cookie in step with the token the page holds (it's what unlocks /api/pro.js); drop a stale one
     const tok = req.headers.get('x-access') || cookieTok(req);
-    return w.ok ? json({ ok: true, plan: w.member.plan, expires: w.member.expires || null, name: w.member.name || '', editor: isEditor(w.member) }, 200, { 'set-cookie': setCookie(tok, SESSION_DAYS) })
+    return w.ok ? json({ ok: true, plan: w.member.plan, expires: w.member.expires || null, name: w.member.name || '', editor: isEditor(w.member), admin: isAdmin(w.member) }, 200, { 'set-cookie': setCookie(tok, SESSION_DAYS) })
       : json({ ok: false, reason: w.reason }, 401, cookieTok(req) ? { 'set-cookie': setCookie('') } : {});
   }
   if (what === 'logout' && req.method === 'POST') {
@@ -64,12 +64,16 @@ export default async (req) => {
   }
   if (what === 'admin' && req.method === 'POST') {
     const adm = process.env.ACCESS_ADMIN_TOKEN, who = ip(req);
-    if (!adm || adm.length < 24) return json({ error: 'admin not configured (ACCESS_ADMIN_TOKEN needs 24+ characters)' }, 503);
-    if ((await peek('admin', who, 5, 900e3)).n >= 5 || (await peek('admin', 'site', 30, 3600e3)).n >= 30) return json({ error: 'locked, try later' }, 429);
     // tolerate copy/paste slips: spaces and the console's surrounding quotes, on either side
     const clean = s => String(s || '').trim().replace(/^['"`]+|['"`]+$/g, '').trim();
     const sent = clean(req.headers.get('x-admin-token'));
-    if (!sameSecret(sent, clean(adm))) {
+    // a signed-in admin key needs no password (owner, Dec 12 2026); with no password sent and no admin session, say so
+    // without counting it as a wrong try, so the admin page can ask first
+    const sess = sent ? null : await whoIs(req);
+    if (!sent && !(sess?.ok && isAdmin(sess.member))) return json({ error: 'not_admin', reason: sess?.ok ? 'not_admin_key' : sess?.reason }, 403);
+    if (sent && (!adm || adm.length < 24)) return json({ error: 'admin not configured (ACCESS_ADMIN_TOKEN needs 24+ characters)' }, 503);
+    if (sent && ((await peek('admin', who, 5, 900e3)).n >= 5 || (await peek('admin', 'site', 30, 3600e3)).n >= 30)) return json({ error: 'locked, try later' }, 429);
+    if (sent && !sameSecret(sent, clean(adm))) {
       await Promise.all([count('admin', who, 5, 900e3), count('admin', 'site', 30, 3600e3)]);
       // lengths only (never the token): a pair of UUIDs is 72 characters
       return json({ error: 'forbidden', sentLength: sent.length, savedLength: clean(adm).length }, 403);
@@ -88,7 +92,7 @@ export default async (req) => {
       for (let i = 0; i < blobs.length && i < 2000; i += 25) {
         const part = await Promise.all(blobs.slice(i, i + 25).map(async x => { const m = await st.get(x.key, { type: 'json' }).catch(() => null);
           return m && { id: x.key.slice(8), name: m.name || '', plan: m.plan || '', status: m.status || '', source: m.source || '', expires: m.expires || null,
-            active: activeNow(m), devices: memberSids(m).length, lastLogin: m.lastLogin || null, logins: m.logins || 0, editor: isEditor(m), hint: m.hint || '', made: m.made || null }; }));
+            active: activeNow(m), devices: memberSids(m).length, lastLogin: m.lastLogin || null, logins: m.logins || 0, editor: isEditor(m), admin: isAdmin(m), hint: m.hint || '', made: m.made || null }; }));
         out.push(...part.filter(Boolean));
       }
       out.sort((a, b) => String(b.made || b.lastLogin || '').localeCompare(String(a.made || a.lastLogin || '')));
@@ -101,6 +105,7 @@ export default async (req) => {
     if (b.action === 'revoke') { if (m) { m.status = 'revoked'; delete m.sid; m.sids = []; await putMember(id, m); } return json({ ok: true }); }
     if (b.action === 'reset') { if (m) { delete m.sid; m.sids = []; await putMember(id, m); } return json({ ok: true }); }
     // lineup editor (owner, Dec 7 2026): this key's manual lineup picks / status changes apply to the whole site
+    if (b.action === 'admin') { if (!m) return json({ error: 'no_member' }, 404); m.admin = b.on !== false; await putMember(id, m); return json({ ok: true, admin: isAdmin(m) }); }
     if (b.action === 'editor') { if (!m) return json({ error: 'no_member' }, 404); m.editor = b.on !== false; await putMember(id, m); return json({ ok: true, editor: isEditor(m) }); }
     if (b.action === 'add') {
       const base = m?.expires && Date.parse(m.expires) > Date.now() ? Date.parse(m.expires) : Date.now();
