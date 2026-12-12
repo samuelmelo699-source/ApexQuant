@@ -810,7 +810,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .hero .hr-war.h img { transform: translateX(-50%) scaleX(-1); }
   .hero .hr-war .smoke { position: absolute; left: -10%; right: -10%; bottom: -6px; height: 56px; background: radial-gradient(ellipse at 30% 100%, rgba(0,0,0,.9), transparent 70%), radial-gradient(ellipse at 70% 100%, rgba(0,0,0,.9), transparent 70%); }
   .hero .hr-vs { position: absolute !important; left: 50%; top: 40%; transform: translate(-50%, -50%) skewX(-8deg); z-index: 1; font: italic 900 34px/1 Anton, Impact, 'Arial Narrow', sans-serif; color: #fff; text-shadow: 0 0 18px rgba(255,255,255,.35), 3px 3px 0 rgba(0,0,0,.6); pointer-events: none; }
-  @media (max-width: 700px) { .hero .hr-teams:has(.hr-floor) { min-height: 200px; } .hero .hr-war { width: 130px; height: 150px; } .hero .hr-war.a { left: 4%; } .hero .hr-war.h { right: 4%; } .hero .hr-war img { height: 118px; } .hero .hr-vs { font-size: 26px; top: 50%; } .hero .hr-floor { height: 150px; } .hero .hr-teams:has(.hr-floor) { min-height: 250px; } .hero .hr-teams:has(.hr-floor) .hr-chips { margin-top: 128px; } .hero .hr-war { bottom: 64px; height: 130px; } .hero .hr-war img { height: 112px; } .hero .hr-war.h .aura, .hero .hr-war.a .aura { opacity: .4; } .hero .hr-team, .hero .hr-team > div { min-width: 0; } .hero .hr-stk { gap: 1px; } .hero .hr-stk i { width: 11px; height: 11px; font-size: 7px; border-radius: 2px; } }
+  @media (max-width: 700px) { .hero .hr-teams:has(.hr-floor) { min-height: 200px; } .hero .hr-war { width: 130px; height: 150px; } .hero .hr-war.a { left: 4%; } .hero .hr-war.h { right: 4%; } .hero .hr-war img { height: 118px; } .hero .hr-vs { font-size: 26px; top: 50%; } .hero .hr-floor { height: 150px; } .hero .hr-teams:has(.hr-floor) { min-height: 250px; } .hero .hr-teams:has(.hr-floor) .hr-chips { margin-top: 128px; } .hero .hr-war { bottom: 64px; height: 130px; } .hero .hr-war img { height: 112px; } .hero .hr-war.h .aura, .hero .hr-war.a .aura { opacity: .4; } .hero .hr-team, .hero .hr-team > div { min-width: 0; } .hero .hr-stk { gap: 1px; } }
   .hero .hr-teams::after { content: ''; position: absolute; inset: 0; z-index: 0; background: radial-gradient(ellipse at center, rgba(8,14,26,.55), transparent 70%), linear-gradient(rgba(8,14,26,.0), rgba(8,14,26,.35)); pointer-events: none; }
   .hero .hr-teams > :not(.hr-arena):not(.hr-floor):not(.hr-war):not(.hr-vs) { position: relative; z-index: 1; }
   .hero .hr-team { display: flex; align-items: center; gap: 12px; }
@@ -5426,7 +5426,7 @@ function simHeroSide(ev, side) {
   const last = g.slice(0, 10).reverse(), l10w = last.filter(x => x.pf > x.pa).length;
   const n = g.length, pf = n ? avgOf(g.map(x => x.pf)) : null, pa = n ? avgOf(g.map(x => x.pa)) : null;
   const rest = g[0]?.date && ev.start ? scGap(scDay(ev.start), scDay(g[0].date)) - 1 : null;   // days off before tonight (0 = back-to-back)
-  return { g, n, w, l, sw, sl, last, l10w, pf, pa, mar: n ? pf - pa : null, rest, l5: g.slice(0, 10) };
+  return { g, n, w, l, sw, sl, last, l10w, pf, pa, mar: n ? pf - pa : null, rest, l5: g.slice(0, 5) };
 }
 function simHeroHtml(sim, TP) {
   const ev = sim.ev, pr = sim.pr, unit = UNIT[ev.sport] || 'pts';
