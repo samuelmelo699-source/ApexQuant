@@ -825,6 +825,20 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .hero .hr-sv i { width: 8px; height: 8px; border-radius: 50%; }
   .hero .hr-inj { font-size: var(--fs-4); display: flex; flex-wrap: wrap; gap: 4px 12px; } .hero .hr-inj b { margin-right: 2px; } .hero .hr-inj i { font-style: normal; color: var(--muted); }
   @media (max-width: 700px) { .hero .hr-grid { grid-template-columns: 1fr; } .hero .hr-teams { grid-template-columns: 1fr 1fr; } .hero .hr-chips { grid-column: 1 / -1; order: 3; flex-direction: row; flex-wrap: wrap; justify-content: center; } .hero .hr-team b { font-size: var(--fs-1); } }
+
+  /* Slate projections cheat sheet */
+  .ch-wrap { overflow-x: auto; border: 1px solid rgba(255,255,255,.09); border-radius: var(--r-card); background: rgba(255,255,255,.02); }
+  .ch-tbl { width: 100%; border-collapse: collapse; min-width: 560px; }
+  .ch-tbl th { font-size: var(--fs-5); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; font-weight: 600; text-align: left; padding: .6rem .7rem; border-bottom: 1px solid rgba(255,255,255,.09); }
+  .ch-tbl td { padding: .45rem .7rem; border-top: 1px solid rgba(255,255,255,.06); vertical-align: middle; }
+  .ch-tbl .ch-team td { background: linear-gradient(90deg, color-mix(in srgb, var(--tc) 22%, transparent), transparent 70%); font-size: var(--fs-3); border-top: 1px solid rgba(255,255,255,.12); }
+  .ch-tbl .ch-n b { font-size: var(--fs-3); }
+  .ch-tbl .ch-l { display: flex; align-items: center; gap: 8px; } .ch-tbl .ch-l b { font-size: var(--fs-1); }
+  .ch-tbl .ch-p { font-size: var(--fs-5); color: var(--muted); margin-top: 1px; } .ch-tbl .ch-p.green { color: #34d399; } .ch-tbl .ch-p.rose { color: #fb7185; }
+  .ch-pill { display: inline-block; font-family: var(--mono); font-style: normal; font-size: var(--fs-4); font-weight: 700; padding: .12rem .5rem; border-radius: 7px; background: #1f2937; color: #cbd5e1; }
+  .ch-pill.g2 { background: #10b981; color: #04210f; } .ch-pill.g1 { background: #14633f; color: #d1fae5; } .ch-pill.n { background: #1f2937; color: #cbd5e1; }
+  .ch-pill.r1 { background: #7f1d2d; color: #fecdd3; } .ch-pill.r2 { background: #f43f5e; color: #fff; } .ch-pill.none { background: transparent; color: var(--muted); }
+  .ch-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: .5rem; }
   /* 📉 UnderEdge Live — clean terminal look: #0B0F17 page, #111827 cards, monospace numbers */
   #ueRecCard { --ue-card: #111827; --ue-line: #1f2937; }
   #view-ue { --ue-bg: #0b0f17; --ue-card: #111827; --ue-line: #1f2937; --ue-g: #10b981; --ue-a: #f59e0b; --ue-r: #f43f5e; gap: 14px; }
@@ -15697,7 +15711,7 @@ function bindDvp() {
    Slate view: projection tables (model projection vs the books' line, diff, diff %, matchup rank).
    All from this season's ESPN box scores + the model. Rank 1 = allows the least (tough), 30 = allows the most.
    ===================================================================== */
-const MS = { view: 'game', mk: 'pts', sort: 'dp', dir: -1, loading: false, key: null, d: null };
+const MS = { view: 'game', sub: 'cheat', game: null, mk: 'pts', sort: 'dp', dir: -1, loading: false, key: null, d: null };
 const MS_ST = [['pts', 'PTS', l => l.pts], ['reb', 'REB', l => l.reb], ['ast', 'AST', l => l.ast], ['tpm', '3PM', l => l.tpm]];
 const MS_ZONES = ['Restricted', 'Paint', 'Midrange', 'Corner 3', 'Wing/Top 3'];
 function msData() {
@@ -15761,7 +15775,7 @@ function msTeamBlock(ev, side) {
       <div class="ms-zrow">${MS_ZONES.map((z, i) => `<div class="${zoneR[i] ? msHeat(zoneR[i].r, zoneR[i].of) : ''}"><i>${z}</i><b>${zoneR[i] ? zoneR[i].r : '—'}</b></div>`).join('')}</div></div>
   </div>`;
 }
-function msSlate() {
+function msSlateStat() {
   const mk = MS.mk, mm = { pts: 'nba_pts', reb: 'nba_reb', ast: 'nba_ast', tpm: 'nba_3pm' }[mk], rows = [];
   for (const sim of APP.simCache.values()) {
     if (sim.ev?.sport !== 'NBA' || sim.ev.state !== 'pre' || !sim.players || !gameMatches(sim.ev)) continue;
@@ -15775,6 +15789,47 @@ function msSlate() {
     }
   }
   return msTableHtml(rows, MS_ST.map(x => [x[0], x[1]]), mk, 'data-msmk', MS_ST.find(x => x[0] === mk)[1], 'last 14 days');
+}
+
+/* ===== Slate projections → Cheat sheet (Dec 2026): one game at a time, every player's Points / Rebounds / Assists / Threes
+   with tonight's book line, the model's projection, and his last-10 hit rate over that line as a colored pill. Display only. ===== */
+function msCheat() {
+  const sims = [...APP.simCache.values()].filter(x => x.ev?.sport === 'NBA' && x.ev.state === 'pre' && x.players && gameMatches(x.ev));
+  sims.sort((a, b) => new Date(a.ev.start) - new Date(b.ev.start));
+  if (!sims.length) return '<div class="xs muted">No projections on the slate yet.</div>';
+  let sim = sims.find(x => String(x.ev.eventId) === String(MS.game)) || sims.find(x => String(x.ev.eventId) === String(currentEvent()?.eventId)) || sims[0];
+  const ev = sim.ev, cols = [['nba_pts', 'Points'], ['nba_reb', 'Rebounds'], ['nba_ast', 'Assists'], ['nba_3pm', 'Threes']];
+  const byPid = new Map(); for (const p of REG.players.values()) if (p.sport === 'NBA') byPid.set(String(p.playerId), p);
+  const P = {}; for (const r of sim.players || []) {
+    if (!cols.some(c => c[0] === r.market)) continue;
+    const o = (P[r.playerId] ||= { name: r.name, id: r.playerId, rows: {}, min: 0, team: null });
+    o.rows[r.market] = r; const mn = r.mx?.min; if (mn > o.min) o.min = mn;
+    if (!o.team) { const rec = byPid.get(String(r.playerId)); o.team = rec ? (String(rec.teamId) === String(ev.homeTeamId) ? 'h' : 'a') : null; }
+  }
+  const TP = teamPal(ev), pill = h => { if (!h) return '<span class="ch-pill none">—</span>'; const k = h.hits; const c = h.n >= 10 ? (k >= 8 ? 'g2' : k >= 6 ? 'g1' : k === 5 ? 'n' : k >= 3 ? 'r1' : 'r2') : (h.rate >= .7 ? 'g2' : h.rate >= .55 ? 'g1' : h.rate > .45 ? 'n' : h.rate > .3 ? 'r1' : 'r2'); return `<span class="ch-pill ${c}" title="Over this line in ${h.hits} of his last ${h.n}">${h.hits}/${h.n}</span>`; };
+  const cell = r => {
+    if (!r) return '<td class="ch-c">—</td>';
+    let line = null, h = null; try { line = STORE.propBook[r.id]?.line ?? null; if (line != null) h = pfHit(r, 'L10', 'O'); } catch {}
+    const d = line != null ? r.mean - line : null, cls = d == null ? '' : d > line * 0.04 ? 'green' : d < -line * 0.04 ? 'rose' : '';
+    return `<td class="ch-c"><div class="ch-l"><b class="mono">${line ?? '—'}</b>${line != null ? pill(h) : ''}</div><div class="ch-p mono ${cls}">proj ${r.mean.toFixed(1)}</div></td>`;
+  };
+  const side = (k, abbr, name, logo, T, inj) => {
+    const ps = Object.values(P).filter(o => o.team === k).sort((a, b) => (b.min || b.rows.nba_pts?.mean || 0) - (a.min || a.rows.nba_pts?.mean || 0));
+    const out = (inj?.list || []).filter(x => /out|inactive/i.test(x.status || '')).map(x => x.name);
+    return `<tr class="ch-team" style="--tc:${T.c}"><td colspan="5">${teamLogo(logo, 20, abbr)} <b>${esc(name)}</b>${out.length ? ` <span class="muted">out ${esc(out.slice(0, 3).join(', '))}${out.length > 3 ? ` +${out.length - 3} more` : ''}</span>` : ''}</td></tr>`
+      + (ps.length ? ps.map(o => `<tr><td class="ch-n"><b>${esc(o.name)}</b>${o.min ? `<div class="xs muted">${o.min.toFixed(1)} min proj</div>` : ''}</td>${cols.map(c => cell(o.rows[c[0]])).join('')}</tr>`).join('') : '<tr><td colspan="5" class="xs muted">No players loaded yet.</td></tr>');
+  };
+  const chips = sims.map(x => `<button type="button" class="ts-chip ${x === sim ? 'on' : ''}" data-msgame="${esc(String(x.ev.eventId))}">${esc(x.ev.awayAbbr)} @ ${esc(x.ev.homeAbbr)}</button>`).join('');
+  const noLines = !Object.values(P).some(o => Object.values(o.rows).some(r => STORE.propBook[r.id]?.line != null));
+  return `<div class="ts-scroll" style="margin-bottom:.5rem">${chips}</div>
+    <div class="ch-wrap"><table class="ch-tbl"><thead><tr><th>Player</th>${cols.map(c => `<th>${c[1]}</th>`).join('')}</tr></thead><tbody>
+      ${side('a', ev.awayAbbr, ev.awayName, ev.awayLogo, TP.a, sim.pr?.injA)}${side('h', ev.homeAbbr, ev.homeName, ev.homeLogo, TP.h, sim.pr?.injH)}
+    </tbody></table></div>
+    <div class="ch-key xs muted"><span>Last 10 over the line:</span><i class="ch-pill g2">8+</i><i class="ch-pill g1">6–7</i><i class="ch-pill n">5</i><i class="ch-pill r1">3–4</i><i class="ch-pill r2">0–2</i><span>· proj = the model's projection (no betting lines inside)${noLines ? ' · lines show once Prop Finder has loaded them' : ''}</span></div>`;
+}
+function msSlate() {
+  const SP = APP.sport, tg = SP === 'NBA' ? `<span class="seg ts-seg sm2" style="margin-bottom:.4rem;align-self:flex-start"><button type="button" data-mssub="cheat" class="${MS.sub !== 'stat' ? 'on' : ''}">Cheat sheet</button><button type="button" data-mssub="stat" class="${MS.sub === 'stat' ? 'on' : ''}">By stat</button></span>` : '';
+  return tg + (SP === 'NBA' && MS.sub !== 'stat' ? msCheat() : msSlateStat());
 }
 function msTableHtml(rows, tabs, cur, attr, lab, win) {
   const key = MS.sort, dir = MS.dir, val = r => key === 'rk' ? r.rk?.r ?? null : r[key];
@@ -15898,6 +15953,8 @@ async function msLoad() {
 function msWire() {
   $('msTabs').addEventListener('click', e => { const b = e.target.closest('[data-msview]'); if (b) { MS.view = b.dataset.msview; msRender(); } });
   $('msBody').addEventListener('click', async e => {
+    const sb = e.target.closest('[data-mssub]'); if (sb) { MS.sub = sb.dataset.mssub; msRender(); return; }
+    const gm = e.target.closest('[data-msgame]'); if (gm) { MS.game = gm.dataset.msgame; msRender(); return; }
     const m = e.target.closest('[data-msmk]'); if (m) { MS.mk = m.dataset.msmk; msRender(); return; }
     const n = e.target.closest('[data-msnmk]'); if (n) { MS.nmk = n.dataset.msnmk; msRender(); return; }
     const s = e.target.closest('[data-mssort]'); if (s) { const k = s.dataset.mssort; if (MS.sort === k) MS.dir *= -1; else { MS.sort = k; MS.dir = k === 'name' || k === 'game' ? 1 : -1; } msRender(); return; }
