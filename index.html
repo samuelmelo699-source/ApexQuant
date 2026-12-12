@@ -883,7 +883,8 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .pf-face b { font-size: .6rem; font-weight: 800; color: #cbd5e1; } .pf-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
   /* owner, Dec 12 2026: "a background letter where the headshot is": ESPN headshots are transparent PNGs, so the initials showed through.
      While a photo is there (the img removes itself when ESPN has none), drop the initials, the fill and the ring. */
-  .pf-face:has(img) { background: transparent; border-color: transparent; } .pf-face:has(img) b { display: none; }
+  .pf-chk { font-size:var(--fs-6); font-weight:700; padding:1px 7px; border-radius:999px; border:1px solid rgba(255,255,255,.25); color:#cbd5e1; background:rgba(255,255,255,.05); margin-left:6px; white-space:nowrap; }
+.pf-face:has(img) { background: transparent; border-color: transparent; } .pf-face:has(img) b { display: none; }
   .pf-grade { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 20px; padding: 0 5px; border-radius: 6px; font-family: var(--mono); font-size: var(--fs-5); font-weight: 800; border: 1px solid; }
   .pf-grade.a { color: #34d399; border-color: rgba(52,211,153,.5); background: rgba(16,185,129,.1); } .pf-grade.b { color: #fbbf24; border-color: rgba(251,191,36,.45); background: rgba(245,158,11,.08); }
   .pf-grade.c { color: #fb923c; border-color: rgba(251,146,60,.45); background: rgba(249,115,22,.08); } .pf-grade.d { color: #fb7185; border-color: rgba(251,113,133,.45); background: rgba(244,63,94,.08); }
@@ -3989,18 +3990,22 @@ function nflTdLog(pid, qb) {   // per-game TDs scored (rush + receiving; QBs: ru
   let ws = 0, m = 0; xs.forEach((x, i) => { const w = 0.9 ** i; ws += w; m += w * x; });
   return { n: xs.length, mean: m / ws };
 }
+// a game log is kept 6 h; an EMPTY one (ESPN timed out or sent nothing) only LOG_RETRY_MS, so one failed call doesn't leave
+// a starter with no log all evening (owner, Dec 12 2026: Mobley projected 3.3 pts vs 13.5 with "no logs")
+const LOG_RETRY_MS = 10 * 60e3;
+const logFresh = k => { const L = REG.logs[k]; return !!L && Date.now() - L.t < (L.games?.length ? 6 * 3600e3 : LOG_RETRY_MS); };
 async function ensureLogs(events) {
   const want = [];
   for (const ev of events) {
     if (ev.sport !== 'NBA' && ev.sport !== 'NFL' && ev.sport !== 'NHL') continue;   // NHL: hit rates only
     for (const tid of [ev.awayTeamId, ev.homeTeamId]) for (const s of buildSlots(ev.sport, tid, ev)) {
       const k = s.player && `${ev.sport}:${s.player.playerId}`;
-      if (k && !(REG.logs[k] && Date.now() - REG.logs[k].t < 6 * 3600e3) && !want.some(w => w.k === k)) want.push({ k, sport: ev.sport, pid: s.player.playerId });
+      if (k && !logFresh(k) && !want.some(w => w.k === k)) want.push({ k, sport: ev.sport, pid: s.player.playerId });
     }
     if (ev.sport === 'NBA') for (const tid of [ev.awayTeamId, ev.homeTeamId]) for (const r of teamRoster('NBA', tid)) {
       if (!['out', 'inactive', 'questionable'].includes(effStatus(r))) continue;   // injured players: needed to size their absence
       const k = `NBA:${r.playerId}`;
-      if (!(REG.logs[k] && Date.now() - REG.logs[k].t < 6 * 3600e3) && !want.some(w => w.k === k)) want.push({ k, sport: 'NBA', pid: r.playerId });
+      if (!logFresh(k) && !want.some(w => w.k === k)) want.push({ k, sport: 'NBA', pid: r.playerId });
     }
   }
   if (!want.length) return 0;
@@ -4135,7 +4140,10 @@ function playerMarkets(ev, sim) {
         if (known.length < 3 && slots.filter(sl => sl.player.useScore != null).length < 3) { for (const sl of slots) m.get(sl)[k] = sl[k]; continue; }   // nothing real to go on: keep slot order
         const shares = slots.map(sl => sl[k] || 0).sort((x, y) => y - x);
         // players with their own stats by those stats; the rest by real minutes (box scores) — never by lineup position
-        const order = known.length >= 3 ? [...known.sort((x, y) => own(y, mk) - own(x, mk)), ...rest.sort((x, y) => mins(y) - mins(x))] : [...slots].sort((x, y) => mins(y) - mins(x));
+        // a player with no stats of his own takes the spot his minutes earn among everyone (before Dec 12 2026 he was put
+        // behind every player WITH stats, so a starter whose log failed got the 10th man's share: Mobley 3.3 pts)
+        let order = known.length >= 3 ? known.sort((x, y) => own(y, mk) - own(x, mk)) : [...slots].sort((x, y) => mins(y) - mins(x));
+        if (known.length >= 3) for (const sl of rest.sort((x, y) => mins(y) - mins(x))) { const i = order.findIndex(o => mins(o) < mins(sl)); order.splice(i < 0 ? order.length : i, 0, sl); }
         order.forEach((sl, i) => { m.get(sl)[k] = shares[i]; });
       }
       return m;
@@ -4764,7 +4772,7 @@ function applyMatchupLayer(ev, sim, rows) {
       const teamF = rawTeam > 0 ? clamp(pts / rawTeam, 0.82, 1.12) : 1;
       for (const [pid, prs] of byPlayer) {
         const R = nbaRates(pid), P = plan.get(pid), pl = REG.players.get(playerKey('NBA', teamId, pid)), g = pl?.group && ['G', 'F', 'C'].includes(pl.group) ? pl.group : null;
-        if (!R || !P) continue;
+        if (!R || !P) { for (const r of prs) r.thin = !R ? 'no game log for him yet' : 'not in tonight\'s minutes plan'; continue; }
         const usage = prs[0] ? (buildSlots('NBA', teamId, ev).find(s => s.player?.playerId === pid)?.usage ?? 1) : 1;
         const minutes = P.min * usage;
         const proj = {}, defF = {}, oppAb = side === 'away' ? ev.homeAbbr : ev.awayAbbr;
@@ -7722,7 +7730,7 @@ const PF_FUT = new Map();   // row id → game day label for a future game shown
 // every finished sim saves its player rows (light fields only) to localStorage 'apexquant.pfq'; on the next open Prop Finder lists
 // them at once for any game whose fresh sim hasn't finished yet, and each game swaps to the live rows as its sim lands.
 const PFQ_KEY = 'apexquant.pfq', PFQ = { d: null, t: 0 };
-const PFQ_KEEP = ['id', 'eventId', 'name', 'team', 'slot', 'label', 'market', 'mean', 'sd', 'dist', 'fair', 'status', 'playerId', 'game', 'binary', 'prob', 'frozenAt', 'pos'];
+const PFQ_KEEP = ['id', 'eventId', 'name', 'team', 'slot', 'label', 'market', 'mean', 'sd', 'dist', 'fair', 'status', 'playerId', 'game', 'binary', 'prob', 'frozenAt', 'pos', 'thin'];
 function pfqLoad() { if (!PFQ.d) { try { PFQ.d = JSON.parse(localStorage.getItem(PFQ_KEY) || '{}') || {}; } catch { PFQ.d = {}; } } return PFQ.d; }
 function pfqNote(all) {   // "showing saved numbers" while any game is still on its saved copy
   const q = all.filter(r => r.quick); if (!q.length) return '';
@@ -7750,14 +7758,28 @@ function pfqRows(searching) {
     for (const r of g.rows) out.push(Object.assign(r, { quick: g.at }));
   return out;
 }
+// 🧯 Check data (owner, Dec 12 2026: "avoid situations like the Mobley one" — 3.3 pts vs a 13.5 line, UNDER 97%, because his
+// game log hadn't loaded and he got the 10th man's share). A prop is held back when the projection has no real basis:
+// no game log / not in the minutes plan (r.thin), or a stat projection under half of the book's line (books never post a line
+// twice what a player really projects to, so that gap is a data problem, not an edge). Held props are left out of Prop Finder's
+// lists, Spotlight, Overload, Parlay Pieces and the Parlay Builder; a search for the player still shows the card, tagged
+// "Check data", with no units. The model % is unchanged and the line is only a sanity check here, never a model input.
+const PF_THIN_RATIO = 0.5;
+function pfThin(r) {
+  if (!r || r.binary) return null;
+  if (r.thin) return r.thin;
+  let line = null; try { line = propEval(r).line; } catch {}
+  if (line != null && line >= 4 && r.mean < PF_THIN_RATIO * line) return `projection ${fmtN(r.mean)} is under half the book's line ${line}`;
+  return null;
+}
 function propFinderRows(future = true) {
   const rows = [], searching = future && !!$('pfSearch')?.value.trim();
   // Stl + Blk only once the books have posted its main (base) line — no model-only Stl + Blk rows
   for (const sim of APP.simCache.values()) if (sim.ev.sport === APP.sport && sim.gate.players && (searching || pfDayOK(sim.ev))) {
-    const add = sim.players.filter(r => (!r.binary || r.market === 'anytime_td') && !PF_HIDE.has(r.market)); rows.push(...add);
+    const add = sim.players.filter(r => (!r.binary || r.market === 'anytime_td') && !PF_HIDE.has(r.market) && (searching || !pfThin(r))); rows.push(...add);
     if (!pfDayOK(sim.ev)) { const d = new Date(sim.ev.start).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short' }); for (const r of add) PF_FUT.set(r.id, d); }
   }
-  try { rows.push(...pfqRows(searching)); } catch {}
+  try { rows.push(...pfqRows(searching).filter(r => searching || !pfThin(r))); } catch {}
   return rows;
 }
 // Prop Finder sections: 🎯 Props (the list) | 🛡️ Defense vs Position (renderDvp)
@@ -7972,9 +7994,9 @@ function pbSavedLegs(sim, rows) {
   return legs;
 }
 function pbLegs(sim, book, alts = false) {
-  const G = pbGroups(sim), allRows = (sim.players || []).filter(r => r.status !== 'out' && (!r.binary || r.market === 'anytime_td'));
+  const G = pbGroups(sim), allRows = (sim.players || []).filter(r => r.status !== 'out' && (!r.binary || r.market === 'anytime_td') && !pfThin(r));
   if (!G) return { legs: pbSavedLegs(sim, allRows), books: [], saved: true };
-  const rows = (sim.players || []).filter(r => r.status !== 'out' && (!r.binary || r.market === 'anytime_td')), books = new Set(), legs = [];
+  const rows = allRows, books = new Set(), legs = [];
   for (const g of G.groups.values()) for (const q of g.quotes) books.add(q.book);
   for (const r of rows) {
     const base = MODEL_TO_ODDS[r.market]; if (!base) continue;
@@ -8355,7 +8377,7 @@ function pfFace(r, size = 30) {
 function pfCard(r) {
   if (r.binary) return pfCardTd(r);
   const x = propEval(r), L = PF_HL?.lean.get(r.id) || { side: 'O', p: 0.5 }, top = PF_HL?.best.has(r.id);
-  const ev = L.side === 'O' ? x.evO : x.evU, bk = x.bk, line = x.line, spl = pfSplit(r, L.side, line), tier = spl != null ? PF_SPLIT_T : pfTier(L.p, ev);
+  const ev = L.side === 'O' ? x.evO : x.evU, bk = x.bk, line = x.line, spl = pfSplit(r, L.side, line), thin = pfThin(r), tier = thin ? { k: 'pass', t: 'Check data' } : spl != null ? PF_SPLIT_T : pfTier(L.p, ev);
   const bF = bk?.over && bk?.under ? devig(bk.over, bk.under) : null, bookSide = bF == null ? null : L.side === 'O' ? bF : 1 - bF;
   const price = L.side === 'O' ? bk?.over : bk?.under, book = L.side === 'O' ? bk?.overBook : bk?.underBook;
   const nvO = bk?.fairO ?? bF, nvSide = nvO == null ? null : L.side === 'O' ? nvO : 1 - nvO;   // the books' consensus no-vig %
@@ -8368,7 +8390,7 @@ function pfCard(r) {
     dots = l10.map(gm => `<i class="${gm.v === line ? 'push' : (gm.v > line) === (L.side === 'O') ? 'w' : 'l'}" title="${gm.v}"></i>`).join(''); hit = `${h}/${w.length}`; } } catch {}
   const open = APP.whyOpen.has(r.id), edit = PF_EDIT.has(r.id);
   return `<div class="pf-row t-${tier.k} sd-${L.side} ${top ? 'top' : ''}" data-pfrow="${esc(r.id)}">
-    <div class="pf-who">${top ? `<span class="pf-flame">Best in game</span>` : ''}<div class="pf-name">${pfFace(r)}${esc(r.name)}${pfGradeChip(pfGrade(r, L.side, L.p))}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
+    <div class="pf-who">${top ? `<span class="pf-flame">Best in game</span>` : ''}<div class="pf-name">${pfFace(r)}${esc(r.name)}${thin ? ` <span class="pf-chk" title="Held back: ${esc(thin)}. The model has no solid projection for him right now; it updates when his game log loads.">Check data</span>` : pfGradeChip(pfGrade(r, L.side, L.p))}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
       <div class="pf-sub">${esc(r.team)} · ${esc(r.slot)} · <b>${esc(r.label)}</b>${pfGameTag(r) ? ' ' + pfGameTag(r) : ''}${PF_FUT.has(r.id) ? ` · <span class="pf-fut" title="Not today: shown because you searched">${esc(PF_FUT.get(r.id))}</span>` : ''}</div></div>
     <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>${spl != null ? `<div class="pf-typ" title="Split signal: his average (${r.mean.toFixed(1)}) is ${r.mean > line ? 'above' : 'below'} the line, but his typical night (median ${spl.toFixed(1)}) is ${spl > line ? 'above' : 'below'} it — a few big games pull the average up. The % follows the typical night.">typical night ${spl.toFixed(1)}</div>` : ''}
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
@@ -9015,7 +9037,7 @@ const olUnits = r => kellyUnits(r.modelP, r.pWin != null ? r.pWin / Math.max(1e-
 // Prop Finder row: the model's side at the best price, against the books' consensus no-vig % (median of each book's
 // own de-vigged over/under, saved by the line loader). Lines typed by hand fall back to de-vigging those two prices.
 function pfUnits(r, L = PF_HL?.lean.get(r.id)) {
-  if (r.binary) return null;
+  if (r.binary || pfThin(r)) return null;
   const bk = STORE.propBook[r.id]; if (!L || !bk?.over || !bk?.under) return null;
   const f = bk.fairO ?? devig(bk.over, bk.under), fair = L.side === 'O' ? f : 1 - f, price = L.side === 'O' ? bk.over : bk.under;
   return kellyUnits(L.p, fair, price);
@@ -16810,6 +16832,7 @@ function logPredictions(sims = APP.simCache.values()) {
     if (ov && un && ov.line !== null && ov.line !== undefined) { const pr = real && ov.odds && un.odds; up({ k: `${ev.sport}:${ev.eventId}:tot`, kind: 'game', mkt: 'tot', lab: MARKET_NAMES[ev.sport][1], sideKey: 'over', line: ov.line, p: ov.pNoPush, pr: sim.raw && sim.raw.pOver + sim.raw.pUnder > 0 ? +(sim.raw.pOver / (sim.raw.pOver + sim.raw.pUnder)).toFixed(4) : undefined, mt: +(sim.avgAway + sim.avgHome).toFixed(1), tc: +(sim.totCal || 0).toFixed(2), pm: pr ? ov.nv ?? devig(ov.odds, un.odds) : null, oA: pr ? ov.odds : null, oB: pr ? un.odds : null }); }
     for (const r of sim.players || []) {
       const market = r.market;
+      if (pfThin(r)) continue;   // 🧯 no solid projection (no game log / under half the line): not a pick, don't log or grade it
       if (r.binary) {
         const o = STORE.tdBook[r.id]; if (!o) continue;
         up({ k: r.id, kind: 'yes', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, line: null, side: 'Yes', p: r.prob, pr: r.probRaw != null ? +r.probRaw.toFixed(4) : undefined, pm: null, oA: o, oB: null });
