@@ -827,7 +827,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .hero .hr-sl { display: block; font-size: var(--fs-4); color: var(--muted); margin-bottom: 4px; }
   .hero .hr-sv { display: flex; flex-direction: column; gap: 3px; } .hero .hr-sv span { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: var(--fs-1); font-weight: 700; }
   .hero .hr-sv i { width: 8px; height: 8px; border-radius: 50%; }
-  .hero .hr-inj { font-size: var(--fs-4); display: flex; flex-wrap: wrap; gap: 4px 12px; } .hero .hr-inj b { margin-right: 2px; } .hero .hr-inj i { font-style: normal; color: var(--muted); }
+  .hero .hr-inj { font-size: var(--fs-4); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; } .hero .hr-inj strong { margin-right: 2px; } .hero .hr-inj b { font-weight: 600; } .hero .hr-inj i { font-style: normal; color: var(--muted); } .hero .hr-inj em { font-style: normal; color: var(--muted); } .hero .hr-inj .o { color: #fb7185; } .hero .hr-inj .q { color: #fbbf24; }
   @media (max-width: 700px) { .hero .hr-leaders { grid-template-columns: 1fr; } .hero .hr-grid { grid-template-columns: 1fr; } .hero .hr-teams { grid-template-columns: 1fr 1fr; } .hero .hr-chips { grid-column: 1 / -1; order: 3; flex-direction: row; flex-wrap: wrap; justify-content: center; } .hero .hr-team b { font-size: var(--fs-1); } }
 
   /* Slate projections cheat sheet */
@@ -5326,8 +5326,18 @@ function simHeroHtml(sim, TP) {
   const l10 = (S, T, abbr, logo) => `<div class="hr-l10"><div class="hr-l10n">${teamLogo(logo, 20, abbr)}<b>${esc(abbr)}</b></div>${bars(S, T)}<b class="mono hr-l10r">${S.last.length ? `${S.l10w}-${S.last.length - S.l10w}` : '—'}</b></div>`;
   const row = (lab, f) => `<div class="hr-sc"><span class="hr-sl">${lab}</span><div class="hr-sv"><span><i style="background:${TP.a.c}"></i>${f(A)}</span><span><i style="background:${TP.h.c}"></i>${f(H)}</span></div></div>`;
   const v = (x, d = 1) => x == null ? '—' : x.toFixed(d);
-  const inj = (I, abbr) => { const lst = (I?.list || []).slice(0, 4); return `<div class="hr-inj"><b>${esc(abbr)}</b> ${lst.length ? lst.map(p => `<span>${esc(p.name)} <i>${esc(p.status || '')}</i></span>`).join('') : '<span class="muted">none listed</span>'}</div>`; };
-  const injHtml = (pr.injA || pr.injH) ? `<div class="hr-card hr-full"><div class="hr-h">Injury report</div>${inj(pr.injH, ev.homeAbbr)}${inj(pr.injA, ev.awayAbbr)}</div>` : '';
+  // Injury report, laid out like the game preview: per team "out A, B, C +N more · questionable D, E" from the roster statuses
+  // (ESPN + the NBA official report + lineup-panel picks via effStatus), biggest roles first.
+  const injOf = tid => {
+    const hurt = teamRoster(ev.sport, String(tid)).map(r => ({ r, st: effStatus(r) })).filter(x => ['out', 'inactive', 'doubtful', 'questionable'].includes(x.st))
+      .sort((x, y) => (y.r.useScore ?? -1) - (x.r.useScore ?? -1));
+    const o = hurt.filter(x => x.st !== 'questionable').map(x => x.r.playerName), q = hurt.filter(x => x.st === 'questionable').map(x => x.r.playerName);
+    return { o, q };
+  };
+  const injRow = (tid, abbr, logo) => { const { o, q } = injOf(tid), nm = xs => xs.map(n => `<b>${esc(n)}</b>`).join(', ');   // wrapped in one span below so the commas stay attached
+    const parts = [o.length ? `<span><span class="o">out</span> ${nm(o.slice(0, 3))}${o.length > 3 ? ` <i>+${o.length - 3} more</i>` : ''}</span>` : '', q.length ? `<span><span class="q">questionable</span> ${nm(q.slice(0, 3))}${q.length > 3 ? ` <i>+${q.length - 3} more</i>` : ''}</span>` : ''].filter(Boolean);
+    return `<div class="hr-inj">${teamLogo(logo, 20, abbr)}<strong>${esc(abbr)}</strong>${parts.length ? parts.join('<em>·</em>') : '<span class="muted">none listed</span>'}</div>`; };
+  const injHtml = `<div class="hr-card hr-full"><div class="hr-h">Injury report</div>${injRow(ev.homeTeamId, ev.homeAbbr, ev.homeLogo)}${injRow(ev.awayTeamId, ev.awayAbbr, ev.awayLogo)}</div>`;
   const lg = sim.P.lines, LD = heroLeaders(sim);
   const ldr = (o, right) => o ? `<div class="hr-ld${right ? ' r' : ''}">${right ? '' : pfFace(o.r, 34)}<div><small>${o.lab}</small><b>${esc(o.r.name)}</b><span class="mono">${o.txt}</span></div>${right ? pfFace(o.r, 34) : ''}</div>` : '<div></div>';
   return `<section class="hero">
