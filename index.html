@@ -10346,7 +10346,10 @@ function ueProf(lg, x) {
   return x;
 }
 const UE_RATE_SD = 0.3, UE_TAKE = 0.57,   // per league `take` in UE_CFG overrides (owner, Dec 8 2026: NCAA W 60%)
- UE_WATCH = 0.54, UE_TRAP_CAP = 0.539, UE_POLL_S = 10, UE_EURO_MS = 120e3;
+ UE_WATCH = 0.54, UE_TRAP_CAP = 0.539, UE_POLL_S = 3, UE_EURO_MS = 120e3;
+// owner, Dec 12 2026: "read it instantly instead of 10 seconds": a league's ESPN board is re-read every UE_POLL_S (3 s) while it has a
+// game live or about to tip, else every UE_COLD_S (30 s) — pre-game / final boards don't move, and the college board is big on phones.
+const UE_COLD_S = 30, UE_HOT_PRE_MS = 5 * 60e3;
 // live totals from The Odds API: totals only, the 10 usual books (= 1 credit per league per pull), one shared pull every
 // UE_ODDS_S for everyone (server cache), only for leagues with a game live or about to start, never while the tab is hidden
 // EuroLeague off (owner, Dec 5 2026: "remove EuroLeague from UnderEdge"): no API-Sports polls, no live-odds pulls, no
@@ -10657,7 +10660,11 @@ async function ueRefresh(force = false) {
   try {
     if (st.mode === 'sim') { ueSimEnsure(); UE.games = UE.sim.games; UE.err = ''; }
     else {
-      const [nba, cbb, wcbb, eu] = await Promise.allSettled([ueEspn('NBA', 'NBA'), ueEspn('CBB', 'NCAA'), ueEspn('WCBB', 'WNCAA'), UE_EURO ? ueEuro(force) : Promise.resolve([])]);
+      const now0 = Date.now(), LB = UE.lastBy ||= {}, LA = UE.lgAt ||= {};
+      const hot = lg => (LB[lg] || []).some(g => g.state === 'in' || (g.state === 'pre' && Date.parse(g.start) - now0 < UE_HOT_PRE_MS));
+      const board = (sp, lg) => (force || !LB[lg] || now0 - (LA[lg] || 0) >= (hot(lg) ? UE_POLL_S : UE_COLD_S) * 1e3)
+        ? ueEspn(sp, lg).then(v => { LB[lg] = v; LA[lg] = Date.now(); return v; }, e => { if (LB[lg]) return LB[lg]; throw e; }) : Promise.resolve(LB[lg]);   // a failed 3 s read keeps the last board instead of blinking the games away
+      const [nba, cbb, wcbb, eu] = await Promise.allSettled([board('NBA', 'NBA'), board('CBB', 'NCAA'), board('WCBB', 'WNCAA'), UE_EURO ? ueEuro(force) : Promise.resolve([])]);
       UE.games = [...(eu.value || []), ...(nba.value || []), ...(cbb.value || []), ...(wcbb.value || [])];
       UE.err = [nba, cbb, wcbb].filter(r => r.status === 'rejected').map(r => r.reason?.message).join(' · ');
       await ueEspnPre(); await ueOdds(); await uePreShare().catch(() => {}); if (UE_EURO) ueEuroPre().then(() => APP.view === 'ue' && renderUE()).catch(() => {});
