@@ -1665,7 +1665,6 @@ body.tp.hy.bk .pf-game > .pf-gh { background:linear-gradient(90deg,rgba(30,58,11
         <select id="pfGame" aria-label="Game"></select>
         <select id="pfSort" aria-label="Sort by"><option value="ev">Sort: best EV</option><option value="model">Sort: model %</option><option value="fair">Sort: books' fair %</option><option value="units">Sort: units</option><option value="hit">Sort: hit rate L10</option><option value="real">Sort: real %</option></select>
         <select id="pfSide" aria-label="Show"><option value="all">Overs &amp; unders</option><option value="O">Overs only</option><option value="U">Unders only</option></select>
-        <div class="pf-view" role="group" aria-label="Layout"><button type="button" data-pfview="cards">Cards</button><button type="button" data-pfview="table">Table</button></div>
         <label class="pf-tog" title="Only props with a real sportsbook line"><input type="checkbox" id="pfPriced"><span>Priced only</span></label>
         <label class="pf-tog" title="The 10 best props in each category (points, rebounds, passing yards…) across the whole slate, ranked by the Sort choice. Pick a game to see its top 10."><input type="checkbox" id="pfTop10"><span>Top 10 per stat</span></label>
         <button type="button" id="pfMoreBtn" class="pf-morebtn" aria-expanded="false">Filters<b id="pfMoreN"></b></button>
@@ -7417,12 +7416,11 @@ function renderPropFinder(now = true) {
   if (STORE.pf.top10 && !strongTab && STORE.pf.sub !== 'earlier') { t10 = new Map(); for (const r of rows) { const a = t10.get(r.market) || []; if (a.length < 10) a.push(r); t10.set(r.market, a); } rows = markets.filter(([k]) => t10.has(k)).flatMap(([k]) => t10.get(k)); }
   // market chips (drive the hidden market select), view switch, summary
   $('pfChips').innerHTML = `<button type="button" class="pf-chip ${!mk.value ? 'on' : ''}" data-pfmk="">All</button>${markets.map(([k, l]) => `<button type="button" class="pf-chip ${mk.value === k ? 'on' : ''}" data-pfmk="${k}">${esc(l)}</button>`).join('')}`;
-  const view = STORE.pf.view || 'cards';
-  document.querySelectorAll('[data-pfview]').forEach(b => b.classList.toggle('on', b.dataset.pfview === view));
+  const view = 'cards';   // owner, Dec 11 2026: Table view removed, cards only
   const priced = rows.filter(r => propEval(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = propEval(r); return pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k === 'strong'; }).length;
   $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> best in game</span>` + pfqNote(all) + pfRunHtml() : '';
   if (strongTab && all.length) { pfPaint(lbView ? slBoard(preStrong, sPct) : pfStrongCards(rows, markets, sGap), now); return; }
-  const pfSig = [STORE.pf.sub, q, mk.value, gm.value, $('pfSort')?.value, STORE.pf.view, STORE.pf.side, STORE.pf.priced, STORE.pf.top10, APP.sport].join('|'), lim = pfLimit(rows, pfSig);
+  const pfSig = [STORE.pf.sub, q, mk.value, gm.value, $('pfSort')?.value, STORE.pf.side, STORE.pf.priced, STORE.pf.top10, APP.sport].join('|'), lim = pfLimit(rows, pfSig);
   if (STORE.pf.sub === 'earlier') { pfPaint(eaHtml(lim) + pfMoreHtml(rows.length), now); return; }
   if (STORE.pf.sub === 'stacked' && all.length) { pfPaint(stHtml(all.filter(r => (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)))), now); return; }
   if (STORE.pf.sub === 'pieces' && all.length) { pfPaint(ppHtml(new Set(all.filter(r => (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q))).map(r => r.id))), now); return; }
@@ -17447,7 +17445,6 @@ function bind() {
 
   for (const id of ['pfSearch', 'pfMarket', 'pfGame']) $(id).addEventListener(id === 'pfSearch' ? 'input' : 'change', renderPropFinder);
   $('pfChips').addEventListener('click', e => { const c = e.target.closest('[data-pfmk]'); if (!c) return; $('pfMarket').value = c.dataset.pfmk; renderPropFinder(); });
-  document.querySelectorAll('[data-pfview]').forEach(b => b.addEventListener('click', () => { STORE.pf = { ...(STORE.pf || {}), view: b.dataset.pfview }; save(); renderPropFinder(); }));
   $('pfBody').addEventListener('click', e => {
     // ＋ Parlay: the model's side at the book line (or the anytime-TD "yes") goes to My slip in the Parlay Builder
     const pa = e.target.closest('[data-ppadd]');
