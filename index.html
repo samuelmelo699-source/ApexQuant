@@ -1551,13 +1551,7 @@ body.tp.hy.bk .pf-game > .pf-gh { background:linear-gradient(90deg,rgba(30,58,11
         </div>
       </div>
       <div class="row dev-only" id="hdrTools">
-        <label class="xs muted" for="simCount">Sims</label>
-        <select id="simCount" class="mono">
-          <option value="10000">10,000</option>
-          <option value="20000" selected>20,000</option>
-          <option value="50000">50,000</option>
-          <option value="100000">100,000</option>
-        </select>
+        <select id="simCount" class="mono" hidden aria-hidden="true"><option value="10000" selected>10,000</option></select><!-- owner, Dec 12 2026: fixed at 10,000 sims for speed -->
         <label class="xs muted" for="maxAge" title="Rosters older than this are treated as stale and player markets are blocked">Max roster age</label>
         <select id="maxAge" class="mono">
           <option value="1">1h</option><option value="3">3h</option><option value="6" selected>6h</option><option value="12">12h</option>
@@ -2182,10 +2176,10 @@ function hpShell(join) {
     <div class="hp-tape" aria-hidden="true"><div class="hp-tape-in" id="hpTape"></div></div>
     <div class="hp" id="hpHome">
     <header class="hp-hero"><img src="img/logo-192.png" alt="" class="hp-logo">
-      <h1>ModelCitizens</h1><p class="hp-tag">20,000 simulations of every game. Built from real stats, never from the betting lines.</p>
+      <h1>ModelCitizens</h1><p class="hp-tag">10,000 simulations of every game. Built from real stats, never from the betting lines.</p>
       <div class="hp-cta"><a href="#join" class="btn-go hp-go" data-hpgo="join">Start ${trial}</a><a href="#join" class="hp-ghost" data-hpgo="join">I have a key</a><span id="hpDj"></span></div>
       <div class="hp-strip" id="hpStrip"></div><div class="hp-float" id="hpFloat" aria-hidden="true"></div></header>
-    <div class="hp-feats"><div><i>🎲</i><b>20,000 sims a game</b><span>NBA, NFL, NHL, college. Win %, spreads, totals.</span></div>
+    <div class="hp-feats"><div><i>🎲</i><b>10,000 sims a game</b><span>NBA, NFL, NHL, college. Win %, spreads, totals.</span></div>
       <div><i>🎯</i><b>Every prop priced</b><span>Projections, hit rates and edges vs the books.</span></div>
       <div><i>📊</i><b>Graded in public</b><span>Every pick, every night, wins and losses.</span></div></div>
     <div id="hpBody" class="hp-body"><div class="hp-load"><span class="pf-spin"></span> Loading the model's record…</div></div>
@@ -2332,7 +2326,7 @@ function accOpen(gate = false) {
       <button type="button" class="btn-soft" id="accOut">Sign out</button></div>`
     : `<div class="acc-in">${gate ? '' : '<button type="button" class="acc-x" aria-label="Close">✕</button>'}
       <div class="acc-logo"><img src="img/logo-192.png" alt=""><h3>ModelCitizens <span class="acc-pro">PRO</span></h3></div>
-      <div class="sm">20,000 simulations of every game, built from real stats, never from the betting lines.</div>
+      <div class="sm">10,000 simulations of every game, built from real stats, never from the betting lines.</div>
       <ul class="acc-feats"><li>Model win %, spreads and totals for NFL, NBA, NHL, college and soccer, with edges vs the books</li>
         <li>Every player prop priced: Prop Finder, Prop Outliers, Parlay Pieces, hit rates and splits</li>
         <li>Sim Breakdown game replays, X / TikTok video export, and the model's graded daily record</li></ul>
@@ -4929,7 +4923,7 @@ function refTendency(sport, names) {
 const sportHfa = sport => STORE.hfa[sport] ?? SPORTS[sport].hfa;
 function paramsFor(ev, simCount) {
   return {
-    simCount: simCount || +$('simCount').value || 20000,
+    simCount: simCount || 10000,   // fixed at 10,000 (owner, Dec 12 2026: faster; ±0.5 pt noise at 50%)
     anchor: STORE.anchor, autoInj: !STORE.anchor && STORE.autoInj !== false, hfa: sportHfa(ev.sport), lines: linesFor(ev),
     ratings: { away: ratingsFor(ev.sport, ev.awayTeamId, ev), home: ratingsFor(ev.sport, ev.homeTeamId, ev) }
   };
@@ -9545,7 +9539,7 @@ async function apsOne(lg, fresh = false) {
    of margin without changing the game total. Live games: score so far + the pre-game scoring rate for the time left.
    ===================================================================== */
 const INTL_LEAGUES = { JPN: { label: '🇯🇵 B.League', mins: 40 }, KBL: { label: '🇰🇷 KBL', mins: 40 }, NBL: { label: '🇦🇺 NBL', mins: 40 } };
-const INTL_KEY = 'apexquant.intl', INTL_TTL = 3 * 3600e3, INTL_LAM = 6, INTL_CAP = 30, INTL_SIMS = 20000;
+const INTL_KEY = 'apexquant.intl', INTL_TTL = 3 * 3600e3, INTL_LAM = 6, INTL_CAP = 30, INTL_SIMS = 10000;
 const INTL = { data: (() => { try { return JSON.parse(localStorage.getItem(INTL_KEY) || '{}'); } catch { return {}; } })(), busy: false, err: '', sel: null, R: {} };
 function intlSaveCache() { try { localStorage.setItem(INTL_KEY, JSON.stringify(INTL.data)); } catch {} }
 const intlSt = () => (STORE.intl ||= { lg: 'JPN', lines: {} });
@@ -17192,7 +17186,7 @@ async function rpImage(rows, day) {
   });
   if (!show.length) txt('No hits on this day.', rx + 34, 280, 28, 600, '#94a3b8');
   if (more) txt(`+${hits.length - max} more in the app`, rx + 34, 246 + max * step + 26, 22, 700, '#94a3b8');
-  txt('20,000 simulations per game · picks logged before tip-off · analytics, not betting advice', W / 2, H - 30, 22, 600, '#64748b', 'center');
+  txt('10,000 simulations per game · picks logged before tip-off · analytics, not betting advice', W / 2, H - 30, 22, 600, '#64748b', 'center');
   return cv;
 }
 async function rpOpen(rows, day) {
