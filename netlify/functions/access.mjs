@@ -6,6 +6,7 @@
 // /api/access/admin    POST (header x-admin-token = ACCESS_ADMIN_TOKEN)
 //      { action: 'add', key, plan: 'monthly'|'annual'|'comp', days?, name? }   add or extend a member (days → expiry)
 //      { action: 'revoke', key }   { action: 'get', key }   { action: 'reset', key }  (signs every device out)
+//      { action: 'list' } every member (hash id, name, plan, status, expiry, devices, last login, key's last 4); revoke/reset/get/editor/add also take { id } in place of key
 //      { action: 'trace', code }   who a leaked copy of the PRO code belongs to (code = the watermark found in it)
 // Brakes: sign-in 10 tries / 10 min per IP; admin 5 wrong passwords / 15 min per IP (and 30 site-wide per hour)
 // lock the admin endpoint for everyone. ACCESS_ADMIN_TOKEN must be 24+ characters or the admin endpoint stays shut.
@@ -79,8 +80,23 @@ export default async (req) => {
       const m = id && await getMember(id.id);
       return json({ found: !!m, member: m ? { name: m.name || '', plan: m.plan, status: m.status, expires: m.expires || null, lastLogin: m.lastLogin || null, logins: m.logins || 0, servedAt: id.at } : null });
     }
-    if (!b.key) return json({ error: 'missing_key' }, 400);
-    const id = await sha(b.key); let m = await getMember(id);
+    // admin page (owner, Dec 12 2026: /admin.html): every member, newest first. Keys themselves are never stored (only their hash),
+    // so rows carry the hash id (actions below accept it in place of the key) and the key's last 4 (hint) for admin-made keys.
+    if (b.action === 'list') {
+      const st = await members(), { blobs = [] } = await st.list({ prefix: 'members/' });
+      const out = [];
+      for (let i = 0; i < blobs.length && i < 2000; i += 25) {
+        const part = await Promise.all(blobs.slice(i, i + 25).map(async x => { const m = await st.get(x.key, { type: 'json' }).catch(() => null);
+          return m && { id: x.key.slice(8), name: m.name || '', plan: m.plan || '', status: m.status || '', source: m.source || '', expires: m.expires || null,
+            active: activeNow(m), devices: memberSids(m).length, lastLogin: m.lastLogin || null, logins: m.logins || 0, editor: isEditor(m), hint: m.hint || '', made: m.made || null }; }));
+        out.push(...part.filter(Boolean));
+      }
+      out.sort((a, b) => String(b.made || b.lastLogin || '').localeCompare(String(a.made || a.lastLogin || '')));
+      return json({ members: out });
+    }
+    if (!b.key && !b.id) return json({ error: 'missing_key' }, 400);
+    const id = b.key ? await sha(b.key) : String(b.id).replace(/[^\w-]/g, '').slice(0, 40); let m = await getMember(id);
+    if (!b.key && !m) return json({ error: 'no_member' }, 404);
     if (b.action === 'get') return json({ member: m ? { ...m, sid: undefined, sids: undefined, devices: memberSids(m).length, lk: m.lk ? 'set' : undefined } : null });
     if (b.action === 'revoke') { if (m) { m.status = 'revoked'; delete m.sid; m.sids = []; await putMember(id, m); } return json({ ok: true }); }
     if (b.action === 'reset') { if (m) { delete m.sid; m.sids = []; await putMember(id, m); } return json({ ok: true }); }
@@ -88,7 +104,8 @@ export default async (req) => {
     if (b.action === 'editor') { if (!m) return json({ error: 'no_member' }, 404); m.editor = b.on !== false; await putMember(id, m); return json({ ok: true, editor: isEditor(m) }); }
     if (b.action === 'add') {
       const base = m?.expires && Date.parse(m.expires) > Date.now() ? Date.parse(m.expires) : Date.now();
-      m = { ...(m || {}), plan: b.plan || 'comp', status: 'active', name: b.name || m?.name || '', source: 'admin',
+      m = { ...(m || {}), plan: b.plan || m?.plan || 'comp', status: 'active', name: b.name || m?.name || '', source: m?.source || 'admin',
+            made: m?.made || new Date().toISOString(), hint: m?.hint || (b.key ? String(b.key).trim().slice(-4) : ''),
             expires: b.days ? new Date(base + b.days * 864e5).toISOString() : (b.plan === 'comp' ? null : m?.expires || null) };
       await putMember(id, m); return json({ ok: true, member: { ...m, sid: undefined, sids: undefined } });
     }

@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>ModelCitizens · Admin keys</title>
+<link rel="icon" href="img/favicon-64.png">
+<style>
+  /* owner, Dec 12 2026: "an admin page, that should be easier" than the console. Same black + gold look as the app. */
+  :root { --bg:#000; --card:rgba(255,255,255,.03); --line:rgba(255,255,255,.1); --text:#e8edf5; --muted:#8a94a6; --gold:#c9a861; --gold2:#e9d6a6; --g:#34d399; --r:#f87171; --a:#fbbf24; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 Inter, system-ui, -apple-system, Segoe UI, sans-serif; }
+  .wrap { max-width:980px; margin:0 auto; padding:20px 16px 60px; display:flex; flex-direction:column; gap:14px; }
+  header { display:flex; align-items:center; gap:10px; justify-content:space-between; flex-wrap:wrap; }
+  header h1 { margin:0; font-size:1.25rem; } header h1 span { color:var(--gold); }
+  header img { width:34px; height:34px; vertical-align:middle; margin-right:8px; }
+  a { color:var(--gold2); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
+  .card h2 { margin:0 0 10px; font-size:.95rem; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); }
+  label { display:flex; flex-direction:column; gap:4px; font-size:.78rem; color:var(--muted); }
+  input, select { background:rgba(255,255,255,.04); border:1px solid var(--line); color:var(--text); border-radius:10px; padding:.55rem .7rem; font:inherit; font-size:.92rem; min-width:0; }
+  input:focus, select:focus { outline:none; border-color:rgba(201,168,97,.6); }
+  button { font:inherit; font-size:.88rem; cursor:pointer; border-radius:10px; padding:.55rem .9rem; border:1px solid var(--line); background:rgba(255,255,255,.04); color:var(--text); }
+  button:hover { border-color:rgba(255,255,255,.25); }
+  button.pri { background:rgba(201,168,97,.14); border-color:rgba(201,168,97,.55); color:var(--gold2); font-weight:700; }
+  button.bad { border-color:rgba(248,113,113,.4); color:#fca5a5; }
+  button.xs { padding:.3rem .6rem; font-size:.78rem; }
+  button:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
+  .row > label { flex:1 1 160px; }
+  .muted { color:var(--muted); font-size:.82rem; }
+  .msg { font-size:.85rem; min-height:1.2em; } .msg.err { color:var(--r); } .msg.ok { color:var(--g); }
+  .newkey { display:none; margin-top:12px; padding:12px; border:1px solid rgba(52,211,153,.45); background:rgba(52,211,153,.06); border-radius:10px; }
+  .newkey code { font-size:1.2rem; font-weight:800; letter-spacing:.04em; color:#fff; word-break:break-all; }
+  .newkey .row { align-items:center; margin-top:8px; }
+  .tools { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+  .tools input { flex:1 1 200px; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:10px; padding:2px; }
+  .seg button { border:0; background:transparent; padding:.35rem .7rem; font-size:.8rem; color:var(--muted); }
+  .seg button.on { background:rgba(201,168,97,.12); color:var(--gold2); font-weight:700; }
+  .m { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) auto; gap:6px 14px; align-items:center; padding:10px 0; border-top:1px solid rgba(255,255,255,.06); }
+  .m:first-child { border-top:0; }
+  .m .nm { font-weight:700; } .m .nm small { font-weight:400; color:var(--muted); font-family:ui-monospace, Menlo, monospace; margin-left:6px; }
+  .m .sub { font-size:.78rem; color:var(--muted); }
+  .pill { display:inline-block; font-size:.7rem; font-weight:800; letter-spacing:.05em; padding:1px 8px; border-radius:999px; border:1px solid; margin-right:4px; text-transform:uppercase; }
+  .p-on { color:#6ee7b7; border-color:rgba(52,211,153,.45); background:rgba(52,211,153,.1); }
+  .p-off { color:#fca5a5; border-color:rgba(248,113,113,.4); background:rgba(248,113,113,.08); }
+  .p-ed { color:var(--gold2); border-color:rgba(201,168,97,.45); }
+  .p-src { color:var(--muted); border-color:var(--line); }
+  .acts { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+  .lock { max-width:420px; margin:12vh auto 0; }
+  .hide { display:none !important; }
+  @media (max-width:700px) {
+    .m { grid-template-columns:1fr 1fr; }
+    .m .acts { grid-column:1 / -1; justify-content:flex-start; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><img src="img/icon-512.png" alt="">Model<span>Citizens</span> · Admin keys</h1>
+    <div class="row"><a href="/">← Back to the site</a><button class="xs hide" id="outBtn">Lock</button></div>
+  </header>
+
+  <!-- 1. password -->
+  <div class="card lock" id="lockCard">
+    <h2>Admin password</h2>
+    <p class="muted">The <b>ACCESS_ADMIN_TOKEN</b> value from Netlify (Site settings → Environment variables). It stays in this tab only and is forgotten when you close it. 5 wrong tries lock the page for 15 minutes.</p>
+    <form id="lockForm" class="row">
+      <label>Password<input type="password" id="pw" autocomplete="current-password" required></label>
+      <button class="pri" type="submit">Unlock</button>
+    </form>
+    <div class="msg" id="lockMsg"></div>
+  </div>
+
+  <div id="main" class="hide" style="display:flex;flex-direction:column;gap:14px">
+    <!-- 2. make a key -->
+    <div class="card">
+      <h2>Make a key</h2>
+      <form id="addForm" class="row">
+        <label>Who it's for<input id="aName" placeholder="e.g. Mike Smith" required maxlength="60"></label>
+        <label>How long
+          <select id="aDays">
+            <option value="3">3 days (trial)</option>
+            <option value="7">1 week</option>
+            <option value="30" selected>1 month</option>
+            <option value="90">3 months</option>
+            <option value="365">1 year</option>
+            <option value="0">Lifetime</option>
+          </select>
+        </label>
+        <label>Key (optional)<input id="aKey" placeholder="made for you if empty" maxlength="60"></label>
+        <button class="pri" type="submit">Make key</button>
+      </form>
+      <p class="muted" style="margin:8px 0 0">Names starting with Jawad, Melo or Shuzon also become lineup editors (their lineup changes apply to the whole site).</p>
+      <div class="msg" id="addMsg"></div>
+      <div class="newkey" id="newKey">
+        <div class="muted">New key for <b id="nkWho"></b> · <span id="nkLen"></span>. Copy it now: the site only keeps its last 4 characters.</div>
+        <div class="row"><code id="nkCode"></code><button class="pri xs" id="nkCopy" type="button">Copy</button><button class="xs" id="nkShare" type="button">Copy with sign-in steps</button></div>
+      </div>
+    </div>
+
+    <!-- 3. members -->
+    <div class="card">
+      <h2>Members <span class="muted" id="count"></span></h2>
+      <div class="tools">
+        <input id="q" placeholder="Search by name or last 4 of the key">
+        <div class="seg" id="seg">
+          <button type="button" data-f="all" class="on">All</button><button type="button" data-f="on">Active</button><button type="button" data-f="off">Off</button><button type="button" data-f="admin">Made here</button><button type="button" data-f="whop">Whop</button>
+        </div>
+        <button class="xs" id="reload" type="button">↻ Refresh</button>
+      </div>
+      <div class="msg" id="listMsg"></div>
+      <div id="list"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const S = { pw: sessionStorage.getItem('mc.adm') || '', list: [], f: 'all' };
+
+  async function api(body) {
+    const r = await fetch('/api/access/admin', { method: 'POST', headers: { 'content-type': 'application/json', 'x-admin-token': S.pw }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 403) throw Object.assign(new Error('Wrong password.'), { auth: true });
+    if (r.status === 429) throw new Error('Too many wrong passwords: locked for a few minutes.');
+    if (!r.ok || j.error) throw new Error(j.error === 'admin not configured (ACCESS_ADMIN_TOKEN needs 24+ characters)' ? 'ACCESS_ADMIN_TOKEN isn\'t set in Netlify (needs 24+ characters).' : (j.error || `Error ${r.status}`));
+    return j;
+  }
+  const setMsg = (el, t, ok) => { el.textContent = t || ''; el.className = 'msg' + (t ? ok ? ' ok' : ' err' : ''); };
+
+  // ---- unlock
+  async function unlock() {
+    try { await load(); sessionStorage.setItem('mc.adm', S.pw); $('lockCard').classList.add('hide'); $('main').classList.remove('hide'); $('outBtn').classList.remove('hide'); setMsg($('lockMsg'), ''); }
+    catch (e) { S.pw = ''; sessionStorage.removeItem('mc.adm'); $('lockCard').classList.remove('hide'); $('main').classList.add('hide'); setMsg($('lockMsg'), e.message); }
+  }
+  $('lockForm').onsubmit = e => { e.preventDefault(); S.pw = $('pw').value.trim(); $('pw').value = ''; unlock(); };
+  $('outBtn').onclick = () => { S.pw = ''; sessionStorage.removeItem('mc.adm'); location.reload(); };
+
+  // ---- list
+  async function load() { const j = await api({ action: 'list' }); S.list = j.members || []; paint(); }
+  const day = s => s ? new Date(s).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+  const ago = s => { if (!s) return 'never signed in'; const d = (Date.now() - Date.parse(s)) / 864e5; return d < 1 ? 'signed in today' : `signed in ${Math.round(d)}d ago`; };
+  function left(m) {
+    if (m.status === 'revoked') return 'revoked';
+    if (!m.expires) return 'lifetime';
+    const d = Math.ceil((Date.parse(m.expires) - Date.now()) / 864e5);
+    return d < 0 ? `expired ${day(m.expires)}` : `${d} day${d === 1 ? '' : 's'} left · ${day(m.expires)}`;
+  }
+  function paint() {
+    const q = $('q').value.trim().toLowerCase();
+    const rows = S.list.filter(m => (S.f === 'all' || (S.f === 'on' && m.active) || (S.f === 'off' && !m.active) || (S.f === 'admin' && m.source === 'admin') || (S.f === 'whop' && m.source !== 'admin'))
+      && (!q || (m.name || '').toLowerCase().includes(q) || (m.hint || '').toLowerCase().includes(q)));
+    $('count').textContent = `· ${S.list.filter(m => m.active).length} active of ${S.list.length}`;
+    $('list').innerHTML = rows.length ? rows.map(m => `<div class="m" data-id="${esc(m.id)}">
+      <div><div class="nm">${esc(m.name || '(no name)')}${m.hint ? `<small>…${esc(m.hint)}</small>` : ''}</div>
+        <div class="sub"><span class="pill ${m.active ? 'p-on' : 'p-off'}">${m.active ? 'active' : m.status === 'revoked' ? 'revoked' : 'off'}</span>${m.editor ? '<span class="pill p-ed">editor</span>' : ''}<span class="pill p-src">${m.source === 'admin' ? 'made here' : 'whop'}</span></div></div>
+      <div class="sub">${esc(left(m))}<br>${esc(m.plan || '')}</div>
+      <div class="sub">${esc(ago(m.lastLogin))}<br>${m.devices} of 3 devices · ${m.logins} sign-ins</div>
+      <div class="acts">
+        <select class="xs" data-ext title="Add time"><option value="">+ time</option><option value="7">+1 week</option><option value="30">+1 month</option><option value="365">+1 year</option><option value="0">Lifetime</option></select>
+        <button class="xs" data-act="reset" title="Sign this key out of every device">Sign out devices</button>
+        <button class="xs" data-act="editor" title="Lineup editor on/off">${m.editor ? 'Remove editor' : 'Make editor'}</button>
+        ${m.status === 'revoked' ? '' : '<button class="xs bad" data-act="revoke">Revoke</button>'}
+      </div></div>`).join('') : '<p class="muted">No members match.</p>';
+  }
+  $('q').oninput = paint;
+  $('seg').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; S.f = b.dataset.f; [...$('seg').children].forEach(x => x.classList.toggle('on', x === b)); paint(); };
+  $('reload').onclick = () => load().then(() => setMsg($('listMsg'), 'Refreshed.', true)).catch(e => setMsg($('listMsg'), e.message));
+
+  $('list').onclick = async e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const row = b.closest('[data-id]'), id = row.dataset.id, m = S.list.find(x => x.id === id), act = b.dataset.act;
+    if (act === 'revoke' && !confirm(`Revoke ${m.name || 'this key'}? They lose access right away (you can add time later to turn it back on).`)) return;
+    b.disabled = true;
+    try {
+      await api(act === 'editor' ? { action: 'editor', id, on: !m.editor } : { action: act, id });
+      await load(); setMsg($('listMsg'), act === 'reset' ? `${m.name || 'Key'}: signed out of every device.` : act === 'revoke' ? `${m.name || 'Key'} revoked.` : `${m.name || 'Key'}: editor ${m.editor ? 'removed' : 'on'}.`, true);
+    } catch (er) { setMsg($('listMsg'), er.message); b.disabled = false; }
+  };
+  $('list').onchange = async e => {
+    const s = e.target.closest('[data-ext]'); if (!s || s.value === '') return;
+    const id = s.closest('[data-id]').dataset.id, m = S.list.find(x => x.id === id), d = +s.value;
+    try {
+      await api(d ? { action: 'add', id, days: d } : { action: 'add', id, plan: 'comp' });
+      await load(); setMsg($('listMsg'), `${m.name || 'Key'}: ${d ? `+${d} days` : 'now lifetime'}.`, true);
+    } catch (er) { setMsg($('listMsg'), er.message); s.value = ''; }
+  };
+
+  // ---- make a key
+  const makeKey = name => { const w = (name.split(/\s+/)[0] || 'MC').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) || 'KEY';
+    const r = crypto.getRandomValues(new Uint8Array(5)); return `MC-${w}-${[...r].map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase()}`; };
+  $('addForm').onsubmit = async e => {
+    e.preventDefault();
+    const name = $('aName').value.trim(), days = +$('aDays').value, key = $('aKey').value.trim() || makeKey(name);
+    if (key.length < 8) return setMsg($('addMsg'), 'Use a key of 8+ characters (or leave it empty).');
+    const btn = e.submitter; if (btn) btn.disabled = true;
+    try {
+      const existing = await api({ action: 'get', key });
+      if (existing.member && !confirm(`That key already belongs to ${existing.member.name || 'someone'}. Add the time to it?`)) return;
+      await api(days ? { action: 'add', key, name, plan: days >= 365 ? 'annual' : 'monthly', days } : { action: 'add', key, name, plan: 'comp' });
+      $('nkWho').textContent = name; $('nkLen').textContent = days ? `${$('aDays').selectedOptions[0].textContent}` : 'lifetime'; $('nkCode').textContent = key;
+      $('newKey').style.display = 'block'; setMsg($('addMsg'), ''); $('aName').value = ''; $('aKey').value = '';
+      load().catch(() => {});
+    } catch (er) { setMsg($('addMsg'), er.message); }
+    finally { if (btn) btn.disabled = false; }
+  };
+  const copy = (t, b) => navigator.clipboard.writeText(t).then(() => { const o = b.textContent; b.textContent = 'Copied ✓'; setTimeout(() => b.textContent = o, 1500); });
+  $('nkCopy').onclick = e => copy($('nkCode').textContent, e.target);
+  $('nkShare').onclick = e => copy(`Your ModelCitizens access key: ${$('nkCode').textContent}\n\n1. Go to https://modelcitizensapp.com\n2. Tap Sign in at the top\n3. Paste the key in the license key box\n\nWorks on up to 3 devices.`, e.target);
+
+  if (S.pw) unlock();
+})();
+</script>
+</body>
+</html>
