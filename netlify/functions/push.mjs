@@ -8,6 +8,7 @@ import { requirePro } from './_access.mjs';
 //                 (the model runs in the browser); each id goes out once per day, filtered by every phone's prefs.
 import webpush from 'web-push';
 import { sameSite, json } from './_shared.mjs';
+const PUSH_TOTALS = false;   // totals-zone phone alerts (owner turned them off Dec 12 2026); true brings them back
 // strong consistency: a phone saved a second ago must be readable right away (the default is eventual, up to ~60 s stale)
 async function store() { if (globalThis.__AQ_STORE__) return globalThis.__AQ_STORE__; const { getStore } = await import('@netlify/blobs'); return getStore({ name: 'apexquant', consistency: 'strong' }); }
 async function getJSON(st, key, fb) { try { const v = await st.get(key, { type: 'json', consistency: 'strong' }); return v ?? fb; } catch { return fb; } }
@@ -59,6 +60,9 @@ export default async (req) => {
       for (const [ep, s] of Object.entries(subs)) {
         const p = s.prefs || {};
         // UnderEdge TAKE NOW (live, time-sensitive): its own switch; not filtered by sport, quiet hours or the daily cap
+        // owner, Dec 12 2026: "turn off the push notifications for the over / under zone alerts" — dropped here too, so open tabs
+        // still running the old page can't send them
+        if (x.kind === 'total' && !PUSH_TOTALS) continue;
         if (x.kind === 'ue') { if (p.ue === false) continue; }
         else {
           if (p.sports?.length && !p.sports.includes(x.sport)) continue;
