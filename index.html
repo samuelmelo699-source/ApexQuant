@@ -5308,8 +5308,23 @@ function heroFloor(sp, ca, ch, lab) {
     <linearGradient id="${id}r" x1="1" x2="0"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".40" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`;
   let L = '', Rr = '';
   if (sp === 'NBA' || sp === 'NCAAB' || sp === 'CBB') {
-    L = `<rect x="0" y="95" width="190" height="110" fill="${ca}" fill-opacity=".16"/><circle cx="190" cy="150" r="55"/><path d="M0 20 H110 A140 140 0 0 1 110 280 H0"/><circle cx="40" cy="150" r="10"/>`;
-    Rr = `<rect x="810" y="95" width="190" height="110" fill="${ch}" fill-opacity=".3"/><circle cx="810" cy="150" r="55"/><path d="M1000 20 H890 A140 140 0 0 0 890 280 H1000"/><circle cx="960" cy="150" r="10"/>`;
+    // owner, Dec 12 2026: "can we also incorporate it for NBA?" — full court like the football field: hardwood planks,
+    // paint in the team color, free-throw circle (dashed far half), restricted arc, backboard + rim, corner threes + arc,
+    // half-court line + centre circle, each team's nickname by midcourt. Scale ≈ 10.6 px per foot long, 6 px per foot wide.
+    const nick = (n, a) => esc(String(n || a || '').toUpperCase().slice(0, 12));
+    let pl = ''; for (let y = 10; y < 300; y += 10) pl += `<line x1="0" y1="${y}" x2="1000" y2="${y}" stroke="#fff" stroke-opacity=".035" stroke-width="1"/>`;
+    const end = (m, col, fo) => { const X = x => m ? 1000 - x : x, sw = m ? 0 : 1;
+      return `<rect x="${m ? 798 : 0}" y="102" width="202" height="96" fill="${col}" fill-opacity="${fo}"/><rect x="${m ? 798 : 0}" y="102" width="202" height="96"/>`
+        + `<path d="M${X(202)} 114 A64 36 0 0 ${sw} ${X(202)} 186"/><path d="M${X(202)} 114 A64 36 0 0 ${1 - sw} ${X(202)} 186" stroke-dasharray="8 8"/>`
+        + `<path d="M${X(0)} 18 H${X(149)} A253 142.5 0 0 ${sw} ${X(149)} 282 H${X(0)}"/>`
+        + `<path d="M${X(56)} 126 A42 24 0 0 ${sw} ${X(56)} 174"/><line x1="${X(42)}" y1="132" x2="${X(42)}" y2="168" stroke-width="5"/><circle cx="${X(56)}" cy="150" r="8"/>`
+        + [74, 96, 117, 138].map(f => `<line x1="${X(f)}" y1="96" x2="${X(f)}" y2="102"/><line x1="${X(f)}" y1="198" x2="${X(f)}" y2="204"/>`).join(''); };
+    L = `<rect x="2" y="2" width="996" height="296"/>` + end(false, ca, .2);
+    Rr = end(true, ch, .32);
+    const mid = `<line x1="500" y1="2" x2="500" y2="298" stroke="#fff" stroke-opacity=".3" stroke-width="3"/><ellipse cx="500" cy="150" rx="64" ry="36" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="3"/><ellipse cx="500" cy="150" rx="21" ry="12" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="2"/>`
+      + `<text x="400" y="150" transform="rotate(-90 400 150)" text-anchor="middle" dominant-baseline="middle" font-size="30" font-weight="900" letter-spacing="5" fill="#fff" fill-opacity=".16" font-family="Inter,system-ui,sans-serif">${nick(lab?.awayNick, lab?.awayAbbr)}</text>`
+      + `<text x="600" y="150" transform="rotate(90 600 150)" text-anchor="middle" dominant-baseline="middle" font-size="30" font-weight="900" letter-spacing="5" fill="#fff" fill-opacity=".16" font-family="Inter,system-ui,sans-serif">${nick(lab?.homeNick, lab?.homeAbbr)}</text>`;
+    return heroFloorSvg(id, defs, `<rect width="1000" height="300" fill="#b07a3c" fill-opacity=".07"/>${pl}`, L, Rr, mid, .3);
   } else if (sp === 'NFL' || sp === 'CFB') {
     // owner, Dec 12 2026: "football field looks bland … lines to show the yardage": full field, a line every 5 yards,
     // yard numbers, hash marks every yard, goal lines, team-color end zones with the abbreviations, faint grass stripes
