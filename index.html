@@ -791,6 +791,10 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .hero .hr-title span { color: var(--muted); font-weight: 600; font-size: .6em; }
   .hero .hr-teams { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 14px 16px; border-radius: var(--r-card); border: 1px solid rgba(255,255,255,.09);
     background: linear-gradient(90deg, color-mix(in srgb, var(--ca) 28%, transparent), transparent 38%, transparent 62%, color-mix(in srgb, var(--ch) 28%, transparent)), rgba(255,255,255,.02); }
+  .hero .hr-teams { position: relative; overflow: hidden; min-height: 150px; padding: 18px 20px; background: #0a1322; }
+  .hero .hr-arena { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+  .hero .hr-teams::after { content: ''; position: absolute; inset: 0; z-index: 0; background: radial-gradient(ellipse at center, rgba(8,14,26,.55), transparent 70%), linear-gradient(rgba(8,14,26,.0), rgba(8,14,26,.35)); pointer-events: none; }
+  .hero .hr-teams > :not(.hr-arena) { position: relative; z-index: 1; }
   .hero .hr-team { display: flex; align-items: center; gap: 12px; }
   .hero .hr-team.h { justify-content: flex-end; text-align: right; }
   .hero .hr-team b { display: block; font-size: var(--fs-d); font-weight: 800; line-height: 1; color: var(--tc); }
@@ -5210,6 +5214,35 @@ function gameMarketRows(sim) {
 
 /* ===== Matchup preview header (Simulator, Dec 2026): title, records, win chance, last 10, season, injuries.
    Display only: model numbers come from the sim, results from saved finals (teamGames); never uses lines. ===== */
+
+// Sport surface drawn behind the matchup strip (away on the left in its color, home on the right).
+function heroArena(sp, ca, ch) {
+  const st = 'fill="none" stroke="rgba(255,255,255,.3)" stroke-width="2"';
+  const half = (x, w) => (c) => `<rect x="${x}" y="0" width="${w}" height="200" fill="${c}" fill-opacity=".34"/>`;
+  const bg = `${half(0, 500)(ca)}${half(500, 500)(ch)}`;
+  let ln = '';
+  const soc = SPORTS[sp]?.soccer;
+  if (sp === 'NBA' || sp === 'CBB' || sp === 'NCAAB') {
+    ln = `<rect x="6" y="6" width="988" height="188" ${st}/><line x1="500" y1="6" x2="500" y2="194" ${st}/><circle cx="500" cy="100" r="30" ${st}/>
+      <rect x="6" y="64" width="150" height="72" ${st}/><rect x="844" y="64" width="150" height="72" ${st}/>
+      <path d="M6 28 H70 A110 110 0 0 1 70 172 H6" ${st}/><path d="M994 28 H930 A110 110 0 0 0 930 172 H994" ${st}/>
+      <circle cx="156" cy="100" r="26" ${st}/><circle cx="844" cy="100" r="26" ${st}/><circle cx="34" cy="100" r="7" ${st}/><circle cx="966" cy="100" r="7" ${st}/>`;
+  } else if (sp === 'NFL' || sp === 'CFB') {
+    let y = ''; for (let i = 1; i < 20; i++) { const x = 100 + i * 40; y += `<line x1="${x}" y1="6" x2="${x}" y2="194" stroke="rgba(255,255,255,${i === 10 ? .38 : .2})" stroke-width="${i === 10 ? 3 : 2}"/>`; }
+    ln = `<rect x="6" y="6" width="988" height="188" ${st}/><rect x="6" y="6" width="94" height="188" fill="${ca}" fill-opacity=".35" stroke="rgba(255,255,255,.3)" stroke-width="2"/><rect x="900" y="6" width="94" height="188" fill="${ch}" fill-opacity=".35" stroke="rgba(255,255,255,.3)" stroke-width="2"/>${y}
+      <circle cx="500" cy="100" r="22" ${st}/>`;
+  } else if (sp === 'NHL') {
+    ln = `<rect x="6" y="6" width="988" height="188" rx="70" ${st}/><line x1="500" y1="6" x2="500" y2="194" stroke="rgba(244,63,94,.55)" stroke-width="3"/><line x1="330" y1="6" x2="330" y2="194" stroke="rgba(96,165,250,.55)" stroke-width="3"/><line x1="670" y1="6" x2="670" y2="194" stroke="rgba(96,165,250,.55)" stroke-width="3"/>
+      <circle cx="500" cy="100" r="30" ${st}/><circle cx="215" cy="62" r="26" ${st}/><circle cx="215" cy="138" r="26" ${st}/><circle cx="785" cy="62" r="26" ${st}/><circle cx="785" cy="138" r="26" ${st}/>
+      <path d="M62 78 H30 V122 H62 A24 24 0 0 0 62 78Z" ${st}/><path d="M938 78 H970 V122 H938 A24 24 0 0 1 938 78Z" ${st}/>`;
+  } else if (soc) {
+    ln = `<rect x="6" y="6" width="988" height="188" ${st}/><line x1="500" y1="6" x2="500" y2="194" ${st}/><circle cx="500" cy="100" r="32" ${st}/>
+      <rect x="6" y="48" width="140" height="104" ${st}/><rect x="854" y="48" width="140" height="104" ${st}/><rect x="6" y="76" width="50" height="48" ${st}/><rect x="944" y="76" width="50" height="48" ${st}/>`;
+  } else {
+    ln = `<path d="M500 176 L640 100 L500 24 L360 100Z" ${st}/><path d="M500 176 L110 6 M500 176 L890 6" ${st}/><circle cx="500" cy="100" r="18" ${st}/>`;
+  }
+  return `<svg class="hr-arena" viewBox="0 0 1000 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g transform="scale(1 .75)">${bg}${ln}</g></svg>`;
+}
 function simHeroSide(ev, side) {
   const id = side === 'a' ? ev.awayTeamId : ev.homeTeamId, g = teamGames(ev.sport, id) || [];
   const w = g.filter(x => x.pf > x.pa).length, l = g.filter(x => x.pf < x.pa).length;
@@ -5241,6 +5274,7 @@ function simHeroHtml(sim, TP) {
     <div class="hr-eyebrow">${esc(when)}${ev.venue ? ' · ' + esc(ev.venue) : ''}</div>
     <h2 class="hr-title">${esc(ev.awayName)} <span>at</span> ${esc(ev.homeName)}</h2>
     <div class="hr-teams" style="--ca:${TP.a.c};--ch:${TP.h.c}">
+      ${heroArena(ev.sport, TP.a.c, TP.h.c)}
       ${team('a', A, TP.a, ev.awayAbbr, ev.awayLogo, 'road')}
       <div class="hr-chips"><span>Fair ${esc(ev.homeAbbr)} <b class="mono">${signed(fairSpread)}</b></span><span>Total <b class="mono">${tot.toFixed(1)}</b></span>${lg.total != null ? `<span class="muted">Market <b class="mono">${lg.spread != null ? esc(ev.homeAbbr) + ' ' + signed(lg.spread) + ' · ' : ''}${lg.total}</b></span>` : ''}</div>
       ${team('h', H, TP.h, ev.homeAbbr, ev.homeLogo, 'home')}
