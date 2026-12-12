@@ -7665,6 +7665,8 @@ async function plEnsure() {
 // 🕘 Earlier today (owner, Dec 8 2026: "make the frozen lines or previous lines of the day in another tab in prop finder that we can
 // search from"): every game of today that has started, with each player's pre-game line + price (frozen at tip, shared through
 // the server), his frozen projection and the model's lean. Uses Prop Finder's search, game picker and stat chips. 0 credits.
+// a row's game has started (ESPN says live/final, or its start time has passed: ESPN keeps games 'pre' a few minutes past tip)
+function pfStarted(r) { const ev = APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev || [...REG.events.values()].find(e => e.sport === APP.sport && e.eventId === r.eventId); return !!ev && (ev.state !== 'pre' || Date.parse(ev.start) <= Date.now()); }
 function eaHtml(rows) {   // rows = Prop Finder's own filtered + sorted list; cards are Prop Finder's (pfCard)
   const now = Date.now(), byG = new Map();
   for (const r of rows) {
@@ -7765,13 +7767,15 @@ function pfqRows(searching) {
 // plan (r.thin), or a stat projection under half of the book's line. Owner: show it, greyed, as a warning (not hidden): the card is
 // grayed out with a ⚠ tag (reason in the tooltip) and no units. Left out of Parlay Pieces / Builder legs and the prediction log.
 // The model % is unchanged and the line is only a sanity check here, never a model input.
-const PF_THIN_RATIO = 0.5;
+// owner (Dec 12 2026, 18:14): "only in props where it's under by 80+%": the warning is shown only when the model's UNDER is 80%+
+// (Mobley's was 97%); no-log / far-under-the-line cases below that get no tag.
+const PF_WARN_U = 0.8;
 function pfThin(r) {
   if (!r || r.binary) return null;
-  if (r.thin) return r.thin;
-  let line = null; try { line = propEval(r).line; } catch {}
-  if (line != null && line >= 4 && r.mean < PF_THIN_RATIO * line) return `projection ${fmtN(r.mean)} is under half the book's line ${line}`;
-  return null;
+  let x = null; try { x = propEval(r); } catch {}
+  const d = x ? x.p.over + x.p.under : 0, u = d > 0 ? x.p.under / d : 0;
+  if (!(u >= PF_WARN_U)) return null;
+  return `the model has him UNDER ${Math.round(u * 100)}%${r.thin ? ` and ${r.thin}` : ''}: a call that strong usually means it's missing something (minutes, injury, a log that didn't load)`;
 }
 function propFinderRows(future = true) {
   const rows = [], searching = future && !!$('pfSearch')?.value.trim();
@@ -7859,7 +7863,9 @@ function renderPropFinder(now = true) {
   if (STORE.pf?.sub === 'dvp') return openDvp();
   PF_HITC.clear();
   setTimeout(renderAfStatus, 0);
-  const all = propFinderRows();
+  // owner, Dec 12 2026: "the live props are showing up in the main props tab … keep them only in the Locked In tab" — games that
+  // have tipped off (or passed their start time) show only on Locked In; Props, Spotlight, Overload and the rest are pre-game
+  const all = STORE.pf?.sub === 'earlier' ? propFinderRows() : propFinderRows().filter(r => !pfStarted(r));
   const mk = $('pfMarket'), gm = $('pfGame');
   const prevM = mk.value, prevG = gm.value;
   const markets = [...new Map(all.map(r => [r.market, r.label])).entries()];
@@ -8391,7 +8397,7 @@ function pfCard(r) {
     dots = l10.map(gm => `<i class="${gm.v === line ? 'push' : (gm.v > line) === (L.side === 'O') ? 'w' : 'l'}" title="${gm.v}"></i>`).join(''); hit = `${h}/${w.length}`; } } catch {}
   const open = APP.whyOpen.has(r.id), edit = PF_EDIT.has(r.id);
   return `<div class="pf-row t-${tier.k} sd-${L.side} ${top ? 'top' : ''} ${thin ? 'pf-warn' : ''}" data-pfrow="${esc(r.id)}">
-    <div class="pf-who">${top ? `<span class="pf-flame">Best in game</span>` : ''}<div class="pf-name">${pfFace(r)}${esc(r.name)}${thin ? ` <span class="pf-chk" title="${esc(thin)}. The model could be missing something on him (no units); it updates when his game log loads.">⚠ Model may be missing something</span>` : pfGradeChip(pfGrade(r, L.side, L.p))}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
+    <div class="pf-who">${top ? `<span class="pf-flame">Best in game</span>` : ''}<div class="pf-name">${pfFace(r)}${esc(r.name)}${thin ? ` <span class="pf-chk" title="${esc(thin)}. No units on this one.">⚠ Model may be missing something</span>` : pfGradeChip(pfGrade(r, L.side, L.p))}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
       <div class="pf-sub">${esc(r.team)} · ${esc(r.slot)} · <b>${esc(r.label)}</b>${pfGameTag(r) ? ' ' + pfGameTag(r) : ''}${PF_FUT.has(r.id) ? ` · <span class="pf-fut" title="Not today: shown because you searched">${esc(PF_FUT.get(r.id))}</span>` : ''}</div></div>
     <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>${spl != null ? `<div class="pf-typ" title="Split signal: his average (${r.mean.toFixed(1)}) is ${r.mean > line ? 'above' : 'below'} the line, but his typical night (median ${spl.toFixed(1)}) is ${spl > line ? 'above' : 'below'} it — a few big games pull the average up. The % follows the typical night.">typical night ${spl.toFixed(1)}</div>` : ''}
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
