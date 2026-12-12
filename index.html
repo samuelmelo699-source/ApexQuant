@@ -10364,6 +10364,9 @@ const ueSt = () => {
   s.lines ||= {}; s.log ||= []; s.lg ||= 'ALL'; s.show ||= 'all'; s.mode ||= 'live';
   if (!UE_EURO && s.lg === 'FIBA') s.lg = 'ALL';
   if (s.sound === undefined) s.sound = false; if (s.hideTraps === undefined) s.hideTraps = false;
+  // Dec 12 2026 name-match fix: pre-game totals saved before it may belong to another game (one shared word was enough); drop them once,
+  // ESPN / the server's v2 set / saved lines / Kalshi fill them back
+  if (!s.nameFix1) { for (const L of Object.values(s.lines)) if (L && L.preAuto != null && L.preSrc !== 'Kalshi') delete L.preAuto; s.nameFix1 = 1; }
   return s;
 };
 const ueAm = o => o == null ? '' : o > 0 ? `+${o}` : String(o);
@@ -10527,9 +10530,26 @@ async function ueEuro(force = false) {
   } catch (e) { E.err = e.message; E.t = Date.now(); }
   return E.games;
 }
-// team names differ between feeds ("FC Barcelona" / "Barcelona", accents): match on shared name words
-const ueTok = n => new Set(String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !/^(fc|bc|kk|bk|club|basket|basketball|the|university|state)$/.test(w)));
-const ueSame = (a, b) => { const A = ueTok(a), B = ueTok(b); for (const w of A) if (B.has(w)) return true; return false; };
+// team names differ between feeds ("FC Barcelona" / "Barcelona", accents). Owner, Dec 12 2026 ("this is so wrong": E Illinois –
+// AR-Pine Bluff showed 168.5 → 174.5 and 99.9%): one shared word used to be enough, so "Illinois" / "Panthers" / "Golden" pulled in
+// another game's totals. Now both teams must match on most of their name words (Dice ≥ UE_NAME_MIN; "St" = "State", which counts,
+// so Michigan ≠ Michigan State), in either home/away order, and the best-scoring event wins.
+const ueTok = n => new Set(String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9 ]/g, ' ')
+  .split(/\s+/).map(w => w === 'st' ? 'state' : w).filter(w => w.length > 2 && !/^(fc|bc|kk|bk|club|basket|basketball|the|university|and|men|women|mens|womens)$/.test(w)));
+const ueSim = (a, b) => { const A = ueTok(a), B = ueTok(b); if (!A.size || !B.size) return 0; let n = 0; for (const w of A) if (B.has(w)) n++; return 2 * n / (A.size + B.size); };
+const UE_NAME_MIN = 0.6;
+const ueSame = (a, b) => ueSim(a, b) >= UE_NAME_MIN;
+// the odds event for a game: both teams over UE_NAME_MIN (either order), within 8 h of tip, best total score
+function ueFindEv(list, g, tip = Date.parse(g.start)) {
+  let best = null, bs = 0;
+  for (const e of Array.isArray(list) ? list : []) {
+    if (!(Math.abs(Date.parse(e.commence_time) - tip) < 8 * 3600e3)) continue;
+    const h = g.hf || g.h, a = g.af || g.a;
+    const s1 = Math.min(ueSim(e.home_team, h), ueSim(e.away_team, a)), s2 = Math.min(ueSim(e.home_team, a), ueSim(e.away_team, h));
+    const sc = Math.max(s1, s2); if (sc >= UE_NAME_MIN && sc > bs) { bs = sc; best = e; }
+  }
+  return best;
+}
 // one book's main total = its line closest to even; the market's = the median line across books, with the best under price there
 function ueTotals(ev) {
   const lines = [];
@@ -10551,7 +10571,7 @@ async function ueOdds() {
     try {
       const list = await olOddsGet(`${UE_ODDS_KEY[lg]}/odds`, { bookmakers: SHARP_SET, markets: 'totals', oddsFormat: 'american' }, UE_ODDS_S);
       for (const g of UE.games.filter(x => x.lg === lg && x.state !== 'post')) {
-        const ev = (Array.isArray(list) ? list : []).find(e => ueSame(e.home_team, g.hf || g.h) && ueSame(e.away_team, g.af || g.a) && Math.abs(Date.parse(e.commence_time) - Date.parse(g.start)) < 8 * 3600e3);
+        const ev = ueFindEv(list, g);
         const T = ev && ueTotals(ev); if (!T) continue;
         if (g.state === 'in') g.liveAuto = T;
         else { const L = ueSt().lines[g.id] ||= {}; if (L.preAuto == null) L.preAuto = T.line; g.pre ??= T.line; }   // the last pre-game number = the pre-game total
@@ -10604,7 +10624,7 @@ async function uePreShare() {
   const dayOf = g => scDay(g.start || now), byDay = {};
   for (const g of games) { const L = st.lines[g.id] ||= {}; const v = g.pre ?? L.preAuto; if (v != null && !UEP.sent.has(g.id) && g.state !== 'post') ((byDay[dayOf(g)] ||= {})[g.id] = v); }
   for (const [day, pre] of Object.entries(byDay)) {
-    serverJSON(`/api/data/uepre?day=${day}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pre }) })
+    serverJSON(`/api/data/uepre?day=${day}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pre, v: 2 }) })
       .then(() => Object.keys(pre).forEach(id => UEP.sent.add(id))).catch(() => {});
   }
   const need = games.filter(g => g.state === 'in' && g.pre == null && st.lines[g.id]?.preAuto == null);
@@ -10622,7 +10642,7 @@ async function uePreShare() {
     const snaps = Array.isArray(UEP.ln[key]) ? UEP.ln[key] : [], tip = Date.parse(g.start);
     for (let i = snaps.length - 1; i >= 0; i--) {
       if (!(snaps[i].t < tip)) continue;
-      const ev = (snaps[i].list || []).find(e => ueSame(e.home_team, g.hf || g.h) && ueSame(e.away_team, g.af || g.a) && Math.abs(Date.parse(e.commence_time) - tip) < 8 * 3600e3);
+      const ev = ueFindEv(snaps[i].list, g, tip);
       const T = ev && ueTotals(ev);
       if (T?.line != null) { (st.lines[g.id] ||= {}).preAuto = T.line; g.pre = T.line; break; }
     }

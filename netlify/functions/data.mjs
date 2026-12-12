@@ -138,10 +138,13 @@ export default async (req) => {
   // the day's set. Keyed by UnderEdge game id (league:ESPN id), first value kept. Free.
   if (what === 'uepre') {
     const day = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('day') || '') ? url.searchParams.get('day') : etDayOf(new Date().toISOString());
-    const key = `ue/pre/${day}`;
+    // v2 (Dec 12 2026): totals from before the UnderEdge name-match fix could belong to another game, so a fresh key, and posts from
+    // pages still running the old matcher (no v: 2) are ignored
+    const key = `ue/pre2/${day}`;
     if (req.method === 'POST') {
       if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
-      const b = await req.json().catch(() => ({})), cur = await getJSON(st, key, {}); let n = 0;
+      const b = await req.json().catch(() => ({})); if (b.v !== 2) return json({ ok: true, n: 0, old: true });
+      const cur = await getJSON(st, key, {}); let n = 0;
       for (const [id, v] of Object.entries(b.pre && typeof b.pre === 'object' ? b.pre : {}).slice(0, 400)) {
         const t = +v; if (typeof id !== 'string' || id.length > 40 || !/^[A-Z]+:\w+$/.test(id) || !(t >= 60 && t <= 400) || cur[id] != null) continue;
         cur[id] = t; n++;
