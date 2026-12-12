@@ -7091,7 +7091,7 @@ async function alrEnable() {
 }
 async function alrDisable() { if (!ALR.sub) return; const ep = ALR.sub.endpoint; try { await ALR.sub.unsubscribe(); } catch {} ALR.sub = null; await alrApi('unsub', { endpoint: ep }).catch(() => {}); }
 const alrSavePrefs = () => { save(); if (ALR.sub) alrApi('sub', { sub: ALR.sub.toJSON(), prefs: alrPrefs() }).catch(() => {}); };
-const ALR_ZONE = false;
+const ALR_ZONE = false, ALR_SIDES_ON = false;   // owner, Dec 12 2026: only UnderEdge TAKE NOW goes to phones; both flags true bring the old alerts back
 function alrItems(sims) {
   const a = alrSt(), out = [], day = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
   const tm = ev => new Date(ev.start).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
@@ -7102,7 +7102,7 @@ function alrItems(sims) {
       body: `${z.pick} ${fmtOdds(z.odds)}${z.book ? ' (' + z.book + ')' : ''} · model ${Math.round(z.p * 100)}% vs book ${Math.round(z.fair * 100)}% (+${(z.edge * 100).toFixed(1)}%) · model total ${z.mt.toFixed(1)} · ${u ? u + 'u ($' + Math.round(u * coachUnit()) + ')' : 'skip it: too thin for a stake'} · ${tm(z.ev)} ET`,
       url: `/?view=slate&sport=${z.ev.sport}` });
   }
-  if (a.sides) for (const sim of sims) {
+  if (a.sides && ALR_SIDES_ON) for (const sim of sims) {
     const ev = sim.ev; if (ev.state !== 'pre') continue;
     for (const r of gameMarketRows(sim)) {
       if (r.sideKey !== 'away' && r.sideKey !== 'home') continue;
@@ -7119,7 +7119,8 @@ function alrItems(sims) {
 }
 // one pass over the chosen sports: free ESPN schedule + ratings, server line snapshots, 10k sims per pre-game
 async function alrScan(force = false) {
-  const a = alrSt(); if (ALR.scanning || (!force && !a.watch) || !a.sports.length) return;
+  const a = alrSt(); if (!ALR_ZONE && !ALR_SIDES_ON) return;   // nothing left to scan for (TAKE NOW is sent by UnderEdge itself)
+  if (ALR.scanning || (!force && !a.watch) || !a.sports.length) return;
   if (!force && ALR.last && Date.now() - ALR.last < ALR_SCAN_MS - 5e3) return;
   ALR.scanning = true; let all = [];
   try {
@@ -7218,25 +7219,21 @@ function renderAlerts() {
   </div>
   <div class="card stack alr">
     <h2>Phone alerts</h2>
-    <p class="muted">A ping for UnderEdge <b>TAKE NOW</b> live unders and, if you turn them on below, spread / moneyline edges, with the bet, price, model %, edge and units. Alerts only: nothing is bet for you.</p>
+    <p class="muted">A ping when UnderEdge calls a <b>TAKE NOW</b> live under, with the game, the under and the model %. Alerts only: nothing is bet for you. Pre-game edges and the totals zone stay on Slate & Edges.</p>
     <div class="alr-row"><b>This device:</b> ${on ? '<span class="alr-ok">ON</span>' : '<span class="muted">off</span>'}
       <button type="button" class="btn" id="alrToggle"${ALR.busy ? ' disabled' : ''}>${on ? 'Turn off' : '🔔 Turn on alerts'}</button>
       ${on ? '<button type="button" class="btn ghost" id="alrTest">Send a test</button>' : ''}</div>
-    <div class="alr-row"><b>Sports:</b> ${ALR_SPORTS.map(sp => `<label class="alr-chk"><input type="checkbox" data-alrsp="${sp}"${a.sports.includes(sp) ? ' checked' : ''}> ${spLabel(sp)}</label>`).join('')}</div>
-    <div class="alr-row"><label class="alr-chk"><input type="checkbox" id="alrUe"${a.ue ? ' checked' : ''}> UnderEdge <b>TAKE NOW</b> live unders (sent by any device that has UnderEdge open; all its leagues; ignores quiet hours and the daily cap above)</label></div>
-    <div class="alr-row"><label class="alr-chk"><input type="checkbox" id="alrSides"${a.sides ? ' checked' : ''}> Spread / moneyline edges (model 55–75%, +5% over the book)</label></div>
-    <div class="alr-row"><b>Quiet hours (ET):</b> ${hsel('alrQf', a.quietFrom)} to ${hsel('alrQt', a.quietTo)}</div>
-    <div class="alr-row"><b>Max alerts a day:</b> <select id="alrCap" class="mono">${[3, 5, 8, 12, 20].map(n => `<option${a.cap === n ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+    <div class="alr-row"><label class="alr-chk"><input type="checkbox" id="alrUe"${a.ue ? ' checked' : ''}> UnderEdge <b>TAKE NOW</b> live unders (sent while any device has UnderEdge open; all its leagues)</label></div>
     ${ALR.err ? `<div class="alr-err">${esc(ALR.err)}</div>` : ''}
   </div>
-  <div class="card stack alr">
+  ${ALR_ZONE || ALR_SIDES_ON ? `  <div class="card stack alr">
     <h2>Watcher</h2>
     <p class="muted">The model runs on your device, so <b>one copy of the app has to stay open</b> to find the bets (a laptop tab left open overnight, or the app on a tablet on the charger). It checks the sports above every 20 min with free data and the server's saved lines: <b>0 Odds API credits</b>. Each pick goes out once a day to every device with alerts on.</p>
     <div class="alr-row"><label class="alr-chk"><input type="checkbox" id="alrWatch"${a.watch ? ' checked' : ''}> Watch for picks while this page is open</label>
       <button type="button" class="btn ghost" id="alrScan"${ALR.scanning ? ' disabled' : ''}>${ALR.scanning ? 'Checking…' : 'Check now'}</button></div>
     <div class="muted">${ALR.last ? `Last check ${new Date(ALR.last).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${ALR.lastN} pick${ALR.lastN === 1 ? '' : 's'} · ${esc(ALR.msg)}` : 'Not checked yet'}</div>
     ${ALR.found.map(x => `<div class="alr-item"><b>${esc(x.title)}</b><div class="muted">${esc(x.body)}</div></div>`).join('')}
-  </div>`;
+  </div>` : ''}`;
 }
 function alrInit() {
   alrInitSW().then(() => { if (APP.view === 'alerts') renderAlerts(); if (ALR.sub) alrApi('sub', { sub: ALR.sub.toJSON(), prefs: alrPrefs() }).catch(() => {}); });
