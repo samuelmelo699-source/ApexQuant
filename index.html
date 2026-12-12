@@ -1730,7 +1730,7 @@ body.tp.hy.bk .pf-game > .pf-gh { background:linear-gradient(90deg,rgba(30,58,11
         </div>
         <div class="pf-actions"><button type="button" id="pfAutoBtn" class="btn-soft">↻ Refresh book lines</button><button type="button" id="csvBtn" class="btn-soft">⬇ CSV</button></div>
       </div>
-      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">Props</button><button type="button" role="tab" data-pfsub="strong">Strongest</button><button type="button" role="tab" data-pfsub="stacked">Overload</button><button type="button" role="tab" data-pfsub="owed">Heat Check</button><button type="button" role="tab" data-pfsub="pieces">Parlay Pieces</button><button type="button" role="tab" data-pfsub="earlier">Locked In</button><button type="button" role="tab" data-pfsub="outliers">Outliers</button><button type="button" role="tab" data-pfsub="lab">Player Lab</button><button type="button" role="tab" data-pfsub="dvp">Defense vs Position</button></div>
+      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">Props</button><button type="button" role="tab" data-pfsub="strong">Spotlight</button><button type="button" role="tab" data-pfsub="stacked">Overload</button><button type="button" role="tab" data-pfsub="owed">Heat Check</button><button type="button" role="tab" data-pfsub="pieces">Parlay Pieces</button><button type="button" role="tab" data-pfsub="earlier">Locked In</button><button type="button" role="tab" data-pfsub="outliers">Outliers</button><button type="button" role="tab" data-pfsub="lab">Player Lab</button><button type="button" role="tab" data-pfsub="dvp">Defense vs Position</button></div>
       <div id="pfStrongBar" class="pf-strongbar hidden"><span>Players the model projects well past tonight's Vegas line, every stat, all games.</span>
         <label id="pfLbNL">Show <select id="pfLbN"><option value="10">top 10</option><option value="15">top 15</option></select> per stat</label>
         <label>Projection at least <select id="pfStrongPct"><option value="15">15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option></select> over the line</label>
@@ -7440,7 +7440,7 @@ function slBoard(rows, sPct) {
     return `<section class="lb-card"><header><span class="lb-ic lb-txt">${ic}</span><b>${esc(l)}</b><span class="lb-ct">top ${list.length}${all.length > list.length ? ` of ${all.length}` : ''}</span></header>
       ${list.map((x, i) => `<button type="button" class="lb-row" data-lbfind="${esc(x.r.name)}" title="Show ${esc(x.r.name)} in Prop Finder">
         <span class="lb-rk ${i < 3 ? 'top' : ''}">${i + 1}</span>
-        <span class="lb-who"><b>${esc(x.r.name)}${x.rocket ? ' <i class="lb-rocket" title="Strongest: projection at or past your % over the line"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></i>' : ''}</b><em>${esc(x.r.team || '')} · ${esc(x.r.game || '')} ${pfGameTag(x.r)}</em>
+        <span class="lb-who"><b>${esc(x.r.name)}${x.rocket ? ' <i class="lb-rocket" title="Spotlight: projection at or past your % over the line"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></i>' : ''}</b><em>${esc(x.r.team || '')} · ${esc(x.r.game || '')} ${pfGameTag(x.r)}</em>
           <span class="lb-line">${x.bin ? 'To score a TD' : `Over <b>${x.line}</b> · proj <b>${x.r.mean.toFixed(1)}</b>`}</span></span>
         <span class="lb-num"><span class="lb-gap ${x.bin ? 'td' : ''}">${x.bin ? pct(x.p, 0) : '+' + Math.round(x.gap * 100) + '%'}</span>
           <span class="lb-meta">${!x.bin && x.p != null ? `<span class="lb-chip">${pct(x.p, 0)}</span>` : ''}${x.price != null ? `<span class="lb-chip">${fmtOdds(x.price)}</span>` : ''}${hit(x)}</span></span>
@@ -7638,7 +7638,7 @@ function renderPropFinder(now = true) {
   const sGap = r => { if (r.binary) return null; const ln = propEval(r).bk?.line; if (ln == null || !(ln > 0)) return null; return (r.mean - ln) / ln; };
   const sOK = r => { const g = sGap(r); if (g == null) return false; const ln = propEval(r).bk.line, abs = Math.abs(r.mean - ln);
     if (ln < 2 && abs < 0.75) return false; return g >= sPct || (STORE.pf.strongUnder && g <= -sPct); };
-  const lbView = false, preStrong = rows;   // leaderboard removed from Strongest (owner, Dec 10 2026); slBoard stays for reuse
+  const lbView = false, preStrong = rows;   // leaderboard removed from Spotlight (owner, Dec 10 2026); slBoard stays for reuse
   if (strongTab) { $('pfStrongPct').value = String(STORE.pf.strongPct ?? 25); $('pfStrongUnder').checked = Boolean(STORE.pf.strongUnder);
     $('pfLbN').value = String(STORE.pf.lbN || 10); $('pfLbNL').classList.remove('hidden'); $('pfStrongUnder').closest('label').classList.remove('hidden');
     document.querySelectorAll('[data-lbview]').forEach(b => b.classList.toggle('on', b.dataset.lbview === (lbView ? 'board' : 'cards')));
@@ -7670,7 +7670,7 @@ const PB_BOOKS = [['fanduel', 'FanDuel'], ['draftkings', 'DraftKings'], ['fanati
 const PB_BOOSTS = [0, 10, 20, 25, 30, 33, 40, 50, 75, 100];
 // the builder's tabs: what a "best" slip means
 const PB_MODES = [['ev', '💰 +EV', 'The most expected value at your book, with your boost.'],
-  ['proj', '📈 Highest projections', 'Legs where the model\'s projection clears the line by the most (like 🚀 Strongest), stacked.'],
+  ['proj', '📈 Highest projections', 'Legs where the model\'s projection clears the line by the most (like 🚀 Spotlight), stacked.'],
   ['hit', '🎯 Hit chance', 'The slips most likely to cash in your odds range.'],
   ['out', '🧨 Outliers', 'Plus-money legs (alternate lines too) where this book pays more than the other books\' consensus, like Prop Outliers, and the model agrees — for bigger payouts.'],
   ['corr', '🔗 Correlation', 'Pick a leg (or add one from Prop Finder / Outliers): the 1–2 legs in the same game most likely to hit with it, from the sims and the players\' shared game logs.']];
@@ -8002,7 +8002,7 @@ function pbChange(e) {
   clearTimeout(PB.tmr); PB.tmr = setTimeout(pbRun, 250);   // every change rebuilds the slips on its own
 }
 // 🚀 Strongest: one group per stat, every player whose projection clears the line by the chosen margin, biggest gap first
-function pfStrongCards(rows, markets, gap) {   // owner, Dec 10 2026: one Strongest view = the leaderboard's ranking on Prop Finder's cards, navy + gold
+function pfStrongCards(rows, markets, gap) {   // owner, Dec 10 2026: one Spotlight view = the leaderboard's ranking on Prop Finder's cards, navy + gold
   if (!rows.length) return `<div class="pf-empty">No player is projected ${STORE.pf.strongPct ?? 25}%+ past a Vegas line right now${propFinderRows().some(r => propEval(r).bk?.line != null) ? ' — try a lower % or include unders.' : ' — Vegas prop lines haven\'t loaded yet; tap ↻ Refresh book lines.'}</div>`;
   const n = +(STORE.pf.lbN || 10);
   return markets.filter(([k]) => rows.some(r => r.market === k)).map(([k, l]) => { const all = rows.filter(r => r.market === k), g = all.slice(0, n);
@@ -10922,7 +10922,7 @@ function renderCoach() {
     <div class="card stack">
       <div class="row between"><h2 class="sm xb">Build your parlay</h2><button type="button" class="xs" data-ckclear>Clear</button></div>
       ${pbMy().length ? `<div class="ck-slip"><span><b>${pbMy().length} leg${pbMy().length === 1 ? '' : 's'}</b> in your slip (from Prop Finder / Prop Outliers)</span><button type="button" class="btn-soft xs" data-ckslip>Use them</button></div>` : ''}
-      <p class="xs muted" style="margin:0">Tap <b>＋ Parlay</b> on any play in Prop Finder (Props, Strongest, Parlay Pieces) or <b>＋</b> in Prop Outliers, or <b>＋</b> on the 🌏 page, and it lands here with the odds and win % filled in. Or type a leg yourself.</p>
+      <p class="xs muted" style="margin:0">Tap <b>＋ Parlay</b> on any play in Prop Finder (Props, Spotlight, Parlay Pieces) or <b>＋</b> in Prop Outliers, or <b>＋</b> on the 🌏 page, and it lands here with the odds and win % filled in. Or type a leg yourself.</p>
       <div class="ck-lh xs muted"><span>Bet</span><span>Odds</span><span title="careful win %: halfway between the model and the book">Win %</span><span></span></div>
       <div class="ck-legs">${legsHtml}</div>
       <div class="row between" style="gap:.4rem"><button type="button" data-ckadd ${C.legs.length >= 10 ? 'disabled' : ''}>＋ Add leg</button>
@@ -17118,11 +17118,11 @@ async function rpOpen(rows, day) {
 
 /* ---------- 🚀 Strongest highlights for X (owner, Dec 4 2026) ----------
    Owner: "only monitor the close misses or the hits, not the overall report card" — highlights of Prop Finder's
-   🚀 Strongest list (model projection 25%+ over tonight's book line), e.g. Anthony Black o4.5 assists, finished 8.
-   Last night = Strongest overs from the prediction log (projection `mu`, line, team, slot, model % — all logged before
+   🚀 Spotlight list (model projection 25%+ over tonight's book line), e.g. Anthony Black o4.5 assists, finished 8.
+   Last night = Spotlight overs from the prediction log (projection `mu`, line, team, slot, model % — all logged before
    tip-off) that hit, ranked by how far past the line he finished vs the line's size (so a 1 on a 0.5 line ranks low),
-   plus "SO CLOSE" misses (½–1 short, ≤ 12% of the line). Tonight = the same rule on the Strongest list now.
-   The "how it looked in the app" panel redraws the left half of the Strongest card (rank tag, name, chip, projection vs
+   plus "SO CLOSE" misses (½–1 short, ≤ 12% of the line). Tonight = the same rule on the Spotlight list now.
+   The "how it looked in the app" panel redraws the left half of the Spotlight card (rank tag, name, chip, projection vs
    line, OVER pill) from those logged numbers; price / EV are left off on purpose (owner). Steals / blocks are out
    (PF_HIDE). 0 credits. */
 const RS_PCT = 0.25, RS_CARDS = 3, RS_CLOSE = 2;
@@ -17156,9 +17156,9 @@ function rsTonight() {
 }
 function rsHtml(recs) {
   const { hits, close } = rsHits(recs);
-  if (!hits.length && !close.length) return `<div class="inset row between" style="margin-top:.5rem"><span class="xs muted">Strongest highlights · no graded Strongest hits for this day</span><button type="button" class="btn-soft" data-rsx="tonight">Tonight's image</button></div>`;
+  if (!hits.length && !close.length) return `<div class="inset row between" style="margin-top:.5rem"><span class="xs muted">Spotlight highlights · no graded Spotlight hits for this day</span><button type="button" class="btn-soft" data-rsx="tonight">Tonight's image</button></div>`;
   const line = (x, ok) => `<div class="rc-line"><span class="xs">${ok ? '✅' : '🤏'} <b>${esc(x.who)}</b> o${x.line} ${esc(x.lab)} <span class="muted">· proj ${x.mu.toFixed(1)} (+${Math.round(x.gap * 100)}%) · finished ${x.act}</span></span></div>`;
-  return `<div class="inset stack" style="margin-top:.5rem"><div class="row between"><div><div class="b">Strongest highlights</div><div class="xs muted">projected 25%+ over the line · hits and close misses only</div></div>
+  return `<div class="inset stack" style="margin-top:.5rem"><div class="row between"><div><div class="b">Spotlight highlights</div><div class="xs muted">projected 25%+ over the line · hits and close misses only</div></div>
     <div class="row" style="gap:.35rem;flex-wrap:wrap"><button type="button" class="btn-go" data-rsx="hits">Make X image</button><button type="button" class="btn-soft" data-rsx="tonight">Tonight's image</button></div></div>
     ${hits.slice(0, 8).map(x => line(x, true)).join('')}${close.length ? close.slice(0, RS_CLOSE).map(x => line(x, false)).join('') : ''}</div>`;
 }
@@ -17185,7 +17185,7 @@ async function rsImage(mode, recs, day) {
   txt(T ? 'SIMS · NOT VIBES' : 'RECEIPTS', W - 236, 142, 15, 600, '#9fb7ad');
   // the three cards
   const cw = (W - 140 - 44) / 3, cy = 192, ch = 220;
-  if (!main.length) txt(T ? "No Strongest plays yet — open Prop Finder → 🚀 Strongest once tonight's lines are in." : 'No Strongest hits on this day.', 72, 300, 30, 600, '#9fb7ad');
+  if (!main.length) txt(T ? "No Spotlight plays yet — open Prop Finder → 🚀 Spotlight once tonight's lines are in." : 'No Spotlight hits on this day.', 72, 300, 30, 600, '#9fb7ad');
   main.forEach((x, i) => { const cx = 70 + i * (cw + 22);
     rr(cx, cy, cw, ch, 20, '#101d18', '#1f3a2f'); X.save(); rr(cx, cy, cw, ch, 20); X.clip(); X.fillStyle = x.col; X.fillRect(cx, cy, 8, ch); X.restore();
     const nw = txt(x.who, cx + 26, cy + 50, 27, 800, '#eef2ff', 'left', cw - 120); txt(x.team || '', cx + 34 + nw, cy + 50, 16, 600, '#8fb0a3');
@@ -17200,7 +17200,7 @@ async function rsImage(mode, recs, day) {
   let y = cy + ch + 24;
   if (top) {
     const px = 70, pw = W - 140, ph = 270; rr(px, y, pw, ph, 20, '#0c1411', '#1f3a2f');
-    txt('📱 HOW IT LOOKED IN THE APP', px + 24, y + 38, 20, 800, '#7dd3fc'); txt('Prop Finder → 🚀 Strongest · before tip-off', px + pw - 24, y + 38, 17, 500, '#8fb0a3', 'right');
+    txt('📱 HOW IT LOOKED IN THE APP', px + 24, y + 38, 20, 800, '#7dd3fc'); txt('Prop Finder → 🚀 Spotlight · before tip-off', px + pw - 24, y + 38, 17, 500, '#8fb0a3', 'right');
     const ax = px + 24, ay = y + 58, aw = 980, ah = 186; rr(ax, ay, aw, ah, 14, '#0b1020', '#22304a');
     txt(`🚀 ${top.lab}`, ax + 22, ay + 40, 22, 800, '#eef2ff'); X.fillStyle = '#22304a'; X.fillRect(ax + 18, ay + 56, aw - 36, 1);
     const kx = ax + 22, ky = ay + 72, kw = aw - 44, kh = 96; rr(kx, ky, kw, kh, 12, '#0f1629', '#26324d'); X.fillStyle = '#e11d48'; X.fillRect(kx, ky + 4, 4, kh - 8);
@@ -17228,13 +17228,13 @@ async function rsImage(mode, recs, day) {
     txt(strip.join('   ·   '), 94 + sw + 24, y + 41, 21, 600, T ? '#cfe7dc' : '#e7dcc2', 'left', W - 140 - sw - 72);
     y += 80;
   }
-  txt(also.length ? `Also cashed: ${also.join(' · ')}` : T ? 'Results posted tomorrow' : "Tonight's Strongest plays drop before tip-off", 70, H - 26, 18, 500, '#7f9a8f', 'left', 1100);
+  txt(also.length ? `Also cashed: ${also.join(' · ')}` : T ? 'Results posted tomorrow' : "Tonight's Spotlight plays drop before tip-off", 70, H - 26, 18, 500, '#7f9a8f', 'left', 1100);
   txt('Not betting advice · 21+ · 1-800-GAMBLER', W - 70, H - 26, 18, 500, '#7f9a8f', 'right');
   return cv;
 }
 async function rsOpen(mode, recs, day) {
   const cv = await rsImage(mode, recs, day), box = document.createElement('div'); box.className = 'clip-modal'; box.id = 'rsModal';
-  box.innerHTML = `<div class="clip-in stack"><div class="row between"><b>${mode === 'tonight' ? "Tonight's Strongest" : 'Strongest hits'} · image for X</b><button type="button" class="btn-ghost" data-rsclose>✕</button></div></div>`;
+  box.innerHTML = `<div class="clip-in stack"><div class="row between"><b>${mode === 'tonight' ? "Tonight's Spotlight" : 'Spotlight hits'} · image for X</b><button type="button" class="btn-ghost" data-rsclose>✕</button></div></div>`;
   cv.className = 'land'; box.firstElementChild.appendChild(cv);
   const act = document.createElement('div'); act.className = 'clip-act'; act.innerHTML = `<button type="button" class="btn-go" data-rssave>⬇ Save image</button>${navigator.canShare ? '<button type="button" class="btn-ghost" data-rsshare>Share</button>' : ''}`;
   box.firstElementChild.appendChild(act); document.body.appendChild(box);
