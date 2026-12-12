@@ -5338,8 +5338,7 @@ function simHeroHtml(sim, TP) {
     const parts = [o.length ? `<span><span class="o">out</span> ${nm(o.slice(0, 3))}${o.length > 3 ? ` <i>+${o.length - 3} more</i>` : ''}</span>` : '', q.length ? `<span><span class="q">questionable</span> ${nm(q.slice(0, 3))}${q.length > 3 ? ` <i>+${q.length - 3} more</i>` : ''}</span>` : ''].filter(Boolean);
     return `<div class="hr-inj">${teamLogo(logo, 20, abbr)}<strong>${esc(abbr)}</strong>${parts.length ? parts.join('<em>·</em>') : '<span class="muted">none listed</span>'}</div>`; };
   const injHtml = `<div class="hr-card hr-full"><div class="hr-h">Injury report</div>${injRow(ev.homeTeamId, ev.homeAbbr, ev.homeLogo)}${injRow(ev.awayTeamId, ev.awayAbbr, ev.awayLogo)}</div>`;
-  const lg = sim.P.lines, LD = heroLeaders(sim);
-  const ldr = (o, right) => o ? `<div class="hr-ld${right ? ' r' : ''}">${right ? '' : pfFace(o.r, 34)}<div><small>${o.lab}</small><b>${esc(o.r.name)}</b><span class="mono">${o.txt}</span></div>${right ? pfFace(o.r, 34) : ''}</div>` : '<div></div>';
+  const lg = sim.P.lines;   // projected-leaders band removed (owner, Dec 11 2026: keep the header like the game-preview cards; heroLeaders stays unused)
   return `<section class="hero">
     <div class="hr-eyebrow">${esc(when)}${ev.venue ? ' · ' + esc(ev.venue) : ''}</div>
     <h2 class="hr-title">${esc(ev.awayName)} <span>at</span> ${esc(ev.homeName)}</h2>
@@ -5349,7 +5348,6 @@ function simHeroHtml(sim, TP) {
       <div class="hr-chips"><span>Fair ${esc(ev.homeAbbr)} <b class="mono">${signed(fairSpread)}</b></span><span>Total <b class="mono">${tot.toFixed(1)}</b></span>${lg.total != null ? `<span class="muted">Market <b class="mono">${lg.spread != null ? esc(ev.homeAbbr) + ' ' + signed(lg.spread) + ' · ' : ''}${lg.total}</b></span>` : ''}</div>
       ${team('h', H, TP.h, ev.homeAbbr, ev.homeLogo, 'home')}
     </div>
-    ${LD ? `<div class="hr-leaders" style="--ca:${TP.a.c};--ch:${TP.h.c}">${ldr(LD.a, false)}${ldr(LD.h, true)}</div>` : ''}
     <div class="hr-grid">
       <div class="hr-card"><div class="hr-h">Win chance <em>model</em></div>
         <div class="hr-win"><div><b class="mono" style="color:${TP.a.c}">${pct(sim.pAway)}</b><span>${esc(ev.awayAbbr)}</span><small class="mono">fair ${fmtOdds(toAmerican(sim.pAway))}</small></div><div class="r"><b class="mono" style="color:${TP.h.c}">${pct(sim.pHome)}</b><span>${esc(ev.homeAbbr)}</span><small class="mono">fair ${fmtOdds(toAmerican(sim.pHome))}</small></div></div>
