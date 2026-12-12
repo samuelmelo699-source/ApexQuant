@@ -385,4 +385,5 @@ Cloud sandboxes usually can't reach ESPN or Netlify, so test with Playwright and
 - **🌡️ Heat Check** (Prop Finder sub-tab `owed`, `owedCalc`/`owedHtml`, was "Owed Meter"): NBA threes, last 3 games made vs 3PA × season 3P% (shrunk to league .365 by 60 att). HOT ≥ +0.6 / COLD·DUE ≤ −0.6 makes per game on 4+ attempts. Display only.
 - **Spotlight** = the former Strongest tab (renamed, same code `strong` / `pfStrongCards`). Daily Recap X images use the new name.
 - UnderEdge: "Live" word and Live toggle are red (`--ue-r`).
+- **UnderEdge cleanup (owner, Dec 12 2026: "more in line with the rest of the site")**: CSS-only block after the black-theme rules (`body.tp.hy.bk #view-ue …`): see-through cards + hairlines instead of the solid navy `--ue-card`, gold selected filters/segments (Live stays red), tinted outlined status badges (TAKE NOW / WATCH / TRAP) instead of solid blocks, no glow on the TAKE NOW hero card, thinner left status edge, gold-edged record card, tighter rows on phones. Drawer keeps a solid background. Logic and number colors unchanged.
 - Dropped on request: Hit Rate Matrix (the app already has similar), headshots on the cheat sheet.
