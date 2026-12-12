@@ -1560,6 +1560,26 @@ body.tp.hy.bk #view-ue .ue-chip-g { background:transparent; border-color:rgba(16
 body.tp.hy.bk :is(#view-ue, #ueRecCard) .ue-rec { background:rgba(255,255,255,.025); border-color:rgba(255,255,255,.09); border-left:2px solid rgba(201,168,97,.55); }
 body.tp.hy.bk :is(#view-ue, #ueRecCard) .uer-k { color:#d4b876; }
 body.tp.hy.bk :is(#view-ue, #ueRecCard) .uer-t { background:transparent; border-color:rgba(255,255,255,.09); }
+/* Today's plays drop-down (option A, Dec 12 2026) */
+#view-ue .uep-dd { margin-top: 4px; }
+#view-ue .uep-dd > summary { list-style: none; display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 10px 12px; border-radius: var(--r-ctl); border: 1px solid rgba(201,168,97,.45); background: linear-gradient(90deg, rgba(201,168,97,.12), rgba(201,168,97,.03)); color: #e9d6a6; font-size: var(--fs-4); }
+#view-ue .uep-dd > summary::-webkit-details-marker { display: none; }
+#view-ue .uep-dd > summary b { font-weight: 800; }
+#view-ue .uep-n { background: #c9a861; color: #111; border-radius: 999px; padding: 0 8px; font-weight: 800; font-size: var(--fs-5); }
+#view-ue .uep-s { color: var(--muted); font-size: var(--fs-5); }
+#view-ue .uep-cv { margin-left: auto; transition: transform .2s; } #view-ue .uep-dd[open] .uep-cv { transform: rotate(180deg); }
+#view-ue .uep-dd[open] > summary { border-radius: var(--r-ctl) var(--r-ctl) 0 0; }
+#view-ue .uep-list { border: 1px solid rgba(201,168,97,.22); border-top: 0; border-radius: 0 0 var(--r-ctl) var(--r-ctl); background: rgba(0,0,0,.55); }
+#view-ue .uep-r { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border-top: 1px solid rgba(255,255,255,.06); }
+#view-ue .uep-r:first-child { border-top: 0; }
+#view-ue .uep-c { font-size: var(--fs-6); font-weight: 900; letter-spacing: .05em; border-radius: 999px; padding: 2px 8px; border: 1px solid; text-align: center; }
+#view-ue .uep-c.w { color: #6ee7b7; border-color: rgba(52,211,153,.5); background: rgba(52,211,153,.12); }
+#view-ue .uep-c.l { color: #fca5a5; border-color: rgba(248,113,113,.45); background: rgba(248,113,113,.1); }
+#view-ue .uep-c.p { color: #fcd34d; border-color: rgba(251,191,36,.45); background: rgba(251,191,36,.1); }
+#view-ue .uep-c.push { color: var(--muted); border-color: rgba(255,255,255,.2); }
+#view-ue .uep-m b { display: block; font-size: var(--fs-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #view-ue .uep-m span { font-size: var(--fs-6); color: var(--muted); }
+#view-ue .uep-l { text-align: right; font-size: var(--fs-4); white-space: nowrap; } #view-ue .uep-l span { display: block; font-size: var(--fs-6); color: var(--muted); }
+@media (max-width: 700px) { #view-ue .uep-m b { white-space: normal; } #view-ue .uep-m span { white-space: nowrap; } #view-ue .uep-r { padding: 8px 9px; gap: 3px 8px; } }
 body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(255,255,255,.1); color:var(--muted); }
 @media (max-width:700px) { body.tp.hy.bk #view-ue .ue-row { padding:9px 12px; gap:6px; } body.tp.hy.bk #view-ue .ue-cells { gap:4px 12px; padding-top:6px; border-top-color:rgba(255,255,255,.06); } body.tp.hy.bk #view-ue .ue-cell .mono { font-size:var(--fs-4); } }
 </style>
@@ -10914,9 +10934,35 @@ function ueRecordHtml(log, mode = 'all') {   // 'today' on the UnderEdge tab (ow
     </div>
     <div class="uer-tiles${TD ? ' td' : ''}">${TD ? '' : tile('Today', td)}${lgs.map(([lab, r, pn]) => tile(esc(lab), r, TD ? pn : 0)).join('')}</div>
     
-    ${recent.length ? `<details class="uer-list"><summary>${TD ? "Today's plays" : 'Recent plays'}</summary>${recent.map(x => `<div class="uer-r"><span class="uer-res ${x.y === 1 ? 'w' : 'l'}">${x.y === 1 ? 'W' : 'L'}</span><span class="uer-m">${esc(x.m)}</span><span class="mono">u${x.line}${x.price ? ` (${x.price > 0 ? '+' : ''}${x.price})` : ''}</span><span class="mono muted">final ${x.fin ?? '?'}</span><span class="muted">${esc(UE_CFG[x.lg]?.label || x.lg)} · ${new Date(x.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span></div>`).join('')}</details>` : ''}
+    ${TD ? ueTodayPlays(todayL) : ''}
+    ${!TD && recent.length ? `<details class="uer-list"><summary>Recent plays</summary>${recent.map(x => `<div class="uer-r"><span class="uer-res ${x.y === 1 ? 'w' : 'l'}">${x.y === 1 ? 'W' : 'L'}</span><span class="uer-m">${esc(x.m)}</span><span class="mono">u${x.line}${x.price ? ` (${x.price > 0 ? '+' : ''}${x.price})` : ''}</span><span class="mono muted">final ${x.fin ?? '?'}</span><span class="muted">${esc(UE_CFG[x.lg]?.label || x.lg)} · ${new Date(x.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span></div>`).join('')}</details>` : ''}
   </section>`;
 }
+// Today's plays as a highlighted drop-down (owner, Dec 12 2026, picked option A of three mockups: "a bit more highlighted"): a gold bar
+// "Today's plays · n · x W · y L · z live" that opens every TAKE NOW logged today, newest first, live ones included (before, only graded
+// plays were listed, so a game still in progress was missing). Open/closed is kept across the 3 s re-renders (UE.playsOpen).
+function ueTodayPlays(todayL) {
+  const P = todayL.filter(x => UE_EURO || x.lg !== 'FIBA').sort((a, b) => b.at - a.at);
+  if (!P.length) return '';
+  const st = x => x.push ? 'push' : x.y === 1 ? 'w' : x.y === 0 ? 'l' : 'p';
+  const n = k => P.filter(x => st(x) === k).length, nw = n('w'), nl = n('l'), np = n('p'), nP = n('push');
+  const sum = [nw && `${nw} W`, nl && `${nl} L`, nP && `${nP} push`, np && `${np} live`].filter(Boolean).join(' · ');
+  const odds = o => o == null || o === '' ? '' : ` ${+o > 0 ? '+' : '−'}${Math.abs(+o)}`;
+  const row = x => {
+    const k = st(x), g = UE.games.find(y => y.id === x.id), lab = esc(UE_CFG[x.lg]?.label || x.lg);
+    const t = new Date(x.at).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
+    let sub;
+    if (k === 'p') sub = g && g.as != null ? `now ${(+g.as) + (+g.hs)} · ${esc(ueClockTxt(g))}` : 'in progress';
+    else if (x.fin != null) { const d = +(x.line - x.fin).toFixed(1); sub = `final ${x.fin} · ${k === 'push' ? 'push' : d > 0 ? `under by ${d}` : `over by ${-d}`}`; }
+    else sub = 'graded';
+    return `<div class="uep-r"><span class="uep-c ${k}">${{ w: 'W', l: 'L', p: 'LIVE', push: 'PUSH' }[k]}</span>
+      <div class="uep-m"><b>${esc(x.m)}</b><span>${lab} · signal ${t}</span></div>
+      <div class="uep-l mono">U ${x.line}${odds(x.price)}<span>${sub}</span></div></div>`;
+  };
+  return `<details class="uep-dd"${UE.playsOpen ? ' open' : ''}><summary><b>Today's plays</b><span class="uep-n">${P.length}</span><span class="uep-s">${sum}</span><span class="uep-cv">▾</span></summary>
+    <div class="uep-list">${P.map(row).join('')}</div></details>`;
+}
+document.addEventListener('toggle', e => { if (e.target.classList?.contains('uep-dd')) UE.playsOpen = e.target.open; }, true);
 // ⬇ every logged TAKE NOW (owner, Dec 11 2026: to review the record from a phone): one CSV row per play
 function ueCsv() {
   const L = (ueSt().log || []).slice().sort((a, b) => a.at - b.at);
