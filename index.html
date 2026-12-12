@@ -883,7 +883,9 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .pf-face b { font-size: .6rem; font-weight: 800; color: #cbd5e1; } .pf-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
   /* owner, Dec 12 2026: "a background letter where the headshot is": ESPN headshots are transparent PNGs, so the initials showed through.
      While a photo is there (the img removes itself when ESPN has none), drop the initials, the fill and the ring. */
-  .pf-chk { font-size:var(--fs-6); font-weight:700; padding:1px 7px; border-radius:999px; border:1px solid rgba(255,255,255,.25); color:#cbd5e1; background:rgba(255,255,255,.05); margin-left:6px; white-space:nowrap; }
+  .pf-row.pf-warn { filter:grayscale(1); opacity:.55; }
+.pf-row.pf-warn:hover, .pf-row.pf-warn:focus-within { opacity:.8; }
+.pf-chk { font-size:var(--fs-6); font-weight:700; padding:1px 7px; border-radius:999px; border:1px solid rgba(255,255,255,.25); color:#cbd5e1; background:rgba(255,255,255,.05); margin-left:6px; white-space:nowrap; }
 .pf-face:has(img) { background: transparent; border-color: transparent; } .pf-face:has(img) b { display: none; }
   .pf-grade { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 20px; padding: 0 5px; border-radius: 6px; font-family: var(--mono); font-size: var(--fs-5); font-weight: 800; border: 1px solid; }
   .pf-grade.a { color: #34d399; border-color: rgba(52,211,153,.5); background: rgba(16,185,129,.1); } .pf-grade.b { color: #fbbf24; border-color: rgba(251,191,36,.45); background: rgba(245,158,11,.08); }
@@ -7758,12 +7760,11 @@ function pfqRows(searching) {
     for (const r of g.rows) out.push(Object.assign(r, { quick: g.at }));
   return out;
 }
-// 🧯 Check data (owner, Dec 12 2026: "avoid situations like the Mobley one" — 3.3 pts vs a 13.5 line, UNDER 97%, because his
-// game log hadn't loaded and he got the 10th man's share). A prop is held back when the projection has no real basis:
-// no game log / not in the minutes plan (r.thin), or a stat projection under half of the book's line (books never post a line
-// twice what a player really projects to, so that gap is a data problem, not an edge). Held props are left out of Prop Finder's
-// lists, Spotlight, Overload, Parlay Pieces and the Parlay Builder; a search for the player still shows the card, tagged
-// "Check data", with no units. The model % is unchanged and the line is only a sanity check here, never a model input.
+// ⚠ Model may be missing something (owner, Dec 12 2026, after Mobley: 3.3 pts vs a 13.5 line, UNDER 97%, because his game log
+// hadn't loaded and he got the 10th man's share). Flagged when the projection has no real basis: no game log / not in the minutes
+// plan (r.thin), or a stat projection under half of the book's line. Owner: show it, greyed, as a warning (not hidden): the card is
+// grayed out with a ⚠ tag (reason in the tooltip) and no units. Left out of Parlay Pieces / Builder legs and the prediction log.
+// The model % is unchanged and the line is only a sanity check here, never a model input.
 const PF_THIN_RATIO = 0.5;
 function pfThin(r) {
   if (!r || r.binary) return null;
@@ -7776,10 +7777,10 @@ function propFinderRows(future = true) {
   const rows = [], searching = future && !!$('pfSearch')?.value.trim();
   // Stl + Blk only once the books have posted its main (base) line — no model-only Stl + Blk rows
   for (const sim of APP.simCache.values()) if (sim.ev.sport === APP.sport && sim.gate.players && (searching || pfDayOK(sim.ev))) {
-    const add = sim.players.filter(r => (!r.binary || r.market === 'anytime_td') && !PF_HIDE.has(r.market) && (searching || !pfThin(r))); rows.push(...add);
+    const add = sim.players.filter(r => (!r.binary || r.market === 'anytime_td') && !PF_HIDE.has(r.market)); rows.push(...add);
     if (!pfDayOK(sim.ev)) { const d = new Date(sim.ev.start).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short' }); for (const r of add) PF_FUT.set(r.id, d); }
   }
-  try { rows.push(...pfqRows(searching).filter(r => searching || !pfThin(r))); } catch {}
+  try { rows.push(...pfqRows(searching)); } catch {}
   return rows;
 }
 // Prop Finder sections: 🎯 Props (the list) | 🛡️ Defense vs Position (renderDvp)
@@ -8377,7 +8378,7 @@ function pfFace(r, size = 30) {
 function pfCard(r) {
   if (r.binary) return pfCardTd(r);
   const x = propEval(r), L = PF_HL?.lean.get(r.id) || { side: 'O', p: 0.5 }, top = PF_HL?.best.has(r.id);
-  const ev = L.side === 'O' ? x.evO : x.evU, bk = x.bk, line = x.line, spl = pfSplit(r, L.side, line), thin = pfThin(r), tier = thin ? { k: 'pass', t: 'Check data' } : spl != null ? PF_SPLIT_T : pfTier(L.p, ev);
+  const ev = L.side === 'O' ? x.evO : x.evU, bk = x.bk, line = x.line, spl = pfSplit(r, L.side, line), thin = pfThin(r), tier = spl != null ? PF_SPLIT_T : pfTier(L.p, ev);
   const bF = bk?.over && bk?.under ? devig(bk.over, bk.under) : null, bookSide = bF == null ? null : L.side === 'O' ? bF : 1 - bF;
   const price = L.side === 'O' ? bk?.over : bk?.under, book = L.side === 'O' ? bk?.overBook : bk?.underBook;
   const nvO = bk?.fairO ?? bF, nvSide = nvO == null ? null : L.side === 'O' ? nvO : 1 - nvO;   // the books' consensus no-vig %
@@ -8389,8 +8390,8 @@ function pfCard(r) {
     const w = l10.filter(gm => gm.v !== line), o = w.filter(gm => gm.v > line).length, h = L.side === 'O' ? o : w.length - o;
     dots = l10.map(gm => `<i class="${gm.v === line ? 'push' : (gm.v > line) === (L.side === 'O') ? 'w' : 'l'}" title="${gm.v}"></i>`).join(''); hit = `${h}/${w.length}`; } } catch {}
   const open = APP.whyOpen.has(r.id), edit = PF_EDIT.has(r.id);
-  return `<div class="pf-row t-${tier.k} sd-${L.side} ${top ? 'top' : ''}" data-pfrow="${esc(r.id)}">
-    <div class="pf-who">${top ? `<span class="pf-flame">Best in game</span>` : ''}<div class="pf-name">${pfFace(r)}${esc(r.name)}${thin ? ` <span class="pf-chk" title="Held back: ${esc(thin)}. The model has no solid projection for him right now; it updates when his game log loads.">Check data</span>` : pfGradeChip(pfGrade(r, L.side, L.p))}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
+  return `<div class="pf-row t-${tier.k} sd-${L.side} ${top ? 'top' : ''} ${thin ? 'pf-warn' : ''}" data-pfrow="${esc(r.id)}">
+    <div class="pf-who">${top ? `<span class="pf-flame">Best in game</span>` : ''}<div class="pf-name">${pfFace(r)}${esc(r.name)}${thin ? ` <span class="pf-chk" title="${esc(thin)}. The model could be missing something on him (no units); it updates when his game log loads.">⚠ Model may be missing something</span>` : pfGradeChip(pfGrade(r, L.side, L.p))}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
       <div class="pf-sub">${esc(r.team)} · ${esc(r.slot)} · <b>${esc(r.label)}</b>${pfGameTag(r) ? ' ' + pfGameTag(r) : ''}${PF_FUT.has(r.id) ? ` · <span class="pf-fut" title="Not today: shown because you searched">${esc(PF_FUT.get(r.id))}</span>` : ''}</div></div>
     <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>${spl != null ? `<div class="pf-typ" title="Split signal: his average (${r.mean.toFixed(1)}) is ${r.mean > line ? 'above' : 'below'} the line, but his typical night (median ${spl.toFixed(1)}) is ${spl > line ? 'above' : 'below'} it — a few big games pull the average up. The % follows the typical night.">typical night ${spl.toFixed(1)}</div>` : ''}
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
