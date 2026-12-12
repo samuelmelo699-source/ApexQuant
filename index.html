@@ -802,6 +802,10 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .hero .hr-chips { display: flex; flex-direction: column; gap: 5px; align-items: center; }
   .hero .hr-chips span { font-size: var(--fs-5); padding: .22rem .65rem; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(0,0,0,.35); white-space: nowrap; }
   .hero .hr-chips b { margin-left: .25rem; color: var(--text); }
+  .hero .hr-leaders { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .hero .hr-ld { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--r-card); border: 1px solid rgba(255,255,255,.09); background: linear-gradient(90deg, color-mix(in srgb, var(--ca) 14%, transparent), transparent 70%), rgba(255,255,255,.02); }
+  .hero .hr-ld.r { justify-content: flex-end; text-align: right; background: linear-gradient(270deg, color-mix(in srgb, var(--ch) 14%, transparent), transparent 70%), rgba(255,255,255,.02); }
+  .hero .hr-ld small { display: block; font-size: var(--fs-6); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); } .hero .hr-ld b { display: block; font-size: var(--fs-2); } .hero .hr-ld span.mono { font-size: var(--fs-4); color: var(--muted); }
   .hero .hr-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .hero .hr-card { border: 1px solid rgba(255,255,255,.09); background: rgba(255,255,255,.025); border-radius: var(--r-card); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
   .hero .hr-h { font-size: var(--fs-3); color: var(--muted); font-weight: 600; display: flex; justify-content: space-between; } .hero .hr-h em { font-style: normal; font-size: var(--fs-5); opacity: .8; }
@@ -824,7 +828,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .hero .hr-sv { display: flex; flex-direction: column; gap: 3px; } .hero .hr-sv span { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: var(--fs-1); font-weight: 700; }
   .hero .hr-sv i { width: 8px; height: 8px; border-radius: 50%; }
   .hero .hr-inj { font-size: var(--fs-4); display: flex; flex-wrap: wrap; gap: 4px 12px; } .hero .hr-inj b { margin-right: 2px; } .hero .hr-inj i { font-style: normal; color: var(--muted); }
-  @media (max-width: 700px) { .hero .hr-grid { grid-template-columns: 1fr; } .hero .hr-teams { grid-template-columns: 1fr 1fr; } .hero .hr-chips { grid-column: 1 / -1; order: 3; flex-direction: row; flex-wrap: wrap; justify-content: center; } .hero .hr-team b { font-size: var(--fs-1); } }
+  @media (max-width: 700px) { .hero .hr-leaders { grid-template-columns: 1fr; } .hero .hr-grid { grid-template-columns: 1fr; } .hero .hr-teams { grid-template-columns: 1fr 1fr; } .hero .hr-chips { grid-column: 1 / -1; order: 3; flex-direction: row; flex-wrap: wrap; justify-content: center; } .hero .hr-team b { font-size: var(--fs-1); } }
 
   /* Slate projections cheat sheet */
   .ch-wrap { overflow-x: auto; border: 1px solid rgba(255,255,255,.09); border-radius: var(--r-card); background: rgba(255,255,255,.02); }
@@ -839,6 +843,30 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .ch-pill.g2 { background: #10b981; color: #04210f; } .ch-pill.g1 { background: #14633f; color: #d1fae5; } .ch-pill.n { background: #1f2937; color: #cbd5e1; }
   .ch-pill.r1 { background: #7f1d2d; color: #fecdd3; } .ch-pill.r2 { background: #f43f5e; color: #fff; } .ch-pill.none { background: transparent; color: var(--muted); }
   .ch-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: .5rem; }
+
+  /* faces + grades on pick rows */
+  .pf-name { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; } .pf-name > .pf-face { margin-right: 1px; }
+  .pf-face { position: relative; flex: none; border-radius: 50%; display: inline-grid; place-items: center; overflow: hidden; background: linear-gradient(160deg, #334155, #0f172a); border: 1px solid rgba(255,255,255,.16); }
+  .pf-face b { font-size: .6rem; font-weight: 800; color: #cbd5e1; } .pf-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+  .pf-grade { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 20px; padding: 0 5px; border-radius: 6px; font-family: var(--mono); font-size: var(--fs-5); font-weight: 800; border: 1px solid; }
+  .pf-grade.a { color: #34d399; border-color: rgba(52,211,153,.5); background: rgba(16,185,129,.1); } .pf-grade.b { color: #fbbf24; border-color: rgba(251,191,36,.45); background: rgba(245,158,11,.08); }
+  .pf-grade.c { color: #fb923c; border-color: rgba(251,146,60,.45); background: rgba(249,115,22,.08); } .pf-grade.d { color: #fb7185; border-color: rgba(251,113,133,.45); background: rgba(244,63,94,.08); }
+  .ch-tbl .ch-n { display: flex; align-items: center; gap: 9px; } .ch-tbl .ch-n .pf-face { width: 32px !important; height: 32px !important; }
+
+  /* Owed Meter */
+  .ow-head { display: flex; flex-wrap: wrap; gap: 14px; align-items: baseline; font-size: var(--fs-4); margin-bottom: .6rem; } .ow-head b { font-size: var(--fs-1); }
+  .ow-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+  .ow-card { border: 1px solid rgba(255,255,255,.09); border-radius: var(--r-card); background: linear-gradient(160deg, color-mix(in srgb, var(--tc) 12%, transparent), transparent 55%), rgba(255,255,255,.02); padding: 12px 14px; display: flex; flex-direction: column; gap: 9px; }
+  .ow-hd { display: flex; align-items: center; gap: 10px; } .ow-who { flex: 1; min-width: 0; } .ow-who b { display: block; font-size: var(--fs-2); } .ow-who em { font-style: normal; font-size: var(--fs-5); color: var(--muted); }
+  .ow-tag { font-size: var(--fs-6); font-weight: 800; letter-spacing: .1em; padding: .15rem .5rem; border-radius: 999px; border: 1px solid; } .ow-tag.due { color: #38bdf8; border-color: rgba(56,189,248,.5); background: rgba(56,189,248,.08); } .ow-tag.hot { color: #fb923c; border-color: rgba(251,146,60,.5); background: rgba(249,115,22,.08); }
+  .ow-big { text-align: right; } .ow-big b { display: block; font-size: var(--fs-d); line-height: 1; } .ow-big em { font-style: normal; font-size: var(--fs-6); color: var(--muted); } .ow-big.due b { color: #38bdf8; } .ow-big.hot b { color: #fb923c; }
+  .ow-line { font-size: var(--fs-5); color: var(--muted); } .ow-line b { color: var(--text); }
+  .ow-tonight { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-4); padding: .4rem .6rem; border-radius: var(--r-ctl); background: rgba(56,189,248,.06); border: 1px solid rgba(56,189,248,.18); } .ow-tonight > span { font-size: var(--fs-6); letter-spacing: .1em; color: #38bdf8; font-weight: 800; }
+  .ow-lab { font-size: var(--fs-6); letter-spacing: .1em; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; } .ow-lab small { letter-spacing: 0; opacity: .7; }
+  .ow-bars { display: flex; justify-content: space-around; align-items: flex-end; gap: 10px; padding-top: 8px; border-bottom: 1px dashed rgba(255,255,255,.12); }
+  .ow-b { display: flex; flex-direction: column; align-items: center; gap: 2px; } .ow-b span { font-size: var(--fs-5); font-weight: 700; } .ow-b small { font-size: var(--fs-6); color: var(--muted); }
+  .ow-att { width: 44px; position: relative; border: 1px solid rgba(255,255,255,.3); border-bottom: 0; border-radius: 4px 4px 0 0; display: flex; align-items: flex-end; }
+  .ow-att i { display: block; width: 100%; background: #10b981; opacity: .85; } .ow-att em { position: absolute; left: -4px; right: -4px; height: 0; border-top: 2px solid #fff; }
   /* 📉 UnderEdge Live — clean terminal look: #0B0F17 page, #111827 cards, monospace numbers */
   #ueRecCard { --ue-card: #111827; --ue-line: #1f2937; }
   #view-ue { --ue-bg: #0b0f17; --ue-card: #111827; --ue-line: #1f2937; --ue-g: #10b981; --ue-a: #f59e0b; --ue-r: #f43f5e; gap: 14px; }
@@ -1702,11 +1730,12 @@ body.tp.hy.bk .pf-game > .pf-gh { background:linear-gradient(90deg,rgba(30,58,11
         </div>
         <div class="pf-actions"><button type="button" id="pfAutoBtn" class="btn-soft">↻ Refresh book lines</button><button type="button" id="csvBtn" class="btn-soft">⬇ CSV</button></div>
       </div>
-      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">Props</button><button type="button" role="tab" data-pfsub="strong">Strongest</button><button type="button" role="tab" data-pfsub="stacked">Overload</button><button type="button" role="tab" data-pfsub="pieces">Parlay Pieces</button><button type="button" role="tab" data-pfsub="earlier">Locked In</button><button type="button" role="tab" data-pfsub="outliers">Outliers</button><button type="button" role="tab" data-pfsub="lab">Player Lab</button><button type="button" role="tab" data-pfsub="dvp">Defense vs Position</button></div>
+      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">Props</button><button type="button" role="tab" data-pfsub="strong">Strongest</button><button type="button" role="tab" data-pfsub="stacked">Overload</button><button type="button" role="tab" data-pfsub="owed">Owed Meter</button><button type="button" role="tab" data-pfsub="pieces">Parlay Pieces</button><button type="button" role="tab" data-pfsub="earlier">Locked In</button><button type="button" role="tab" data-pfsub="outliers">Outliers</button><button type="button" role="tab" data-pfsub="lab">Player Lab</button><button type="button" role="tab" data-pfsub="dvp">Defense vs Position</button></div>
       <div id="pfStrongBar" class="pf-strongbar hidden"><span>Players the model projects well past tonight's Vegas line, every stat, all games.</span>
         <label id="pfLbNL">Show <select id="pfLbN"><option value="10">top 10</option><option value="15">top 15</option></select> per stat</label>
         <label>Projection at least <select id="pfStrongPct"><option value="15">15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option></select> over the line</label>
         <label class="chk"><input type="checkbox" id="pfStrongUnder"> also unders (that far below)</label></div>
+      <div id="pfOwedBar" class="pf-strongbar hidden"><span>Players shooting well under (due) or well over (hot) what their recent three-point attempts should have made, by their own season shooting.</span><label>Show <select id="pfOwedF"><option value="all">due + hot</option><option value="due">due only</option><option value="hot">hot only</option></select></label></div>
       <div id="pfStackBar" class="pf-strongbar hidden"><span>Players the model has over on several stats tonight: the more of their lines it likes, the higher they rank.</span>
         <label>Model at least <select id="stMinP"><option value="58">58%</option><option value="60">60%</option><option value="65">65%</option></select> on the over</label>
         <label>on at least <select id="stMinN"><option value="3">3 stats</option><option value="4">4 stats</option><option value="5">5 stats</option></select></label></div>
@@ -5257,6 +5286,22 @@ function heroArena(sp, ca, ch) {
   }
   return `<svg class="hr-arena" viewBox="0 0 1000 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g transform="scale(1 .75)">${bg}${ln}</g></svg>`;
 }
+
+// Projected leaders per team (from the sim's own player rows): NBA/CBB points leader with reb + ast; NFL passing + receiving leaders.
+function heroLeaders(sim) {
+  const ev = sim.ev, rows = sim.players || []; if (!rows.length) return null;
+  const sp = ev.sport, ids = new Set(rows.map(r => String(r.playerId))), team = new Map();
+  for (const p of REG.players.values()) if (p.sport === sp && ids.has(String(p.playerId))) team.set(String(p.playerId), String(p.teamId) === String(ev.homeTeamId) ? 'h' : String(p.teamId) === String(ev.awayTeamId) ? 'a' : null);
+  const top = (mk, k) => rows.filter(r => r.market === mk && r.mean > 0 && team.get(String(r.playerId)) === k).sort((a, b) => b.mean - a.mean)[0];
+  const get = (mk, pid) => rows.find(r => r.market === mk && String(r.playerId) === String(pid))?.mean;
+  const f = (x, d = 0) => x == null ? null : x.toFixed(d);
+  const one = k => {
+    if (sp === 'NBA' || sp === 'NCAAB') { const r = top('nba_pts', k); if (!r) return null; return { r, lab: 'Projected leader', txt: [`${f(r.mean)} pts`, f(get('nba_reb', r.playerId)) && `${f(get('nba_reb', r.playerId))} reb`, f(get('nba_ast', r.playerId)) && `${f(get('nba_ast', r.playerId))} ast`].filter(Boolean).join(' · ') }; }
+    if (sp === 'NFL' || sp === 'CFB') { const q = top('pass_yds', k), w = top('rec_yds', k); if (!q && !w) return null; return { r: q || w, lab: 'Projected leaders', txt: [q && `${q.name.split(' ').slice(-1)[0]} ${f(q.mean)} pass yds`, w && `${w.name.split(' ').slice(-1)[0]} ${f(w.mean)} rec yds`].filter(Boolean).join(' · ') }; }
+    return null;
+  };
+  const a = one('a'), h = one('h'); return a || h ? { a, h } : null;
+}
 function simHeroSide(ev, side) {
   const id = side === 'a' ? ev.awayTeamId : ev.homeTeamId, g = teamGames(ev.sport, id) || [];
   const w = g.filter(x => x.pf > x.pa).length, l = g.filter(x => x.pf < x.pa).length;
@@ -5283,7 +5328,8 @@ function simHeroHtml(sim, TP) {
   const v = (x, d = 1) => x == null ? '—' : x.toFixed(d);
   const inj = (I, abbr) => { const lst = (I?.list || []).slice(0, 4); return `<div class="hr-inj"><b>${esc(abbr)}</b> ${lst.length ? lst.map(p => `<span>${esc(p.name)} <i>${esc(p.status || '')}</i></span>`).join('') : '<span class="muted">none listed</span>'}</div>`; };
   const injHtml = (pr.injA || pr.injH) ? `<div class="hr-card hr-full"><div class="hr-h">Injury report</div>${inj(pr.injH, ev.homeAbbr)}${inj(pr.injA, ev.awayAbbr)}</div>` : '';
-  const lg = sim.P.lines;
+  const lg = sim.P.lines, LD = heroLeaders(sim);
+  const ldr = (o, right) => o ? `<div class="hr-ld${right ? ' r' : ''}">${right ? '' : pfFace(o.r, 34)}<div><small>${o.lab}</small><b>${esc(o.r.name)}</b><span class="mono">${o.txt}</span></div>${right ? pfFace(o.r, 34) : ''}</div>` : '<div></div>';
   return `<section class="hero">
     <div class="hr-eyebrow">${esc(when)}${ev.venue ? ' · ' + esc(ev.venue) : ''}</div>
     <h2 class="hr-title">${esc(ev.awayName)} <span>at</span> ${esc(ev.homeName)}</h2>
@@ -5293,6 +5339,7 @@ function simHeroHtml(sim, TP) {
       <div class="hr-chips"><span>Fair ${esc(ev.homeAbbr)} <b class="mono">${signed(fairSpread)}</b></span><span>Total <b class="mono">${tot.toFixed(1)}</b></span>${lg.total != null ? `<span class="muted">Market <b class="mono">${lg.spread != null ? esc(ev.homeAbbr) + ' ' + signed(lg.spread) + ' · ' : ''}${lg.total}</b></span>` : ''}</div>
       ${team('h', H, TP.h, ev.homeAbbr, ev.homeLogo, 'home')}
     </div>
+    ${LD ? `<div class="hr-leaders" style="--ca:${TP.a.c};--ch:${TP.h.c}">${ldr(LD.a, false)}${ldr(LD.h, true)}</div>` : ''}
     <div class="hr-grid">
       <div class="hr-card"><div class="hr-h">Win chance <em>model</em></div>
         <div class="hr-win"><div><b class="mono" style="color:${TP.a.c}">${pct(sim.pAway)}</b><span>${esc(ev.awayAbbr)}</span><small class="mono">fair ${fmtOdds(toAmerican(sim.pAway))}</small></div><div class="r"><b class="mono" style="color:${TP.h.c}">${pct(sim.pHome)}</b><span>${esc(ev.homeAbbr)}</span><small class="mono">fair ${fmtOdds(toAmerican(sim.pHome))}</small></div></div>
@@ -7234,6 +7281,53 @@ function renderSlate() {
 // players whose OVER at tonight's book main line the model gives ≥ `STORE.pf.stMinP`% (default 60) on at least
 // `STORE.pf.stMinN` (default 3) stats, pre-game, Prop Finder's rows (PF_HIDE applies). Ranked by how many, then average %.
 // Each player = one card with a chip per qualifying stat (line, %, projection), strongest first. 0 credits.
+
+/* ===== 🧮 Owed Meter (Prop Finder sub-tab, owner Dec 11 2026, idea from Propedia): threes made vs what his attempts "should" have made =====
+   Expected makes (last 3 games) = his 3PA per game × his season 3P% (shrunk toward the league's by OWED_K attempts). Ahead / behind
+   that = banked makes per game. DUE = shooting well under his own baseline on real volume, HOT = well over. Display only (free ESPN
+   logs already loaded): it never changes the model's projection, % or EV, and the lines are shown next to it, not used by it. */
+const OWED_K = 60, OWED_LG = 0.365, OWED_GAP = 0.6, OWED_MINATT = 4;
+function owedLog(pid) {
+  const lg = REG.logs[`NBA:${pid}`]; if (!lg?.games?.length) return null;
+  const out = [];
+  for (const g of lg.games) {
+    const mins = statFrom(g.names, g.stats, ['minutes']); if (mins !== null && mins <= 0) continue;
+    const m = statFrom(g.names, g.stats, ['threePointFieldGoalsMade', 'threePointsMade']), a = statFrom(g.names, g.stats, ['threePointFieldGoalsAttempted', 'threePointsAttempted']);
+    if (m === null || a === null) continue; out.push({ m, a, opp: g.opp || '', date: g.date });
+  }
+  return out;
+}
+function owedCalc(pid) {
+  const G = owedLog(pid); if (!G || G.length < 8) return null;
+  const sm = G.reduce((x, g) => x + g.m, 0), sa = G.reduce((x, g) => x + g.a, 0); if (sa < 40) return null;
+  const base = (sm + OWED_LG * OWED_K) / (sa + OWED_K), L3 = G.slice(0, 3).reverse();
+  const att = L3.reduce((x, g) => x + g.a, 0) / L3.length, made = L3.reduce((x, g) => x + g.m, 0) / L3.length, exp = att * base;
+  return { G, base, L3, att, made, exp, banked: made - exp, pgA: sa / G.length };
+}
+function owedHtml(rows) {
+  const f = STORE.pf.owedF || 'all', by = new Map();
+  $('pfOwedF').value = f;
+  if (APP.sport !== 'NBA') return '<div class="pf-empty">The Owed Meter covers NBA threes. Pick NBA at the top.</div>';
+  for (const r of rows) { if (r.market !== 'nba_3pm' || r.binary || by.has(r.playerId)) continue;
+    const O = owedCalc(r.playerId); if (!O || O.att < OWED_MINATT) continue;
+    const kind = O.banked <= -OWED_GAP ? 'due' : O.banked >= OWED_GAP ? 'hot' : null; if (!kind) continue;
+    by.set(r.playerId, { r, O, kind }); }
+  let list = [...by.values()].filter(o => f === 'all' || o.kind === f).sort((a, b) => Math.abs(b.O.banked) - Math.abs(a.O.banked));
+  const nd = [...by.values()].filter(o => o.kind === 'due').length, nh = by.size - nd;
+  if (!list.length) return `<div class="pf-empty">No one is far enough off his own shooting baseline right now (needs ${OWED_GAP}+ makes a game off, on ${OWED_MINATT}+ attempts). Game logs may still be loading.</div>`;
+  const lg = 'nba';
+  const card = (o, i) => { const { r, O, kind } = o, x = propEval(r), line = x.bk?.line ?? null, L = PF_HL?.lean.get(r.id);
+    const ev = APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev, home = ev && r.team === ev.homeAbbr, P = ev ? teamPal(ev) : null, col = P ? (home ? P.h.c : P.a.c) : '#7c3aed';
+    const mx = Math.max(6, ...O.L3.map(g => g.a), O.exp * 1.4);
+    const bars = O.L3.map(g => `<div class="ow-b"><div class="ow-att" style="height:${Math.round(g.a / mx * 64)}px"><i style="height:${g.a ? Math.round(g.m / g.a * 100) : 0}%"></i><em style="bottom:${Math.round(Math.min(1, O.base) * 100)}%"></em></div><span class="mono">${g.m}/${g.a}</span><small>${esc(g.opp || '')}</small></div>`).join('');
+    return `<section class="ow-card ${kind}" style="--tc:${col}"><div class="ow-hd">${pfFace(r, 40)}<span class="ow-who"><b>${esc(r.name)}</b><em>${esc(r.team || '')} · ${esc(r.game || '')} ${pfGameTag(r)}</em></span>
+      <span class="ow-tag ${kind}">${kind === 'due' ? 'DUE' : 'HOT'}</span><span class="ow-big ${kind}"><b class="mono">${O.banked > 0 ? '+' : '−'}${Math.abs(O.banked).toFixed(2)}</b><em>${kind === 'due' ? 'behind' : 'ahead'} / game</em></span></div>
+      <div class="ow-line mono">EXP <b>${O.exp.toFixed(1)}</b> vs ACT <b>${O.made.toFixed(1)}</b> L3 · 3PA L3 <b>${O.att.toFixed(1)}</b> (${O.pgA.toFixed(1)} avg) · baseline <b>${(O.base * 100).toFixed(0)}%</b></div>
+      <div class="ow-tonight"><span>TONIGHT</span>${line != null ? `LINE <b class="mono">${line}</b> ` : ''}PROJ <b class="mono">${r.mean.toFixed(1)}</b>${L ? ` · ${L.side === 'O' ? 'OVER' : 'UNDER'} <b class="mono">${pct(L.p, 0)}</b>` : ''}${pfGradeChip(L ? pfGrade(r, L.side, L.p) : null)}</div>
+      <div class="ow-chart"><div class="ow-lab">LAST 3 · 3PM vs EXPECTED <small>bar = attempts · fill = made · tick = baseline</small></div><div class="ow-bars">${bars}</div></div></section>`; };
+  return `<div class="ow-head"><span><b>${nd}</b> due</span><span><b>${nh}</b> running hot</span><span class="muted">threes made over his last 3 games vs his own attempts × season 3P% · display only, the model's numbers don't use it</span></div>
+    <div class="ow-grid">${list.map(card).join('')}</div>`;
+}
 function stHtml(rows) {
   const minP = (STORE.pf.stMinP || 60) / 100, minN = STORE.pf.stMinN || 3, now = Date.now(), by = new Map();
   $('stMinP').value = String(STORE.pf.stMinP || 60); $('stMinN').value = String(minN);
@@ -7417,11 +7511,12 @@ function pfOpenLab(r) {
 }
 const PF_MERGED = { outliers: 'outliers', lab: 'testing' };   // Prop Finder sub-tab → the page it opens
 function pfSubPaint() {
-  const sub = ['dvp', 'strong', 'pieces', 'stacked', 'earlier'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props';
+  const sub = ['dvp', 'strong', 'pieces', 'stacked', 'earlier', 'owed'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props';
   $('pfStrongBar').classList.toggle('hidden', sub !== 'strong');
   $('pfStackBar').classList.toggle('hidden', sub !== 'stacked');
+  $('pfOwedBar').classList.toggle('hidden', sub !== 'owed');
   $('pfPiecesBar').classList.toggle('hidden', sub !== 'pieces');
-  for (const id of ['pfTop10']) $(id)?.closest('label')?.classList.toggle('hidden', sub === 'strong' || sub === 'pieces' || sub === 'stacked' || sub === 'earlier');   // not used on the Strongest tab
+  for (const id of ['pfTop10']) $(id)?.closest('label')?.classList.toggle('hidden', sub === 'strong' || sub === 'pieces' || sub === 'stacked' || sub === 'earlier' || sub === 'owed');   // not used on the Spotlight tab
   document.querySelectorAll('#view-props [data-pfsub]').forEach(b => { b.classList.toggle('on', b.dataset.pfsub === sub); b.setAttribute('aria-selected', String(b.dataset.pfsub === sub)); });
   $('dvpWrap').classList.toggle('hidden', sub !== 'dvp'); document.querySelector('.pf-main').classList.toggle('hidden', sub === 'dvp');
 }
@@ -7549,6 +7644,7 @@ function renderPropFinder(now = true) {
   if (strongTab && all.length) { pfPaint(lbView ? slBoard(preStrong, sPct) : pfStrongCards(rows, markets, sGap), now); return; }
   const pfSig = [STORE.pf.sub, q, mk.value, gm.value, $('pfSort')?.value, STORE.pf.side, STORE.pf.priced, STORE.pf.top10, APP.sport].join('|'), lim = pfLimit(rows, pfSig);
   if (STORE.pf.sub === 'earlier') { pfPaint(eaHtml(lim) + pfMoreHtml(rows.length), now); return; }
+  if (STORE.pf.sub === 'owed' && all.length) { pfPaint(owedHtml(all.filter(r => (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)))), now); return; }
   if (STORE.pf.sub === 'stacked' && all.length) { pfPaint(stHtml(all.filter(r => (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)))), now); return; }
   if (STORE.pf.sub === 'pieces' && all.length) { pfPaint(ppHtml(new Set(all.filter(r => (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q))).map(r => r.id))), now); return; }
   pfPaint(!all.length ? `<div class="pf-empty">${APP.loading || !eventsForSport().length ? '<span class="pf-spin"></span> Loading tonight\'s slate…' : 'No games with loaded rosters yet. They fill in by themselves as the rosters load.'}</div>` : view === 'table' ? propTable(lim.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(lim.filter(r => r.binary), true)}` : '') + pfMoreHtml(rows.length) : t10 ? propCardsByStat(rows, markets) : propCards(lim) + pfMoreHtml(rows.length), now);
@@ -7970,6 +8066,30 @@ function propCards(rows) {
   const games = [...byGame.keys()].map(g => [g, start(g)]).sort((a, b) => (a[1] || 0) - (b[1] || 0));
   return games.map(([g, t]) => `<div class="pf-game"><div class="pf-gh"><b>${esc(g)}</b><span>${t ? t.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : ''} · ${byGame.get(g).length} props</span></div>${byGame.get(g).map(pfCard).join('')}</div>`).join('');
 }
+
+/* ===== Faces + letter grades on pick rows (owner, Dec 11 2026, from Propedia) =====
+   Face = ESPN headshot (free) over an initials disc. Grade = one blended letter from the model's % on the pick, his season and
+   last-10 hit rates at this line and tonight's defense (r.mx.defF); missing parts are left out and the rest re-weighted.
+   Display only: never changes the model %, EV, units or tiers, never uses lines as a model input. */
+const PF_GW = { p: 0.55, l10: 0.2, szn: 0.15, def: 0.1 };
+function pfGrade(r, side, p) {
+  try {
+    const h10 = pfHit(r, 'L10', side), hs = pfHit(r, 'S', side), df = r.mx?.defF;
+    const parts = [[PF_GW.p, p, `model ${Math.round(p * 100)}%`]];
+    if (h10 && h10.n >= 5) parts.push([PF_GW.l10, h10.rate, `last 10: ${h10.hits}/${h10.n}`]);
+    if (hs && hs.n >= 10) parts.push([PF_GW.szn, hs.rate, `season: ${hs.hits}/${hs.n}`]);
+    if (df) { const d = side === 'O' ? df - 1 : 1 - df; parts.push([PF_GW.def, Math.max(0, Math.min(1, 0.5 + d * 2.5)), `defense ${df >= 1 ? '+' : ''}${((df - 1) * 100).toFixed(0)}% on this stat`]); }
+    const W = parts.reduce((a, x) => a + x[0], 0), g = parts.reduce((a, x) => a + x[0] * x[1], 0) / W;
+    const L = [[.80, 'A+'], [.74, 'A'], [.70, 'A-'], [.66, 'B+'], [.62, 'B'], [.58, 'B-'], [.55, 'C+'], [.52, 'C']].find(x => g >= x[0])?.[1] || 'D';
+    return { g: L, k: L[0].toLowerCase(), tip: `Grade ${L}: ${parts.map(x => x[2]).join(' · ')}. A blend for quick scanning; it doesn't change the model's %.` };
+  } catch { return null; }
+}
+const pfGradeChip = (G) => G ? `<span class="pf-grade ${G.k}" title="${esc(G.tip)}">${G.g}</span>` : '';
+function pfFace(r, size = 30) {
+  const lg = APP.sport === 'NFL' ? 'nfl' : APP.sport === 'NHL' ? 'nhl' : APP.sport === 'NCAAB' ? 'mens-college-basketball' : 'nba';
+  const ini = String(r.name || '').split(/\s+/).map(w => w[0] || '').slice(0, 2).join('');
+  return `<span class="pf-face" style="width:${size}px;height:${size}px"><b>${esc(ini)}</b><img src="https://a.espncdn.com/i/headshots/${lg}/players/full/${esc(r.playerId)}.png" alt="" loading="lazy" onerror="this.remove()"></span>`;
+}
 function pfCard(r) {
   if (r.binary) return pfCardTd(r);
   const x = propEval(r), L = PF_HL?.lean.get(r.id) || { side: 'O', p: 0.5 }, top = PF_HL?.best.has(r.id);
@@ -7986,7 +8106,7 @@ function pfCard(r) {
     dots = l10.map(gm => `<i class="${gm.v === line ? 'push' : (gm.v > line) === (L.side === 'O') ? 'w' : 'l'}" title="${gm.v}"></i>`).join(''); hit = `${h}/${w.length}`; } } catch {}
   const open = APP.whyOpen.has(r.id), edit = PF_EDIT.has(r.id);
   return `<div class="pf-row t-${tier.k} sd-${L.side} ${top ? 'top' : ''}" data-pfrow="${esc(r.id)}">
-    <div class="pf-who">${top ? `<span class="pf-flame">Best in game</span>` : ''}<div class="pf-name">${esc(r.name)}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
+    <div class="pf-who">${top ? `<span class="pf-flame">Best in game</span>` : ''}<div class="pf-name">${pfFace(r)}${esc(r.name)}${pfGradeChip(pfGrade(r, L.side, L.p))}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
       <div class="pf-sub">${esc(r.team)} · ${esc(r.slot)} · <b>${esc(r.label)}</b>${pfGameTag(r) ? ' ' + pfGameTag(r) : ''}${PF_FUT.has(r.id) ? ` · <span class="pf-fut" title="Not today: shown because you searched">${esc(PF_FUT.get(r.id))}</span>` : ''}</div></div>
     <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>${spl != null ? `<div class="pf-typ" title="Split signal: his average (${r.mean.toFixed(1)}) is ${r.mean > line ? 'above' : 'below'} the line, but his typical night (median ${spl.toFixed(1)}) is ${spl > line ? 'above' : 'below'} it — a few big games pull the average up. The % follows the typical night.">typical night ${spl.toFixed(1)}</div>` : ''}
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
@@ -15817,7 +15937,7 @@ function msCheat() {
     const ps = Object.values(P).filter(o => o.team === k).sort((a, b) => (b.min || b.rows.nba_pts?.mean || 0) - (a.min || a.rows.nba_pts?.mean || 0));
     const out = (inj?.list || []).filter(x => /out|inactive/i.test(x.status || '')).map(x => x.name);
     return `<tr class="ch-team" style="--tc:${T.c}"><td colspan="5">${teamLogo(logo, 20, abbr)} <b>${esc(name)}</b>${out.length ? ` <span class="muted">out ${esc(out.slice(0, 3).join(', '))}${out.length > 3 ? ` +${out.length - 3} more` : ''}</span>` : ''}</td></tr>`
-      + (ps.length ? ps.map(o => `<tr><td class="ch-n"><b>${esc(o.name)}</b>${o.min ? `<div class="xs muted">${o.min.toFixed(1)} min proj</div>` : ''}</td>${cols.map(c => cell(o.rows[c[0]])).join('')}</tr>`).join('') : '<tr><td colspan="5" class="xs muted">No players loaded yet.</td></tr>');
+      + (ps.length ? ps.map(o => `<tr><td><div class="ch-n">${pfFace({ name: o.name, playerId: o.id })}<div><b>${esc(o.name)}</b>${o.min ? `<div class="xs muted">${o.min.toFixed(1)} min proj</div>` : ''}</div></div></td>${cols.map(c => cell(o.rows[c[0]])).join('')}</tr>`).join('') : '<tr><td colspan="5" class="xs muted">No players loaded yet.</td></tr>');
   };
   const chips = sims.map(x => `<button type="button" class="ts-chip ${x === sim ? 'on' : ''}" data-msgame="${esc(String(x.ev.eventId))}">${esc(x.ev.awayAbbr)} @ ${esc(x.ev.homeAbbr)}</button>`).join('');
   const noLines = !Object.values(P).some(o => Object.values(o.rows).some(r => STORE.propBook[r.id]?.line != null));
@@ -17640,6 +17760,7 @@ function bind() {
   $('pfStrongPct').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), strongPct: +e.target.value }; save(); renderPropFinder(); });
   $('pfStrongBar').addEventListener('click', e => { const b = e.target.closest('[data-lbview]'); if (!b) return; STORE.pf = { ...(STORE.pf || {}), lbView: b.dataset.lbview }; save(); renderPropFinder(); });
   $('stMinP').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), stMinP: +e.target.value }; save(); renderPropFinder(); });
+  $('pfOwedF').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), owedF: e.target.value }; save(); renderPropFinder(); });
   $('stMinN').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), stMinN: +e.target.value }; save(); renderPropFinder(); });
   $('pfLbN').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), lbN: +e.target.value }; save(); renderPropFinder(); });
   $('pfBody').addEventListener('click', e => { const b = e.target.closest('[data-lbfind]'); if (!b) return; STORE.pf = { ...(STORE.pf || {}), sub: 'props' }; save(); pfSubPaint(); $('pfSearch').value = b.dataset.lbfind; renderPropFinder(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
