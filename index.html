@@ -1666,11 +1666,10 @@ body.tp.hy.bk .pf-game > .pf-gh { background:linear-gradient(90deg,rgba(30,58,11
         <select id="pfSort" aria-label="Sort by"><option value="ev">Sort: best EV</option><option value="model">Sort: model %</option><option value="fair">Sort: books' fair %</option><option value="units">Sort: units</option><option value="hit">Sort: hit rate L10</option><option value="real">Sort: real %</option></select>
         <select id="pfSide" aria-label="Show"><option value="all">Overs &amp; unders</option><option value="O">Overs only</option><option value="U">Unders only</option></select>
         <div class="pf-view" role="group" aria-label="Layout"><button type="button" data-pfview="cards">Cards</button><button type="button" data-pfview="table">Table</button></div>
+        <label class="pf-tog" title="Only props with a real sportsbook line"><input type="checkbox" id="pfPriced"><span>Priced only</span></label>
+        <label class="pf-tog" title="The 10 best props in each category (points, rebounds, passing yards…) across the whole slate, ranked by the Sort choice. Pick a game to see its top 10."><input type="checkbox" id="pfTop10"><span>Top 10 per stat</span></label>
         <button type="button" id="pfMoreBtn" class="pf-morebtn" aria-expanded="false">Filters<b id="pfMoreN"></b></button>
         <div class="pf-more hidden" id="pfMore">
-        <label class="pf-tog"><input type="checkbox" id="pfPriced"><span>Priced only</span></label>
-        <label class="pf-tog" title="Only the most likely prop to hit in each category (points, rebounds…) for every game"><input type="checkbox" id="pfBestOnly"><span>Best per game</span></label>
-        <label class="pf-tog" title="The 10 best props in each category (points, rebounds, passing yards…) across the whole slate, ranked by the Sort choice"><input type="checkbox" id="pfTop10"><span>Top 10 per stat</span></label>
         <select id="pfHitWin" aria-label="Hit-rate window" title="Hit-rate window: used by the hit-rate sort and the min hit rate / min games filters"><option value="L5">Hits: L5</option><option value="L10">Hits: L10</option><option value="L15">Hits: L15</option><option value="S">Hits: Season</option></select>
         <select id="pfMinHit" aria-label="Min hit rate"><option value="0">Min hit: off</option><option value="50">Min hit 50%+</option><option value="60">Min hit 60%+</option><option value="70">Min hit 70%+</option><option value="80">Min hit 80%+</option><option value="90">Min hit 90%+</option></select>
         <label class="pf-num">Min games<input id="pfMinGames" type="number" min="0" step="1" class="mono" placeholder="0"></label>
@@ -7296,7 +7295,7 @@ function pfSubPaint() {
   $('pfStrongBar').classList.toggle('hidden', sub !== 'strong');
   $('pfStackBar').classList.toggle('hidden', sub !== 'stacked');
   $('pfPiecesBar').classList.toggle('hidden', sub !== 'pieces');
-  for (const id of ['pfBestOnly', 'pfTop10']) $(id)?.closest('label')?.classList.toggle('hidden', sub === 'strong' || sub === 'pieces' || sub === 'stacked' || sub === 'earlier');   // not used on the Strongest tab
+  for (const id of ['pfTop10']) $(id)?.closest('label')?.classList.toggle('hidden', sub === 'strong' || sub === 'pieces' || sub === 'stacked' || sub === 'earlier');   // not used on the Strongest tab
   document.querySelectorAll('#view-props [data-pfsub]').forEach(b => { b.classList.toggle('on', b.dataset.pfsub === sub); b.setAttribute('aria-selected', String(b.dataset.pfsub === sub)); });
   $('dvpWrap').classList.toggle('hidden', sub !== 'dvp'); document.querySelector('.pf-main').classList.toggle('hidden', sub === 'dvp');
 }
@@ -7365,6 +7364,8 @@ function renderPropFinder(now = true) {
   gm.value = games.includes(prevG) ? prevG : '';
   const q = $('pfSearch').value.trim().toLowerCase();
   STORE.pf = { sort: 'ev', side: 'all', ...(STORE.pf || {}) };
+  // owner, Dec 11 2026: "Best per game" filter removed (the gold label stays); Top 10 per stat + Priced only are the default view
+  if (!STORE.pf.v3) { delete STORE.pf.best; STORE.pf.top10 = true; STORE.pf.priced = true; STORE.pf.v3 = 1; save(); }
   $('pfSort').value = STORE.pf.sort; $('pfSide').value = STORE.pf.side;
   // the model's side for each row: binary bets are "yes" (over); otherwise whichever of over/under it gives more
   const lean = r => { if (r.binary) return { side: 'O', p: r.prob };
@@ -7390,10 +7391,10 @@ function renderPropFinder(now = true) {
     if (bk.over && bk.under) { const d = Math.max(1e-9, e.p.over + e.p.under); if (Math.abs(e.p.over / d - devig(bk.over, bk.under)) > 0.25) return false; } return true; };
   for (const r of all) { const L = lean(r); leanOf.set(r.id, L); if (!eligible(r)) continue; const k = `${r.game}|${r.market}`, cur = bestBy.get(k); if (!cur || L.p > leanOf.get(cur.id).p) bestBy.set(k, r); }
   PF_HL = { best: new Set([...bestBy.values()].map(r => r.id)), lean: leanOf };
-  $('pfBestOnly').checked = Boolean(STORE.pf.best);
-  { const f = STORE.pf, n = [$('pfPriced').checked, f.best, f.top10, (f.hitWin || 'L10') !== 'L10', +f.minHit > 0, +f.minGames > 0, +f.minUnits > 0, f.minOdds != null && f.minOdds !== '', f.maxOdds != null && f.maxOdds !== ''].filter(Boolean).length;
+  $('pfPriced').checked = STORE.pf.priced !== false;
+  { const f = STORE.pf, n = [(f.hitWin || 'L10') !== 'L10', +f.minHit > 0, +f.minGames > 0, +f.minUnits > 0, f.minOdds != null && f.minOdds !== '', f.maxOdds != null && f.maxOdds !== ''].filter(Boolean).length;
     $('pfMoreN').textContent = n ? ` · ${n}` : ''; $('pfMoreBtn').classList.toggle('act', n > 0); }
-  let rows = all.filter(r => (!STORE.pf.best || STORE.pf.sub === 'strong' || STORE.pf.sub === 'earlier' || PF_HL.best.has(r.id)) && (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) &&
+  let rows = all.filter(r => (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) &&
     (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)) && (!$('pfPriced').checked || propEval(r).priced) &&
     (STORE.pf.side === 'all' || lean(r).side === STORE.pf.side) && pfHitOK(r, lean(r).side) && pfOddsOK(r, lean(r).side) && (!STORE.pf.minUnits || (pfUnits(r, lean(r)) ?? 0) >= STORE.pf.minUnits))
     .map(r => [r, sortVal(r)]).sort((a, b) => (b[1] ?? -9) - (a[1] ?? -9)).map(x => x[0]);
@@ -7421,7 +7422,7 @@ function renderPropFinder(now = true) {
   const priced = rows.filter(r => propEval(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = propEval(r); return pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k === 'strong'; }).length;
   $('pfSummary').innerHTML = all.length ? `<span><b>${rows.length}</b> props</span><span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> best in game</span>` + pfqNote(all) + pfRunHtml() : '';
   if (strongTab && all.length) { pfPaint(lbView ? slBoard(preStrong, sPct) : pfStrongCards(rows, markets, sGap), now); return; }
-  const pfSig = [STORE.pf.sub, q, mk.value, gm.value, $('pfSort')?.value, STORE.pf.view, STORE.pf.side, STORE.pf.best, STORE.pf.top10, APP.sport].join('|'), lim = pfLimit(rows, pfSig);
+  const pfSig = [STORE.pf.sub, q, mk.value, gm.value, $('pfSort')?.value, STORE.pf.view, STORE.pf.side, STORE.pf.priced, STORE.pf.top10, APP.sport].join('|'), lim = pfLimit(rows, pfSig);
   if (STORE.pf.sub === 'earlier') { pfPaint(eaHtml(lim) + pfMoreHtml(rows.length), now); return; }
   if (STORE.pf.sub === 'stacked' && all.length) { pfPaint(stHtml(all.filter(r => (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)))), now); return; }
   if (STORE.pf.sub === 'pieces' && all.length) { pfPaint(ppHtml(new Set(all.filter(r => (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) && (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q))).map(r => r.id))), now); return; }
@@ -17444,7 +17445,7 @@ function bind() {
   };
   $('tab-td').addEventListener('click', onPaste); $('tab-td30').addEventListener('click', onPaste);
 
-  for (const id of ['pfSearch', 'pfMarket', 'pfGame', 'pfPriced']) $(id).addEventListener(id === 'pfSearch' ? 'input' : 'change', renderPropFinder);
+  for (const id of ['pfSearch', 'pfMarket', 'pfGame']) $(id).addEventListener(id === 'pfSearch' ? 'input' : 'change', renderPropFinder);
   $('pfChips').addEventListener('click', e => { const c = e.target.closest('[data-pfmk]'); if (!c) return; $('pfMarket').value = c.dataset.pfmk; renderPropFinder(); });
   document.querySelectorAll('[data-pfview]').forEach(b => b.addEventListener('click', () => { STORE.pf = { ...(STORE.pf || {}), view: b.dataset.pfview }; save(); renderPropFinder(); }));
   $('pfBody').addEventListener('click', e => {
@@ -17467,7 +17468,7 @@ function bind() {
     const row = (w || ed).closest('[data-pfrow]'), r = propFinderRows().find(x => x.id === id);
     if (row && r) row.outerHTML = pfCard(r);
   });
-  $('pfBestOnly').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), best: e.target.checked }; save(); renderPropFinder(); });
+  $('pfPriced').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), priced: e.target.checked }; save(); renderPropFinder(); });
   $('pfTop10').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), top10: e.target.checked }; save(); renderPropFinder(); });
   $('pfStrongPct').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), strongPct: +e.target.value }; save(); renderPropFinder(); });
   $('pfStrongBar').addEventListener('click', e => { const b = e.target.closest('[data-lbview]'); if (!b) return; STORE.pf = { ...(STORE.pf || {}), lbView: b.dataset.lbview }; save(); renderPropFinder(); });
