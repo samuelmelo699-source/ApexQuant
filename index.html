@@ -8315,7 +8315,7 @@ function renderParlay() {
 // opening the tab builds the slips straight away from the lines already loaded (no Generate press needed)
 async function openParlay() {
   renderParlay();
-  if (!pbSims().length) { try { await preloadSlate(); refreshAllSims(); } catch {} }
+  if (!pbSims().length) { try { await preloadSlate(); refreshAllSimsNow(); } catch {} }
   if (APP.view === 'analyzer' && pbSims().length) setTimeout(pbRun, 30); else if (APP.view === 'analyzer') renderParlay();
 }
 async function pbLoadLines(btn) {
@@ -8627,7 +8627,26 @@ function simFor(ev) {
   if (!s && ev.sport === APP.sport) { s = simulate(ev, paramsFor(ev, 10000)); APP.simCache.set(k, s); }
   return s || null;
 }
+// 🧘 One rebuild per burst of data (owner, Dec 13 2026): on load the schedule, game logs, box scores, injuries, starters and
+// defense data arrive in waves over a few seconds and each wave used to rebuild the whole slate (6 runs of 2–5 s in the
+// measurement). Background callers now use refreshAllSims(), which waits REBUILD_QUIET_MS after the last request (at most
+// REBUILD_MAX_MS after the first) and then runs one rebuild and redraws the open page. User actions that need the numbers
+// right away call refreshAllSimsNow(). Same data in, same numbers out.
+const REBUILD_QUIET_MS = 1500, REBUILD_MAX_MS = 6000, RB = { t: null, first: 0 };
 function refreshAllSims() {
+  const now = Date.now(); if (!RB.first) RB.first = now;
+  clearTimeout(RB.t);
+  RB.t = setTimeout(() => {
+    RB.t = null; RB.first = 0;
+    try { refreshAllSimsNow(); } catch (e) { logReq('rebuild', 'error', e.message); }
+    try {
+      if (APP.view === 'props') renderPropFinder(false);
+      else if (APP.view === 'first') renderFirst();
+    } catch {}
+  }, Math.max(0, Math.min(REBUILD_QUIET_MS, RB.first + REBUILD_MAX_MS - now)));
+}
+function refreshAllSimsNow() {
+  clearTimeout(RB.t); RB.t = null; RB.first = 0;
   for (const ev of eventsForSport()) {
     if (!simUpFront(ev)) continue;
     if (ev.eventId === APP.eventId && APP.simCache.has(`${ev.sport}:${ev.eventId}`)) continue;
@@ -9199,7 +9218,7 @@ function fairAt(g, line, side, exclude = null) {
 }
 
 function computeOutliers() {
-  if (OL_SPORTS[APP.sport] && SPORTS[APP.sport].props) { try { refreshAllSims(); } catch {} }
+  if (OL_SPORTS[APP.sport] && SPORTS[APP.sport].props) { try { refreshAllSimsNow(); } catch {} }
   const rows = [];
   const modelIndex = new Map();
   const loose = new Map(), addLoose = (k, r) => loose.set(k, loose.has(k) && loose.get(k)?.playerId !== r.playerId ? null : r);
@@ -11923,7 +11942,7 @@ function fsResolver(entries) {   // entries: [{name, value}] → name → value 
   return name => { for (const k of fsNameKeys(name)) { const hit = idx.get(k); if (hit && new Set(hit).size === 1) return hit[0]; if (hit && k.startsWith('x|')) return hit[0]; } return undefined; };
 }
 function computeFirst() {
-  if (FS_MKT[APP.sport]) { try { refreshAllSims(); } catch {} }
+  if (FS_MKT[APP.sport]) { try { refreshAllSimsNow(); } catch {} }
   const model = [...fsModelIndex().values()], rows = [];
   const teamOf = {};
   for (const sp of Object.keys(FS_MKT)) teamOf[sp] = fsResolver([...REG.players.values()].filter(r => r.sport === sp).map(r => ({ name: r.playerName, value: r.teamAbbr })));
@@ -12144,8 +12163,8 @@ async function openAnalyzer(loadLines = false) {
   PA.busy = true; PA.msg = `Loading ${SP} games, rosters and game logs…`; renderAnalyzer();
   try {
     if (APP.sport !== SP) { APP.sport = SP; APP.eventId = null; APP.simCache.clear(); renderChrome(); await syncSport(false, true); }
-    await preloadSlate(); refreshAllSims();
-    if (loadLines) { PA.msg = 'Loading sportsbook lines…'; renderAnalyzer(); await autoFillLines(SP, false); refreshAllSims(); }
+    await preloadSlate(); refreshAllSimsNow();
+    if (loadLines) { PA.msg = 'Loading sportsbook lines…'; renderAnalyzer(); await autoFillLines(SP, false); refreshAllSimsNow(); }
     PA.msg = '';
   } catch (e) { PA.msg = e.message; }
   PA.busy = false; PA.loaded = true; renderAnalyzer();
@@ -12960,7 +12979,7 @@ async function openTesting() {
   TS.busy = true; TS.msg = `Loading ${sp} games and rosters…`; renderTesting();
   try {
     if (APP.sport !== sp) { APP.sport = sp; APP.eventId = null; APP.simCache.clear(); renderChrome(); await syncSport(false, true); }
-    await preloadSlate(); refreshAllSims(); renderTesting();
+    await preloadSlate(); refreshAllSimsNow(); renderTesting();
     TS.ready ||= {}; TS.err ||= {}; TS.prog ||= {};
     if (!TS.ready[sp]) { delete TS.err[sp];
       const tick = setInterval(() => { TS.msg = AN.msg || 'Loading this season\'s box scores…'; $('tsStatus').innerHTML = `<span class="muted">${esc(TS.msg)}</span>`; }, 700);
@@ -12981,7 +13000,7 @@ function tsWire() {
   $('tsSearch').addEventListener('keydown', e => { if (e.key === 'Escape') { e.target.value = APP.q = ''; $('gameSearch').value = ''; renderTesting(); renderTicker(); } });
   $('tsGames').addEventListener('click', e => { const b = e.target.closest('[data-tsgame]'); if (!b) return; S.game = b.dataset.tsgame; S.pid = ''; TS.page = 0; rer(); });
   $('tsPlayer').addEventListener('change', e => { S.pid = e.target.value; TS.page = 0; rer(); });
-  $('tsLoadBtn').addEventListener('click', async () => { if (!hasOdds()) { TS.msg = 'Add your Odds API key (Prop outliers) first.'; renderTesting(); return; } TS.msg = 'Loading sportsbook lines…'; TS.busy = true; renderTesting(); try { await autoFillLines(tsSp(), false); refreshAllSims(); TS.msg = ''; } catch (e) { TS.msg = e.message; } TS.busy = false; renderTesting(); });
+  $('tsLoadBtn').addEventListener('click', async () => { if (!hasOdds()) { TS.msg = 'Add your Odds API key (Prop outliers) first.'; renderTesting(); return; } TS.msg = 'Loading sportsbook lines…'; TS.busy = true; renderTesting(); try { await autoFillLines(tsSp(), false); refreshAllSimsNow(); TS.msg = ''; } catch (e) { TS.msg = e.message; } TS.busy = false; renderTesting(); });
   $('tsBody').addEventListener('click', e => {
     const lr = e.target.closest('[data-tsladder]'); if (lr) { S.line = +lr.dataset.tsladder; rer(); return; }
     const t = e.target.closest('button'); if (!t) return; const d = t.dataset, f = S.f;
@@ -16569,7 +16588,7 @@ function msWire() {
     const m = e.target.closest('[data-msmk]'); if (m) { MS.mk = m.dataset.msmk; msRender(); return; }
     const n = e.target.closest('[data-msnmk]'); if (n) { MS.nmk = n.dataset.msnmk; msRender(); return; }
     const s = e.target.closest('[data-mssort]'); if (s) { const k = s.dataset.mssort; if (MS.sort === k) MS.dir *= -1; else { MS.sort = k; MS.dir = k === 'name' || k === 'game' ? 1 : -1; } msRender(); return; }
-    if (e.target.closest('[data-mslines]')) { if (!hasOdds()) { e.target.textContent = 'Add your Odds API key first'; return; } e.target.disabled = true; e.target.textContent = 'Loading lines…'; try { await autoFillLines(APP.sport, false); refreshAllSims(); } catch {} msRender(); }
+    if (e.target.closest('[data-mslines]')) { if (!hasOdds()) { e.target.textContent = 'Add your Odds API key first'; return; } e.target.disabled = true; e.target.textContent = 'Loading lines…'; try { await autoFillLines(APP.sport, false); refreshAllSimsNow(); } catch {} msRender(); }
   });
   document.querySelector('[data-drop="sheet"]').addEventListener('toggle', () => msRender());
 }
