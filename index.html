@@ -7829,8 +7829,22 @@ function pfThin(r) {
   if (!(u >= PF_WARN_U)) return null;
   return `the model has him UNDER ${Math.round(u * 100)}%${r.thin ? ` and ${r.thin}` : ''}: a call that strong usually means it's missing something (minutes, injury, a log that didn't load)`;
 }
+// a search for a player or team simulates his upcoming games that aren't simulated yet (at most 3 per search)
+function pfSearchSims(q) {
+  const n = normName(q); if (n.length < 3) return;
+  let left = 3;
+  for (const ev of eventsForSport()) {
+    if (!left) break;
+    if (ev.state !== 'pre' || APP.simCache.has(`${ev.sport}:${ev.eventId}`)) continue;
+    const teamHit = [ev.awayAbbr, ev.homeAbbr, ev.awayName, ev.homeName].some(x => x && normName(x).includes(n));
+    const ids = new Set([String(ev.awayTeamId), String(ev.homeTeamId)]);
+    const playerHit = !teamHit && [...REG.players.values()].some(p => p.sport === ev.sport && ids.has(String(p.teamId)) && normName(p.playerName).includes(n));
+    if (teamHit || playerHit) { simFor(ev); left--; }
+  }
+}
 function propFinderRows(future = true) {
   const rows = [], searching = future && !!$('pfSearch')?.value.trim();
+  if (searching) try { pfSearchSims($('pfSearch').value); } catch {}
   // Stl + Blk only once the books have posted its main (base) line — no model-only Stl + Blk rows
   for (const sim of APP.simCache.values()) if (sim.ev.sport === APP.sport && sim.gate.players && (searching || pfDayOK(sim.ev))) {
     const add = sim.players.filter(r => (!r.binary || r.market === 'anytime_td') && !PF_HIDE.has(r.market)); rows.push(...add);
@@ -8602,8 +8616,20 @@ async function preloadSlate(force = false) {
 }
 
 // Simulate every game whose rosters are in, so the prop finder covers the whole slate.
+// ⚡ Only today's games are simulated up front (owner, Dec 13 2026, after timing the live site: an NBA slate refresh ran 32 games,
+// 26 of them Monday–Wednesday, ~5 s of frozen page per refresh on a desktop). Daily sports: today's ET games (+ the open game);
+// NFL/CFB keep the whole week. Later games are simulated when something asks for them: opening the game, a Prop Finder search
+// that names a player or team in it, Trap Radar (next 36 h), Player Lab (simFor). Model numbers are unchanged.
+const simUpFront = ev => PF_WEEKLY.has(ev.sport) || ev.eventId === APP.eventId || scDay(ev.start) === scDay(Date.now());
+function simFor(ev) {
+  if (!ev) return null;
+  const k = `${ev.sport}:${ev.eventId}`; let s = APP.simCache.get(k);
+  if (!s && ev.sport === APP.sport) { s = simulate(ev, paramsFor(ev, 10000)); APP.simCache.set(k, s); }
+  return s || null;
+}
 function refreshAllSims() {
   for (const ev of eventsForSport()) {
+    if (!simUpFront(ev)) continue;
     if (ev.eventId === APP.eventId && APP.simCache.has(`${ev.sport}:${ev.eventId}`)) continue;
     APP.simCache.set(`${ev.sport}:${ev.eventId}`, simulate(ev, paramsFor(ev, 10000)));
   }
@@ -12329,7 +12355,7 @@ function anCompute(r) {
   const h2hG = [...(REG.logs[`${sp}:${P.playerId}`]?.games || []), ...(AN.h2h[`${sp}:${P.playerId}`] || [])].filter(g => g.oppId === oppId).map(g => ({ g, l: C.log(g) })).filter(x => C.played(x.l))
     .sort((a, b) => String(b.g.date).localeCompare(String(a.g.date))).slice(0, 5).map(x => ({ date: x.g.date, home: x.g.home, v: val(x.l), vol: V.f(x.l) }));
   // environment: pace proxy (points in the opponent's games vs league) × (NBA) his projected minutes vs his average
-  const sim = APP.simCache.get(`${sp}:${ev.eventId}`), mrow = sim ? [...(sim.players || [])].find(p => String(p.playerId) === P.playerId && p.mx) : null;
+  const sim = APP.simCache.get(`${sp}:${ev.eventId}`) || (sp === APP.sport ? simFor(ev) : null), mrow = sim ? [...(sim.players || [])].find(p => String(p.playerId) === P.playerId && p.mx) : null;
   const paceR = og.length >= 3 && lgAvg('total') ? anAvg(og.map(g => g.total)) / lgAvg('total') : null;
   const minR = mrow?.mx?.min && mrow.mx.minSeason ? mrow.mx.min / mrow.mx.minSeason : null;
   const envR = paceR === null && minR === null ? null : Math.pow(paceR ?? 1, C.alpha(mm)) * (minR ?? 1);
@@ -12661,7 +12687,7 @@ function tsCtx() {
   const S = tsF(), sp = tsSp(), evs = [...REG.events.values()].filter(e => e.sport === sp && e.state === 'pre' && gameMatches(e)).sort((a, b) => new Date(a.start) - new Date(b.start));
   const ev = evs.find(e => e.eventId === S.game) || evs[0]; if (!ev) return { evs };
   const players = [...REG.players.values()].filter(p => p.sport === sp && (String(p.teamId) === String(ev.homeTeamId) || String(p.teamId) === String(ev.awayTeamId)) && (sp !== 'NFL' || ['QB', 'RB', 'WR', 'TE'].includes(p.group)));
-  const sim = APP.simCache.get(`${sp}:${ev.eventId}`), m = tsMk(S.mk);
+  const sim = APP.simCache.get(`${sp}:${ev.eventId}`) || (sp === APP.sport ? simFor(ev) : null), m = tsMk(S.mk);
   const fallbackMkt = sp === 'NFL' ? ({ tgt: 'rec', pry: 'pass_yds' }[m[0]] || 'rec_yds') : 'nba_pts';
   const rowOf = pid => sim?.players?.find(r => String(r.playerId) === String(pid) && r.market === (m[3] || fallbackMkt));
   players.sort((a, b) => (rowOf(b.playerId)?.mean ?? -1) - (rowOf(a.playerId)?.mean ?? -1) || a.playerName.localeCompare(b.playerName));
