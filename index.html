@@ -11133,7 +11133,10 @@ function renderUE() {
   let rows = evs.filter(lgOk).filter(e => e.status !== 'FINAL' || Date.now() - Date.parse(e.g.start) < 5 * 3600e3);
   if (st.show === 'take') rows = rows.filter(e => e.status === 'TAKE');
   if (st.hideTraps) rows = rows.filter(e => e.status !== 'TRAP');
-  rows.sort((a, b) => order[a.status] - order[b.status] || (b.p ?? 0) - (a.p ?? 0) || Date.parse(a.g.start) - Date.parse(b.g.start));
+  // live games pinned on top (owner, Dec 13 2026: "pin the games that are currently in play to the top of the live slate"),
+  // then upcoming, then finals; inside each group the old order (TAKE NOW → WATCH → … , highest under % first, earliest start)
+  const grp = e => e.g.state === 'in' ? 0 : e.g.state === 'pre' ? 1 : 2, ordOf = e => order[e.status] ?? 3;
+  rows.sort((a, b) => grp(a) - grp(b) || ordOf(a) - ordOf(b) || (b.p ?? 0) - (a.p ?? 0) || Date.parse(a.g.start) - Date.parse(b.g.start));
   const takes = evs.filter(lgOk).filter(e => e.status === 'TAKE');
   const live = evs.filter(e => e.g.state === 'in').length;
   const recHtml = ueRecordHtml(st.log, 'today');
