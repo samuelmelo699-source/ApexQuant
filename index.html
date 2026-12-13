@@ -1878,7 +1878,8 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
       <div id="pfStackBar" class="pf-strongbar hidden"><span>Players the model has over on several stats tonight: the more of their lines it likes, the higher they rank.</span>
         <label>Model at least <select id="stMinP"><option value="58">58%</option><option value="60">60%</option><option value="65">65%</option></select> on the over</label>
         <label>on at least <select id="stMinN"><option value="3">3 stats</option><option value="4">4 stats</option><option value="5">5 stats</option></select></label></div>
-      <div id="pfPiecesBar" class="pf-strongbar hidden"><span>Heavy favorites the model projects well past the line: steady legs for bankroll-builder parlays (main and alternate lines, best book).</span>
+      <div id="pfPiecesBar" class="pf-strongbar hidden"><span>Heavy favorites the model projects well past the line: steady legs for bankroll-builder parlays (main and alternate lines; pick one book to build a slip you can place there).</span>
+        <label>Book <select id="ppBook"></select></label>
         <label>Odds <select id="ppLo"><option value="-600">−600</option><option value="-500">−500</option><option value="-400">−400</option><option value="-350">−350</option><option value="-300">−300</option></select> to <select id="ppHi"><option value="-250">−250</option><option value="-200">−200</option><option value="-175">−175</option><option value="-150">−150</option></select></label>
         <label>Projection past the line <select id="ppMinCush"><option value="10">10%+</option><option value="15">15%+</option><option value="20">20%+</option><option value="30">30%+</option><option value="50">50%+</option></select></label>
         <label>L10 at least <select id="ppMinHit"><option value="0">any</option><option value="60">6/10</option><option value="70">7/10</option><option value="80">8/10</option><option value="90">9/10</option></select></label>
@@ -8133,7 +8134,7 @@ function pbAddLeg(leg, btn) {
   if (!my.some(x => `${x.sport}|${x.mm}|${normName(x.name)}|${x.ou}|${x.line}` === k)) my.push(leg);
   save(); if (btn) { btn.textContent = '✓ In parlay + 💵'; btn.classList.add('on'); }
   // the same leg goes to the 💵 Bankroll Coach (owner, Nov 2026), with today's price and the careful win %
-  const z = pbResolve(leg, 'best');
+  const z = pbResolve(leg, leg.bk || 'best');   // a leg picked for one book (Parlay Pieces' book filter) keeps that book's price
   coachAdd([{ d: z ? pbLegName(z) : `${leg.name} ${leg.ou === 'y' ? '' : `${leg.ou === 'o' ? 'Over' : 'Under'} ${leg.line} `}${leg.label || ''}`.trim(), o: z?.price ?? leg.price ?? null, p: z ? coachCareful(z.p, z.cons) : null }]);
 }
 // a saved leg → today's model row + the chosen book's price at that exact line (alt lines too), else the price it was added at
@@ -8369,19 +8370,24 @@ const PP = { list: [] };
 // owner, Dec 4 2026: after the honest re-map almost no −400…−200 leg reached "model 70%+ and above the price", so the tab
 // was empty. Pieces are now picked by how far the projection clears the line (`minCush`, default 15%) and the L10, with the
 // model % shown but only required to lean the same way (≥ 50%); sorted by cushion by default.
-const ppOpts = () => { const o = STORE.pf.pp = { lo: -400, hi: -200, minCush: 15, minHit: 0, sort: 'cush', ...(STORE.pf.pp || {}) };
+const ppOpts = () => { const o = STORE.pf.pp = { lo: -400, hi: -200, minCush: 15, minHit: 0, sort: 'cush', book: 'best', ...(STORE.pf.pp || {}) };
   if (!o.v2) { o.v2 = 1; o.sort = 'cush'; o.minCush ??= 15; delete o.minP; } return o; };
 function ppHit(r, line, ou) {
   try { const lg = logAll(APP.sport, r.playerId, r.market); if (!lg?.length || line == null) return null;
     const xs = lg.slice(0, 10).map(g => g.v).filter(v => v !== line), h = xs.filter(v => ou === 'o' ? v > line : v < line).length;
     return xs.length ? { hits: h, n: xs.length, rate: h / xs.length } : null; } catch { return null; }
 }
+// 📚 book filter (owner, Dec 13 2026: bankroll builders per book): a book's own main + alt lines only; Prop Finder's saved
+// lines (fallback when the raw board isn't in the browser) count only when that book had the best price
+const ppBookName = k => (PB_BOOKS.find(b => b[0] === k)?.[1] || k);
+const ppBookIs = (name, k) => { const n = String(name || '').toLowerCase().replace(/[^a-z]/g, ''); return n === k.replace(/[^a-z]/g, '') || n === ppBookName(k).toLowerCase().replace(/[^a-z]/g, ''); };
 function ppPieces(ids) {
-  const o = ppOpts(), now = Date.now(), best = new Map();
+  const o = ppOpts(), now = Date.now(), best = new Map(), bk = o.book || 'best';
   for (const sim of APP.simCache.values()) {
     if (sim.ev?.sport !== APP.sport || !(new Date(sim.ev.start).getTime() > now) || !pfDayOK(sim.ev)) continue;
-    let L; try { L = pbLegs(sim, 'best', true); } catch { continue; }
+    let L; try { L = pbLegs(sim, bk, true); } catch { continue; }
     for (const l of L.legs) {
+      if (bk !== 'best' && !ppBookIs(l.book, bk)) continue;
       if (l.ou === 'y' || l.line == null || !ids.has(l.r.id) || !(l.price >= o.lo && l.price <= o.hi)) continue;
       const imp = 1 / pbDec(l.price), cons = l.cons ?? l.fair ?? imp * 0.955;
       const cush = l.line > 0 ? (l.ou === 'o' ? l.r.mean - l.line : l.line - l.r.mean) / l.line : 0;
@@ -8396,15 +8402,18 @@ function ppPieces(ids) {
   return [...best.values()].sort((a, b) => key(b) - key(a));
 }
 function ppHtml(ids) {
-  const o = ppOpts(); for (const [id, v] of [['ppLo', o.lo], ['ppHi', o.hi], ['ppMinCush', o.minCush], ['ppMinHit', o.minHit], ['ppSort', o.sort]]) if ($(id)) $(id).value = String(v);
+  const o = ppOpts();
+  if ($('ppBook') && !$('ppBook').options.length) $('ppBook').innerHTML = [PB_BOOKS.find(b => b[0] === 'best'), ...PB_BOOKS.filter(b => b[0] !== 'best')].map(([k, l]) => `<option value="${k}">${esc(k === 'best' ? 'Best price (any book)' : l)}</option>`).join('');
+  for (const [id, v] of [['ppBook', o.book || 'best'], ['ppLo', o.lo], ['ppHi', o.hi], ['ppMinCush', o.minCush], ['ppMinHit', o.minHit], ['ppSort', o.sort]]) if ($(id)) $(id).value = String(v);
   const list = PP.list = ppPieces(ids).slice(0, 60);
-  if (!list.length) return `<div class="pf-empty">No pieces between ${fmtOdds(o.hi)} and ${fmtOdds(o.lo)} with a projection ${o.minCush}%+ past the line right now. Load book lines (alternate lines give the most pieces), widen the odds or lower the cushion.</div>`;
+  const atBk = o.book && o.book !== 'best' ? ` at ${esc(ppBookName(o.book))}` : '';
+  if (!list.length) return `<div class="pf-empty">No pieces${atBk} between ${fmtOdds(o.hi)} and ${fmtOdds(o.lo)} with a projection ${o.minCush}%+ past the line right now. Load book lines (alternate lines give the most pieces), widen the odds or lower the cushion${atBk ? ', or pick another book' : ''}.</div>`;
   // a ready-made stack: the top pieces from different games, chances multiplied (different games ≈ independent)
   const stack = n => { const pick = [], gs = new Set(); for (const x of list) { if (gs.has(x.game)) continue; pick.push(x); gs.add(x.game); if (pick.length === n) break; }
     if (pick.length < n) return ''; const dec = pick.reduce((a, x) => a * pbDec(x.price), 1), pm = pick.reduce((a, x) => a * x.p, 1), pc = pick.reduce((a, x) => a * x.careful, 1);
     return `<span><b>${n} legs</b> ${fmtOdds(toAmerican(1 / dec))} · model ${pct(pm)} · careful ${pct(pc)} · break-even ${pct(1 / dec)}</span>`; };
   const tag = x => x.cush ? `<span class="pf-rank">${x.cush > 0 ? '+' : ''}${Math.round(x.cush * 100)}% cushion</span>` : '';
-  return `<div class="pf-game"><div class="pf-gh"><b>${list.length} parlay pieces</b><span>top picks from different games: ${[2, 3, 4].map(stack).filter(Boolean).join(' · ') || '—'}</span></div>
+  return `<div class="pf-game"><div class="pf-gh"><b>${list.length} parlay pieces${atBk}</b><span>top picks from different games: ${[2, 3, 4].map(stack).filter(Boolean).join(' · ') || '—'}</span></div>
     ${list.map((x, i) => { const r = x.r, side = x.ou === 'o' ? 'Over' : 'Under';
       return `<div class="pp-r"><div class="pp-who"><b>${esc(r.name)}</b> ${tag(x)}<div class="xs muted">${esc(r.team)} · ${esc(x.game)}${x.alt ? ' · alt line' : ''}</div></div>
         <div class="pp-pick"><b>${side} ${x.line} ${esc(r.label)}</b><div class="xs muted">proj <b class="mono">${r.mean.toFixed(1)}</b>${x.hit ? ` · L10 <b class="${x.hit.rate >= 0.8 ? 'green' : x.hit.rate >= 0.6 ? '' : 'amber'}">${x.hit.hits}/${x.hit.n}</b>` : ''}</div></div>
@@ -18287,7 +18296,7 @@ function bind() {
   $('pfBody').addEventListener('click', e => {
     // ＋ Parlay: the model's side at the book line (or the anytime-TD "yes") goes to My slip in the Parlay Builder
     const pa = e.target.closest('[data-ppadd]');
-    if (pa) { const x = PP.list[+pa.dataset.ppadd]; if (!x) return; pbAddLeg({ sport: APP.sport, mm: x.r.market, name: x.r.name, label: x.r.label, ou: x.ou, line: x.line, price: x.price, book: x.book }, pa); return; }
+    if (pa) { const x = PP.list[+pa.dataset.ppadd]; if (!x) return; pbAddLeg({ sport: APP.sport, mm: x.r.market, name: x.r.name, label: x.r.label, ou: x.ou, line: x.line, price: x.price, book: x.book, bk: ppOpts().book && ppOpts().book !== 'best' ? ppOpts().book : undefined }, pa); return; }
     const lb = e.target.closest('[data-pflab]');
     if (lb) { const r = propFinderRows().find(x => x.id === lb.dataset.pflab); if (r) pfOpenLab(r); return; }
     const ad = e.target.closest('[data-pfadd]');
@@ -18332,8 +18341,8 @@ function bind() {
     if (PF_MERGED[b.dataset.pfsub]) { document.querySelector(`#viewNav [data-view="${PF_MERGED[b.dataset.pfsub]}"]`).click(); return; }
     STORE.pf = { ...(STORE.pf || {}), sub: b.dataset.pfsub }; save(); pfSubPaint(); if (b.dataset.pfsub === 'dvp') openDvp(); else renderPropFinder(); });
   $('pbWrap').addEventListener('click', pbClick); $('pbWrap').addEventListener('change', pbChange);
-  for (const [id, k] of [['ppLo', 'lo'], ['ppHi', 'hi'], ['ppMinCush', 'minCush'], ['ppMinHit', 'minHit'], ['ppSort', 'sort']])
-    $(id).addEventListener('change', e => { ppOpts()[k] = k === 'sort' ? e.target.value : +e.target.value; save(); renderPropFinder(); });
+  for (const [id, k] of [['ppBook', 'book'], ['ppLo', 'lo'], ['ppHi', 'hi'], ['ppMinCush', 'minCush'], ['ppMinHit', 'minHit'], ['ppSort', 'sort']])
+    $(id).addEventListener('change', e => { ppOpts()[k] = k === 'sort' || k === 'book' ? e.target.value : +e.target.value; save(); renderPropFinder(); });
   $('pfSort').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), sort: e.target.value }; save(); renderPropFinder(); });
   $('pfSide').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), side: e.target.value }; save(); renderPropFinder(); });
   const pfSet = (k, v) => { STORE.pf = { ...(STORE.pf || {}), [k]: v }; save(); renderPropFinder(); };
