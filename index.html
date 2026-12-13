@@ -2616,7 +2616,11 @@ const REG = {
 const teamKey = (sport, teamId) => `${sport}:${teamId}`;
 const playerKey = (sport, teamId, playerId) => `${sport}:${teamId}:${playerId}`;
 
-const APP = { sport: 'NFL', view: 'sim', tab: 'summary', eventId: null, simCache: new Map(), loading: false };
+// A cleared slate (new box scores, starters, injuries, lineup edits…) is rebuilt on its own when a page that lists the slate is
+// open (owner, Dec 13 2026: the live check showed Prop Finder sitting on the saved numbers for 30 s+ after a clear that nothing
+// followed up). The rebuild is the debounced one, so a burst of clears still means one rebuild.
+class SimCache extends Map { clear() { super.clear(); try { if (['props', 'first', 'outliers'].includes(APP.view)) refreshAllSims(); } catch {} } }
+const APP = { sport: 'NFL', view: 'sim', tab: 'summary', eventId: null, simCache: new SimCache(), loading: false };
 
 /* =====================================================================
    HELPERS
