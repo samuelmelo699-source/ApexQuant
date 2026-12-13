@@ -10563,13 +10563,76 @@ function ueEval(g) {
 }
 
 // the 2-sentence breakdown on a signal card
+// 🕒 Tempo on TAKE NOW notes (owner, Dec 13 2026: "put what pace each team is scoring on and how many seconds each possession is
+// taking"). ESPN's scoreboard has no possession counts, so possessions are ESTIMATED from points ÷ the league's usual points per
+// possession (UE_PPP, both teams together); seconds per possession = elapsed seconds ÷ those possessions. "Expected" uses the
+// pre-game total the same way. Display + log only, never a model input.
+const UE_PPP = { NBA: 1.14, NCAA: 1.03, WNCAA: 0.93, FIBA: 1.1 };
+function ueTempo(e) {
+  const C = UE_CFG[e.g.lg], ppp = UE_PPP[e.g.lg] || 1.05;
+  if (!(e.el >= 1) || !(e.pts > 0)) return null;
+  const poss = e.pts / ppp, spp = e.el * 60 / poss, ppm = poss / e.el;
+  const expSpp = e.pre ? C.min * 60 / (e.pre / ppp) : null;
+  return { ap: (e.g.as || 0) / e.el, hp: (e.g.hs || 0) / e.el, spp, ppm, expSpp };
+}
+// Per-team time on the ball (owner, same day: "how many secs each team is having the ball every possession, so we know if a team
+// is trying to score fast or slow the pace down"): ESPN's game summary has every play with its clock (free, no key). uePbp pulls it
+// every UE_PBP_MS for live games that are TAKE NOW / WATCH or open in the drawer; ueTeamTempo walks the plays: a shot, free throw
+// or turnover belongs to the team that has the ball (the time before it is theirs), a rebound or steal hands the ball to that team,
+// a made basket / last made free throw / turnover hands it to the other team; a new possession = the ball changing hands
+// (offensive rebounds don't start one). Fouls, timeouts and subs count for whoever has the ball.
+const UE_PBP_MS = 45e3, UE_PERLEN = { NBA: 12, NCAA: 20, WNCAA: 10 };
+function ueTeamTempo(d, g) {
+  const comp = d?.header?.competitions?.[0], cs = comp?.competitors || [];
+  const hid = String(cs.find(c => c.homeAway === 'home')?.id ?? ''), aid = String(cs.find(c => c.homeAway === 'away')?.id ?? '');
+  const plays = d?.plays || []; if (!plays.length || !hid || !aid) return null;
+  const PL = UE_PERLEN[g.lg] || 12, reg = g.lg === 'NCAA' ? 2 : 4;
+  const pStart = n => (n <= reg ? (n - 1) * PL : reg * PL + (n - reg - 1) * 5) * 60, pLen = n => (n <= reg ? PL : 5) * 60;
+  const secOf = (n, disp) => { const m = String(disp || '').match(/^(\d+):(\d+(?:\.\d+)?)$/) || String(disp || '').match(/^()(\d+(?:\.\d+)?)$/); const left = m ? (+m[1] || 0) * 60 + +m[2] : 0; return pStart(n) + pLen(n) - left; };
+  const sec = { a: 0, h: 0 }, poss = { a: 0, h: 0 }, other = x => x === 'a' ? 'h' : 'a';
+  let owner = null, per = 0, lastT = 0;
+  const own = x => { if (x && x !== owner) { poss[x]++; owner = x; } };
+  for (const p of plays) {
+    const n = p.period?.number || 1;
+    if (n !== per) { per = n; lastT = pStart(n); owner = null; }
+    const t = secOf(n, p.clock?.displayValue), dt = Math.max(0, Math.min(60, t - lastT)); lastT = Math.max(lastT, t);
+    const tid = String(p.team?.id ?? ''), side = tid === hid ? 'h' : tid === aid ? 'a' : null;
+    const ty = p.type?.text || '', all = `${ty} ${p.text || ''}`, ft = /free throw/i.test(all);
+    const tov = /turnover|traveling|bad pass|lost ball|offensive foul|charge|shot clock|3.second|double dribble|backcourt/i.test(all) && !p.shootingPlay;
+    const off = side && (p.shootingPlay || ft || tov);
+    const who = off ? side : owner; if (who) sec[who] += dt;
+    if (off) own(side);
+    if (side && /rebound|steal/i.test(ty)) own(side);
+    if (off) {
+      const madeFg = p.scoringPlay && p.shootingPlay && !ft, lastFt = ft && p.scoringPlay && /(\d)\s*of\s*\1/i.test(all);
+      if (madeFg || tov || lastFt) own(other(side));
+    }
+  }
+  const T = x => poss[x] >= 3 ? { s: sec[x] / poss[x], n: poss[x] } : null;
+  return { a: T('a'), h: T('h'), at: Date.now() };
+}
+async function uePbp() {
+  const due = UE.games.filter(g => g.state === 'in' && !g.sim && UE_PERLEN[g.lg] && (['TAKE', 'WATCH'].includes(UE.prev[g.id]) || UE.open === g.id)
+    && Date.now() - ((UE.pbpAt ||= {})[g.id] || 0) > UE_PBP_MS);
+  await Promise.all(due.slice(0, 6).map(async g => { UE.pbpAt[g.id] = Date.now();
+    const eid = g.id.split(':')[1], url = g.lg === 'WNCAA' ? `${ESPN}basketball/womens-college-basketball/summary?event=${eid}` : urlFor(g.lg === 'NBA' ? 'NBA' : 'CBB', `summary?event=${eid}`);
+    try { const t = ueTeamTempo(await fetchJson(url, 12000, 0), g); if (t) (UE.tempo ||= {})[g.id] = t; } catch {} }));
+}
+function ueTempoTxt(e) {
+  const T = ueTempo(e); if (!T) return '';
+  const P = UE.tempo?.[e.g.id], ref = T.expSpp || T.spp;
+  const feel = x => x.s < ref - 2 ? 'pushing the pace' : x.s > ref + 2 ? 'slowing it down' : 'normal pace';
+  if (P && P.a && P.h) return `Scoring pace: ${e.g.a} ${T.ap.toFixed(2)} pts/min, ${e.g.h} ${T.hp.toFixed(2)} pts/min. Time on the ball per possession: ${e.g.a} ${P.a.s.toFixed(1)} s (${P.a.n} poss, ${feel(P.a)}), ${e.g.h} ${P.h.s.toFixed(1)} s (${P.h.n} poss, ${feel(P.h)})${T.expSpp ? `; about ${T.expSpp.toFixed(1)} s is normal for this game's pre-game total` : ''}.`;
+  return `Scoring pace: ${e.g.a} ${T.ap.toFixed(2)} pts/min, ${e.g.h} ${T.hp.toFixed(2)} pts/min. About ${T.spp.toFixed(1)} seconds per possession (${T.ppm.toFixed(1)} possessions a minute)${T.expSpp ? ` vs ${T.expSpp.toFixed(1)} s expected from the pre-game total` : ''}; possessions estimated from points.`;
+}
 function ueWhy(e) {
   const C = UE_CFG[e.g.lg];
   const s1 = `Pace is ${e.pace.toFixed(2)} pts/min (${(e.pace * C.min).toFixed(0)} over a full game)${e.pre ? ` vs ${e.prePace.toFixed(2)} pre-game; the live total sits ${signed(e.delta)} over the ${e.pre} opener` : ''}, and the model lands at ${e.proj.toFixed(1)} with ${e.rem.toFixed(1)} min left.`;
   const s2 = e.bleed ? `A ${e.margin}-point margin should bleed about ${Math.round(e.bleed * 100)}% off the pace the rest of the way, and the whistle risk is low because the trailing team is too far back to foul.`
     : e.margin <= C.dead + 4 ? `The margin (${e.margin}) is close enough that late fouling is a live risk, so the cushion matters.`
     : `At a ${e.margin}-point margin late fouling is unlikely, and the line has ${signed(e.cushion)} points of cushion over the projection.`;
-  return `${s1} ${s2}`;
+  const s3 = ueTempoTxt(e);
+  return `${s1} ${s2}${s3 ? ' ' + s3 : ''}`;
 }
 
 // ---- data: ESPN (NBA + NCAAB) and API-Sports (EuroLeague)
@@ -10793,7 +10856,7 @@ async function ueRefresh(force = false) {
       const [nba, cbb, wcbb, eu] = await Promise.allSettled([board('NBA', 'NBA'), board('CBB', 'NCAA'), board('WCBB', 'WNCAA'), UE_EURO ? ueEuro(force) : Promise.resolve([])]);
       UE.games = [...(eu.value || []), ...(nba.value || []), ...(cbb.value || []), ...(wcbb.value || [])];
       UE.err = [nba, cbb, wcbb].filter(r => r.status === 'rejected').map(r => r.reason?.message).join(' · ');
-      await ueEspnPre(); await ueOdds(); await uePreShare().catch(() => {}); if (UE_EURO) ueEuroPre().then(() => APP.view === 'ue' && renderUE()).catch(() => {});
+      await ueEspnPre(); uePbp().catch(() => {}); await ueOdds(); await uePreShare().catch(() => {}); if (UE_EURO) ueEuroPre().then(() => APP.view === 'ue' && renderUE()).catch(() => {});
       // owner, Dec 4 2026: "remove the games that are not live on any books" — a live game no book in the feed has a live
       // total for can't be bet, so it's hidden, in every league, once that league's live pull has just come back fine
       // (a failed or skipped pull hides nothing). A line typed by hand keeps it.
@@ -10818,7 +10881,9 @@ function ueAfterData(quiet = false) {
       if (st.mode !== 'sim' && !st.log.some(x => x.id === e.g.id)) {   // first TAKE NOW per game only, so the record isn't padded
         st.log.push({ id: e.g.id, lg: e.g.lg, m: `${e.g.a} @ ${e.g.h}`, line: e.live, price: e.price, p: +e.p.toFixed(3), trig: e.trig.map(x => x.k).join('+'), at: now, score: e.pts, el: +e.el.toFixed(1), y: null,
           // for the next review (owner, Dec 11 2026): lead size, which side leads, both conferences (ESPN ids)
-          mg: e.margin, ld: (e.g.hs || 0) > (e.g.as || 0) ? 'h' : (e.g.hs || 0) < (e.g.as || 0) ? 'a' : '', hc: e.g.hc ?? null, ac: e.g.ac ?? null });
+          mg: e.margin, ld: (e.g.hs || 0) > (e.g.as || 0) ? 'h' : (e.g.hs || 0) < (e.g.as || 0) ? 'a' : '', hc: e.g.hc ?? null, ac: e.g.ac ?? null,
+          ...(T => T ? { ap: +T.ap.toFixed(2), hp: +T.hp.toFixed(2), sp: +T.spp.toFixed(1), xs: T.expSpp ? +T.expSpp.toFixed(1) : null } : {})(ueTempo(e)),
+          ...(P => P?.a && P?.h ? { as: +P.a.s.toFixed(1), hs2: +P.h.s.toFixed(1) } : {})(UE.tempo?.[e.g.id]) });
         if (st.log.length > 1000) st.log.splice(0, st.log.length - 1000);
         UE.dirty = true; uePush(e);
       }
@@ -11050,9 +11115,9 @@ document.addEventListener('toggle', e => { if (e.target.classList?.contains('uep
 // ⬇ every logged TAKE NOW (owner, Dec 11 2026: to review the record from a phone): one CSV row per play
 function ueCsv() {
   const L = (ueSt().log || []).slice().sort((a, b) => a.at - b.at);
-  const head = ['date_et', 'time_et', 'league', 'matchup', 'under_line', 'price', 'model_p', 'trigger', 'min_played', 'score_at_signal', 'final', 'result', 'margin_under', 'lead', 'leader', 'home_conf', 'away_conf'];
+  const head = ['date_et', 'time_et', 'league', 'matchup', 'under_line', 'price', 'model_p', 'trigger', 'min_played', 'score_at_signal', 'final', 'result', 'margin_under', 'lead', 'leader', 'home_conf', 'away_conf', 'away_pts_per_min', 'home_pts_per_min', 'sec_per_poss_est', 'sec_per_poss_expected', 'away_sec_per_poss', 'home_sec_per_poss'];
   const rows = L.map(x => { const d = new Date(x.at); return [d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), d.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }),
-    x.lg, x.m, x.line, x.price ?? '', x.p ?? '', x.trig || '', x.el ?? '', x.score ?? '', x.fin ?? '', x.push ? 'push' : x.y === 1 ? 'W' : x.y === 0 ? 'L' : 'pending', x.fin != null ? +(x.line - x.fin).toFixed(1) : '', x.mg ?? '', x.ld === 'h' ? 'home' : x.ld === 'a' ? 'road' : '', x.hc ?? '', x.ac ?? '']; });
+    x.lg, x.m, x.line, x.price ?? '', x.p ?? '', x.trig || '', x.el ?? '', x.score ?? '', x.fin ?? '', x.push ? 'push' : x.y === 1 ? 'W' : x.y === 0 ? 'L' : 'pending', x.fin != null ? +(x.line - x.fin).toFixed(1) : '', x.mg ?? '', x.ld === 'h' ? 'home' : x.ld === 'a' ? 'road' : '', x.hc ?? '', x.ac ?? '', x.ap ?? '', x.hp ?? '', x.sp ?? '', x.xs ?? '', x.as ?? '', x.hs2 ?? '']; });
   const csv = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n'), name = `underedge_plays_${scDay(new Date())}.csv`;
   const file = new File([csv], name, { type: 'text/csv' });
   if (navigator.canShare?.({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return; }
