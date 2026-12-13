@@ -941,6 +941,15 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   #view-ue .ue-bet span { color: var(--muted); font-weight: 600; font-size:var(--fs-4); }
   #view-ue .ue-p { font-size:var(--fs-d); font-weight: 800; line-height: 1; }
   #view-ue .ue-right { text-align: right; }
+  #view-ue .uet { display: grid; gap: 5px; }
+  #view-ue .uet-k { display: flex; justify-content: space-between; font-size: var(--fs-6); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  #view-ue .uet-r { display: grid; grid-template-columns: minmax(0, 7.5rem) 1fr 2.4rem 3.6rem; align-items: center; gap: 8px; font-size: var(--fs-5); }
+  #view-ue .uet-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #view-ue .uet-bar { position: relative; height: 6px; border-radius: 999px; background: rgba(255,255,255,.06); }
+  #view-ue .uet-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; }
+  #view-ue .uet-bar b { position: absolute; top: -3px; bottom: -3px; width: 2px; background: rgba(255,255,255,.55); }
+  #view-ue i.uet-fast { background: #f59e0b; } #view-ue i.uet-slow { background: #38bdf8; } #view-ue i.uet-ok { background: rgba(255,255,255,.35); }
+  #view-ue .uet-t { font-size: var(--fs-6); text-align: right; } #view-ue .uet-t.uet-fast { color: #fbbf24; } #view-ue .uet-t.uet-slow { color: #7dd3fc; } #view-ue .uet-t.uet-ok { color: var(--muted); }
   #view-ue .ue-why { margin: 0; font-size:var(--fs-5); color: var(--muted); line-height: 1.45; }
   #view-ue .ue-meta { display: flex; align-items: center; gap: 8px; font-size:var(--fs-5); color: var(--muted); font-weight: 600; }
   #view-ue .ue-meta > span:nth-child(2) { margin-left: auto; }
@@ -10683,6 +10692,23 @@ function ueTempoTxt(e) {
   if (P && P.a && P.h) return `Scoring pace: ${e.g.a} ${T.ap.toFixed(2)} pts/min, ${e.g.h} ${T.hp.toFixed(2)} pts/min. Time on the ball per possession: ${e.g.a} ${P.a.s.toFixed(1)} s (${P.a.n} poss, ${feel(P.a)}), ${e.g.h} ${P.h.s.toFixed(1)} s (${P.h.n} poss, ${feel(P.h)})${T.expSpp ? `; about ${T.expSpp.toFixed(1)} s is normal for this game's pre-game total` : ''}.`;
   return `Scoring pace: ${e.g.a} ${T.ap.toFixed(2)} pts/min, ${e.g.h} ${T.hp.toFixed(2)} pts/min. About ${T.spp.toFixed(1)} seconds per possession (${T.ppm.toFixed(1)} possessions a minute)${T.expSpp ? ` vs ${T.expSpp.toFixed(1)} s expected from the pre-game total` : ''}; possessions estimated from points.`;
 }
+// Hero card (owner, Dec 13 2026: the 3-sentence note read as a run-on with too much data): one short line + a tempo strip.
+// The drawer keeps the full ueWhy paragraph.
+function ueWhyShort(e) {
+  const C = UE_CFG[e.g.lg];
+  const a = e.pre ? `Live total ${signed(e.delta)} vs the ${e.pre} opener; model ${e.proj.toFixed(1)}.` : `Model ${e.proj.toFixed(1)}.`;
+  const b = e.bleed ? `Up ${e.margin}: pace should cool, no foul risk.` : e.margin <= C.dead + 4 ? `Close game (${e.margin}): late fouls possible.` : `Up ${e.margin}: late fouls unlikely.`;
+  return `${a} ${b}`;
+}
+function ueTempoHtml(e) {
+  const T = ueTempo(e); if (!T) return '';
+  const P = UE.tempo?.[e.g.id], ref = T.expSpp || T.spp;
+  const tag = s => s < ref - 2 ? ['fast', 'Fast'] : s > ref + 2 ? ['slow', 'Slow'] : ['ok', 'Normal'];
+  const row = (name, s) => { const [c, t] = tag(s), w = Math.max(8, Math.min(100, s / (ref * 1.6) * 100));
+    return `<div class="uet-r"><span class="uet-n">${esc(name)}</span><span class="uet-bar"><i class="uet-${c}" style="width:${w.toFixed(0)}%"></i>${T.expSpp ? `<b style="left:${Math.min(100, ref / (ref * 1.6) * 100).toFixed(0)}%"></b>` : ''}</span><span class="mono">${s.toFixed(0)}s</span><span class="uet-t uet-${c}">${t}</span></div>`; };
+  const rows = P?.a && P?.h ? row(e.g.a, P.a.s) + row(e.g.h, P.h.s) : row('Both teams', T.spp);
+  return `<div class="uet"><div class="uet-k"><span>Seconds per possession</span>${T.expSpp ? `<span>normal ≈ ${T.expSpp.toFixed(0)}s</span>` : ''}</div>${rows}</div>`;
+}
 function ueWhy(e) {
   const C = UE_CFG[e.g.lg];
   const s1 = `Pace is ${e.pace.toFixed(2)} pts/min (${(e.pace * C.min).toFixed(0)} over a full game)${e.pre ? ` vs ${e.prePace.toFixed(2)} pre-game; the live total sits ${signed(e.delta)} over the ${e.pre} opener` : ''}, and the model lands at ${e.proj.toFixed(1)} with ${e.rem.toFixed(1)} min left.`;
@@ -11094,7 +11120,7 @@ function ueCard(e, hero = false) {
       <div class="ue-hero-bet"><div><div class="ue-k">Bet</div><div class="ue-bet mono">UNDER ${e.live} <span>${ueAm(e.price)}</span></div></div>
         <div class="ue-right"><div class="ue-k">Model</div><div class="ue-p mono">${pTxt}</div></div></div>
       <div class="ue-chips">${chips}</div>
-      <p class="ue-why">${esc(ueWhy(e))}</p></button>`;
+      <p class="ue-why">${esc(ueWhyShort(e))}</p>${ueTempoHtml(e)}</button>`;
   const src = (L.live != null ? 'your line' : g.sim ? 'sim book' : g.liveAuto ? `${g.liveAuto.books} books` : '') + (L.preSrc === 'Kalshi' && L.pre == null ? `${g.liveAuto || L.live != null ? ' · ' : ''}pre from Kalshi` : '');
   const cell = (k, v, sub = '', c = '') => `<div class="ue-cell"><div class="ue-k">${k}</div><div class="mono ${c}">${v}</div>${sub ? `<div class="ue-sub">${sub}</div>` : ''}</div>`;
   return `<div class="ue-row ue-${cls}" data-ueopen="${esc(g.id)}" role="button" tabindex="0">
