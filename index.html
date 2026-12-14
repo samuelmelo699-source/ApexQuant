@@ -590,6 +590,18 @@
   .an-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .6rem; }
   .an-box table td { padding: .15rem .35rem; } .an-box table td:last-child { text-align: right; }
   .slot input { width: 64px; }
+  .slot.lu { grid-template-columns: 40px 1fr auto; }
+  .slot.lu .lu-pos { color: #c9a861; text-align: center; }
+  .slot.lu.out { opacity: .75; }
+  .slot.lu .lu-nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lu-st.out { color: #fb7185; } .lu-st.questionable { color: #fbbf24; }
+  .lu-who { margin: -.15rem 0 .1rem 48px; font-size: var(--fs-6); color: #cfd6e3; }
+  .lu-g { margin-top: .35rem; font-size: var(--fs-6); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #9aa6ba; }
+  .lu-note { margin: -.15rem 0 0 48px; }
+  .lu-adv summary { cursor: pointer; }
+  .lu-save { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+  .lu-us { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+  .lu-us input { width: 64px; }
   .slider-row { display: flex; justify-content: space-between; font-size:var(--fs-5); }
   .note { font-size:var(--fs-5); color: var(--muted); }
   .banner { border-radius: var(--r-ctl); padding: .6rem .8rem; font-size:var(--fs-5); }
@@ -1820,7 +1832,7 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
 .gd-tbl th{font-size:var(--fs-6);letter-spacing:.1em;color:#8b95a7;font-weight:700}.gd-tbl tr+tr td{border-top:1px solid rgba(255,255,255,.05)}
 .gd-grid2 .gd-bn.box-open{grid-column:1/-1}
 .gs-wrap{position:relative;flex:1 1 340px;max-width:560px;margin-left:auto;display:flex;align-items:center}
-.gs-wrap .gs-logo{position:absolute;left:.4rem;width:26px;height:26px;border-radius:50%;pointer-events:none}
+.gs-wrap .gs-logo{position:absolute;left:.55rem;width:24px;height:24px;pointer-events:none;filter:drop-shadow(0 0 4px rgba(255,170,60,.45))}
 .gs-wrap .gs-ic{position:absolute;right:.75rem;width:17px;height:17px;fill:none;stroke:#c9a861;stroke-width:2.2;stroke-linecap:round;pointer-events:none}
 .gs-wrap input{width:100%;padding:.62rem 3.6rem .62rem 2.6rem;border-radius:999px;border:1px solid rgba(201,168,97,.55);background:rgba(201,168,97,.07);color:#f1f4f9;font-size:var(--fs-3);font-weight:500;box-shadow:0 0 0 3px rgba(201,168,97,.08),0 0 18px rgba(201,168,97,.12)}
 .gs-wrap input::-webkit-search-cancel-button{display:none}
@@ -1915,7 +1927,7 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
           <button type="button" id="syncMini" class="sync-mini" title="Refresh schedule &amp; rosters" aria-label="Refresh schedule and rosters">↻</button>
         </div>
       </div>
-      <div id="gsWrap" class="gs-wrap" role="search"><img class="gs-logo" src="img/logo-192.png" alt="" aria-hidden="true"><input id="gsInput" type="search" autocomplete="off" spellcheck="false" placeholder="Search a player, team or prop" aria-label="Search players, teams and props"><kbd class="gs-k">/</kbd><svg class="gs-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><div id="gsDrop" class="gs-drop hidden" role="listbox"></div></div>
+      <div id="gsWrap" class="gs-wrap" role="search"><svg class="gs-logo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="gsFl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd27a"/><stop offset="1" stop-color="#e07a12"/></linearGradient><radialGradient id="gsGl" cx=".5" cy=".7" r=".6"><stop offset="0" stop-color="#ffb347" stop-opacity=".55"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient></defs><circle cx="16" cy="20" r="13" fill="url(#gsGl)"/><path d="M8.6 26.2 13 17.6h6l4.4 8.6c.6 1.2-.2 2.3-1.5 2.3H10.1c-1.3 0-2.1-1.1-1.5-2.3Z" fill="url(#gsFl)"/><circle cx="14.2" cy="23.6" r="1" fill="#fff6d8" opacity=".85"/><circle cx="17.6" cy="21.2" r=".7" fill="#fff6d8" opacity=".7"/><circle cx="16.4" cy="25.4" r=".55" fill="#fff6d8" opacity=".6"/><path d="M13 3.5h6M13.8 3.5v9.3L7.3 25.6c-1 1.9.4 4 2.6 4h12.2c2.2 0 3.6-2.1 2.6-4l-6.5-12.8V3.5" fill="none" stroke="#e9eef6" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/><path d="M14 15.2h4" stroke="#e9eef6" stroke-width="1" opacity=".5"/></svg><input id="gsInput" type="search" autocomplete="off" spellcheck="false" placeholder="Search a player, team or prop" aria-label="Search players, teams and props"><kbd class="gs-k">/</kbd><svg class="gs-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><div id="gsDrop" class="gs-drop hidden" role="listbox"></div></div>
       <div class="row dev-only" id="hdrTools">
         <select id="simCount" class="mono" hidden aria-hidden="true"><option value="10000" selected>10,000</option></select><!-- owner, Dec 12 2026: fixed at 10,000 sims for speed -->
         <label class="xs muted" for="maxAge" title="Rosters older than this are treated as stale and player markets are blocked">Max roster age</label>
@@ -3384,6 +3396,13 @@ const effStatus = r => { const k = playerKey(r.sport, r.teamId, r.playerId), ov 
   if (ov && STORE.statusOvDay?.[k] === ovToday()) return ov;
   return (lsrvOn() && LSRV.statusOv[k]) || r.status; };
 const lineupEditor = () => !!ACC.me?.editor;
+// (owner, Dec 14 2026: "I moved LaMelo to questionable from out … I wanted the projections to affect as if he was playing"):
+// a player YOU set to Questionable in the lineup panel today (this device or the site-wide lineup) is modeled as playing — full
+// minutes, no share of his minutes handed to teammates, no injury cost on the team. The tag still shows Q. A feed-only
+// Questionable keeps the old partial treatment (35% chance he sits). If he's ruled out later, the new status re-sims as usual.
+function manualStatus(r) { const k = playerKey(r.sport, r.teamId, r.playerId), ov = STORE.statusOv[k];
+  if (ov && STORE.statusOvDay?.[k] === ovToday()) return ov; return (lsrvOn() && LSRV.statusOv[k]) || null; }
+const modelStatus = r => { const st = effStatus(r); return st === 'questionable' && manualStatus(r) === 'questionable' ? 'verified' : st; };
 // today's own edits on this device, in the server's shape
 function lineupMine() {
   const d = ovToday(), statusOv = {}, picks = {};
@@ -3398,6 +3417,23 @@ function lineupPush() {
     const j = await r.json().catch(() => null); if (r.ok && j?.ok) lineupApply(j);
     LSRV.msg = r.ok ? '' : 'not saved for everyone (' + (j?.error || r.status) + ')'; renderSetup();
   } catch {} }, 1200);
+}
+// Save lineup & re-run (owner, Dec 14 2026: "a save changes button … that way it 100% saves the change"): sends today's picks and
+// statuses to the server right away (no debounce), waits for the answer, then throws away every cached sim and re-runs the whole
+// slate, so the Simulator, Prop Finder and the rest show the new lineup at once.
+async function lineupSaveNow() {
+  clearTimeout(LSRV.timer); LSRV.saveMsg = 'Saving…'; LSRV.saveErr = false; renderSetup();
+  try {
+    const r = await fetch('/api/data/lineup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(lineupMine()) });
+    const j = await r.json().catch(() => null);
+    if (r.ok && j?.ok) { lineupApply(j); LSRV.msg = ''; LSRV.saveMsg = `Saved for everyone · ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`; }
+    else { LSRV.saveErr = true; LSRV.saveMsg = `Not saved for everyone (${j?.error || r.status}); applied on this device`; }
+  } catch { LSRV.saveErr = true; LSRV.saveMsg = 'No connection: applied on this device only'; }
+  LINEUP_VER++; try { NBR?.clear?.(); } catch {}
+  APP.simCache.clear();
+  try { refreshAllSimsNow(); } catch {} try { runSelected(); } catch {}
+  try { if (APP.view === 'props') renderPropFinder(); if (APP.view === 'outliers') renderOutliers(); } catch {}
+  renderSetup();
 }
 function lineupApply(j) {
   if (!j || j.day !== ovToday()) return false;
@@ -3427,8 +3463,12 @@ function buildSlots0(sport, teamId, ev = null) {
   const picks = STORE.picks[teamKey(sport, teamId)] || {};
   const playable = roster.filter(r => PLAYABLE.has(effStatus(r)));
   const byDepth = (a, b) => (a.depthRank ?? 1e9) - (b.depthRank ?? 1e9);
-  const ranked = g => playable.filter(r => (g === '*' || r.group === g) && r.depthRank !== null)
-    .sort(g === '*' ? (a, b) => (b.useScore ?? -1) - (a.useScore ?? -1) || byDepth(a, b) : byDepth);
+  // a player ruled back in by hand today with no recent-rotation score ranks by his season minutes (else he'd fall out of the 10)
+  let MP = null; const useOf = r => { if (r.useScore != null) return r.useScore; if (sport !== 'NBA' || !manualStatus(r)) return -1;
+    try { MP ||= msData().P || {}; } catch { MP = {}; } const o = MP[r.playerId]; if (o?.g) return o.min / o.g;
+    let m = null; try { m = nbaRates(r.playerId, teamId)?.min; } catch {} return m > 0 ? m : 20; };   // no data at all: rank him like a rotation regular
+  const ranked = g => playable.filter(r => (g === '*' || r.group === g) && (r.depthRank !== null || (g === '*' && useOf(r) > 0)))
+    .sort(g === '*' ? (a, b) => useOf(b) - useOf(a) || byDepth(a, b) : byDepth);
   const used = new Set();
   const out = defs.map(d => ({ ...d, player: null, source: null, usage: picks[d.slot]?.usage ?? 1, warn: null }));
 
@@ -3947,12 +3987,12 @@ function teamInjuryImpact(sport, teamId) {
   if (!SPORTS[sport]?.props) return res;
   const roster = teamRoster(sport, teamId);
   const est = REG.depthStatus[teamKey(sport, teamId)] === 'estimated' ? 0.5 : 1;
-  const hurt = roster.filter(r => ['out', 'inactive', 'questionable'].includes(effStatus(r)));
+  const hurt = roster.filter(r => ['out', 'inactive', 'questionable'].includes(modelStatus(r)));
   // NBA rest forecast: players likely to sit tonight count in proportion to that chance
   const restF = sport === 'NBA' ? (() => { try { const ev = [...REG.events.values()].find(e => e.sport === 'NBA' && e.state === 'pre' && (e.awayTeamId === teamId || e.homeTeamId === teamId)); return ev ? rfForecast(ev, teamId) : null; } catch { return null; } })() : null;
   if (restF) for (const r of roster) { const rs = restF.list.get(r.playerId); if (rs && rs.p >= RF_SHOW && !hurt.includes(r)) { r._restShare = rs.p; hurt.push(r); } }
   for (const r of hurt) {
-    const restP = r._restShare, share = restP ?? (effStatus(r) === 'questionable' ? 0.35 : 1); delete r._restShare;
+    const restP = r._restShare, share = restP ?? (modelStatus(r) === 'questionable' ? 0.35 : 1); delete r._restShare;
     let off = 0, def = 0;
     if (sport === 'NBA') {
       const pts = logSeries('NBA', r.playerId, 'nba_pts'), reb = logSeries('NBA', r.playerId, 'nba_reb');
@@ -4431,7 +4471,7 @@ function playerMarkets(ev, sim) {
     const shareScale = key => { const all = defs.reduce((a, d) => a + (d[key] || 0), 0), got = slots.reduce((a, s) => a + (s[key] || 0), 0); return got > 0 ? Math.min(1.35, all / got) : 1; };
 
     const teamAvg = REG.auto[teamKey(sport, teamId)]?.pf ?? (REG.leagueTotal[sport] ?? SPORTS[sport].calibTotal) / 2;
-    const roleOf = s => (effStatus(s.player) === 'questionable' ? 0.92 : 1) * s.usage;
+    const roleOf = s => (modelStatus(s.player) === 'questionable' ? 0.92 : 1) * s.usage;
     const add = (s, market, label, mean, sd, dist) => {
       const p = s.player;
       let basis = 'role';
@@ -4983,7 +5023,7 @@ function nbaMinutesPlan(ev, teamId, sim) {
     return w ? miss / w : 0; };
   for (const p of roster) {
     const r = nbaRates(p.playerId, teamId); if (!r) continue;
-    const st = effStatus(p), fresh = 1 - missedShare(p.playerId);
+    const st = modelStatus(p), fresh = 1 - missedShare(p.playerId);
     if (['out', 'inactive'].includes(st)) { if (r.min >= 10 && fresh > 0.05) freed.push({ id: p.playerId, name: p.playerName, min: r.min * fresh, group: p.group }); continue; }
     if (st === 'questionable') freed.push({ id: p.playerId, name: p.playerName, min: r.min * 0.35 * fresh, group: p.group, q: true });
     else { const rs = rest?.list.get(p.playerId); if (rs && rs.p >= RF_SHOW) freed.push({ id: p.playerId, name: p.playerName, min: r.min * rs.p * fresh, group: p.group, rest: rs.p }); }
@@ -5014,7 +5054,7 @@ function nbaMinutesPlan(ev, teamId, sim) {
   // blowouts don't cut him below NBA_ROLE_FLOOR of his usual (non-blowout) minutes. Not when he's questionable.
   for (const [pid, x] of plan) {
     if (!starters.has(pid) || !(x.norm >= 24)) continue;
-    const pl = roster.find(p => p.playerId === pid); if (pl && effStatus(pl) === 'questionable') continue;
+    const pl = roster.find(p => p.playerId === pid); if (pl && modelStatus(pl) === 'questionable') continue;
     const fl = NBA_ROLE_FLOOR * x.norm; if (x.base < fl) { x.notes.push(`+${(fl - x.base).toFixed(1)} min: usual starter (${x.norm.toFixed(0)} min a normal night), recent games ran short`); x.base = fl; }
   }
   if (confirmed || manual) {
@@ -5616,6 +5656,73 @@ function sliderHtml(side, key, label, min, max, val, cls) {
     <input type="range" min="${min}" max="${max}" value="${val}" data-rate="${side}" data-key="${key}"></div>`;
 }
 
+/* 🏀 Lineups by position (owner, Dec 14 2026: "S1-5 and B1-5 isn't a clear look of lineups … it needs to be by position. But that
+   shouldn't have an impact on the projections"): display only. The model still runs on the same slots (buildSlots, S1–S5 / B1–B5);
+   these helpers only label who's there. The starting five get one of PG / SG / SF / PF / C each (ordered by the player's own position,
+   guards with more assists first, bigs with more rebounds last); bench and out players show their own position. Picks and status
+   changes go through the same data-pick / data-status handlers as before, so only a real lineup change (someone ruled out / in, a
+   new starter) re-sims. */
+const LU_IDX = { PG: 0, G: 0.5, SG: 1, SF: 2, F: 2.5, PF: 3, C: 4 }, LU_FIVE = ['PG', 'SG', 'SF', 'PF', 'C'];
+function nbaPosOf(r) { let p = ''; try { p = dvpNbaPos(r.playerId, r.posAbbr, r.group); } catch {} return p || r.posAbbr || r.group || ''; }
+function nbaFiveLabels(players) {
+  let P = {}; try { P = msData().P || {}; } catch {}
+  const per36 = (r, k) => { const o = P[r.playerId]; return o?.min > 0 ? (o[k] || 0) * 36 / o.min : 0; };
+  const key = r => (LU_IDX[nbaPosOf(r)] ?? 2) - per36(r, 'ast') * 0.02 + per36(r, 'reb') * 0.02;
+  const m = new Map(), five = players.length === 5;
+  players.slice().sort((a, b) => key(a) - key(b)).forEach((r, i) => m.set(r.playerId, five ? LU_FIVE[i] : nbaPosOf(r)));
+  return m;
+}
+// the starters in PG → C order with their labels, then the bench with each player's own position
+function nbaLineupView(slots) {
+  const st = slots.filter(s => /^S/.test(s.slot)), bn = slots.filter(s => /^B/.test(s.slot));
+  const L = nbaFiveLabels(st.filter(s => s.player).map(s => s.player));
+  const lab = s => s.player ? L.get(s.player.playerId) : '';
+  const stv = st.map(s => ({ s, pos: lab(s) })).sort((a, b) => (a.pos ? LU_FIVE.indexOf(a.pos) : 9) - (b.pos ? LU_FIVE.indexOf(b.pos) : 9));
+  return { st: stv, bn: bn.map(s => ({ s, pos: s.player ? nbaPosOf(s.player) : '' })) };
+}
+const LU_HURT = new Set(['out', 'inactive', 'doubtful']);
+// only manual / official sources get a line under the row; auto picks are explained once in the header (owner asked what 'ranked' meant)
+function luSrc(s) { return s.source === 'official' ? 'Official starter' : s.source === 'pick' ? 'Your pick' : s.source === 'site' ? 'Site-wide pick' : ''; }
+function luStatusSel(ev, teamId, r) {
+  const st = effStatus(r), v = PLAYABLE.has(st) ? (st === 'questionable' ? 'questionable' : 'verified') : 'out';
+  return `<select class="lu-st ${v}" data-status="${esc(playerKey(ev.sport, teamId, r.playerId))}" aria-label="${esc(r.playerName)} status">${[['verified', 'Active'], ['questionable', 'Questionable'], ['out', 'Out']].map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+}
+function luRow(ev, side, teamId, s, pos, choices, depth) {
+  const p = s.player;
+  return `<div class="slot lu xs"><b class="mono lu-pos">${esc(pos || '—')}</b>
+    <select data-pick="${side}" data-slot="${s.slot}" aria-label="${esc(pos || s.slot)} player"><option value="">${p ? 'Auto' + (p ? ` · ${esc(p.playerName)}` : '') : '— empty —'}</option>
+      ${choices.map(o => { const os = effStatus(o); return `<option value="${esc(o.playerId)}" ${p && p.playerId === o.playerId && (s.source === 'pick' || s.source === 'site') ? 'selected' : ''}>${esc(o.playerName)}${o.lpos ? ` · ${esc(o.lpos)}` : ''}${os !== 'verified' ? ` · ${os}${PLAYABLE.has(os) ? '' : ' (pick = playing)'}` : ''}</option>`; }).join('')}</select>
+    ${p ? luStatusSel(ev, teamId, p) : '<span></span>'}</div>${!p && s.warn ? `<div class="xs amber lu-note">${esc(s.warn)}</div>` : ''}`;
+}
+function luNbaHtml(ev, side, teamId, slots, roster, depth) {
+  const V = nbaLineupView(slots), used = new Set(slots.filter(s => s.player).map(s => s.player.playerId));
+  const opts = roster.map(o => ({ ...o, lpos: nbaPosOf(o) })).sort((a, b) => (b.useScore ?? -1) - (a.useScore ?? -1) || a.playerName.localeCompare(b.playerName));
+  const named = x => x.s.player ? esc(luSrc(x.s)) : '';
+  const rows = list => list.map(x => luRow(ev, side, teamId, x.s, x.pos, opts, depth) + (x.s.player && named(x) ? `<div class="lu-who">${named(x)}</div>` : '')).join('');
+  let P = {}; try { P = msData().P || {}; } catch {}
+  const outs = roster.filter(r => !used.has(r.playerId) && LU_HURT.has(effStatus(r)) && ((r.useScore ?? 0) > 0 || (P[r.playerId]?.g ?? 0) >= 3))
+    .sort((a, b) => (b.useScore ?? 0) - (a.useScore ?? 0)).slice(0, 6);
+  const outRows = outs.map(r => `<div class="slot lu xs out"><b class="mono lu-pos">${esc(nbaPosOf(r) || '—')}</b><span class="lu-nm">${esc(r.playerName)}</span>${luStatusSel(ev, teamId, r)}</div>`).join('');
+  return `<div class="lu-g">Starting five</div>${rows(V.st)}<div class="lu-g">Bench</div>${rows(V.bn)}${outRows ? `<div class="lu-g">Out <span class="muted">· set Active to rule him in</span></div>${outRows}` : ''}`;
+}
+function luGroupHtml(ev, side, teamId, slots, roster, depth) {
+  const opts = roster.slice().sort((a, b) => a.group.localeCompare(b.group) || (a.depthRank ?? 999) - (b.depthRank ?? 999) || a.playerName.localeCompare(b.playerName)).map(o => ({ ...o, lpos: o.depthRank ? `#${o.depthRank}` : '' }));
+  const NAME = { QB: 'Quarterback', RB: 'Running backs', WR: 'Wide receivers', TE: 'Tight ends', F: 'Forwards', D: 'Defense', G: 'Goalie' };
+  let last = '', html = '';
+  for (const s of slots) {
+    if (s.group !== last) { html += `<div class="lu-g">${esc(NAME[s.group] || s.group)}</div>`; last = s.group; }
+    html += luRow(ev, side, teamId, s, s.slot, opts.filter(o => s.group === '*' || o.group === s.group), depth) + (s.player && luSrc(s) ? `<div class="lu-who">${esc(luSrc(s))}</div>` : '');
+  }
+  const used = new Set(slots.filter(s => s.player).map(s => s.player.playerId));
+  const outs = roster.filter(r => !used.has(r.playerId) && LU_HURT.has(effStatus(r)) && slots.some(s => s.group === r.group) && (r.depthRank ?? 99) <= 4).slice(0, 6);
+  if (outs.length) html += `<div class="lu-g">Out <span class="muted">· set Active to rule him in</span></div>` + outs.map(r => `<div class="slot lu xs out"><b class="mono lu-pos">${esc(r.group)}</b><span class="lu-nm">${esc(r.playerName)}</span>${luStatusSel(ev, teamId, r)}</div>`).join('');
+  return html;
+}
+function luUsageHtml(side, slots, labels) {
+  return `<details class="lu-adv"><summary class="xs muted">Usage multipliers (advanced)</summary><div class="stack" style="margin-top:.35rem">${slots.filter(s => s.player).map(s => `<label class="lu-us xs"><span>${esc(labels.get(s.slot) || s.slot)} · ${esc(s.player.playerName)}</span><input type="number" min="0.3" max="2" step="0.05" value="${s.usage}" data-usage="${side}" data-slot="${s.slot}" aria-label="${esc(s.player.playerName)} usage"></label>`).join('')}</div>
+    <div class="note">1.0 = his normal share. Above 1 for a featured role, below 1 for a limited one. This one does change the projection.</div></details>`;
+}
+
 function renderTeamPanel(ev, side) {
   const el = side === 'away' ? $('teamAway') : $('teamHome');
   const teamId = side === 'away' ? ev.awayTeamId : ev.homeTeamId;
@@ -5630,27 +5737,16 @@ function renderTeamPanel(ev, side) {
   let lineup = '';
   if (SPORTS[ev.sport].props) {
     const slots = buildSlots(ev.sport, teamId, ev);
-    const opts = roster.slice().sort((a, b) => a.group.localeCompare(b.group) || (a.depthRank ?? 999) - (b.depthRank ?? 999) || a.playerName.localeCompare(b.playerName));
+    const labels = new Map();
+    if (ev.sport === 'NBA') { const V = nbaLineupView(slots); for (const x of [...V.st, ...V.bn]) labels.set(x.s.slot, x.pos || x.s.slot); }
     lineup = `<div class="stack">
       <div style="border-bottom:1px solid var(--line);padding-bottom:.4rem"><div class="xs muted">${side === 'away' ? 'AWAY' : 'HOME'}</div><h3 class="sm xb">${esc(name)} (${esc(abbr)})</h3></div>
       <div class="row between xs"><b class="muted">Lineup${lineupEditor() ? ' <span class="green" title="Your picks and status changes today apply on every device">site-wide</span>' + (LSRV.msg ? ` <span class="amber">${esc(LSRV.msg)}</span>` : '') : lsrvOn() && slots.some(s => s.source === 'site') ? ` <span class="muted" title="Set for everyone${LSRV.by ? ' by ' + esc(LSRV.by) : ''}">site lineup</span>` : ''}</b>
-        <span class="${['ok', 'stats', 'box'].includes(depth) ? 'green' : 'amber'}">${!roster.length ? 'Loading roster…' : depth === 'box' ? (ev.sport === 'NFL' ? 'From recent box scores (attempts, carries, targets)' : 'From recent box scores (starts + minutes)') : depth === 'ok' ? 'From ESPN depth chart' : depth === 'stats' ? 'Ranked by season stats' : 'Estimated by experience — please confirm'}</span></div>
-      ${slots.map(s => {
-        const p = s.player;
-        const choices = opts.filter(o => s.group === '*' || o.group === s.group);
-        return `<div class="slot xs">
-          <b class="mono ${s.ok ? 'green' : 'muted'}">${s.slot}</b>
-          <select data-pick="${side}" data-slot="${s.slot}" aria-label="${s.slot} player">
-            <option value="">${p ? 'Auto' : '— empty —'}</option>
-            ${choices.map(o => `<option value="${esc(o.playerId)}" ${p && p.playerId === o.playerId && (s.source === 'pick' || s.source === 'site') ? 'selected' : ''}>${esc(o.playerName)}${o.depthRank ? ` (#${o.depthRank})` : ''}${effStatus(o) !== 'verified' ? ` · ${effStatus(o)}${PLAYABLE.has(effStatus(o)) ? '' : ' (pick = playing)'}` : ''}</option>`).join('')}
-          </select>
-          ${p ? `<select data-status="${esc(playerKey(ev.sport, teamId, p.playerId))}" aria-label="status">
-              ${['verified', 'questionable', 'out'].map(st => `<option value="${st}" ${effStatus(p) === st ? 'selected' : ''}>${st === 'verified' ? 'Active' : st[0].toUpperCase() + st.slice(1)}</option>`).join('')}
-            </select>` : '<span></span>'}
-          <input type="number" min="0.3" max="2" step="0.05" value="${s.usage}" data-usage="${side}" data-slot="${s.slot}" title="Usage multiplier for this role" aria-label="${s.slot} usage">
-        </div>${p ? `<div class="xs muted" style="margin:-.2rem 0 0 50px">${esc(p.playerName)}${s.source === 'official' ? ' · ✅ official starter' : s.source === 'depth' ? ` · ${depth === 'ok' ? 'depth' : depth === 'box' ? 'rotation' : 'rank'} #${p.depthRank}` : ' · your pick'}</div>` : s.warn ? `<div class="xs amber" style="margin:-.2rem 0 0 50px">${esc(s.warn)}</div>` : ''}`;
-      }).join('')}
-      <div class="note">Usage = role multiplier (1.0 = default share for the slot). Set it above 1 for a featured player and below 1 for a limited one.</div>
+        <span class="${['ok', 'stats', 'box'].includes(depth) ? 'green' : 'amber'}">${!roster.length ? 'Loading roster…' : depth === 'box' ? (ev.sport === 'NFL' ? 'From recent box scores (attempts, carries, targets)' : 'From recent box scores (starts + minutes)') : depth === 'ok' ? 'From ESPN depth chart' : depth === 'stats' ? 'Ordered by season stats' : 'Best guess from the roster — please confirm'}</span></div>
+      ${lineupEditor() ? `<div class="lu-save"><button type="button" class="primary" data-lusave="1">Save lineup &amp; re-run</button><span class="xs ${LSRV.saveErr ? 'rose' : 'muted'}">${esc(LSRV.saveMsg || 'Saves for every device and re-runs the projections now')}</span></div>` : ''}
+      ${ev.sport === 'NBA' ? luNbaHtml(ev, side, teamId, slots, roster, depth) : luGroupHtml(ev, side, teamId, slots, roster, depth)}
+      <div class="note">Positions are labels only. The projections change only when the lineup does: a player ruled out or back in, or a new starter picked here.</div>
+      ${luUsageHtml(side, slots, labels)}
     </div>`;
   }
 
@@ -5989,10 +6085,11 @@ function dcTeam(sim, ev, side) {
   let body = '';
   if (!roster.length) body = '<div class="muted xs" style="padding:.6rem">Lineup not loaded yet.</div>';
   else if (sp === 'NBA') {
-    const sect = (lab, list) => list.length ? `<div class="dc-g">${lab}</div>${dcHead(DC_NBA, 'PROJ')}${list.map(x => dcRow(x.player, x.slot, DC_NBA, P[x.player.playerId], rows.get(`${x.player.playerId}|nba_pts`))).join('')}` : '';
-    const st = slots.filter(x => /^S/.test(x.slot) && x.player), bn = slots.filter(x => /^B/.test(x.slot) && x.player), used = new Set([...st, ...bn].map(x => x.player.playerId));
+    // by position (owner, Dec 14 2026): starters labeled PG → C, bench with his own position (nbaLineupView; display only)
+    const sect = (lab, list) => list.length ? `<div class="dc-g">${lab}</div>${dcHead(DC_NBA, 'PROJ')}${list.map(x => dcRow(x.s.player, x.pos, DC_NBA, P[x.s.player.playerId], rows.get(`${x.s.player.playerId}|nba_pts`))).join('')}` : '';
+    const V = nbaLineupView(slots), st = V.st.filter(x => x.s.player), bn = V.bn.filter(x => x.s.player), used = new Set([...st, ...bn].map(x => x.s.player.playerId));
     const outs = roster.filter(r => hurt(r) && !used.has(r.playerId) && P[r.playerId]?.g >= 3).sort((a, b) => (P[b.playerId].min / P[b.playerId].g) - (P[a.playerId].min / P[a.playerId].g)).slice(0, 5);
-    body = sect('Starters', st) + sect('Bench', bn) + (outs.length ? `<div class="dc-g">Out · missing from the rotation</div>${outs.map(r => dcRow(r, '', DC_NBA, P[r.playerId], null, true)).join('')}` : '');
+    body = sect('Starters', st) + sect('Bench', bn) + (outs.length ? `<div class="dc-g">Out · missing from the rotation</div>${outs.map(r => dcRow(r, nbaPosOf(r), DC_NBA, P[r.playerId], null, true)).join('')}` : '');
   } else {
     const vol = (grp, r) => { const o = P[r.playerId]; return o?.g ? (MSN_ROLE[grp].vol(o) / o.g) : -1; };
     for (const grp of ['QB', 'RB', 'WR', 'TE']) {
@@ -6014,7 +6111,7 @@ function dcHtml(sim) {
   return `<details class="dc-box" id="dcBox" ${open ? 'open' : ''}><summary><b>Depth chart</b><span class="muted">${esc(ev.awayAbbr)} · ${esc(ev.homeAbbr)} · season per game${ev.sport === 'NBA' ? ' · FPTS = DraftKings' : ' · FPTS = PPR'}</span><span class="dc-cv">▾</span></summary>
     ${have ? '' : '<div class="xs muted" style="padding:.4rem .8rem">Loading this season\'s box scores for the stat columns (first time only)…</div>'}
     <div class="dc-grid">${dcTeam(sim, ev, 'a')}${dcTeam(sim, ev, 'h')}</div>
-    <div class="xs muted dc-foot">Lineups follow the app's own slots (official starters, ESPN depth chart, lineup-panel picks). Tap a name to open him in Prop Finder. PROJ = tonight's model projection (NBA points; NFL passing / rushing / receiving yards).</div></details>`;
+    <div class="xs muted dc-foot">Lineups follow the app's own lineup (official starters, ESPN depth chart, lineup-panel picks), shown by position. Tap a name to open him in Prop Finder. PROJ = tonight's model projection (NBA points; NFL passing / rushing / receiving yards).</div></details>`;
 }
 function dcRepaint() { const sim = APP.simCache.get(`${APP.sport}:${APP.eventId}`), el = $('dcBox'); if (!sim || !el || APP.view !== 'sim') return; const o = el.open; el.outerHTML = dcHtml(sim); const n = $('dcBox'); if (n) n.open = o; }
 /* 🛡️ Simulator → Defense vs Position + 🎯 Gameday → Target board (owner, Dec 14 2026: "a Defense v Position tab in the simulator …
@@ -6043,8 +6140,9 @@ function mdvRank(sp, win) {
 function mdvPlayers(sp, ev, tid) {
   const out = {}; for (const p of MDV_POS[sp]) out[p] = [];
   let slots = []; try { slots = buildSlots(sp, String(tid), ev) || []; } catch {}
+  const five = sp === 'NBA' ? nbaFiveLabels(slots.filter(x => /^S/.test(x.slot) && x.player).map(x => x.player)) : null;
   for (const x of slots) { const r = x.player; if (!r || !PLAYABLE.has(effStatus(r))) continue;
-    const pos = sp === 'NBA' ? dvpNbaPos(r.playerId, r.posAbbr, r.group) : x.slot;
+    const pos = sp === 'NBA' ? (five.get(r.playerId) || dvpNbaPos(r.playerId, r.posAbbr, r.group)) : x.slot;
     if (out[pos]) out[pos].push({ name: r.playerName, pid: r.playerId, st: sp !== 'NBA' || /^S/.test(x.slot), q: effStatus(r) === 'questionable' }); }
   return out;
 }
@@ -19553,6 +19651,7 @@ function bind() {
       }
     });
     panel.addEventListener('click', e => {
+      if (e.target.closest?.('[data-lusave]')) { lineupSaveNow(); return; }
       const side = e.target.dataset?.reset; if (!side) return;
       delete STORE.ratings[ratingKey(APP.sport, teamIdFor(side))]; save(); renderSetup(); runSelected();
     });
