@@ -11374,8 +11374,10 @@ function renderUE() {
   const order = { TAKE: 0, WATCH: 1, NOLINE: 2, NOPRE: 2, TRAP: 3, PRE: 4, FINAL: 5 };
   // games with a TAKE NOW logged today stay pinned on top all day (owner, Dec 13 2026), whatever their status now and past the filters
   const tdy = scDay(new Date()), tk = UE.taken = new Map(st.mode === 'sim' ? [] : (st.log || []).filter(x => scDay(new Date(x.at)) === tdy).map(x => [x.id, x]));
-  const pin = e => tk.has(e.g.id);
-  let rows = evs.filter(lgOk).filter(e => pin(e) || e.status !== 'FINAL' || Date.now() - Date.parse(e.g.start) < 5 * 3600e3);
+  // pinned only while the game is live (owner, same night: "it should be only while it's live. Hence LIVE SLATE"); once a taken
+  // game ends it leaves the slate (its result stays in Today's plays and the record)
+  const pin = e => tk.has(e.g.id) && e.g.state === 'in';
+  let rows = evs.filter(lgOk).filter(e => !(tk.has(e.g.id) && e.g.state === 'post')).filter(e => pin(e) || e.status !== 'FINAL' || Date.now() - Date.parse(e.g.start) < 5 * 3600e3);
   if (st.show === 'take') rows = rows.filter(e => pin(e) || e.status === 'TAKE');
   if (st.hideTraps) rows = rows.filter(e => pin(e) || e.status !== 'TRAP');
   // live games pinned on top (owner, Dec 13 2026: "pin the games that are currently in play to the top of the live slate"),
