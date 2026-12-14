@@ -1817,6 +1817,7 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
 .gd-tbl caption{text-align:left;font-size:var(--fs-6);letter-spacing:.14em;color:#c9a861;padding:.4rem .4rem .2rem;font-weight:700}
 .gd-tbl th,.gd-tbl td{padding:.32rem .4rem;text-align:right;white-space:nowrap}.gd-tbl th:first-child,.gd-tbl td:first-child{text-align:left;position:sticky;left:0;background:#050505}
 .gd-tbl th{font-size:var(--fs-6);letter-spacing:.1em;color:#8b95a7;font-weight:700}.gd-tbl tr+tr td{border-top:1px solid rgba(255,255,255,.05)}
+.gd-grid2 .gd-bn.box-open{grid-column:1/-1}.gd-full{margin-bottom:.9rem}.gd-tnm{display:flex;align-items:center;gap:.45rem;padding:.35rem .4rem .45rem;font-size:var(--fs-3)}.gd-tnm img{width:22px;height:22px;object-fit:contain}.gd-tbl tr.sec td{font-size:var(--fs-6);letter-spacing:.14em;color:#c9a861;font-weight:700;padding-top:.6rem;text-align:left}.gd-tbl td.pts{font-weight:800;color:#e8edf5}.gd-tbl tr.dnp td{font-size:var(--fs-5)}.gd-tbl tr.dnp td+td{text-align:left;position:static}.gd-tbl tr.tt td{border-top:1px solid rgba(255,255,255,.18)}
 .gd-tbl tr.st td:first-child{font-weight:700}.gd-tbl tr.tt td{color:#8b95a7;font-weight:700}.gd-tbl em{font-style:normal;color:#8b95a7;font-size:var(--fs-6)}
 .gd-fn{padding:.2rem .5rem}
 .gd-plays{max-height:340px;overflow:auto;padding:0 .3rem}
@@ -8087,7 +8088,7 @@ function gdBanner(g, reg) {
   const open = GD.open[key], foldTxt = pre ? 'OPEN IN SIMULATOR ▸' : `BOX SCORE + PLAYS ${open ? '▴' : '▾'}`;
   const recA = g.awayRec ? `<span class="mono">${esc(g.awayRec)}</span>` : '', recH = g.homeRec ? `<span class="mono">${esc(g.homeRec)}</span>` : '';
   const hasPostResult = fin ? `data-gd-res="${R ? (R.ml?.ok ? 'hit' : R.ml ? 'miss' : 'none') : 'none'}"` : '';
-  return `<article class="gd-bn ${live ? 'is-live' : ''}" data-gdk="${esc(key)}" ${hasPostResult} style="--ca:${TP.a.raw};--ch:${TP.h.raw}">
+  return `<article class="gd-bn ${live ? 'is-live' : ''} ${open && !pre ? 'box-open' : ''}" data-gdk="${esc(key)}" ${hasPostResult} style="--ca:${TP.a.raw};--ch:${TP.h.raw}">
     <div class="gd-top" data-open="${esc(g.eventId)}" title="Open this game in the Simulator">
       <div class="gd-tm"><span class="gd-crest" style="border-color:${TP.a.c}">${g.awayLogo ? `<img src="${esc(g.awayLogo)}" alt="${esc(g.awayAbbr)}" loading="lazy" onerror="this.replaceWith(document.createTextNode('${esc(g.awayAbbr)}'))">` : esc(g.awayAbbr)}</span><div class="gd-nm"><small>${esc(String(g.awayLoc || g.awayAbbr).toUpperCase())}</small><b class="gd-nf">${esc(g.awayNick || g.awayName)}</b><b class="gd-na">${esc(g.awayAbbr)}</b>${sc(sA, aWin)}</div></div>
       <div class="gd-mid">${tag}<div class="gd-rec">${recA}${recA && recH ? ' · ' : ''}${recH}</div></div>
@@ -8127,28 +8128,47 @@ function gdBoxShell(g) {
   if (!c.d) return ls + tabs + '<div class="gd-load xs muted">ESPN has no box score for this game yet.</div>';
   return ls + tabs + (bt.tab === 'plays' ? gdPlaysHtml(g, c.d, bt) : gdBoxHtml(g, c.d, bt));
 }
+// full box score (owner, Dec 14 2026: "the full box score of everyone in the game like NBA.com"): basketball = both teams,
+// starters + bench + did-not-play, every ESPN column (MIN FG 3PT FT OREB DREB REB AST STL BLK TO PF +/- PTS) and team totals
+const GD_BB_COLS = ['MIN', 'FG', '3PT', 'FT', 'OREB', 'DREB', 'REB', 'AST', 'STL', 'BLK', 'TO', 'PF', '+/-', 'PTS'];
+function gdBbTeam(g, tb, proj, ab) {
+  const st = tb?.statistics?.[0]; if (!st) return '';
+  const L = (st.labels || st.keys || []).map(l => String(l).toUpperCase());
+  const cols = [...GD_BB_COLS.map(l => ({ l, i: L.indexOf(l) })).filter(c => c.i >= 0), ...L.map((l, i) => ({ l, i })).filter(c => !GD_BB_COLS.includes(c.l) && !/^(FGM|FGA|3PM|3PA|FTM|FTA)/.test(c.l))];
+  const all = st.athletes || [], played = all.filter(a => a.stats?.length && !a.didNotPlay), dnp = all.filter(a => !a.stats?.length || a.didNotPlay);
+  const starters = played.filter(a => a.starter), bench = played.filter(a => !a.starter), hasProj = proj.size > 0, nC = cols.length + 1 + (hasProj ? 1 : 0);
+  const nm = a => `<span data-gdp="${esc(a.athlete?.displayName || '')}">${esc(a.athlete?.shortName || a.athlete?.displayName || '')}</span>${a.athlete?.position?.abbreviation ? ` <em>${esc(a.athlete.position.abbreviation)}</em>` : ''}`;
+  const row = (a, cls = '') => `<tr class="${cls}"><td>${nm(a)}</td>${cols.map(c => `<td class="mono${c.l === 'PTS' ? ' pts' : ''}">${esc(a.stats[c.i] ?? '')}</td>`).join('')}${hasProj ? `<td class="mono muted">${proj.get(String(a.athlete?.id)) ?? ''}</td>` : ''}</tr>`;
+  const sec = t => `<tr class="sec"><td colspan="${nC}">${t}</td></tr>`;
+  const tot = st.totals || [];
+  const team = String(tb.team?.displayName || tb.team?.name || ab);
+  return `<div class="gd-tbl gd-full"><div class="gd-tnm">${tb.team?.logo ? `<img src="${esc(tb.team.logo)}" alt="" loading="lazy" onerror="this.remove()">` : ''}<b>${esc(team)}</b></div><table><thead><tr><th>${starters.length ? 'STARTERS' : 'PLAYER'}</th>${cols.map(c => `<th>${esc(c.l)}</th>`).join('')}${hasProj ? '<th>PROJ</th>' : ''}</tr></thead><tbody>
+    ${starters.map(a => row(a, 'st')).join('')}${bench.length ? (starters.length ? sec('BENCH') : '') + bench.map(a => row(a)).join('') : ''}
+    ${tot.length ? `<tr class="tt"><td>TOTALS</td>${cols.map(c => `<td class="mono${c.l === 'PTS' ? ' pts' : ''}">${esc(tot[c.i] ?? '')}</td>`).join('')}${hasProj ? '<td></td>' : ''}</tr>` : ''}
+    ${dnp.length ? sec('DID NOT PLAY') + dnp.map(a => `<tr class="dnp"><td>${nm(a)}</td><td colspan="${nC - 1}" class="muted">${esc(a.reason || 'DNP')}</td></tr>`).join('') : ''}</tbody></table></div>`;
+}
 function gdBoxHtml(g, d, bt) {
   const blocks = d.boxscore?.players || [];
   if (!blocks.length) return '<div class="gd-load xs muted">No box score from ESPN for this game.</div>';
-  const idx = bt.side === 'h' ? 1 : 0;
-  const hid = String(g.homeTeamId), tb = blocks.find(b => String(b.team?.id) === (bt.side === 'h' ? hid : String(g.awayTeamId))) || blocks[idx] || blocks[0];
   const proj = new Map(); if (g.sport === 'NBA') for (const r of (GD.pidx?.get(`${g.sport}:${g.eventId}`) || [])) if (r.market === 'nba_pts' && r.pid != null && r.mu != null) proj.set(String(r.pid), r.mu);
-  const side = `<div class="gd-sub gd-sub2">${[['a', g.awayAbbr], ['h', g.homeAbbr]].map(([k, l]) => `<button type="button" class="${bt.side === k ? 'on' : ''}" data-gdside="${esc(g.sport + ':' + g.eventId)}|${k}">${esc(l)}</button>`).join('')}</div>`;
   const bball = SPORTS[g.sport]?.sport === 'basketball';
+  const byId = id => blocks.find(b => String(b.team?.id) === String(id));
+  if (bball) {
+    const A = byId(g.awayTeamId) || blocks[0], H = byId(g.homeTeamId) || blocks[1];
+    const html = gdBbTeam(g, A, proj, g.awayAbbr) + gdBbTeam(g, H, proj, g.homeAbbr);
+    return (html || '<div class="gd-load xs muted">No player lines yet.</div>') + `<div class="xs muted gd-fn">Swipe the tables sideways for every column.${proj.size ? ' PROJ = the model\'s pre-game points (when it was logged).' : ''} Tap a name to find his props.</div>`;
+  }
+  const idx = bt.side === 'h' ? 1 : 0;
+  const tb = byId(bt.side === 'h' ? g.homeTeamId : g.awayTeamId) || blocks[idx] || blocks[0];
+  const side = `<div class="gd-sub gd-sub2">${[['a', g.awayAbbr], ['h', g.homeAbbr]].map(([k, l]) => `<button type="button" class="${bt.side === k ? 'on' : ''}" data-gdside="${esc(g.sport + ':' + g.eventId)}|${k}">${esc(l)}</button>`).join('')}</div>`;
   const tabs = (tb.statistics || []).map(st => {
-    const labels = st.labels || st.keys || [];
-    let cols = labels.map((l, i) => ({ l: String(l), i }));
-    if (bball) cols = ['MIN', 'PTS', 'REB', 'AST', '3PT', 'STL', 'BLK'].map(l => cols.find(c => c.l === l)).filter(Boolean); else cols = cols.slice(0, 6);
-    let rows = (st.athletes || []).filter(a => a.stats?.length && !a.didNotPlay);
-    if (bball) rows = [...rows.filter(a => a.starter), ...rows.filter(a => !a.starter)]; else rows = rows.slice(0, 8);
+    const labels = st.labels || st.keys || [], cols = labels.map((l, i) => ({ l: String(l), i }));
+    const rows = (st.athletes || []).filter(a => a.stats?.length && !a.didNotPlay);
     if (!rows.length) return '';
-    const hasProj = bball && proj.size;
-    const tot = st.totals || [];
-    return `<div class="gd-tbl"><table>${!bball ? `<caption>${esc(st.text || st.name || '')}</caption>` : ''}<thead><tr><th>PLAYER</th>${cols.map(c => `<th>${esc(c.l)}</th>`).join('')}${hasProj ? '<th>PROJ</th>' : ''}</tr></thead><tbody>
-      ${rows.map((a, i) => `<tr class="${bball && a.starter ? 'st' : ''}"><td><span data-gdp="${esc(a.athlete?.displayName || '')}">${esc(a.athlete?.shortName || a.athlete?.displayName || '')}</span>${a.athlete?.position?.abbreviation && !bball ? ` <em>${esc(a.athlete.position.abbreviation)}</em>` : ''}</td>${cols.map(c => `<td class="mono">${esc(a.stats[c.i] ?? '')}</td>`).join('')}${hasProj ? `<td class="mono muted">${proj.get(String(a.athlete?.id)) ?? ''}</td>` : ''}</tr>`).join('')}
-      ${tot.length && bball ? `<tr class="tt"><td>TEAM</td>${cols.map(c => `<td class="mono">${esc(tot[c.i] ?? '')}</td>`).join('')}${hasProj ? '<td></td>' : ''}</tr>` : ''}</tbody></table></div>`;
+    return `<div class="gd-tbl"><table><caption>${esc(st.text || st.name || '')}</caption><thead><tr><th>PLAYER</th>${cols.map(c => `<th>${esc(c.l)}</th>`).join('')}</tr></thead><tbody>
+      ${rows.map(a => `<tr><td><span data-gdp="${esc(a.athlete?.displayName || '')}">${esc(a.athlete?.shortName || a.athlete?.displayName || '')}</span>${a.athlete?.position?.abbreviation ? ` <em>${esc(a.athlete.position.abbreviation)}</em>` : ''}</td>${cols.map(c => `<td class="mono">${esc(a.stats[c.i] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   }).join('');
-  return side + (tabs || '<div class="gd-load xs muted">No player lines yet.</div>') + (bball ? '<div class="xs muted gd-fn">Starters first. PROJ = the model\'s pre-game points for that player (when it was logged). Tap a name to find his props.</div>' : '');
+  return side + (tabs || '<div class="gd-load xs muted">No player lines yet.</div>');
 }
 function gdPlaysHtml(g, d, bt) {
   let list = [], src = '';
@@ -8237,7 +8257,7 @@ function gdClick(e) {
   if ((b = t.closest('[data-gdbox]'))) {
     const key = b.dataset.gdbox; GD.open[key] = !GD.open[key];
     const g = (GD.data[gdKey(APP.sport, GD.day)]?.games || []).find(x => `${x.sport}:${x.eventId}` === key); if (!g) return;
-    const el = document.getElementById(`gdbox-${g.eventId}`); if (el) { el.classList.toggle('hidden', !GD.open[key]); if (GD.open[key]) { el.innerHTML = gdBoxShell(g); gdSummary(g).then(() => gdFillBox(g)); } }
+    const el = document.getElementById(`gdbox-${g.eventId}`); el?.closest('.gd-bn')?.classList.toggle('box-open', !!GD.open[key]); if (el) { el.classList.toggle('hidden', !GD.open[key]); if (GD.open[key]) { el.innerHTML = gdBoxShell(g); gdSummary(g).then(() => gdFillBox(g)); } }
     b.textContent = `BOX SCORE + PLAYS ${GD.open[key] ? '▴' : '▾'}`; const host = $('seGameday'); if (host) delete host.dataset.sig; return;
   }
   const sub = (attr, fn) => { const x = t.closest(`[${attr}]`); if (!x) return false; const [key, v] = x.getAttribute(attr).split('|'); const bt = GD.bt[key] ||= { tab: 'box', side: 'a', scoring: false }; fn(bt, v); const g = (GD.data[gdKey(APP.sport, GD.day)]?.games || []).find(y => `${y.sport}:${y.eventId}` === key); if (g) gdFillBox(g); return true; };
