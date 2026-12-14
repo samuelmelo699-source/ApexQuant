@@ -1218,6 +1218,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 .hp-bar i{display:block;width:70%;min-height:3px;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,#4ade80,#15803d);max-height:62%}
 .hp-bar span{font-size:.65rem;color:#94a3b8}.hp-bar b{font-size:.68rem}
 .hp-ue{border-color:#0ea5e955}
+.hp-pvl{font-size:.8rem;color:#cbd5e1;margin:.5rem 0 .2rem;line-height:1.4}.hp-pvl>b:first-child{font-size:.66rem;letter-spacing:.12em;color:#fbbf24;border:1px solid #fbbf2466;border-radius:999px;padding:.05rem .45rem;margin-right:.35rem}
 .hp-proven{display:flex;flex-direction:column;gap:.35rem;margin-top:.2rem}
 .hp-pv{display:grid;grid-template-columns:1fr auto auto;gap:.6rem;align-items:center;font-size:.82rem;padding:.4rem .55rem;border-radius:10px;background:#0f172a;border:1px solid #1e293b}
 .hp-pv b{color:#fbbf24}.hp-pv em{font-style:normal;color:#94a3b8;font-size:.72rem}
@@ -2143,6 +2144,7 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
         <select id="pfSide" aria-label="Show"><option value="all">Overs &amp; unders</option><option value="O">Overs only</option><option value="U">Unders only</option></select>
         <label class="pf-tog" title="Only props with a real sportsbook line"><input type="checkbox" id="pfPriced"><span>Priced only</span></label>
         <label class="pf-tog" title="The 10 best props in each category (points, rebounds, passing yards…) across the whole slate, ranked by the Sort choice. Pick a game to see its top 10."><input type="checkbox" id="pfTop10"><span>Top 10 per stat</span></label>
+        <label class="pf-tog" title="Only props in a proven spot: this stat, side and line size beat the books' own no-vig % by 3+ points over 150+ graded picks in the last 30 days (the PROVEN tag on the card)"><input type="checkbox" id="pfProven"><span>Proven only</span></label>
         <button type="button" id="pfMoreBtn" class="pf-morebtn" aria-expanded="false">Filters<b id="pfMoreN"></b></button>
         <div class="pf-more hidden" id="pfMore">
         <select id="pfHitWin" aria-label="Hit-rate window" title="Hit-rate window: used by the hit-rate sort and the min hit rate / min games filters"><option value="L5">Hits: L5</option><option value="L10">Hits: L10</option><option value="L15">Hits: L15</option><option value="S">Hits: Season</option></select>
@@ -2643,6 +2645,7 @@ async function hpLoad() {
   const teaser = T ? `<section class="hp-card hp-free g-a"><div class="hp-h"><span class="hp-badge">FREE PICK</span><span class="xs muted">${new Date(T.start).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span></div>
       <div class="hp-mu" id="hpMu"></div><div class="hp-free-pick">${esc(T.pick)}</div><div class="hp-free-who">${hpSp(T.sport)} ${esc(T.type === 'prop' ? `${T.who} · ${T.game}` : T.game)}</div>
       <div class="hp-free-nums"><span><em>Model</em><b>${Math.round(T.p * 100)}%</b></span>${T.price != null ? `<span><em>Price</em><b>${hpOdds(T.price)}</b></span>` : ''}${T.proj != null ? `<span><em>Projection</em><b>${T.proj}</b></span>` : ''}<span><em>Edge vs books</em><b>+${Math.round(T.e * 100)} pts</b></span></div>
+      ${T.pv ? `<div class="hp-pvl"><b>PROVEN SPOT</b> Picks like this hit <b>${Math.round(T.pv.hit * 100)}%</b> vs the books' ${Math.round(T.pv.books * 100)}% over ${T.pv.n} graded picks (last 30 days).</div>` : ''}
       ${T.more ? `<div class="xs muted">+${T.more} more on today's card for members.</div>` : ''}</section>` : '';
   const yHits = Y.picks.filter(x => x.hit), yMiss = Y.picks.filter(x => !x.hit);
   const yest = Y.n ? `<section class="hp-card c-green g-full"><div class="hp-h"><h2>✅ Yesterday's cashes</h2><span class="hp-rec ${Y.w >= Y.l ? 'g' : ''}">${Y.w}–${Y.l}</span></div>
@@ -3406,7 +3409,15 @@ async function lineupPull() {
 }
 const teamRoster = (sport, teamId) => [...REG.players.values()].filter(r => r.sport === sport && r.teamId === teamId);
 
+// ⚡ (owner, Dec 14 2026: "cache lineup building during a slate rebuild"): one full rebuild called buildSlots ~900 times for the
+// same few teams. While refreshAllSimsNow runs (one synchronous pass, nothing can change a lineup mid-way) each team's slots are
+// built once and every caller gets its own copy.
+let SLOT_MEMO = null;
 function buildSlots(sport, teamId, ev = null) {
+  if (SLOT_MEMO) { const k = `${sport}|${teamId}|${ev?.eventId || ''}`; let v = SLOT_MEMO.get(k); if (!v) { v = buildSlots0(sport, teamId, ev); SLOT_MEMO.set(k, v); } return v.map(x => ({ ...x })); }
+  return buildSlots0(sport, teamId, ev);
+}
+function buildSlots0(sport, teamId, ev = null) {
   const defs = SLOT_DEFS[sport];
   if (!defs) return [];
   const roster = teamRoster(sport, teamId);
@@ -7467,6 +7478,7 @@ function pfHit(r, wnd = STORE.pf?.hitWin || 'L10', side) {
       if (g2.length) out = { hits, n: g2.length, rate: hits / g2.length }; } } catch {}
   PF_HITC.set(ck, out); return out;
 }
+const pfIsProven = (r, L) => { if (r.binary || !L) return false; try { return Boolean(trueP(APP.sport, L.side, L.p, r)?.proven); } catch { return false; } };
 const pfHitOK = (r, side) => { const f = STORE.pf; if (!f.minHit && !f.minGames) return true; const h = pfHit(r, f.hitWin || 'L10', side); return h !== null && h.rate * 100 >= (f.minHit || 0) - 1e-9 && h.n >= (f.minGames || 0); };
 const pfPrice = (r, side) => r.binary ? STORE.tdBook[r.id] ?? null : (bk => bk ? (side === 'O' ? bk.over : bk.under) ?? null : null)(propEval(r).bk);
 const pfOddsOK = (r, side) => { const f = STORE.pf, lo = f.minOdds, hi = f.maxOdds; if (lo == null && hi == null) return true; const o = pfPrice(r, side); return o != null && (lo == null || o >= lo) && (hi == null || o <= hi); };
@@ -9032,12 +9044,12 @@ function renderPropFinder(now = true) {
     if (bk.over && bk.under) { const d = Math.max(1e-9, e.p.over + e.p.under); if (Math.abs(e.p.over / d - devig(bk.over, bk.under)) > 0.25) return false; } return true; };
   for (const r of all) { const L = lean(r); leanOf.set(r.id, L); if (!eligible(r)) continue; const k = `${r.game}|${r.market}`, cur = bestBy.get(k); if (!cur || L.p > leanOf.get(cur.id).p) bestBy.set(k, r); }
   PF_HL = { best: new Set([...bestBy.values()].map(r => r.id)), lean: leanOf };
-  $('pfPriced').checked = STORE.pf.priced !== false;
+  $('pfPriced').checked = STORE.pf.priced !== false; $('pfProven').checked = Boolean(STORE.pf.proven); if (STORE.pf.proven) rcEnsure();
   { const f = STORE.pf, n = [(f.hitWin || 'L10') !== 'L10', +f.minHit > 0, +f.minGames > 0, +f.minUnits > 0, f.minOdds != null && f.minOdds !== '', f.maxOdds != null && f.maxOdds !== ''].filter(Boolean).length;
     $('pfMoreN').textContent = n ? ` · ${n}` : ''; $('pfMoreBtn').classList.toggle('act', n > 0); }
   let rows = all.filter(r => (!mk.value || r.market === mk.value) && (!gm.value || r.game === gm.value) &&
     (!q || r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q)) && (!$('pfPriced').checked || propEval(r).priced) &&
-    (STORE.pf.side === 'all' || lean(r).side === STORE.pf.side) && pfHitOK(r, lean(r).side) && pfOddsOK(r, lean(r).side) && (!STORE.pf.minUnits || (pfUnits(r, lean(r)) ?? 0) >= STORE.pf.minUnits))
+    (STORE.pf.side === 'all' || lean(r).side === STORE.pf.side) && pfHitOK(r, lean(r).side) && pfOddsOK(r, lean(r).side) && (!STORE.pf.minUnits || (pfUnits(r, lean(r)) ?? 0) >= STORE.pf.minUnits) && (!STORE.pf.proven || pfIsProven(r, lean(r))))
     .map(r => [r, sortVal(r)]).sort((a, b) => (b[1] ?? -9) - (a[1] ?? -9)).map(x => x[0]);
   // 🏆 top 10 per stat: the first 10 of every category in the chosen sort (across all games)
   $('pfTop10').checked = Boolean(STORE.pf.top10);
@@ -9731,11 +9743,14 @@ function refreshAllSims() {
 }
 function refreshAllSimsNow() {
   clearTimeout(RB.t); RB.t = null; RB.first = 0;
-  for (const ev of eventsForSport()) {
-    if (!simUpFront(ev)) continue;
-    if (ev.eventId === APP.eventId && APP.simCache.has(`${ev.sport}:${ev.eventId}`)) continue;
-    APP.simCache.set(`${ev.sport}:${ev.eventId}`, simulate(ev, paramsFor(ev, 10000)));
-  }
+  SLOT_MEMO = new Map();
+  try {
+    for (const ev of eventsForSport()) {
+      if (!simUpFront(ev)) continue;
+      if (ev.eventId === APP.eventId && APP.simCache.has(`${ev.sport}:${ev.eventId}`)) continue;
+      APP.simCache.set(`${ev.sport}:${ev.eventId}`, simulate(ev, paramsFor(ev, 10000)));
+    }
+  } finally { SLOT_MEMO = null; }
 }
 
 async function selectEvent(id, force = false) {
@@ -18805,10 +18820,28 @@ const pickMark = ok => ok === null ? '' : ok ? '<span class="rc-mark rc-ok" titl
    same days, so expect a bit less going forward. Pushes / voids don't count. 0 credits. */
 const RP_CARD = { sp: 3, ml: 3, prop: 4 };
 const RP_RULE = { sp: { eLo: .03, eHi: .10, minPrice: -200 }, ml: { eLo: .03, eHi: 1, minPrice: -250 }, prop: { eLo: .03, eHi: .12, pLo: .58, pHi: .70 } };
-function recapPlays(recs) {
-  const c = { sp: [], ml: [], prop: [] };
+// 🏅 Proven spots for the card (owner, Dec 14 2026): the server works out each day's proven stat × side × line-size spots from
+// the 30 days BEFORE it (public.mjs pvFor) and sends them with /api/public/home; from PV.from on, the card's props come from
+// those spots first (model 55–80% on that side, price not worse than no-vig, one per player), filled with the old rule.
+// Same rule as card() / pvCandidate() in public.mjs: keep the two in sync.
+const PV = { d: null, at: 0, busy: false };
+async function pvLoad(force = false) {
+  if (PV.busy || (!force && PV.d && Date.now() - PV.at < 20 * 60e3)) return; PV.busy = true;
+  try { const r = await fetch('/api/public/home', { cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j?.pv) { PV.d = j.pv; PV.at = Date.now(); if (APP.view === 'recap') renderRecap(); } } } catch {}
+  PV.busy = false;
+}
+function rpPvFor(day) { const P = PV.d; if (!P) { pvLoad(); return null; } if (!day || day < P.from) return null; if (Date.now() - PV.at > 20 * 60e3) pvLoad(); return P.days?.[day] || null; }
+const pvLb = l => l <= 1.5 ? '1.5 or less' : l < 10 ? '2–9.5' : l < 20 ? '10–19.5' : '20+';
+const pvKeyOf = r => `${String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, '')}|${r.p >= 0.5 ? 'Over' : 'Under'}|${pvLb(r.line)}`;
+function recapPlays(recs, pv = null) {
+  const c = { sp: [], ml: [], prop: [] }, pp = [];
   for (const r of recs) {
     if (r.y !== 0 && r.y !== 1) continue;
+    if (pv && r.kind === 'ou' && r.p != null) { const cell = pv[pvKeyOf(r)], over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, price = over ? r.oA : r.oB;
+      if (cell && price && ps >= 0.55 && ps <= 0.80) { const fair = r.pm != null ? (over ? r.pm : 1 - r.pm) : amImp(price);
+        if (ps - fair >= 0) { const lab = String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, ''), a = Number(r.act);
+          pp.push({ r, type: 'prop', pv: cell, who: r.player, pick: `${over ? 'Over' : 'Under'} ${r.line} ${lab}`, p: ps, e: ps - fair, price, hit: (over ? r.y : 1 - r.y) === 1, had: r.act != null ? `had ${r.act}` : '',
+            big: Number.isFinite(a) ? String(a) : '', unit: (WHY_UNIT[r.market] || lab).toUpperCase(), diff: Number.isFinite(a) ? `${+Math.abs(a - r.line).toFixed(1)} ${over ? 'over' : 'under'} the line` : '' }); } } }
     if (r.kind === 'ou') {
       const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, price = over ? r.oA : r.oB; if (!price) continue;
       const fair = r.pm != null ? (over ? r.pm : 1 - r.pm) : amImp(price), e = ps - fair, R = RP_RULE.prop;
@@ -18826,7 +18859,10 @@ function recapPlays(recs) {
     }
   }
   const out = [];
-  for (const t of ['sp', 'ml', 'prop']) out.push(...c[t].sort((a, b) => b.p - a.p || b.e - a.e).slice(0, RP_CARD[t]));
+  for (const t of pv ? ['sp', 'ml'] : ['sp', 'ml', 'prop']) out.push(...c[t].sort((a, b) => b.p - a.p || b.e - a.e).slice(0, RP_CARD[t]));
+  if (pv) { const props = [], who = new Set(), add = x => { if (props.length < RP_CARD.prop && !who.has(x.who)) { who.add(x.who); props.push(x); } };
+    pp.sort((a, b) => (b.pv.hit - b.pv.books) - (a.pv.hit - a.pv.books) || b.p - a.p).forEach(add);
+    c.prop.sort((a, b) => b.p - a.p || b.e - a.e).forEach(add); out.push(...props); }
   return out;
 }
 const RP = { wm: null };
@@ -18837,17 +18873,17 @@ function rpRecord(plays) {
   for (const x of plays) { by[x.type] ||= [0, 0]; by[x.type][x.hit ? 0 : 1]++; }
   return { w, l: plays.length - w, by };
 }
-function rpHtml(rows) {
-  const plays = recapPlays(rows); if (!plays.length) return '';
+function rpHtml(rows, day) {
+  const plays = recapPlays(rows, rpPvFor(day)); if (!plays.length) return '';
   const R = rpRecord(plays), hits = plays.filter(x => x.hit), miss = plays.filter(x => !x.hit);
-  const line = x => `<div class="rc-line"><span class="xs">${x.hit ? '✅' : '❌'} <b>${esc(x.who)}</b> ${esc(x.pick)} <span class="muted">· model ${pct(x.p, 0)}${x.price ? ` · ${fmtOdds(x.price)}` : ''}${x.had ? ` · ${esc(x.had)}` : ''}</span></span></div>`;
+  const line = x => `<div class="rc-line"><span class="xs">${x.hit ? '✅' : '❌'} <b>${esc(x.who)}</b> ${esc(x.pick)}${x.pv ? ` <span class="pf-proven" title="Proven spot: this stat / side / line size hit ${pct(x.pv.hit, 0)} vs the books' ${pct(x.pv.books, 0)} over ${x.pv.n} graded picks in the 30 days before">PROVEN</span>` : ''} <span class="muted">· model ${pct(x.p, 0)}${x.price ? ` · ${fmtOdds(x.price)}` : ''}${x.had ? ` · ${esc(x.had)}` : ''}</span></span></div>`;
   return `<div class="inset stack" style="margin-top:.5rem"><div class="row between"><div><div class="b">Model plays · <span class="mono">${R.w}-${R.l}</span> <span class="xs muted">(${pct(R.w / plays.length, 0)})</span></div>
     <div class="xs muted">${Object.entries(R.by).map(([k, [w, l]]) => `${RP_TYPES[k]} ${w}-${l}`).join(' · ')}</div></div><button type="button" class="btn-go" data-rpx="1">Make X image</button></div>
     ${hits.map(line).join('')}${miss.length ? `<details><summary class="xs muted">Misses (${miss.length}) ▾</summary>${miss.map(line).join('')}</details>` : ''}</div>`;
 }
 // 1600×900 image (X shows 16:9 in full): record on the left, what hit on the right
 async function rpImage(rows, day) {
-  const plays = recapPlays(rows), R = rpRecord(plays), hits = plays.filter(x => x.hit);
+  const plays = recapPlays(rows, rpPvFor(day)), R = rpRecord(plays), hits = plays.filter(x => x.hit);
   await clipFonts().catch(() => {});
   if (!CLIP.logo) { CLIP.logo = new Image(); CLIP.logo.src = 'img/logo-192.png'; }
   if (!RP.wm) { RP.wm = new Image(); RP.wm.src = 'img/icon-512.png'; }   // the MC crest, used as the background mark
@@ -19057,7 +19093,7 @@ function renderRecap() {
   for (const r of rows) if ((r.y === 0 || r.y === 1) && !(r.mkt === 'ml' && r.pd != null) && Math.abs(r.p - 0.5) >= 0.02) bump(r.kind === 'game' ? (r.mkt === 'ml' ? 'Moneyline' : r.mkt === 'sp' ? 'Spread' : 'Total') : 'Player props', (r.p > 0.5) === (r.y === 1));
   const nGraded = rows.filter(r => r.y === 0 || r.y === 1).length, nPend = rows.filter(r => r.y === undefined).length;
   $('recapStatus').innerHTML = `${fmtDay(RECAP.day)} · ${games.size} game${games.size === 1 ? '' : 's'} · ${nGraded} results in${nPend ? ` · ${nPend} still pending (games not final yet)` : ''}${GR.busy ? ' · checking final scores…' : ''}`;
-  if ($('recapPlays')) { $('recapPlays').innerHTML = rpHtml(rows) + rsHtml(rows); $('recapPlays').onclick = e => { const rs = e.target.closest('[data-rsx]'); if (rs) rsOpen(rs.dataset.rsx, rows, RECAP.day); else if (e.target.closest('[data-rpx]')) rpOpen(rows, RECAP.day); }; }
+  if ($('recapPlays')) { $('recapPlays').innerHTML = rpHtml(rows, RECAP.day) + rsHtml(rows); $('recapPlays').onclick = e => { const rs = e.target.closest('[data-rsx]'); if (rs) rsOpen(rs.dataset.rsx, rows, RECAP.day); else if (e.target.closest('[data-rpx]')) rpOpen(rows, RECAP.day); }; }
   $('recapTally').innerHTML = Object.keys(tally).length ? Object.entries(tally).map(([k, [w, l]]) => `<div class="inset"><div class="xs muted">${k}: model's pick</div><div class="lg b mono">${w}-${l} <span class="xs ${w / (w + l) >= 0.5 ? 'green' : 'rose'}">${pct(w / (w + l), 0)}</span></div></div>`).join('') : '';
   if (!games.size) {
     $('recapBody').innerHTML = `<div class="inset xs muted">No predictions logged for this day. The app records what the model says before every game while it's open on any of your devices (all sports in the background, about every 30 minutes) and posts the results here once games are final.${SERVER.on ? (PSYNC.loaded.has(RECAP.day) ? ' Your other devices had nothing for this day either.' : ' Checking your other devices…') : ' Shared history is off: the background job (GitHub deploy) isn\'t reachable, so this only shows what this device logged.'}</div>`;
@@ -19564,6 +19600,7 @@ function bind() {
     if (row && r) row.outerHTML = pfCard(r);
   });
   $('pfPriced').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), priced: e.target.checked }; save(); renderPropFinder(); });
+  $('pfProven').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), proven: e.target.checked }; save(); renderPropFinder(); });
   $('pfTop10').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), top10: e.target.checked }; save(); renderPropFinder(); });
   $('pfStrongPct').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), strongPct: +e.target.value }; save(); renderPropFinder(); });
   $('pfStrongBar').addEventListener('click', e => { const b = e.target.closest('[data-lbview]'); if (!b) return; STORE.pf = { ...(STORE.pf || {}), lbView: b.dataset.lbview }; save(); renderPropFinder(); });

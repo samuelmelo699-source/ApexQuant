@@ -39,11 +39,47 @@ function candidate(r) {
   }
   return null;
 }
-// the day's card: the top few of each type by the model's own %
-function card(recs) {
-  const c = { sp: [], ml: [], prop: [] };
-  for (const r of recs) { const x = candidate(r); if (x) c[x.type].push(x); }
-  return ['sp', 'ml', 'prop'].flatMap(t => c[t].sort((a, b) => b.p - a.p || b.e - a.e).slice(0, RP_CARD[t]));
+// 🏅 Proven spots as of a day (owner, Dec 14 2026: "lean into proven spots … make those the free pick and the daily card").
+// Cells = stat × side × line size, built ONLY from graded leans (52%+) of the PV_DAYS days BEFORE that day, so a day's card never
+// uses its own results. Proven = PV_N+ graded, PV_NB+ with the books' no-vig %, hit rate PV_EDGE+ over the books' no-vig %.
+// From PV_FROM on, the card's props are proven-spot props first (model 55–80% on that side, price not worse than no-vig, one per
+// player), filled with the old rule. Keep this in sync with recapPlays / pvCard in index.html.
+const PV_FROM = '2026-12-14', PV_DAYS = 30, PV_N = 150, PV_NB = 100, PV_EDGE = 0.03;
+const lbOf = l => l <= 1.5 ? '1.5 or less' : l < 10 ? '2–9.5' : l < 20 ? '10–19.5' : '20+';
+const pvKey = r => `${cleanLab(r.lab)}|${r.p >= 0.5 ? 'Over' : 'Under'}|${lbOf(r.line)}`;
+function pvAdd(cells, recs) {
+  for (const r of recs) {
+    if (r.kind !== 'ou' || !(r.y === 0 || r.y === 1) || r.p == null) continue;
+    const lean = r.p >= 0.5, ps = lean ? r.p : 1 - r.p; if (ps < 0.52) continue;
+    const c = cells[pvKey(r)] ||= { n: 0, h: 0, bk: 0, nb: 0 }; c.n++; c.h += (lean ? r.y : 1 - r.y) === 1; if (r.pm != null) { c.bk += lean ? r.pm : 1 - r.pm; c.nb++; }
+  }
+  return cells;
+}
+function pvProven(cells) {
+  const out = {};
+  for (const [k, c] of Object.entries(cells)) if (c.n >= PV_N && c.nb >= PV_NB && c.h / c.n - c.bk / c.nb >= PV_EDGE) out[k] = { n: c.n, hit: +(c.h / c.n).toFixed(3), books: +(c.bk / c.nb).toFixed(3) };
+  return out;
+}
+function pvCandidate(r, pv) {
+  if (r.kind !== 'ou' || r.p == null) return null;
+  const cell = pv[pvKey(r)]; if (!cell) return null;
+  const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, price = over ? r.oA : r.oB; if (!price || ps < 0.55 || ps > 0.80) return null;
+  const fair = r.pm != null ? (over ? r.pm : 1 - r.pm) : amImp(price); if (ps - fair < 0) return null;
+  const a = Number(r.act);
+  return { type: 'prop', pv: cell, eid: r.eid, sport: r.sport, who: r.player, team: r.team, game: r.game, start: r.start, pick: `${over ? 'Over' : 'Under'} ${r.line} ${cleanLab(r.lab)}`, p: ps, e: ps - fair, price,
+    proj: r.mu ?? null, hit: r.y === 0 || r.y === 1 ? (over ? r.y : 1 - r.y) === 1 : null,
+    result: Number.isFinite(a) ? `${a} ${cleanLab(r.lab)}` : null, by: Number.isFinite(a) ? +Math.abs(a - r.line).toFixed(1) : null };
+}
+// the day's card: the top few of each type by the model's own %; props from proven spots first when pv is given
+function card(recs, pv) {
+  const c = { sp: [], ml: [], prop: [] }, pp = [];
+  for (const r of recs) { const x = candidate(r); if (x) c[x.type].push(x); if (pv) { const y = pvCandidate(r, pv); if (y) pp.push(y); } }
+  const top = t => c[t].sort((a, b) => b.p - a.p || b.e - a.e).slice(0, RP_CARD[t]);
+  if (!pv) return ['sp', 'ml', 'prop'].flatMap(top);
+  const props = [], who = new Set(), add = x => { if (props.length < RP_CARD.prop && !who.has(x.who)) { who.add(x.who); props.push(x); } };
+  pp.sort((a, b) => (b.pv.hit - b.pv.books) - (a.pv.hit - a.pv.books) || b.p - a.p).forEach(add);
+  c.prop.sort((a, b) => b.p - a.p || b.e - a.e).forEach(add);
+  return [...top('sp'), ...top('ml'), ...props];
 }
 const rec = list => { const g = list.filter(x => x.hit !== null), w = g.filter(x => x.hit).length; return { w, l: g.length - w, n: g.length }; };
 
@@ -168,32 +204,41 @@ async function discordRecaps() {
 async function build(st) {
   const now = Date.now(), today = etDay(now), days = [...Array(8)].map((_, i) => etDay(now - i * 864e5));   // today + last 7
   const byDay = {}; for (const d of days) byDay[d] = Object.values(await getJSON(st, `preds/${d}`, {}));
+  // 🏅 proven spots as of each day: graded leans of the PV_DAYS days before it (loaded once, shared with the 30-day report)
+  const idx0 = await getJSON(st, 'preds/index', {}), allD = Object.keys(idx0).sort(), recsOf = {};
+  const getDay = async d => recsOf[d] ||= (byDay[d] || Object.values(await getJSON(st, `preds/${d}`, {})));
+  const pvMemo = {}, pvFor = async d => { if (d < PV_FROM) return null; if (pvMemo[d]) return pvMemo[d];
+    const from = etDay(Date.parse(d + 'T12:00:00Z') - PV_DAYS * 864e5), cells = {};
+    for (const x of allD) if (x < d && x >= from) pvAdd(cells, await getDay(x));
+    return (pvMemo[d] = pvProven(cells)); };
   // 7-day record of the daily card (yesterday back 7 days), by type
   const week = { days: [], by: { sp: [0, 0], ml: [0, 0], prop: [0, 0] }, w: 0, l: 0 };
-  for (const d of days.slice(1)) { const c = card(byDay[d].filter(r => r.y === 0 || r.y === 1)), R = rec(c);
+  for (const d of days.slice(1)) { const c = card(byDay[d].filter(r => r.y === 0 || r.y === 1), await pvFor(d)), R = rec(c);
     for (const x of c) if (x.hit !== null) week.by[x.type][x.hit ? 0 : 1]++;
     week.w += R.w; week.l += R.l; week.days.push({ day: d, ...R }); }
   // yesterday's card: record + every pick with its result (hits first)
-  const yd = days[1], yCard = card(byDay[yd].filter(r => r.y === 0 || r.y === 1));
+  const yd = days[1], yCard = card(byDay[yd].filter(r => r.y === 0 || r.y === 1), await pvFor(yd));
   const yesterday = { day: yd, ...rec(yCard), picks: yCard.sort((a, b) => (b.hit === true) - (a.hit === true) || b.p - a.p) };
   // one free pick from today: the best prop on today's card for a game that hasn't started (else the best game pick)
-  const open = byDay[today].filter(r => Date.parse(r.start) > now && r.y == null), tCard = card(open);
-  const t1 = tCard.filter(x => x.type === 'prop').sort((a, b) => b.p - a.p)[0] || tCard.sort((a, b) => b.p - a.p)[0] || null;
+  const open = byDay[today].filter(r => Date.parse(r.start) > now && r.y == null), tCard = card(open, await pvFor(today));
+  // a proven-spot prop first (biggest edge over the books in its spot), else the best prop, else the best game pick
+  const t1 = tCard.filter(x => x.pv).sort((a, b) => (b.pv.hit - b.pv.books) - (a.pv.hit - a.pv.books) || b.p - a.p)[0]
+    || tCard.filter(x => x.type === 'prop').sort((a, b) => b.p - a.p)[0] || tCard.sort((a, b) => b.p - a.p)[0] || null;
   const teaser = t1 ? { ...t1, hit: undefined, result: undefined, by: undefined, more: Math.max(0, tCard.length - 1) } : null;
   // UnderEdge last 7 days (shown on the page only when it's winning)
   const ueAll = Object.values(await getJSON(st, 'ue/log', {})).filter(r => r.lg !== 'FIBA' && now - r.at < 7 * 864e5 && (r.y === 0 || r.y === 1) && !r.push);
   const ueW = ueAll.filter(r => r.y === 1).length, units = ueAll.reduce((a, r) => { const pr = r.price || -110; return a + (r.y === 1 ? (pr < 0 ? 100 / -pr : pr / 100) : -1); }, 0);
   const ue = { w: ueW, l: ueAll.length - ueW, units: +units.toFixed(2), show: ueAll.length >= 5 && ueW / ueAll.length >= 0.55 };
   // model report highlights: last 30 days of graded leans
-  const idx = await getJSON(st, 'preds/index', {}), d30 = Object.keys(idx).sort().filter(d => d < today).slice(-30);
+  const idx = idx0, d30 = Object.keys(idx).sort().filter(d => d < today).slice(-30);
   const R30 = { games: [0, 0], props: [0, 0], strongProps: [0, 0], n: 0, card: [0, 0] }, cells = {};
   // daily card profit per day (1u flat at the logged price): the homepage's background chart (owner, Dec 8 2026)
   const curve = [];
   for (const d of d30) {
-    const recs = days.includes(d) ? byDay[d] : Object.values(await getJSON(st, `preds/${d}`, {}));
+    const recs = await getDay(d);
     const g = recs.filter(r => r.y === 0 || r.y === 1); R30.n += g.length;
     let cu = 0, cw = 0, cl = 0;
-    for (const x of card(g)) if (x.hit !== null) { R30.card[x.hit ? 0 : 1]++; x.hit ? cw++ : cl++; const pr = x.price || -110; cu += x.hit ? (pr < 0 ? 100 / -pr : pr / 100) : -1; }
+    for (const x of card(g, await pvFor(d))) if (x.hit !== null) { R30.card[x.hit ? 0 : 1]++; x.hit ? cw++ : cl++; const pr = x.price || -110; cu += x.hit ? (pr < 0 ? 100 / -pr : pr / 100) : -1; }
     if (cw + cl) curve.push({ day: d, u: +cu.toFixed(2), w: cw, l: cl });
     for (const r of g) {
       const lean = r.p >= 0.5, ps = lean ? r.p : 1 - r.p, hit = (lean ? r.y : 1 - r.y) === 1; if (ps < 0.52) continue;
@@ -206,7 +251,9 @@ async function build(st) {
   const proven = Object.entries(cells).filter(([, c]) => c.n >= 150 && c.nb >= 100 && c.h / c.n - c.bk / c.nb >= 0.03)
     .map(([k, c]) => { const [stat, side, line] = k.split('|'); return { stat, side, line, n: c.n, hit: +(c.h / c.n).toFixed(3), books: +(c.bk / c.nb).toFixed(3) }; })
     .sort((a, b) => (b.hit - b.books) - (a.hit - a.books)).slice(0, 4);
-  return { at: now, week, yesterday, teaser, ue, report: { days: d30.length, ...R30, proven, curve }, discord: await discordRecaps() };
+  // proven spots per day for the app's Daily Recap card (same cells, so the app and this page show the same card)
+  const pv = { from: PV_FROM, days: {} }; for (const d of days) { const x = await pvFor(d); if (x) pv.days[d] = x; }
+  return { at: now, week, yesterday, teaser, ue, report: { days: d30.length, ...R30, proven, curve }, pv, discord: await discordRecaps() };
 }
 
 export default async (req) => {
