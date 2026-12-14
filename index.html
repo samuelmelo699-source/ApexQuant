@@ -951,7 +951,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   #view-ue i.uet-fast { background: #f59e0b; } #view-ue i.uet-slow { background: #38bdf8; } #view-ue i.uet-ok { background: rgba(255,255,255,.35); }
   #view-ue .uet-t { font-size: var(--fs-6); text-align: right; } #view-ue .uet-t.uet-fast { color: #fbbf24; } #view-ue .uet-t.uet-slow { color: #7dd3fc; } #view-ue .uet-t.uet-ok { color: var(--muted); }
   #view-ue .ue-why { margin: 0; font-size:var(--fs-5); color: var(--muted); line-height: 1.45; }
-  #view-ue .ue-meta { display: flex; align-items: center; gap: 8px; font-size:var(--fs-5); color: var(--muted); font-weight: 600; }
+  #view-ue .ue-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size:var(--fs-5); color: var(--muted); font-weight: 600; }
   #view-ue .ue-meta > span:nth-child(2) { margin-left: auto; }
   #view-ue .ue-teams { display: flex; flex-direction: column; gap: 2px; }
   #view-ue .ue-tm { display: flex; justify-content: space-between; gap: 10px; font-size:var(--fs-3); color: #cbd5e1; }
@@ -1564,6 +1564,8 @@ body.tp.hy.bk #view-ue .ue-hero-bet { border-top-color:rgba(255,255,255,.07); }
 body.tp.hy.bk #view-ue .ue-row { padding:10px 14px; border-left-width:2px; border-left-color:rgba(255,255,255,.14); }
 body.tp.hy.bk #view-ue .ue-row:hover { background:rgba(255,255,255,.045); }
 body.tp.hy.bk #view-ue .ue-row.ue-take { border-left-color:rgba(16,185,129,.8); } body.tp.hy.bk #view-ue .ue-row.ue-watch { border-left-color:rgba(245,158,11,.75); } body.tp.hy.bk #view-ue .ue-row.ue-trap { border-left-color:rgba(244,63,94,.6); }
+#view-ue .ue-badge.ue-tkn, body.tp.hy.bk #view-ue .ue-badge.ue-tkn { background:rgba(201,168,97,.12); color:#e3c98a; border:1px solid rgba(201,168,97,.55); }
+#view-ue .ue-row.ue-pin { box-shadow: inset 0 0 0 1px rgba(201,168,97,.45); }
 body.tp.hy.bk #view-ue .ue-badge { border-radius:999px; padding:1px 8px; border:1px solid; letter-spacing:.05em; }
 body.tp.hy.bk #view-ue .ue-badge.ue-take { background:rgba(16,185,129,.14); color:#6ee7b7; border-color:rgba(16,185,129,.45); }
 body.tp.hy.bk #view-ue .ue-badge.ue-watch { background:rgba(245,158,11,.12); color:#fcd34d; border-color:rgba(245,158,11,.4); }
@@ -11123,9 +11125,10 @@ function ueCard(e, hero = false) {
       <p class="ue-why">${esc(ueWhyShort(e))}</p>${ueTempoHtml(e)}</button>`;
   const src = (L.live != null ? 'your line' : g.sim ? 'sim book' : g.liveAuto ? `${g.liveAuto.books} books` : '') + (L.preSrc === 'Kalshi' && L.pre == null ? `${g.liveAuto || L.live != null ? ' · ' : ''}pre from Kalshi` : '');
   const cell = (k, v, sub = '', c = '') => `<div class="ue-cell"><div class="ue-k">${k}</div><div class="mono ${c}">${v}</div>${sub ? `<div class="ue-sub">${sub}</div>` : ''}</div>`;
-  return `<div class="ue-row ue-${cls}" data-ueopen="${esc(g.id)}" role="button" tabindex="0">
+  const tkn = UE.taken?.get(g.id), tTag = tkn ? `<span class="ue-badge ue-tkn" title="TAKE NOW logged ${new Date(tkn.at).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' })} ET">${tkn.y === 1 ? '✅ ' : tkn.y === 0 ? '❌ ' : ''}TAKEN U ${tkn.line}${tkn.price != null ? ` ${ueAm(tkn.price)}` : ''}</span>` : '';
+  return `<div class="ue-row ue-${cls}${tkn ? ' ue-pin' : ''}" data-ueopen="${esc(g.id)}" role="button" tabindex="0">
     <div class="ue-main">
-      <div class="ue-meta"><span>${C.label}</span><span class="mono">${esc(ueClockTxt(g))}</span><span class="ue-badge ue-${cls}">${lab}</span></div>
+      <div class="ue-meta"><span>${C.label}</span><span class="mono">${esc(ueClockTxt(g))}</span><span class="ue-badge ue-${cls}">${lab}</span>${tTag}</div>
       ${ueTeams(g)}
     </div>
     <div class="ue-cells">
@@ -11214,13 +11217,16 @@ function renderUE() {
   const st = ueSt(), evs = UE.games.map(ueEval);
   const lgOk = e => st.lg === 'ALL' || e.g.lg === st.lg;
   const order = { TAKE: 0, WATCH: 1, NOLINE: 2, NOPRE: 2, TRAP: 3, PRE: 4, FINAL: 5 };
-  let rows = evs.filter(lgOk).filter(e => e.status !== 'FINAL' || Date.now() - Date.parse(e.g.start) < 5 * 3600e3);
-  if (st.show === 'take') rows = rows.filter(e => e.status === 'TAKE');
-  if (st.hideTraps) rows = rows.filter(e => e.status !== 'TRAP');
+  // games with a TAKE NOW logged today stay pinned on top all day (owner, Dec 13 2026), whatever their status now and past the filters
+  const tdy = scDay(new Date()), tk = UE.taken = new Map(st.mode === 'sim' ? [] : (st.log || []).filter(x => scDay(new Date(x.at)) === tdy).map(x => [x.id, x]));
+  const pin = e => tk.has(e.g.id);
+  let rows = evs.filter(lgOk).filter(e => pin(e) || e.status !== 'FINAL' || Date.now() - Date.parse(e.g.start) < 5 * 3600e3);
+  if (st.show === 'take') rows = rows.filter(e => pin(e) || e.status === 'TAKE');
+  if (st.hideTraps) rows = rows.filter(e => pin(e) || e.status !== 'TRAP');
   // live games pinned on top (owner, Dec 13 2026: "pin the games that are currently in play to the top of the live slate"),
   // then upcoming, then finals; inside each group the old order (TAKE NOW → WATCH → … , highest under % first, earliest start)
   const grp = e => e.g.state === 'in' ? 0 : e.g.state === 'pre' ? 1 : 2, ordOf = e => order[e.status] ?? 3;
-  rows.sort((a, b) => grp(a) - grp(b) || ordOf(a) - ordOf(b) || (b.p ?? 0) - (a.p ?? 0) || Date.parse(a.g.start) - Date.parse(b.g.start));
+  rows.sort((a, b) => pin(b) - pin(a) || grp(a) - grp(b) || ordOf(a) - ordOf(b) || (b.p ?? 0) - (a.p ?? 0) || Date.parse(a.g.start) - Date.parse(b.g.start));
   const takes = evs.filter(lgOk).filter(e => e.status === 'TAKE');
   const live = evs.filter(e => e.g.state === 'in').length;
   const recHtml = ueRecordHtml(st.log, 'today');
