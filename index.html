@@ -4011,7 +4011,7 @@ function parseGamelog(d) {
     for (const cat of st.categories || []) for (const e of cat.events || []) {
       if (!e.eventId || out.has(e.eventId)) continue;
       const m = meta[e.eventId] || {};
-      out.set(e.eventId, { date: m.gameDate || m.date || '', names, stats: e.stats || [], opp: m.opponent?.abbreviation || '', oppId: m.opponent?.id ? String(m.opponent.id) : '', home: m.atVs ? m.atVs === 'vs' : null, res: m.gameResult || '' });
+      out.set(e.eventId, { date: m.gameDate || m.date || '', names, stats: e.stats || [], opp: m.opponent?.abbreviation || '', oppId: m.opponent?.id ? String(m.opponent.id) : '', home: m.atVs ? m.atVs === 'vs' : null, res: m.gameResult || '', sc: m.score || '' });
     }
   }
   if (!out.size && Array.isArray(d.events)) for (const e of d.events) {
@@ -4034,7 +4034,7 @@ function logVal(sport, g, market) {
     : market === 'anytime_td' ? (v => v === null ? null : (v > 0 ? 1 : 0))(['rushingTouchdowns', 'receivingTouchdowns'].reduce((a, k) => { const v = statFrom(g.names, g.stats, [k]); return v === null ? a : (a ?? 0) + v; }, null))
     : LOG_STATS[market] ? statFrom(g.names, g.stats, LOG_STATS[market]) : null;
 }
-function logSeries(sport, pid, market) {
+function logSeries(sport, pid, market, opt = null) {   // opt: { skip: Set of game dates to leave out, decay: recency weight (default 0.85) }
   const lg = REG.logs[`${sport}:${pid}`];
   if (!lg?.games?.length) {
     const b = REG.boxStats[`${sport}:${pid}`];
@@ -4044,14 +4044,21 @@ function logSeries(sport, pid, market) {
   // NFL passing stats: skip relief / garbage-time appearances (<12 attempts) so a QB who just took over
   // isn't projected off his backup snaps (e.g. 14 attempts when the books expect 30+).
   const relief = sport === 'NFL' && /^pass_/.test(market) ? g => (statFrom(g.names, g.stats, ['passingAttempts']) ?? 99) >= 12 : () => true;
-  const played = lg.games.filter(g => (sport !== 'NBA' || (statFrom(g.names, g.stats, ['minutes']) ?? 1) > 0) && relief(g));
+  const skip = opt?.skip, dk = opt?.decay ?? 0.85;
+  const played = lg.games.filter(g => (sport !== 'NBA' || (statFrom(g.names, g.stats, ['minutes']) ?? 1) > 0) && relief(g) && !(skip && skip.has(String(g.date || '').slice(0, 10))));
   const xs = played.slice(0, 10).map(g => logVal(sport, g, market)).filter(v => v !== null);
   if (!xs.length) return null;
-  let ws = 0, m = 0; xs.forEach((x, i) => { const w = 0.85 ** i; ws += w; m += w * x; }); m /= ws;
-  let v = 0; xs.forEach((x, i) => { v += 0.85 ** i * (x - m) ** 2; }); v /= ws;
+  let ws = 0, m = 0; xs.forEach((x, i) => { const w = dk ** i; ws += w; m += w * x; }); m /= ws;
+  let v = 0; xs.forEach((x, i) => { v += dk ** i * (x - m) ** 2; }); v /= ws;
   // season average (every game he played this season): the prior the recent form is blended toward (NBA)
   const all = played.map(g => logVal(sport, g, market)).filter(v => v !== null);
-  return { n: xs.length, mean: m, sd: Math.sqrt(v), ns: all.length, sm: all.reduce((a, b) => a + b, 0) / all.length };
+  const out = { n: xs.length, mean: m, sd: Math.sqrt(v), ns: all.length, sm: all.reduce((a, b) => a + b, 0) / all.length };
+  if (sport === 'NBA') {   // minutes in the same games, so production can be read per minute (ownBlend)
+    const mn = g => statFrom(g.names, g.stats, ['minutes']) || 0, g10 = played.slice(0, 10).filter(g => logVal(sport, g, market) !== null);
+    let w2 = 0, mw = 0; g10.forEach((g, i) => { const wi = dk ** i; w2 += wi; mw += wi * mn(g); }); out.mw = w2 ? mw / w2 : null;
+    const ga = played.filter(g => logVal(sport, g, market) !== null); out.msm = ga.length ? ga.reduce((a, g) => a + mn(g), 0) / ga.length : null;
+  }
+  return out;
 }
 // Anytime TD calibration (no betting lines involved):
 //  TD_K / TD_K_QB = games of "role prior" weight when blending a player's own TD count (TDs are very noisy),
@@ -4151,6 +4158,20 @@ function fairLine(row) { // half-point line nearest to 50/50
   return best;
 }
 
+// NFL: a backup's games while someone now ahead of him at his position (RB1 for an RB2; WR1/WR2 for a WR3…) didn't play
+const NFL_BACKUP = /^(RB2|WR3|TE2)$/, NFL_DEMOTE = 1.5;
+function nflFillIn(s, slots) {
+  if (!/^(RB2|WR2|WR3|TE2)$/.test(s.slot)) return null;
+  const ahead = slots.filter(o => o !== s && o.group === s.group && o.player && slots.indexOf(o) < slots.indexOf(s));
+  const mine = REG.logs[`NFL:${s.player.playerId}`]?.games || [], out = new Set();
+  for (const o of ahead) {
+    const G = REG.logs[`NFL:${o.player.playerId}`]?.games; if (!G || G.length < 3) continue;
+    const ds = G.map(g => String(g.date || '').slice(0, 10)).filter(Boolean), his = new Set(ds), lo = ds.reduce((a, d) => d < a ? d : a, '9999');
+    // only inside the stretch his own log covers (a short log or a mid-season arrival isn't read as missed games)
+    for (const g of mine) { const d = String(g.date || '').slice(0, 10); if (d && d >= lo && !his.has(d)) out.add(d); }
+  }
+  return out.size ? out : null;
+}
 function playerMarkets(ev, sim) {
   const out = [];
   const sport = ev.sport;
@@ -4170,7 +4191,18 @@ function playerMarkets(ev, sim) {
     const add = (s, market, label, mean, sd, dist) => {
       const p = s.player;
       let basis = 'role';
-      const lg = sport === 'NHL' ? null : logSeries(sport, p.playerId, market);   // NHL model stays on season stats (logs are for hit rates)
+      // NFL backups (owner, Dec 13 2026: Emmett Johnson / Kyren Williams projected to smash lines after losing their role):
+      // (1) games he played while a teammate now AHEAD of him at his position sat are fill-in games: left out (`nflFillIn`)
+      // (2) a backup whose own numbers still look like a starter's (> NFL_DEMOTE × his slot's role) leans on the role and on
+      //     his latest games (k 6 like a promotion, recency 0.6 instead of 0.85)
+      const fill = sport === 'NFL' ? nflFillIn(s, slots) : null;
+      let lg = sport === 'NHL' ? null : logSeries(sport, p.playerId, market, fill ? { skip: fill } : null);   // NHL model stays on season stats (logs are for hit rates)
+      if (fill && (!lg || lg.ns < 2)) lg = logSeries(sport, p.playerId, market);
+      let demoted = false;
+      if (lg && sport === 'NFL' && NFL_BACKUP.test(s.slot) && mean > 0) {
+        const env0 = Math.pow(clamp(pts / teamAvg, 0.6, 1.5), ENV_ALPHA[market] ?? 0.5) * roleOf(s);
+        if (lg.mean * env0 > NFL_DEMOTE * mean) { demoted = true; lg = logSeries(sport, p.playerId, market, { skip: fill, decay: 0.6 }) || lg; }
+      }
       if (lg) {
         const env = Math.pow(clamp(pts / teamAvg, 0.6, 1.5), ENV_ALPHA[market] ?? 0.5) * roleOf(s);
         // NBA: the prior is the player's OWN season average (not his lineup slot's generic share — that pulled stars listed
@@ -4178,11 +4210,11 @@ function playerMarkets(ev, sim) {
         // NFL role change: a starter whose logs are mostly backup games (way under his role) leans on the role more
         const promoted = sport === 'NFL' && /^(QB|RB1|WR1|WR2|TE1)$/.test(s.slot) && lg.mean * env < 0.6 * (mean > 0 ? mean : lg.mean * env);
         // NFL (Nov 2026): same as NBA — the prior is his own season average, unless he just moved into a bigger role
-        const obs = lg.mean * env, prior = (sport === 'NBA' && lg.ns >= 5 || sport === 'NFL' && !promoted && lg.ns >= 4) && lg.sm > 0 ? lg.sm * env : mean > 0 ? mean : obs;
-        const k = sport === 'NBA' ? 3 : promoted ? 6 : 2;
+        const obs = lg.mean * env, prior = (sport === 'NBA' && lg.ns >= 5 || sport === 'NFL' && !promoted && !demoted && lg.ns >= 4) && lg.sm > 0 ? lg.sm * env : mean > 0 ? mean : obs;
+        const k = sport === 'NBA' ? 3 : promoted || demoted ? 6 : 2;
         mean = (lg.n * obs + k * prior) / (lg.n + k);
         if (dist === 'normal') { const so = lg.n >= 4 && lg.sd !== null ? lg.sd * env : sd; sd = Math.max(sd * 0.6, Math.sqrt((lg.n * so * so + k * sd * sd) / (lg.n + k))); }
-        basis = lg.box ? `box last ${lg.n} + role` : `last ${lg.n} + role`;
+        basis = lg.box ? `box last ${lg.n} + role` : `last ${lg.n} + role${fill?.size ? ` · ${fill.size} fill-in game${fill.size === 1 ? '' : 's'} left out` : ''}${demoted ? ' · backup role now' : ''}`;
       }
       if (!(mean > 0)) return;
       const row = { id: `${sport}:${ev.eventId}:${p.playerId}:${market}`, eventId: ev.eventId, game: `${ev.awayAbbr} @ ${ev.homeAbbr}`, team: abbr, slot: s.slot,
@@ -4556,18 +4588,33 @@ const DEF_STAT = { NFL: { pass_yds: 'passYds', pass_cmp: 'cmp', pass_att: 'passA
 const NBA_STATS = { nba_pts: 'pts', nba_reb: 'reb', nba_ast: 'ast', nba_3pm: 'tpm' };
 
 /* ---------- NBA: per-minute rates × projected minutes ---------- */
-function nbaRates(pid) {
+// Blowouts don't say how many minutes a player gets (owner, Dec 13 2026: Mobley, just back from injury, projected way under after
+// a Cavs blowout): games decided by NBA_BLOWOUT+ points are left out of his usual minutes (`min`, `minNorm`). Margin from the
+// game log's own score, else the team's saved finals (`teamId`). Per-minute rates still use every game.
+const NBA_BLOWOUT = 18;
+function gameMargin(g, tg) {
+  const m = String(g.sc || '').match(/(\d+)\D+(\d+)/); if (m) return Math.abs(+m[1] - +m[2]);
+  if (!tg?.length || !g.date) return null; const t = new Date(g.date).getTime();
+  const x = tg.find(z => Math.abs(new Date(z.date).getTime() - t) < 0.75 * 864e5); return x ? Math.abs(x.pf - x.pa) : null;
+}
+const NBR = new Map();
+function nbaRates(pid, teamId = null) {
   const lg = REG.logs[`NBA:${pid}`]; if (!lg?.games?.length) return null;
+  const tg = teamId ? teamGames('NBA', teamId) : null, mk = `${pid}|${teamId}|${lg.t}|${lg.games.length}|${tg?.length ?? 0}`;
+  if (NBR.has(mk)) return NBR.get(mk); if (NBR.size > 3000) NBR.clear();
   const gs = lg.games.map(g => ({ min: statFrom(g.names, g.stats, ['minutes']) || 0, pts: statFrom(g.names, g.stats, ['points']) || 0, reb: statFrom(g.names, g.stats, ['totalRebounds', 'rebounds']) || 0,
-    ast: statFrom(g.names, g.stats, ['assists']) || 0, tpm: statFrom(g.names, g.stats, ['threePointFieldGoalsMade', 'threePointsMade']) || 0, date: g.date })).filter(g => g.min > 0).slice(0, 20);
-  if (gs.length < 3) return null;
-  const w = gs.map((_, i) => Math.pow(0.9, i)), wm = gs.slice(0, 8).map((_, i) => Math.pow(0.8, i));
+    ast: statFrom(g.names, g.stats, ['assists']) || 0, tpm: statFrom(g.names, g.stats, ['threePointFieldGoalsMade', 'threePointsMade']) || 0, date: g.date, mg: gameMargin(g, tg) })).filter(g => g.min > 0).slice(0, 20);
+  if (gs.length < 3) { NBR.set(mk, null); return null; }
+  const w = gs.map((_, i) => Math.pow(0.9, i));
   const sum = (arr, f, ws) => arr.reduce((a, g, i) => a + ws[i] * f(g), 0);
   const minW = sum(gs, g => g.min, w), out = { n: gs.length, rate: {}, lastDate: gs[0].date };
   for (const s of ['pts', 'reb', 'ast', 'tpm']) out.rate[s] = sum(gs, g => g[s], w) / minW;
-  out.min = sum(gs.slice(0, 8), g => g.min, wm) / wm.reduce((a, b) => a + b, 0);
+  const close = gs.filter(g => !(g.mg >= NBA_BLOWOUT)), use = close.length >= 3 ? close : gs, r8 = use.slice(0, 8), wm = r8.map((_, i) => Math.pow(0.8, i));
+  out.min = sum(r8, g => g.min, wm) / wm.reduce((a, b) => a + b, 0);
   out.minSeason = gs.reduce((a, g) => a + g.min, 0) / gs.length;
-  return out;
+  out.minNorm = use.reduce((a, g) => a + g.min, 0) / use.length;   // his usual minutes in games that weren't blowouts
+  out.blow = gs.slice(0, 8).filter(g => g.mg >= NBA_BLOWOUT).length;
+  NBR.set(mk, out); return out;
 }
 /* 🛌 REST FORECAST (NBA, owner Nov 2026): who is likely to sit tonight on either night of a back-to-back, BEFORE the
    news. Teams rest on the front end too, often against the tougher of the two opponents (owner's read), and the same
@@ -4673,6 +4720,7 @@ function rfFor(sport, tid, pid) {
   const ev = [...REG.events.values()].find(e => e.sport === 'NBA' && e.state === 'pre' && (e.awayTeamId === tid || e.homeTeamId === tid));
   const f = ev ? rfForecast(ev, tid) : null; return f?.list.get(pid) ? { ...f.list.get(pid), night: f.ctx.night } : null;
 }
+const NBA_ROLE_FLOOR = 0.9;
 function nbaMinutesPlan(ev, teamId, sim) {
   // minutes for every healthy player with a log, + minutes freed by injured teammates
   const roster = teamRoster('NBA', teamId);
@@ -4686,7 +4734,7 @@ function nbaMinutesPlan(ev, teamId, sim) {
     let w = 0, miss = 0; recent.forEach((g, i) => { const wi = Math.pow(0.8, i), gt = new Date(g.date).getTime(); w += wi; if (!played.some(d => Math.abs(d - gt) < 0.75 * 864e5)) miss += wi; });
     return w ? miss / w : 0; };
   for (const p of roster) {
-    const r = nbaRates(p.playerId); if (!r) continue;
+    const r = nbaRates(p.playerId, teamId); if (!r) continue;
     const st = effStatus(p), fresh = 1 - missedShare(p.playerId);
     if (['out', 'inactive'].includes(st)) { if (r.min >= 10 && fresh > 0.05) freed.push({ id: p.playerId, name: p.playerName, min: r.min * fresh, group: p.group }); continue; }
     if (st === 'questionable') freed.push({ id: p.playerId, name: p.playerName, min: r.min * 0.35 * fresh, group: p.group, q: true });
@@ -4695,7 +4743,7 @@ function nbaMinutesPlan(ev, teamId, sim) {
     const cap = Math.min(40, Math.max(r.min, r.minSeason) + 5);
     // a questionable player's props are void if he sits, so his own projection assumes he plays (slightly limited);
     // his teammates still get his minutes weighted by the chance he sits (the 35% above)
-    plan.set(p.playerId, { base: st === 'questionable' ? r.min * 0.95 : r.min, cap, group: p.group, add: 0, notes: [] });
+    plan.set(p.playerId, { base: st === 'questionable' ? r.min * 0.95 : r.min, cap, group: p.group, add: 0, notes: r.blow ? [`${r.blow} blowout game${r.blow === 1 ? '' : 's'} left out of his usual minutes`] : [], norm: r.minNorm });
   }
   if (freed.length && plan.size) {
     for (const f of freed) {
@@ -4714,6 +4762,13 @@ function nbaMinutesPlan(ev, teamId, sim) {
   // a starter you set yourself in the lineup panel today (a coach's late change ESPN hasn't posted) counts like an official one
   const manual = !confirmed && slots5.some(s => s.source === 'pick');
   const starters = new Set(confirmed || slots5.map(s => s.player.playerId));
+  // a usual starter starting tonight keeps a starter's minutes (owner, Dec 13 2026): recent dips from a return from injury or
+  // blowouts don't cut him below NBA_ROLE_FLOOR of his usual (non-blowout) minutes. Not when he's questionable.
+  for (const [pid, x] of plan) {
+    if (!starters.has(pid) || !(x.norm >= 24)) continue;
+    const pl = roster.find(p => p.playerId === pid); if (pl && effStatus(pl) === 'questionable') continue;
+    const fl = NBA_ROLE_FLOOR * x.norm; if (x.base < fl) { x.notes.push(`+${(fl - x.base).toFixed(1)} min: usual starter (${x.norm.toFixed(0)} min a normal night), recent games ran short`); x.base = fl; }
+  }
   if (confirmed || manual) {
     // starting five known: a usual starter coming off the bench loses minutes, a new starter gains them
     const why = confirmed ? 'confirmed starting five' : 'your starting five (lineup panel)';
@@ -4749,7 +4804,10 @@ const OWN_W = 0.5;
 const DEF_OWN_W = 1, SCH_W = 1, DEF_CAP = 0.2;
 function ownBlend(pid, market, model, minutes, R, defF = 1) {
   const lg = logSeries('NBA', pid, market); if (!lg || lg.n < 5 || !(model > 0)) return model;
-  const base = lg.ns >= 5 ? 0.6 * lg.mean + 0.4 * lg.sm : lg.mean, minF = R?.min > 0 ? clamp(minutes / R.min, 0.7, 1.3) : 1;
+  // his production per minute in those same games × tonight's minutes (a blowout's short night no longer drags him down);
+  // older code scaled by tonight ÷ his recent minutes average, which is the same when no minutes are missing
+  const base = lg.ns >= 5 ? 0.6 * lg.mean + 0.4 * lg.sm : lg.mean, bm = lg.mw > 0 ? (lg.ns >= 5 && lg.msm > 0 ? 0.6 * lg.mw + 0.4 * lg.msm : lg.mw) : R?.min;
+  const minF = bm > 0 ? clamp(minutes / bm, 0.6, 1.5) : 1;
   return OWN_W * base * minF * (1 + (defF - 1) * DEF_OWN_W) + (1 - OWN_W) * model;
 }
 // Scheme layer: how tonight's defense plays vs how THIS player scores.
