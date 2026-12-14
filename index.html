@@ -1804,6 +1804,10 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
 .gd-face{flex:none;width:34px;height:34px;border-radius:50%;background:linear-gradient(#232a36,#12161d);border:1px solid rgba(255,255,255,.09);display:grid;place-items:center;font-size:var(--fs-6);color:#8b95a7;overflow:hidden}
 .gd-face img{width:100%;height:100%;object-fit:cover;object-position:top}
 .gd-tot{text-align:center;font-size:var(--fs-5);color:#8b95a7;padding:.65rem .9rem 0;letter-spacing:.04em}.gd-tot b{color:#e8edf5}
+.gd-ls{padding:.55rem .9rem 0;overflow-x:auto}.gd-ls table{margin:0 auto;border-collapse:collapse;font-size:var(--fs-5)}.gd-ls th{color:#8b95a7;font-weight:600;padding:0 .45rem}.gd-ls td{padding:.1rem .45rem;text-align:center}.gd-ls td:first-child{text-align:left;font-weight:700}
+.gd-lb{padding:.6rem .9rem 0}.gd-lbg{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}.gd-lbt{font-size:var(--fs-5);min-width:0}.gd-lbh,.gd-lbr{display:grid;grid-template-columns:minmax(0,1fr) 2.1rem 2rem 2rem 2rem;gap:.2rem;align-items:center;padding:.12rem 0}.gd-lbh{color:#8b95a7;font-size:var(--fs-6);border-bottom:1px solid rgba(255,255,255,.08)}.gd-lbh b{color:#e8edf5}.gd-lbr span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}.gd-lbr span:not(:first-child),.gd-lbh span{text-align:right}
+@media (max-width:700px){.gd-lbg{grid-template-columns:1fr}}
+.gd-upd{margin:.1rem 0 .45rem;display:flex;align-items:center;gap:.35rem}.gd-dot{width:7px;height:7px;border-radius:50%;background:#f0605d;box-shadow:0 0 0 0 rgba(240,96,93,.6);animation:gdp 1.6s infinite}@keyframes gdp{70%{box-shadow:0 0 0 6px rgba(240,96,93,0)}100%{box-shadow:0 0 0 0 rgba(240,96,93,0)}}
 .gd-out{text-align:center;font-size:var(--fs-5);color:#8b95a7;padding:.3rem .9rem 0}.gd-out em{font-style:normal;color:#f0605d;font-weight:700}
 .gd-fold{display:block;width:100%;margin-top:.7rem;border:0;border-top:1px solid rgba(255,255,255,.09);background:transparent;color:#c9a861;font-size:var(--fs-5);letter-spacing:.16em;font-weight:700;padding:.65rem;cursor:pointer;border-radius:0}
 .gd-box{padding:0 .5rem .6rem}.gd-sub{display:flex;gap:.4rem;padding:.2rem .4rem .5rem}.gd-sub button{flex:1;text-align:center;border-radius:var(--r-ctl)}
@@ -7946,7 +7950,7 @@ function gdParse(sport, d) {
         awayName: away.team.displayName || aA, homeName: home.team.displayName || hA, awayLoc: away.team.location || '', homeLoc: home.team.location || '', awayNick: away.team.name || '', homeNick: home.team.name || '',
         awayColors: [away.team.color, away.team.alternateColor].filter(Boolean), homeColors: [home.team.color, home.team.alternateColor].filter(Boolean),
         awayLogo: away.team.logo || away.team.logos?.[0]?.href || '', homeLogo: home.team.logo || home.team.logos?.[0]?.href || '',
-        awayScore: num(away.score), homeScore: num(home.score), awayRec: rec(away), homeRec: rec(home), lead: { a: away.leaders || [], h: home.leaders || [] },
+        awayScore: num(away.score), homeScore: num(home.score), lsA: (away.linescores || []).map(x => num(x.value ?? x.displayValue)), lsH: (home.linescores || []).map(x => num(x.value ?? x.displayValue)), awayRec: rec(away), homeRec: rec(home), lead: { a: away.leaders || [], h: home.leaders || [] },
         odds: (() => { try { return parseOdds(sport, comp, aA, hA); } catch { return null; } })()
       });
     } catch {}
@@ -7955,7 +7959,7 @@ function gdParse(sport, d) {
 }
 async function gdLoad(sport, off, force = false) {
   const k = gdKey(sport, off), c = GD.data[k], age = c ? Date.now() - c.t : Infinity;
-  const live = c?.games.some(g => g.state === 'in'), ttl = live ? 25e3 : off === 0 ? 60e3 : off > 0 ? 5 * 60e3 : 10 * 60e3;
+  const live = c?.games.some(g => g.state === 'in'), ttl = live ? 12e3 : off === 0 ? 60e3 : off > 0 ? 5 * 60e3 : 10 * 60e3;
   if (!force && c && age < ttl) return c;
   if (GD.busy[k]) return c || null;
   GD.busy[k] = true;
@@ -7967,7 +7971,7 @@ async function gdLoad(sport, off, force = false) {
   return GD.data[k];
 }
 async function gdSummary(g, force = false) {
-  const k = `${g.sport}:${g.eventId}`, c = GD.sum[k], ttl = g.state === 'in' ? 20e3 : 10 * 60e3;
+  const k = `${g.sport}:${g.eventId}`, c = GD.sum[k], ttl = g.state === 'in' ? 12e3 : 10 * 60e3;
   if (!force && c && Date.now() - c.t < ttl) return c;
   if (GD.busy[k]) return c || null;
   GD.busy[k] = true;
@@ -8038,6 +8042,30 @@ function gdLeadersHtml(g, reg, win) {
   };
   return `<div class="gd-leads">${side('a')}${side('h')}</div>`;
 }
+// period-by-period scores (ESPN scoreboard linescores), live + final
+function gdLineHtml(g) {
+  const A = g.lsA || [], H = g.lsH || [], n = Math.max(A.length, H.length); if (!n || g.state === 'pre') return '';
+  const reg = SPORTS[g.sport]?.sport === 'basketball' && /CBB|NCAA/.test(g.sport) ? 2 : 4, per = i => i < reg ? (reg === 2 ? `H${i + 1}` : `Q${i + 1}`) : `OT${i - reg + 1 > 1 ? i - reg + 1 : ''}`;
+  const cell = v => `<td class="mono">${v ?? ''}</td>`;
+  return `<div class="gd-ls"><table><thead><tr><th></th>${Array.from({ length: n }, (_, i) => `<th>${per(i)}</th>`).join('')}<th>T</th></tr></thead><tbody>
+    <tr><td>${esc(g.awayAbbr)}</td>${Array.from({ length: n }, (_, i) => cell(A[i])).join('')}<td class="mono"><b>${g.awayScore ?? ''}</b></td></tr>
+    <tr><td>${esc(g.homeAbbr)}</td>${Array.from({ length: n }, (_, i) => cell(H[i])).join('')}<td class="mono"><b>${g.homeScore ?? ''}</b></td></tr></tbody></table></div>`;
+}
+// live box inside the banner (owner, Dec 14 2026: "update with the scores and box score data throughout the day"):
+// each team's top 3 scorers from ESPN's game summary, refreshed every ~20 s while the game is live (free).
+function gdLiveBox(g) {
+  if (g.state !== 'in' || SPORTS[g.sport]?.sport !== 'basketball') return '';
+  const c = GD.sum[`${g.sport}:${g.eventId}`], blocks = c?.d?.boxscore?.players || [];
+  if (!blocks.length) return `<div class="gd-lb"><div class="gd-h">LIVE BOX</div><div class="xs muted">${c && !c.d ? 'ESPN has no box score yet.' : 'Loading the live box score…'}</div></div>`;
+  const team = id => blocks.find(b => String(b.team?.id) === String(id));
+  const side = (id, ab) => {
+    const st = team(id)?.statistics?.[0]; if (!st) return '';
+    const L = st.labels || st.keys || [], ix = k => L.findIndex(l => String(l).toUpperCase() === k), iM = ix('MIN'), iP = ix('PTS'), iR = ix('REB'), iA = ix('AST');
+    const rows = (st.athletes || []).filter(a => a.stats?.length && !a.didNotPlay).map(a => ({ a, p: num(a.stats[iP]) || 0 })).sort((x, y) => y.p - x.p).slice(0, 3);
+    return `<div class="gd-lbt"><div class="gd-lbh"><b>${esc(ab)}</b><span>MIN</span><span>PTS</span><span>REB</span><span>AST</span></div>${rows.map(({ a }) => `<div class="gd-lbr"><span data-gdp="${esc(a.athlete?.displayName || '')}">${esc(a.athlete?.shortName || a.athlete?.displayName || '')}</span>${[iM, iP, iR, iA].map(i => `<span class="mono">${i >= 0 ? esc(a.stats[i] ?? '') : ''}</span>`).join('')}</div>`).join('')}</div>`;
+  };
+  return `<div class="gd-lb"><div class="gd-h">LIVE BOX <span class="muted">· updates on its own</span></div><div class="gd-lbg">${side(g.awayTeamId, g.awayAbbr)}${side(g.homeTeamId, g.homeAbbr)}</div></div>`;
+}
 function gdBanner(g, reg) {
   const TP = teamPal(g), key = `${g.sport}:${g.eventId}`, soc = SPORTS[g.sport]?.draws, win = gdWin(g, reg), R = gdResults(g);
   const live = g.state === 'in', fin = g.state === 'post', pre = g.state === 'pre', sA = g.awayScore, sH = g.homeScore;
@@ -8073,7 +8101,7 @@ function gdBanner(g, reg) {
       <div class="gd-mid">${tag}<div class="gd-rec">${recA}${recA && recH ? ' · ' : ''}${recH}</div></div>
       <div class="gd-tm r"><span class="gd-crest" style="border-color:${TP.h.c}">${g.homeLogo ? `<img src="${esc(g.homeLogo)}" alt="${esc(g.homeAbbr)}" loading="lazy" onerror="this.replaceWith(document.createTextNode('${esc(g.homeAbbr)}'))">` : esc(g.homeAbbr)}</span><div class="gd-nm"><small>${esc(String(g.homeLoc || g.homeAbbr).toUpperCase())}</small><b class="gd-nf">${esc(g.homeNick || g.homeName)}</b><b class="gd-na">${esc(g.homeAbbr)}</b>${sc(sH, hWin)}</div></div>
     </div>
-    ${bar}${resHtml}${propsHtml}${gdLeadersHtml(g, reg, win)}${totLine ? `<div class="gd-tot">${totLine}</div>` : ''}${outHtml}
+    ${gdLineHtml(g)}${bar}${gdLiveBox(g)}${resHtml}${propsHtml}${live && GD.sum[key]?.d?.boxscore?.players?.length ? '' : gdLeadersHtml(g, reg, win)}${totLine ? `<div class="gd-tot">${totLine}</div>` : ''}${outHtml}
     ${pre ? `<button type="button" class="gd-fold" data-open="${esc(g.eventId)}">${foldTxt}</button>` : `<button type="button" class="gd-fold" data-gdbox="${esc(key)}">${foldTxt}</button><div class="gd-box ${open ? '' : 'hidden'}" id="gdbox-${esc(g.eventId)}">${open ? gdBoxShell(g) : ''}</div>`}
   </article>`;
 }
@@ -8165,7 +8193,7 @@ async function gdPaint(force = false) {
   const live = games.filter(g => g.state === 'in').length;
   SE.n = { ...SE.n, gameday: live || 0 };
   if ($('seSub')) $('seSub').innerHTML = seStrip('gameday');
-  const view = (STORE.gd || {}).view || (vis.length > 18 ? 'list' : 'banners'), shown = vis.slice(0, GD.limit);
+  const view = (STORE.gd || {}).v2 === 'list' ? 'list' : 'banners', shown = vis.slice(0, GD.limit);
   const body = !games.length ? `<div class="se-empty">${c.err ? 'Couldn\'t reach ESPN for this day.' : `No ${APP.sport === 'CBB' ? 'NCAAB' : APP.sport} games ${off === 0 ? 'today' : off < 0 ? 'yesterday' : 'tomorrow'}.`}</div>`
     : !vis.length ? '<div class="se-empty">No games match this filter.</div>'
     : view === 'list' ? `<div class="gd-list">${shown.map(gdRow).join('')}</div>` : `<div class="gd-grid2">${shown.map(g => gdBanner(g, REG.events.get(`${g.sport}:${g.eventId}`))).join('')}</div>`;
@@ -8174,19 +8202,26 @@ async function gdPaint(force = false) {
   if (host.dataset.sig !== html) { const y = window.scrollY; host.innerHTML = html; host.dataset.sig = html; if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }
   // open fold-outs that don't have their ESPN summary yet
   for (const g of vis) { const key = `${g.sport}:${g.eventId}`; if (GD.open[key] && g.state !== 'pre') gdSummary(g, false).then(() => gdFillBox(g)); }
+  if (view !== 'list') { let n = 0; for (const g of shown) { if (g.state !== 'in' || SPORTS[g.sport]?.sport !== 'basketball' || n++ >= 10) continue; const k0 = `${g.sport}:${g.eventId}`, had = GD.sum[k0]?.t; gdSummary(g, false).then(c => { if (c && c.t !== had) gdLivePaint(g); }); } }
   gdSchedule(games);
 }
 function gdChrome(games) {
   const cnt = f => games ? gdVisibleCount(games, f) : '';
-  const view = (STORE.gd || {}).view || 'auto';
+  const view = (STORE.gd || {}).v2 === 'list' ? 'list' : 'banners';
   return `<div class="gd-bar1"><div class="gd-days">${[-1, 0, 1].map(o => `<button type="button" class="${GD.day === o ? 'on' : ''}" data-gdday="${o}">${esc(gdDayLabel(o))}</button>`).join('')}</div>
     <div class="gd-views"><button type="button" class="${view === 'list' ? 'on' : ''}" data-gdview="list" title="Compact list">List</button><button type="button" class="${view === 'banners' ? 'on' : ''}" data-gdview="banners" title="Banners">Banners</button></div></div>
+    ${games ? (() => { const lv = games.filter(g => g.state === 'in').length, c = GD.data[gdKey(APP.sport, GD.day)];
+      return `<div class="gd-upd xs muted">${lv ? `<span class="gd-dot"></span>${lv} live · scores update every 15 s` : GD.day === 0 && games.some(g => g.state === 'pre') ? 'Scores and box scores fill in here as games tip off' : ''}${c?.t ? ` · updated ${new Date(c.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })}` : ''}</div>`; })() : ''}
     <div class="gd-chips">${GD_FILT.map(([k, l]) => { const n = cnt(k); return `<button type="button" class="${GD.filt === k ? 'on' : ''}" data-gdf="${k}">${l}${n !== '' && k !== 'all' && n > 0 ? `<b>${n}</b>` : ''}</button>`; }).join('')}</div>`;
 }
 function gdVisibleCount(games, f) {
   if (f === 'all') return games.length;
   if (f === 'hit' || f === 'miss') return games.filter(g => { if (g.state !== 'post') return false; const R = gdResults(g); return f === 'hit' ? R?.ml?.ok === true : R?.ml?.ok === false; }).length;
   return games.filter(g => g.state === f).length;
+}
+function gdLivePaint(g) {
+  const art = document.querySelector(`#seGameday [data-gdk="${CSS.escape(g.sport + ':' + g.eventId)}"] .gd-lb`); if (!art) return;
+  const t = document.createElement('div'); t.innerHTML = gdLiveBox(g); const nu = t.firstElementChild; if (nu && art.outerHTML !== nu.outerHTML) art.replaceWith(nu);
 }
 function gdFillBox(g) {
   const el = document.getElementById(`gdbox-${g.eventId}`); if (!el || el.classList.contains('hidden')) return;
@@ -8201,6 +8236,7 @@ function gdTick() {
   if (needs) gdPaint(false);
   // live games with an open box score
   for (const g of c.games) { const key = `${g.sport}:${g.eventId}`; if (g.state === 'in' && GD.open[key]) gdSummary(g).then(() => gdFillBox(g)); }
+  if (!needs && GD.day === 0 && Date.now() - c.t > 60e3) gdPaint(false);   // pick up new tip-offs / finals even when nothing is live
 }
 function gdClick(e) {
   const t = e.target;
@@ -8208,7 +8244,7 @@ function gdClick(e) {
   if ((b = t.closest('[data-gdp]'))) { e.stopPropagation(); const art = b.closest('[data-gdk]'), st = art ? (art.dataset.gdk.split(':')[0], art.querySelector('.gd-tag')?.className.includes('pre') ? 'props' : 'earlier') : 'earlier'; gdFindPlayer(b.dataset.gdp, st); return; }
   if ((b = t.closest('[data-gdday]'))) { GD.day = +b.dataset.gdday; GD.limit = 15; gdPaint(); return; }
   if ((b = t.closest('[data-gdf]'))) { GD.filt = b.dataset.gdf; GD.limit = 15; gdPaint(); return; }
-  if ((b = t.closest('[data-gdview]'))) { STORE.gd = { ...(STORE.gd || {}), view: b.dataset.gdview }; save(); gdPaint(); return; }
+  if ((b = t.closest('[data-gdview]'))) { STORE.gd = { ...(STORE.gd || {}), v2: b.dataset.gdview }; save(); gdPaint(); return; }
   if ((b = t.closest('[data-gdmore]'))) { GD.limit += 15; gdPaint(); return; }
   if ((b = t.closest('[data-gdbox]'))) {
     const key = b.dataset.gdbox; GD.open[key] = !GD.open[key];
