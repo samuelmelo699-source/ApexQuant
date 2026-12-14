@@ -1804,9 +1804,9 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
 .gd-face{flex:none;width:34px;height:34px;border-radius:50%;background:linear-gradient(#232a36,#12161d);border:1px solid rgba(255,255,255,.09);display:grid;place-items:center;font-size:var(--fs-6);color:#8b95a7;overflow:hidden}
 .gd-face img{width:100%;height:100%;object-fit:cover;object-position:top}
 .gd-tot{text-align:center;font-size:var(--fs-5);color:#8b95a7;padding:.65rem .9rem 0;letter-spacing:.04em}.gd-tot b{color:#e8edf5}
-.gd-ls{padding:.55rem .9rem 0;overflow-x:auto}.gd-ls table{margin:0 auto;border-collapse:collapse;font-size:var(--fs-5)}.gd-ls th{color:#8b95a7;font-weight:600;padding:0 .45rem}.gd-ls td{padding:.1rem .45rem;text-align:center}.gd-ls td:first-child{text-align:left;font-weight:700}
-.gd-lb{padding:.6rem .9rem 0}.gd-lbg{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}.gd-lbt{font-size:var(--fs-5);min-width:0}.gd-lbh,.gd-lbr{display:grid;grid-template-columns:minmax(0,1fr) 2.1rem 2rem 2rem 2rem;gap:.2rem;align-items:center;padding:.12rem 0}.gd-lbh{color:#8b95a7;font-size:var(--fs-6);border-bottom:1px solid rgba(255,255,255,.08)}.gd-lbh b{color:#e8edf5}.gd-lbr span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}.gd-lbr span:not(:first-child),.gd-lbh span{text-align:right}
-@media (max-width:700px){.gd-lbg{grid-template-columns:1fr}}
+.gd-ls{overflow-x:auto}.gd-ls table{margin:0 auto;border-collapse:collapse;font-size:var(--fs-5)}.gd-ls th{color:#8b95a7;font-weight:600;padding:0 .45rem}.gd-ls td{padding:.1rem .45rem;text-align:center}.gd-ls td:first-child{text-align:left;font-weight:700}
+.gd-ls{padding:.2rem 0 .5rem}
+.gd-qls{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;padding:.6rem .9rem 0;font-size:var(--fs-5)}.gd-ql{display:flex;flex-direction:column;gap:.18rem;min-width:0}.gd-ql.r{text-align:right}.gd-ql>b{color:#8b95a7;font-size:var(--fs-6);letter-spacing:.06em}.gd-ql>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gd-ql em{font-style:normal;color:#8b95a7;font-size:var(--fs-6)}.gd-ql [data-gdp]{cursor:pointer}
 .gd-upd{margin:.1rem 0 .45rem;display:flex;align-items:center;gap:.35rem}.gd-dot{width:7px;height:7px;border-radius:50%;background:#f0605d;box-shadow:0 0 0 0 rgba(240,96,93,.6);animation:gdp 1.6s infinite}@keyframes gdp{70%{box-shadow:0 0 0 6px rgba(240,96,93,0)}100%{box-shadow:0 0 0 0 rgba(240,96,93,0)}}
 .gd-out{text-align:center;font-size:var(--fs-5);color:#8b95a7;padding:.3rem .9rem 0}.gd-out em{font-style:normal;color:#f0605d;font-weight:700}
 .gd-fold{display:block;width:100%;margin-top:.7rem;border:0;border-top:1px solid rgba(255,255,255,.09);background:transparent;color:#c9a861;font-size:var(--fs-5);letter-spacing:.16em;font-weight:700;padding:.65rem;cursor:pointer;border-radius:0}
@@ -8051,20 +8051,12 @@ function gdLineHtml(g) {
     <tr><td>${esc(g.awayAbbr)}</td>${Array.from({ length: n }, (_, i) => cell(A[i])).join('')}<td class="mono"><b>${g.awayScore ?? ''}</b></td></tr>
     <tr><td>${esc(g.homeAbbr)}</td>${Array.from({ length: n }, (_, i) => cell(H[i])).join('')}<td class="mono"><b>${g.homeScore ?? ''}</b></td></tr></tbody></table></div>`;
 }
-// live box inside the banner (owner, Dec 14 2026: "update with the scores and box score data throughout the day"):
-// each team's top 3 scorers from ESPN's game summary, refreshed every ~20 s while the game is live (free).
-function gdLiveBox(g) {
-  if (g.state !== 'in' || SPORTS[g.sport]?.sport !== 'basketball') return '';
-  const c = GD.sum[`${g.sport}:${g.eventId}`], blocks = c?.d?.boxscore?.players || [];
-  if (!blocks.length) return `<div class="gd-lb"><div class="gd-h">LIVE BOX</div><div class="xs muted">${c && !c.d ? 'ESPN has no box score yet.' : 'Loading the live box score…'}</div></div>`;
-  const team = id => blocks.find(b => String(b.team?.id) === String(id));
-  const side = (id, ab) => {
-    const st = team(id)?.statistics?.[0]; if (!st) return '';
-    const L = st.labels || st.keys || [], ix = k => L.findIndex(l => String(l).toUpperCase() === k), iM = ix('MIN'), iP = ix('PTS'), iR = ix('REB'), iA = ix('AST');
-    const rows = (st.athletes || []).filter(a => a.stats?.length && !a.didNotPlay).map(a => ({ a, p: num(a.stats[iP]) || 0 })).sort((x, y) => y.p - x.p).slice(0, 3);
-    return `<div class="gd-lbt"><div class="gd-lbh"><b>${esc(ab)}</b><span>MIN</span><span>PTS</span><span>REB</span><span>AST</span></div>${rows.map(({ a }) => `<div class="gd-lbr"><span data-gdp="${esc(a.athlete?.displayName || '')}">${esc(a.athlete?.shortName || a.athlete?.displayName || '')}</span>${[iM, iP, iR, iA].map(i => `<span class="mono">${i >= 0 ? esc(a.stats[i] ?? '') : ''}</span>`).join('')}</div>`).join('')}</div>`;
-  };
-  return `<div class="gd-lb"><div class="gd-h">LIVE BOX <span class="muted">· updates on its own</span></div><div class="gd-lbg">${side(g.awayTeamId, g.awayAbbr)}${side(g.homeTeamId, g.homeAbbr)}</div></div>`;
+// quick leaders on a live / final basketball banner: each team's top scorer, rebounder and assister (ESPN scoreboard, no extra fetch)
+function gdQuickLeads(g) {
+  const pick = (k, ab) => { const c = (g.lead[k] || []).find(x => String(x.abbreviation || x.shortDisplayName || '').toUpperCase() === ab || String(x.name || '').toLowerCase() === { PTS: 'points', REB: 'rebounds', AST: 'assists' }[ab]); const L = c?.leaders?.[0]; return L ? { n: L.athlete?.shortName || L.athlete?.displayName || '', full: L.athlete?.displayName || '', v: L.displayValue ?? L.value } : null; };
+  const side = (k, ab) => { const xs = ['PTS', 'REB', 'AST'].map(t => [t, pick(k, t)]).filter(x => x[1]); return xs.length ? `<div class="gd-ql ${k === 'h' ? 'r' : ''}"><b>${esc(ab)}</b>${xs.map(([t, x]) => `<span><em>${t}</em> <span data-gdp="${esc(x.full)}">${esc(x.n)}</span> <b class="mono">${esc(String(x.v).replace(/\D.*$/, ''))}</b></span>`).join('')}</div>` : ''; };
+  const a = side('a', g.awayAbbr), h = side('h', g.homeAbbr);
+  return a || h ? `<div class="gd-qls">${a}${h}</div>` : '';
 }
 function gdBanner(g, reg) {
   const TP = teamPal(g), key = `${g.sport}:${g.eventId}`, soc = SPORTS[g.sport]?.draws, win = gdWin(g, reg), R = gdResults(g);
@@ -8101,7 +8093,7 @@ function gdBanner(g, reg) {
       <div class="gd-mid">${tag}<div class="gd-rec">${recA}${recA && recH ? ' · ' : ''}${recH}</div></div>
       <div class="gd-tm r"><span class="gd-crest" style="border-color:${TP.h.c}">${g.homeLogo ? `<img src="${esc(g.homeLogo)}" alt="${esc(g.homeAbbr)}" loading="lazy" onerror="this.replaceWith(document.createTextNode('${esc(g.homeAbbr)}'))">` : esc(g.homeAbbr)}</span><div class="gd-nm"><small>${esc(String(g.homeLoc || g.homeAbbr).toUpperCase())}</small><b class="gd-nf">${esc(g.homeNick || g.homeName)}</b><b class="gd-na">${esc(g.homeAbbr)}</b>${sc(sH, hWin)}</div></div>
     </div>
-    ${gdLineHtml(g)}${bar}${gdLiveBox(g)}${resHtml}${propsHtml}${live && GD.sum[key]?.d?.boxscore?.players?.length ? '' : gdLeadersHtml(g, reg, win)}${totLine ? `<div class="gd-tot">${totLine}</div>` : ''}${outHtml}
+    ${bar}${resHtml}${propsHtml}${!pre && SPORTS[g.sport]?.sport === 'basketball' && gdQuickLeads(g) ? gdQuickLeads(g) : gdLeadersHtml(g, reg, win)}${totLine ? `<div class="gd-tot">${totLine}</div>` : ''}${outHtml}
     ${pre ? `<button type="button" class="gd-fold" data-open="${esc(g.eventId)}">${foldTxt}</button>` : `<button type="button" class="gd-fold" data-gdbox="${esc(key)}">${foldTxt}</button><div class="gd-box ${open ? '' : 'hidden'}" id="gdbox-${esc(g.eventId)}">${open ? gdBoxShell(g) : ''}</div>`}
   </article>`;
 }
@@ -8130,9 +8122,10 @@ function gdSummaryHtml(games) {
 function gdBoxShell(g) {
   const key = `${g.sport}:${g.eventId}`, bt = GD.bt[key] ||= { tab: 'box', side: 'a', scoring: false }, c = GD.sum[key];
   const tabs = `<div class="gd-sub">${[['box', 'Box score'], ['plays', 'Plays']].map(([k, l]) => `<button type="button" class="${bt.tab === k ? 'on' : ''}" data-gdtab="${esc(key)}|${k}">${l}</button>`).join('')}</div>`;
-  if (!c) return tabs + '<div class="gd-load xs muted">Loading from ESPN…</div>';
-  if (!c.d) return tabs + '<div class="gd-load xs muted">ESPN has no box score for this game yet.</div>';
-  return tabs + (bt.tab === 'plays' ? gdPlaysHtml(g, c.d, bt) : gdBoxHtml(g, c.d, bt));
+  const ls = gdLineHtml(g);
+  if (!c) return ls + tabs + '<div class="gd-load xs muted">Loading from ESPN…</div>';
+  if (!c.d) return ls + tabs + '<div class="gd-load xs muted">ESPN has no box score for this game yet.</div>';
+  return ls + tabs + (bt.tab === 'plays' ? gdPlaysHtml(g, c.d, bt) : gdBoxHtml(g, c.d, bt));
 }
 function gdBoxHtml(g, d, bt) {
   const blocks = d.boxscore?.players || [];
@@ -8202,7 +8195,6 @@ async function gdPaint(force = false) {
   if (host.dataset.sig !== html) { const y = window.scrollY; host.innerHTML = html; host.dataset.sig = html; if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }
   // open fold-outs that don't have their ESPN summary yet
   for (const g of vis) { const key = `${g.sport}:${g.eventId}`; if (GD.open[key] && g.state !== 'pre') gdSummary(g, false).then(() => gdFillBox(g)); }
-  if (view !== 'list') { let n = 0; for (const g of shown) { if (g.state !== 'in' || SPORTS[g.sport]?.sport !== 'basketball' || n++ >= 10) continue; const k0 = `${g.sport}:${g.eventId}`, had = GD.sum[k0]?.t; gdSummary(g, false).then(c => { if (c && c.t !== had) gdLivePaint(g); }); } }
   gdSchedule(games);
 }
 function gdChrome(games) {
@@ -8218,10 +8210,6 @@ function gdVisibleCount(games, f) {
   if (f === 'all') return games.length;
   if (f === 'hit' || f === 'miss') return games.filter(g => { if (g.state !== 'post') return false; const R = gdResults(g); return f === 'hit' ? R?.ml?.ok === true : R?.ml?.ok === false; }).length;
   return games.filter(g => g.state === f).length;
-}
-function gdLivePaint(g) {
-  const art = document.querySelector(`#seGameday [data-gdk="${CSS.escape(g.sport + ':' + g.eventId)}"] .gd-lb`); if (!art) return;
-  const t = document.createElement('div'); t.innerHTML = gdLiveBox(g); const nu = t.firstElementChild; if (nu && art.outerHTML !== nu.outerHTML) art.replaceWith(nu);
 }
 function gdFillBox(g) {
   const el = document.getElementById(`gdbox-${g.eventId}`); if (!el || el.classList.contains('hidden')) return;
