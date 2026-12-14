@@ -900,7 +900,11 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .ow-tag { font-size: var(--fs-6); font-weight: 800; letter-spacing: .1em; padding: .15rem .5rem; border-radius: 999px; border: 1px solid; } .ow-tag.due { color: #38bdf8; border-color: rgba(56,189,248,.5); background: rgba(56,189,248,.08); } .ow-tag.hot { color: #fb923c; border-color: rgba(251,146,60,.5); background: rgba(249,115,22,.08); }
   .ow-big { text-align: right; } .ow-big b { display: block; font-size: var(--fs-d); line-height: 1; } .ow-big em { font-style: normal; font-size: var(--fs-6); color: var(--muted); } .ow-big.due b { color: #38bdf8; } .ow-big.hot b { color: #fb923c; }
   .ow-line { font-size: var(--fs-5); color: var(--muted); } .ow-line b { color: var(--text); }
-  .ow-tonight { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-4); padding: .4rem .6rem; border-radius: var(--r-ctl); background: rgba(56,189,248,.06); border: 1px solid rgba(56,189,248,.18); } .ow-tonight > span { font-size: var(--fs-6); letter-spacing: .1em; color: #38bdf8; font-weight: 800; }
+  .ow-ln { padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(201,168,97,.5); background: rgba(201,168,97,.08); }
+  .ow-ln i { font-style: normal; } .ow-ln small { color: var(--muted); font-size: var(--fs-6); }
+  .ow-l3 { font-size: var(--fs-5); } .ow-l3.up b { color: #4ade80; } .ow-l3.dn b { color: #f87171; }
+  .ow-noline { color: var(--muted); font-size: var(--fs-5); font-style: italic; }
+  .ow-tonight { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-4); padding: .4rem .6rem; border-radius: var(--r-ctl); background: rgba(56,189,248,.06); border: 1px solid rgba(56,189,248,.18); } .ow-tonight > span:first-child { font-size: var(--fs-6); letter-spacing: .1em; color: #38bdf8; font-weight: 800; }
   .ow-lab { font-size: var(--fs-6); letter-spacing: .1em; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; } .ow-lab small { letter-spacing: 0; opacity: .7; }
   .ow-bars { display: flex; justify-content: space-around; align-items: flex-end; gap: 10px; padding-top: 8px; border-bottom: 1px dashed rgba(255,255,255,.12); }
   .ow-b { display: flex; flex-direction: column; align-items: center; gap: 2px; } .ow-b span { font-size: var(--fs-5); font-weight: 700; } .ow-b small { font-size: var(--fs-6); color: var(--muted); }
@@ -7695,6 +7699,16 @@ function heatCalc(pid, k) {
   return { exp, act, banked: act - exp, games: L3.map(x => ({ v: x[k] || 0, e: x.mn * rate, opp: x.opp })),
     note: `min L3 <b>${mn.toFixed(1)}</b> (${avg(G, x => x.mn).toFixed(1)} avg) · baseline <b>${(rate * 36).toFixed(1)}</b> per 36` };
 }
+// Tonight's book line on each Heat Check card (owner, Dec 13 2026: "include their lines"): the main line with both prices and books,
+// and his last-3 average against it; says so plainly when no book has posted his line yet.
+function owLineHtml(r, line, O) {
+  const bk = STORE.propBook[r.id];
+  if (line == null) return '<span class="ow-noline">no book line yet</span>';
+  const side = (pr, b) => pr != null ? `<i class="mono">${fmtOdds(pr)}</i>${b ? ` <small>${esc(b)}</small>` : ''}` : '';
+  const d = O.act - line;
+  return `<span class="ow-ln">LINE <b class="mono">${line}</b>${bk?.over != null ? ` o ${side(bk.over, bk.overBook)}` : ''}${bk?.under != null ? ` · u ${side(bk.under, bk.underBook)}` : ''}</span>
+    <span class="ow-l3 ${d >= 0 ? 'up' : 'dn'}">L3 avg <b class="mono">${O.act.toFixed(1)}</b> (${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(1)} vs line)</span>`;
+}
 function owedHtml(rows) {
   const f = STORE.pf.owedF || 'all', sk = STORE.pf.owedS || 'all', by = new Map();
   $('pfOwedF').value = f; if ($('pfOwedS')) $('pfOwedS').value = sk;
@@ -7719,7 +7733,7 @@ function owedHtml(rows) {
     const unit = k === '3pm' ? 'makes' : H.short.toLowerCase();
     return `<section class="ow-card ${kind}" style="--tc:${col}"><div class="ow-hd">${pfFace(r, 40)}<span class="ow-who"><b>${esc(r.name)}</b><em>${esc(r.team || '')} · ${esc(r.game || '')} ${pfGameTag(r)}</em><span class="ow-tag ${kind}">${kind === 'due' ? 'COLD · DUE' : 'RUNNING HOT'}</span> <span class="ow-st">${H.short}</span></span><span class="ow-big ${kind}"><b class="mono">${O.banked > 0 ? '+' : '−'}${Math.abs(O.banked).toFixed(k === 'pts' ? 1 : 2)}</b><em>${unit} ${kind === 'due' ? 'below' : 'above'} baseline / game</em></span></div>
       <div class="ow-line mono">EXP <b>${O.exp.toFixed(1)}</b> vs ACT <b>${O.act.toFixed(1)}</b> L3 · ${O.note}</div>
-      <div class="ow-tonight"><span>TONIGHT</span>${line != null ? `LINE <b class="mono">${line}</b> ` : ''}PROJ <b class="mono">${r.mean.toFixed(1)}</b>${L ? ` · ${L.side === 'O' ? 'OVER' : 'UNDER'} <b class="mono">${pct(L.p, 0)}</b>` : ''}${pfGradeChip(L ? pfGrade(r, L.side, L.p) : null)}</div>
+      <div class="ow-tonight"><span>TONIGHT</span>${owLineHtml(r, line, O)}PROJ <b class="mono">${r.mean.toFixed(1)}</b>${L ? ` · ${L.side === 'O' ? 'OVER' : 'UNDER'} <b class="mono">${pct(L.p, 0)}</b>` : ''}${pfGradeChip(L ? pfGrade(r, L.side, L.p) : null)}</div>
       <div class="ow-chart"><div class="ow-lab">LAST 3 · ${H.short} vs EXPECTED <small>${k === '3pm' ? 'bar = attempts · fill = made · tick = baseline' : 'fill = actual · tick = expected from his baseline'}</small></div><div class="ow-bars">${bars}</div></div></section>`; };
   return `<div class="ow-head"><span><b>${nh}</b> running hot</span><span><b>${nd}</b> cold, due to heat up</span><span class="muted">last 3 games vs his own baseline (threes and points: his shot volume × his season efficiency; rebounds and assists: his minutes × his per-minute rate) · display only, the model's numbers don't use it</span></div>
     <div class="ow-grid">${list.map(card).join('')}</div>`;
