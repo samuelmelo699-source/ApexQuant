@@ -1001,6 +1001,12 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .ow-att i { display: block; width: 100%; background: #10b981; opacity: .85; } .ow-att em { position: absolute; left: -4px; right: -4px; height: 0; border-top: 2px solid #fff; }
   /* 📉 UnderEdge Live — clean terminal look: #0B0F17 page, #111827 cards, monospace numbers */
   #ueRecCard { --ue-card: #111827; --ue-line: #1f2937; }
+  #ueRecCard .uer-day, #ueRecCard .uer-conf { margin-top: 10px; }
+  #ueRecCard .uer-dayhd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 6px; font-size: var(--fs-5); }
+  #ueRecCard .uer-dayhd input[type=date] { padding: 3px 6px; font-size: var(--fs-5); }
+  #ueRecCard .uer-conf table { width: 100%; border-collapse: collapse; font-size: var(--fs-5); }
+  #ueRecCard .uer-conf th { text-align: left; font-weight: 600; color: var(--muted); font-size: var(--fs-6); padding: 3px 6px; }
+  #ueRecCard .uer-conf td { white-space: nowrap; padding: 4px 6px; border-top: 1px solid rgba(255,255,255,.07); }
   #view-ue { --ue-bg: #0b0f17; --ue-card: #111827; --ue-line: #1f2937; --ue-g: #10b981; --ue-a: #f59e0b; --ue-r: #f43f5e; gap: 14px; }
   #view-ue .ue-top { background: var(--ue-bg); border: 1px solid var(--ue-line); border-radius: var(--r-card); padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
   #view-ue .ue-title-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -1675,25 +1681,25 @@ body.tp.hy.bk :is(#view-ue, #ueRecCard) .ue-rec { background:rgba(255,255,255,.0
 body.tp.hy.bk :is(#view-ue, #ueRecCard) .uer-k { color:#d4b876; }
 body.tp.hy.bk :is(#view-ue, #ueRecCard) .uer-t { background:transparent; border-color:rgba(255,255,255,.09); }
 /* Today's plays drop-down (option A, Dec 12 2026) */
-#view-ue .uep-dd { margin-top: 4px; }
-#view-ue .uep-dd > summary { list-style: none; display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 10px 12px; border-radius: var(--r-ctl); border: 1px solid rgba(201,168,97,.45); background: linear-gradient(90deg, rgba(201,168,97,.12), rgba(201,168,97,.03)); color: #e9d6a6; font-size: var(--fs-4); }
-#view-ue .uep-dd > summary::-webkit-details-marker { display: none; }
-#view-ue .uep-dd > summary b { font-weight: 800; }
-#view-ue .uep-n { background: #c9a861; color: #111; border-radius: 999px; padding: 0 8px; font-weight: 800; font-size: var(--fs-5); }
-#view-ue .uep-s { color: var(--muted); font-size: var(--fs-5); }
-#view-ue .uep-cv { margin-left: auto; transition: transform .2s; } #view-ue .uep-dd[open] .uep-cv { transform: rotate(180deg); }
-#view-ue .uep-dd[open] > summary { border-radius: var(--r-ctl) var(--r-ctl) 0 0; }
-#view-ue .uep-list { border: 1px solid rgba(201,168,97,.22); border-top: 0; border-radius: 0 0 var(--r-ctl) var(--r-ctl); background: rgba(0,0,0,.55); }
-#view-ue .uep-r { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border-top: 1px solid rgba(255,255,255,.06); }
-#view-ue .uep-r:first-child { border-top: 0; }
-#view-ue .uep-c { font-size: var(--fs-6); font-weight: 900; letter-spacing: .05em; border-radius: 999px; padding: 2px 8px; border: 1px solid; text-align: center; }
-#view-ue .uep-c.w { color: #6ee7b7; border-color: rgba(52,211,153,.5); background: rgba(52,211,153,.12); }
-#view-ue .uep-c.l { color: #fca5a5; border-color: rgba(248,113,113,.45); background: rgba(248,113,113,.1); }
-#view-ue .uep-c.p { color: #fcd34d; border-color: rgba(251,191,36,.45); background: rgba(251,191,36,.1); }
-#view-ue .uep-c.push { color: var(--muted); border-color: rgba(255,255,255,.2); }
-#view-ue .uep-m b { display: block; font-size: var(--fs-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #view-ue .uep-m span { font-size: var(--fs-6); color: var(--muted); }
-#view-ue .uep-l { text-align: right; font-size: var(--fs-4); white-space: nowrap; } #view-ue .uep-l span { display: block; font-size: var(--fs-6); color: var(--muted); }
-@media (max-width: 700px) { #view-ue .uep-m b { white-space: normal; } #view-ue .uep-m span { white-space: nowrap; } #view-ue .uep-r { padding: 8px 9px; gap: 3px 8px; } }
+:is(#view-ue, #ueRecCard) .uep-dd { margin-top: 4px; }
+:is(#view-ue, #ueRecCard) .uep-dd > summary { list-style: none; display: flex; align-items: center; gap: 10px; cursor: pointer; padding: 10px 12px; border-radius: var(--r-ctl); border: 1px solid rgba(201,168,97,.45); background: linear-gradient(90deg, rgba(201,168,97,.12), rgba(201,168,97,.03)); color: #e9d6a6; font-size: var(--fs-4); }
+:is(#view-ue, #ueRecCard) .uep-dd > summary::-webkit-details-marker { display: none; }
+:is(#view-ue, #ueRecCard) .uep-dd > summary b { font-weight: 800; }
+:is(#view-ue, #ueRecCard) .uep-n { background: #c9a861; color: #111; border-radius: 999px; padding: 0 8px; font-weight: 800; font-size: var(--fs-5); }
+:is(#view-ue, #ueRecCard) .uep-s { color: var(--muted); font-size: var(--fs-5); }
+:is(#view-ue, #ueRecCard) .uep-cv { margin-left: auto; transition: transform .2s; } :is(#view-ue, #ueRecCard) .uep-dd[open] .uep-cv { transform: rotate(180deg); }
+:is(#view-ue, #ueRecCard) .uep-dd[open] > summary { border-radius: var(--r-ctl) var(--r-ctl) 0 0; }
+:is(#view-ue, #ueRecCard) .uep-list { border: 1px solid rgba(201,168,97,.22); border-top: 0; border-radius: 0 0 var(--r-ctl) var(--r-ctl); background: rgba(0,0,0,.55); }
+:is(#view-ue, #ueRecCard) .uep-r { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border-top: 1px solid rgba(255,255,255,.06); }
+:is(#view-ue, #ueRecCard) .uep-r:first-child { border-top: 0; }
+:is(#view-ue, #ueRecCard) .uep-c { font-size: var(--fs-6); font-weight: 900; letter-spacing: .05em; border-radius: 999px; padding: 2px 8px; border: 1px solid; text-align: center; }
+:is(#view-ue, #ueRecCard) .uep-c.w { color: #6ee7b7; border-color: rgba(52,211,153,.5); background: rgba(52,211,153,.12); }
+:is(#view-ue, #ueRecCard) .uep-c.l { color: #fca5a5; border-color: rgba(248,113,113,.45); background: rgba(248,113,113,.1); }
+:is(#view-ue, #ueRecCard) .uep-c.p { color: #fcd34d; border-color: rgba(251,191,36,.45); background: rgba(251,191,36,.1); }
+:is(#view-ue, #ueRecCard) .uep-c.push { color: var(--muted); border-color: rgba(255,255,255,.2); }
+:is(#view-ue, #ueRecCard) .uep-m b { display: block; font-size: var(--fs-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } :is(#view-ue, #ueRecCard) .uep-m span { font-size: var(--fs-6); color: var(--muted); }
+:is(#view-ue, #ueRecCard) .uep-l { text-align: right; font-size: var(--fs-4); white-space: nowrap; } :is(#view-ue, #ueRecCard) .uep-l span { display: block; font-size: var(--fs-6); color: var(--muted); }
+@media (max-width: 700px) { :is(#view-ue, #ueRecCard) .uep-m b { white-space: normal; } :is(#view-ue, #ueRecCard) .uep-m span { white-space: nowrap; } :is(#view-ue, #ueRecCard) .uep-r { padding: 8px 9px; gap: 3px 8px; } }
 body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(255,255,255,.1); color:var(--muted); }
 @media (max-width:700px) { body.tp.hy.bk #view-ue .ue-row { padding:9px 12px; gap:6px; } body.tp.hy.bk #view-ue .ue-cells { gap:4px 12px; padding-top:6px; border-top-color:rgba(255,255,255,.06); } body.tp.hy.bk #view-ue .ue-cell .mono { font-size:var(--fs-4); } }
 
@@ -11923,14 +11929,37 @@ function ueRecordHtml(log, mode = 'all') {   // 'today' on the UnderEdge tab (ow
     </div>
     <div class="uer-tiles${TD ? ' td' : ''}">${TD ? '' : tile('Today', td)}${lgs.map(([lab, r, pn]) => tile(esc(lab), r, TD ? pn : 0)).join('')}</div>
     
-    ${TD ? ueTodayPlays(todayL) : ''}
+    ${TD ? ueTodayPlays(todayL) : ueDayHtml(L) + ueConfHtml(gr, sum, uTxt, cls)}
     ${!TD && recent.length ? `<details class="uer-list"><summary>Recent plays</summary>${recent.map(x => `<div class="uer-r"><span class="uer-res ${x.y === 1 ? 'w' : 'l'}">${x.y === 1 ? 'W' : 'L'}</span><span class="uer-m">${esc(x.m)}</span><span class="mono">u${x.line}${x.price ? ` (${x.price > 0 ? '+' : ''}${x.price})` : ''}</span><span class="mono muted">final ${x.fin ?? '?'}</span><span class="muted">${esc(UE_CFG[x.lg]?.label || x.lg)} · ${new Date(x.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span></div>`).join('')}</details>` : ''}
   </section>`;
 }
 // Today's plays as a highlighted drop-down (owner, Dec 12 2026, picked option A of three mockups: "a bit more highlighted"): a gold bar
 // "Today's plays · n · x W · y L · z live" that opens every TAKE NOW logged today, newest first, live ones included (before, only graded
 // plays were listed, so a game still in progress was missing). Open/closed is kept across the 3 s re-renders (UE.playsOpen).
-function ueTodayPlays(todayL) {
+// Model Report → UnderEdge (owner, Dec 14 2026): "select a date … to see what picks hit that day" (ueDayHtml, UE.recDay, default
+// today) and "how many picks hit at 65% 70% and 80% when it's at take now" (ueConfHtml: graded TAKE NOWs by the model's under %
+// at the moment of the signal, x.p).
+function ueDayHtml(L) {
+  const today = scDay(new Date()), day = UE.recDay || today;
+  const days = [...new Set(L.map(x => scDay(new Date(x.at))))].sort(), min = days[0] || today;
+  const P = L.filter(x => scDay(new Date(x.at)) === day);
+  const prev = days.filter(d => d < day).pop(), next = days.find(d => d > day);
+  const lab = new Date(day + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return `<div class="uer-day"><div class="uer-dayhd"><b>Plays by day</b>
+      <button type="button" class="btn xs" data-uerday="${prev || ''}"${prev ? '' : ' disabled'} title="Previous day with plays">‹</button>
+      <input type="date" class="mono" data-uerdate value="${day}" min="${min}" max="${today}">
+      <button type="button" class="btn xs" data-uerday="${next || ''}"${next ? '' : ' disabled'} title="Next day with plays">›</button>
+      ${day !== today ? `<button type="button" class="btn xs" data-uerday="${today}">Today</button>` : ''}</div>
+    ${P.length ? ueTodayPlays(P, `Plays · ${lab}`, true) : `<div class="ue-empty">No TAKE NOW plays on ${esc(lab)}.</div>`}</div>`;
+}
+function ueConfHtml(gr, sum, uTxt, cls) {
+  const has = gr.filter(x => x.p != null), rows = [['Under 65%', x => x.p < 0.65], ['65%+', x => x.p >= 0.65], ['70%+', x => x.p >= 0.70], ['80%+', x => x.p >= 0.80]];
+  if (!has.length) return '';
+  const tr = ([lab, f]) => { const r = sum(has.filter(f)); return `<tr><td>${lab}</td><td class="mono">${r.n ? `${r.w}-${r.l}` : '—'}</td><td class="mono">${r.n ? Math.round(r.hit * 100) + '%' : ''}</td><td class="mono ${cls(r.u)}">${r.n ? uTxt(r.u) : ''}</td><td class="mono ${cls(r.u)}">${r.n ? `${r.roi >= 0 ? '+' : '−'}${Math.abs(r.roi * 100).toFixed(1)}%` : ''}</td><td class="mono muted">${r.n}</td></tr>`; };
+  return `<div class="uer-conf"><div class="uer-dayhd"><b>Hit rate by model % at TAKE NOW</b><span class="muted">the under % when the signal fired · all time · small samples swing a lot</span></div>
+    <table><thead><tr><th>Model %</th><th>W-L</th><th>Hit</th><th>Units</th><th>ROI</th><th>Plays</th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>`;
+}
+function ueTodayPlays(todayL, title = "Today's plays", open = false) {
   const P = todayL.filter(x => UE_EURO || x.lg !== 'FIBA').sort((a, b) => b.at - a.at);
   if (!P.length) return '';
   const st = x => x.push ? 'push' : x.y === 1 ? 'w' : x.y === 0 ? 'l' : 'p';
@@ -11948,10 +11977,13 @@ function ueTodayPlays(todayL) {
       <div class="uep-m"><b>${esc(x.m)}</b><span>${lab} · signal ${t}</span></div>
       <div class="uep-l mono">U ${x.line}${odds(x.price)}<span>${sub}</span></div></div>`;
   };
-  return `<details class="uep-dd"${UE.playsOpen ? ' open' : ''}><summary><b>Today's plays</b><span class="uep-n">${P.length}</span><span class="uep-s">${sum}</span><span class="uep-cv">▾</span></summary>
+  return `<details class="uep-dd"${open || UE.playsOpen ? ' open' : ''}><summary><b>${esc(title)}</b><span class="uep-n">${P.length}</span><span class="uep-s">${sum}</span><span class="uep-cv">▾</span></summary>
     <div class="uep-list">${P.map(row).join('')}</div></details>`;
 }
-document.addEventListener('toggle', e => { if (e.target.classList?.contains('uep-dd')) UE.playsOpen = e.target.open; }, true);
+document.addEventListener('toggle', e => { if (e.target.classList?.contains('uep-dd') && !e.target.closest('#ueRecCard')) UE.playsOpen = e.target.open; }, true);
+const ueRecPaint = () => { const c = $('ueRecCard'); if (c) c.innerHTML = ueRecordHtml(ueSt().log, 'all'); };
+document.addEventListener('click', e => { const b = e.target.closest('[data-uerday]'); if (b && b.dataset.uerday) { UE.recDay = b.dataset.uerday; ueRecPaint(); } });
+document.addEventListener('change', e => { if (e.target.matches?.('[data-uerdate]') && e.target.value) { UE.recDay = e.target.value; ueRecPaint(); } });
 // ⬇ every logged TAKE NOW (owner, Dec 11 2026: to review the record from a phone): one CSV row per play
 function ueCsv() {
   const L = (ueSt().log || []).slice().sort((a, b) => a.at - b.at);
