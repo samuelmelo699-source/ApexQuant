@@ -370,7 +370,7 @@
   .alt-p i { position: absolute; left: 0; top: 18%; bottom: 18%; border-radius: 4px; background: rgba(34,197,94,.16); } .alt-p i.u { background: rgba(244,63,94,.16); }
   .pill-mini { font-size:var(--fs-6); padding: .05rem .3rem; border-radius: 6px; background: rgba(56,189,248,.18); color: #7dd3fc; font-family: inherit; }
   .ol-tbl { display: flex; flex-direction: column; border: 1px solid #1f2937; border-radius: var(--r-ctl); overflow: hidden; }
-  .ol-tr { display: grid; grid-template-columns: minmax(170px, 1.7fr) 88px 74px 104px 52px minmax(150px, 1.3fr) auto; gap: .5rem; align-items: center; padding: .4rem .6rem; border-top: 1px solid #1f2937; }
+  .ol-tr { display: grid; grid-template-columns: minmax(170px, 1.7fr) 88px 74px 104px 52px auto; gap: .5rem; align-items: center; padding: .4rem .6rem; border-top: 1px solid #1f2937; }
   .ol-tr:nth-child(even) { background: rgba(148,163,184,.04); } .ol-tr.open { background: rgba(56,189,248,.06); }
   .ol-th { border-top: 0; font-size:var(--fs-6); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; padding: .35rem .6rem; background: rgba(15,23,42,.6) !important; }
   .ol-tr > span { min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
@@ -381,6 +381,7 @@
   .ol-mini .why-bar span { top: -10px; font-size:var(--fs-6); } .ol-mini .why-bar i { border-radius: 2px 2px 0 0; }
   .ol-mini .why-cut span { display: none; }
   .ol-c-a { flex-direction: row !important; gap: .25rem; justify-content: flex-end; } .ol-c-a button { padding: .15rem .45rem; min-height: 0; height: 28px; line-height: 1; }
+  .ol-u-ph { display: none; }
   .ol-c-u { align-items: flex-start; } .ol-c-u > * { width: auto !important; flex: 0 0 auto; }
   .ol-more { grid-column: 1 / -1; padding: .2rem 0 .3rem; }
   @media (max-width: 760px) {
@@ -412,7 +413,7 @@
     .ol-bat { flex: 0 0 auto; }
     #olStatus { font-size: var(--fs-5); }
     /* each row = 4 short lines: who + EV / odds · model · units / last 10 + buttons */
-    .ol-tr { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "p p e" "o m u" "c c a"; row-gap: .3rem; column-gap: .6rem; padding: .55rem .6rem; align-items: center; }
+    .ol-tr { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "p p e" "o m a"; row-gap: .3rem; column-gap: .6rem; padding: .55rem .6rem; align-items: center; }
     .ol-c-p b { font-size: var(--fs-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ol-c-p em { white-space: nowrap; }
     .ol-when { display: none; }
@@ -420,9 +421,9 @@
     .ol-c-e { text-align: right; } .ol-c-e b { font-size: var(--fs-1); line-height: 1; }
     .ol-c-m { text-align: left; align-items: flex-start; }
     .ol-c-m .xs { display: none; }                         /* proj line lives in the ▾ details */
-    .ol-c-u { justify-content: center; align-items: flex-end; }
-    .ol-c-c:not(:has(.ol-mini)) { display: none; }
-    .ol-c-c .ol-mini { min-width: 0; max-width: none; height: 38px; }
+    .ol-tr > .ol-c-u, .ol-fair { display: none; } .ol-u-ph { display: inline-flex; vertical-align: middle; }
+    .ol-c-e em { overflow: visible; }
+    .ol-c-a [data-olchart] { display: none; }              /* the game-log chart stays on desktop */
     .ol-c-a button { height: 34px; min-width: 38px; }
     .ol-tophd { padding: .15rem .1rem .35rem; } .ol-top { gap: .9rem; }
   }
@@ -10083,7 +10084,7 @@ function renderOutliers() {
   const chartBox = chartRow ? `<div class="inset pa-detail-box ol-inline">${chartX && chartX.r ? paDetail(chartX) : chartX?.loading ? `<div class="xs muted">Loading ${esc(chartRow.player)}'s game log from ESPN…</div>` : `<div class="xs muted">Couldn't find ${esc(chartRow.player)} on a loaded ${esc(chartRow.sport)} roster yet (scan with ${esc(chartRow.sport)} picked at the top).</div>`}<div style="text-align:right;margin-top:.3rem"><button type="button" class="xs" data-olchartclose>Close ✕</button></div></div>` : '';
   const anBox = AN.open && rows.some(r => r.id === AN.open) ? `<div class="inset an-box ol-inline"></div>` : '';
   // compact table (owner, Nov 2026): one line per prop with a last-10 mini chart; tap ▾ for books, projection and notes
-  const hdr = `<div class="ol-tr ol-th"><span>Player · bet</span><span title="offered price · its implied %">Odds</span><span title="expected value against the books' no-vig consensus">EV</span><span title="the model's own %, the odds it's worth and the EV at this price if the model is right">Model · fair · EV</span><span>Units</span><span>Last 10 (oldest → newest)</span><span></span></div>`;
+  const hdr = `<div class="ol-tr ol-th"><span>Player · bet</span><span title="offered price · its implied %">Odds</span><span title="expected value against the books' no-vig consensus">EV</span><span title="the model's own %, the odds it's worth and the EV at this price if the model is right">Model · fair · EV</span><span>Units</span><span></span></div>`;
   const olRow = r => {
     const pj = olProj(r), bin = r.side === 'Yes', sus = r.ev > 0.5, open = OL.more?.has(r.id), u = olUnits(r);
     const when = new Date(r.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
@@ -10093,10 +10094,9 @@ function renderOutliers() {
     return `<div class="ol-tr ${open ? 'open' : ''}">
       <span class="ol-c-p"><b>${esc(r.player)}</b>${warn}<em>${r.side === 'Yes' ? 'Yes · ' : `${r.side === 'U' ? 'Under' : 'Over'} ${r.line} · `}${esc(r.mLabel)}${r.alt ? ' · alt' : ''}<i class="ol-when"> · ${spIcon(r.sport)} ${when}</i></em></span>
       <span class="ol-c-o"><b class="mono green">${fmtOdds(r.price)}</b><em>${esc(r.book)} · ${pct(1 / (1 + payout(r.price)), 0)}</em></span>
-      <span class="ol-c-e"><b class="mono ${sus ? 'amber' : r.ev < 0 ? 'rose' : 'green'}">${r.ev >= 0 ? '+' : ''}${(r.ev * 100).toFixed(1)}%</b><em>fair ${fmtOdds(r.fairOdds)}</em></span>
+      <span class="ol-c-e"><b class="mono ${sus ? 'amber' : r.ev < 0 ? 'rose' : 'green'}">${r.ev >= 0 ? '+' : ''}${(r.ev * 100).toFixed(1)}%</b><em><span class="ol-fair">fair ${fmtOdds(r.fairOdds)}</span><span class="ol-u-ph">${u == null ? '' : unitBadge(u) || ''}</span></em></span>
       <span class="ol-c-m">${r.modelP !== null ? `<b class="mono sky">${pct(r.modelP)} <span class="muted" style="font-weight:500;font-size:.72rem" title="the odds the model's chance is worth">${fmtOdds(toAmerican(r.modelP))}</span></b><em class="mono" title="EV at this price if the model's % is right">model EV <span class="${r.modelP * (1 + payout(r.price)) - 1 > 0 ? 'green' : 'rose'}">${r.modelP * (1 + payout(r.price)) - 1 > 0 ? '+' : ''}${((r.modelP * (1 + payout(r.price)) - 1) * 100).toFixed(0)}%</span></em>` : '<span class="muted">—</span>'}${projV}</span>
       <span class="ol-c-u">${u == null ? `<span class="xs muted">$${r.stake}</span>` : unitBadge(u) || '<span class="muted xs">0u</span>'}</span>
-      <span class="ol-c-c">${olMini(r)}</span>
       <span class="ol-c-a">${r.mm ? `<button type="button" class="xs" data-oladd="${esc(r.id)}" title="Add this leg to the parlay in the 💵 Bankroll Coach (More menu)">＋</button>` : ''}${r.mm && (r.side !== 'Yes' || r.mm === 'nba_dd') ? `<button type="button" class="xs ${OL.chart === r.id ? 'on' : ''}" data-olchart="${esc(r.id)}" title="Full game-log chart">📈</button>` : ''}<button type="button" class="xs" data-olmore="${esc(r.id)}" title="Books, projection and notes">${open ? '▴' : '▾'}</button></span>
       ${open ? `<div class="ol-more xs">
         ${olProjHtml(r) || ''}
