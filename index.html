@@ -299,6 +299,8 @@
   .ts-range { flex: 1 1 100%; width: 100%; accent-color: #10b981; margin-top: .2rem; order: 9; }
   .ts-ladder tbody tr { cursor: pointer; } .ts-ladder tbody tr:hover { background: rgba(148,163,184,.08); }
   .ts-ladder tbody tr.on { background: rgba(16,185,129,.12); outline: 1px solid rgba(16,185,129,.4); } .ts-ladder td, .ts-ladder th { text-align: center; }
+  .pf-blowrow { margin-top: 3px; } .pf-blowrow .pf-blow { display: inline-block; white-space: normal; line-height: 1.25; }
+  .pf-blow { font-size: var(--fs-6); font-weight: 700; padding: .05rem .4rem; border-radius: 999px; border: 1px solid rgba(251,146,60,.55); color: #fdba74; background: rgba(251,146,60,.1); white-space: nowrap; }
   .rf-badge { font-size:var(--fs-6); font-weight: 800; padding: .05rem .35rem; border-radius: 6px; background: rgba(167,139,250,.18); color: #c4b5fd; white-space: nowrap; vertical-align: middle; }
   .rf-row { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; padding: .3rem 0; border-top: 1px solid rgba(31,41,55,.6); }
   .alt-tbl { width: 100%; border-collapse: collapse; font-size:var(--fs-5); }
@@ -4591,7 +4593,7 @@ const NBA_STATS = { nba_pts: 'pts', nba_reb: 'reb', nba_ast: 'ast', nba_3pm: 'tp
 // Blowouts don't say how many minutes a player gets (owner, Dec 13 2026: Mobley, just back from injury, projected way under after
 // a Cavs blowout): games decided by NBA_BLOWOUT+ points are left out of his usual minutes (`min`, `minNorm`). Margin from the
 // game log's own score, else the team's saved finals (`teamId`). Per-minute rates still use every game.
-const NBA_BLOWOUT = 18;
+const NBA_BLOWOUT = 18, NBA_BLOW_SHORT = 0.85;
 function gameMargin(g, tg) {
   const m = String(g.sc || '').match(/(\d+)\D+(\d+)/); if (m) return Math.abs(+m[1] - +m[2]);
   if (!tg?.length || !g.date) return null; const t = new Date(g.date).getTime();
@@ -4609,11 +4611,15 @@ function nbaRates(pid, teamId = null) {
   const sum = (arr, f, ws) => arr.reduce((a, g, i) => a + ws[i] * f(g), 0);
   const minW = sum(gs, g => g.min, w), out = { n: gs.length, rate: {}, lastDate: gs[0].date };
   for (const s of ['pts', 'reb', 'ast', 'tpm']) out.rate[s] = sum(gs, g => g[s], w) / minW;
-  const close = gs.filter(g => !(g.mg >= NBA_BLOWOUT)), use = close.length >= 3 ? close : gs, r8 = use.slice(0, 8), wm = r8.map((_, i) => Math.pow(0.8, i));
+  // owner (same day): a blowout he still played his usual minutes in counts like any game (he had his chance and the script
+  // was a real possibility); only blowouts where he played under NBA_BLOW_SHORT of his normal (close-game) minutes are left out
+  const closeG = gs.filter(g => !(g.mg >= NBA_BLOWOUT)), normal = closeG.length >= 3 ? closeG.reduce((a, g) => a + g.min, 0) / closeG.length : null;
+  const short = g => normal != null && g.mg >= NBA_BLOWOUT && g.min < NBA_BLOW_SHORT * normal;
+  const kept = gs.filter(g => !short(g)), use = kept.length >= 3 ? kept : gs, r8 = use.slice(0, 8), wm = r8.map((_, i) => Math.pow(0.8, i));
   out.min = sum(r8, g => g.min, wm) / wm.reduce((a, b) => a + b, 0);
   out.minSeason = gs.reduce((a, g) => a + g.min, 0) / gs.length;
-  out.minNorm = use.reduce((a, g) => a + g.min, 0) / use.length;   // his usual minutes in games that weren't blowouts
-  out.blow = gs.slice(0, 8).filter(g => g.mg >= NBA_BLOWOUT).length;
+  out.minNorm = use.reduce((a, g) => a + g.min, 0) / use.length;   // his usual minutes, short blowout nights left out
+  out.blow = gs.slice(0, 8).filter(short).length;
   NBR.set(mk, out); return out;
 }
 /* 🛌 REST FORECAST (NBA, owner Nov 2026): who is likely to sit tonight on either night of a back-to-back, BEFORE the
@@ -4743,7 +4749,7 @@ function nbaMinutesPlan(ev, teamId, sim) {
     const cap = Math.min(40, Math.max(r.min, r.minSeason) + 5);
     // a questionable player's props are void if he sits, so his own projection assumes he plays (slightly limited);
     // his teammates still get his minutes weighted by the chance he sits (the 35% above)
-    plan.set(p.playerId, { base: st === 'questionable' ? r.min * 0.95 : r.min, cap, group: p.group, add: 0, notes: r.blow ? [`${r.blow} blowout game${r.blow === 1 ? '' : 's'} left out of his usual minutes`] : [], norm: r.minNorm });
+    plan.set(p.playerId, { base: st === 'questionable' ? r.min * 0.95 : r.min, cap, group: p.group, add: 0, notes: r.blow ? [`${r.blow} short blowout game${r.blow === 1 ? '' : 's'} (he sat early) left out of his usual minutes`] : [], norm: r.minNorm });
   }
   if (freed.length && plan.size) {
     for (const f of freed) {
@@ -8599,6 +8605,19 @@ function pfFace(r, size = 30) {
   const ini = String(r.name || '').split(/\s+/).map(w => w[0] || '').slice(0, 2).join('');
   return `<span class="pf-face" style="width:${size}px;height:${size}px"><b>${esc(ini)}</b><img src="https://a.espncdn.com/i/headshots/${lg}/players/full/${esc(r.playerId)}.png" alt="" loading="lazy" onerror="this.remove()"></span>`;
 }
+// Blowout risk tag (owner, Dec 13 2026: "a potential blowout tag in prop finder because that does have a lot of impact"): the
+// MODEL's own projected margin for tonight (never the spread) at or past BLOW_TAG for the sport. NBA starters already lose 5% of
+// their minutes in that case and the bench gains 10% (nbaMinutesPlan); the tag shows which side of it this player is on.
+const BLOW_TAG = { NBA: 10, CBB: 14, NFL: 13, CFB: 17 };
+function pfBlowTag(r) {
+  const T = BLOW_TAG[APP.sport]; if (!T) return '';
+  const sim = APP.simCache.get(`${APP.sport}:${r.eventId}`), ev = sim?.ev; if (!sim || !ev || sim.avgHome == null) return '';
+  const m = sim.avgHome - sim.avgAway; if (Math.abs(m) < T) return '';
+  const favAb = m > 0 ? ev.homeAbbr : ev.awayAbbr, fav = r.team === favAb, starter = /^S\d|^(QB|RB1|WR1|WR2|TE1)$/.test(r.slot || '');
+  const why = APP.sport === 'NBA' ? (starter ? 'Starters on both sides lose 5% of their minutes in the projection; a blowout can cut more.' : 'Bench players gain 10% minutes in the projection; garbage time can add more.')
+    : fav ? 'Leading teams run the ball and sit starters late.' : 'Trailing teams pass more; their run game shrinks.';
+  return ` <span class="pf-blow ${fav ? 'fav' : 'dog'}" title="Model has ${esc(favAb)} by ${Math.abs(m).toFixed(1)}. ${why}">Blowout risk: ${esc(favAb)} by ${Math.abs(m).toFixed(0)}</span>`;
+}
 function pfCard(r) {
   if (r.binary) return pfCardTd(r);
   const x = propEval(r), L = PF_HL?.lean.get(r.id) || { side: 'O', p: 0.5 }, top = PF_HL?.best.has(r.id);
@@ -8616,7 +8635,7 @@ function pfCard(r) {
   const open = APP.whyOpen.has(r.id), edit = PF_EDIT.has(r.id);
   return `<div class="pf-row t-${tier.k} sd-${L.side} ${top ? 'top' : ''} ${thin ? 'pf-warn' : ''}" data-pfrow="${esc(r.id)}">
     <div class="pf-who">${top ? `<span class="pf-flame">Best in game</span>` : ''}<div class="pf-name">${pfFace(r)}${esc(r.name)}${thin ? ` <span class="pf-chk" title="${esc(thin)}. No units on this one.">⚠ Model may be missing something</span>` : pfGradeChip(pfGrade(r, L.side, L.p))}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
-      <div class="pf-sub">${esc(r.team)} · ${esc(r.slot)} · <b>${esc(r.label)}</b>${pfGameTag(r) ? ' ' + pfGameTag(r) : ''}${PF_FUT.has(r.id) ? ` · <span class="pf-fut" title="Not today: shown because you searched">${esc(PF_FUT.get(r.id))}</span>` : ''}</div></div>
+      <div class="pf-sub">${esc(r.team)} · ${esc(r.slot)} · <b>${esc(r.label)}</b>${pfGameTag(r) ? ' ' + pfGameTag(r) : ''}${PF_FUT.has(r.id) ? ` · <span class="pf-fut" title="Not today: shown because you searched">${esc(PF_FUT.get(r.id))}</span>` : ''}</div>${(t => t ? `<div class="pf-blowrow">${t}</div>` : '')(pfBlowTag(r))}</div>
     <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>${spl != null ? `<div class="pf-typ" title="Split signal: his average (${r.mean.toFixed(1)}) is ${r.mean > line ? 'above' : 'below'} the line, but his typical night (median ${spl.toFixed(1)}) is ${spl > line ? 'above' : 'below'} it — a few big games pull the average up. The % follows the typical night.">typical night ${spl.toFixed(1)}</div>` : ''}
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
     <div class="pf-pick"><span class="pf-pill ${tier.k} sd-${L.side}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2" title="the odds the model's chance is worth: a price longer than this is +EV">fair <b class="mono">${fmtOdds(toAmerican(L.p))}</b> · ${tier.t.replace(/^\S+ /, '')}</span>${pfTrueHtml(r, L)}</div>
