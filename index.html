@@ -2227,7 +2227,6 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
             <option value="sharp">9 US books + Pinnacle (sharp) · 1×</option><option value="us">US region · 1×</option><option value="us,us2">US + more US · 2× credits</option></select></div>
           <div class="dev-only"><label class="muted" for="olTtl">Cache (min)</label><input id="olTtl" type="number" step="5" min="1" class="mono"></div>
           <div><label class="muted" for="olMaxAge">Max price age (min)</label><input id="olMaxAge" type="number" step="5" min="1" class="mono"></div>
-          <div><label class="row" style="margin-top:1.2rem"><input type="checkbox" id="olHideStale"> Hide stale prices</label></div>
           <div><label class="row" style="margin-top:1.2rem" title="Moneyline, spread and total for NFL, CFB, NBA and NHL from 10 books. About 3 credits per sport, refreshed at most every 30 min."><input type="checkbox" id="olGameLines"> Game lines from these books</label></div>
           <div class="hidden"><select id="olMarket" aria-hidden="true" tabindex="-1"></select></div>
           <div><label class="muted" for="olSort">Sort by</label><select id="olSort" style="width:100%">
@@ -2252,7 +2251,7 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
       <div class="row between">
         <div>
           <h2 class="sm xb">Moneyline, spread &amp; total outliers</h2>
-          <p class="note" style="margin:0">Game lines from 10 books, each price checked against the other books' no-vig consensus. This section is separate from the props above and has its own Load button. It uses the Min/Max odds, Min books and Hide stale settings from the props section.</p>
+          <p class="note" style="margin:0">Game lines from 10 books, each price checked against the other books' no-vig consensus. This section is separate from the props above and has its own Load button. It uses the Min/Max odds and Min books settings from the props section.</p>
         </div>
         <div class="row"><button type="button" id="gloScanBtn" class="btn-go">Load</button><button type="button" id="gloRefreshBtn" title="Ignore cache and re-download (about 3 credits)">↻ Force refresh</button></div>
       </div>
@@ -10014,7 +10013,7 @@ const OL_MARKETS = {
   NBA: { main: ['player_points', 'player_rebounds', 'player_assists', 'player_threes', 'player_points_rebounds_assists', 'player_blocks', 'player_steals', 'player_blocks_steals', 'player_double_double'],
          alt: ['player_points_alternate', 'player_rebounds_alternate', 'player_assists_alternate', 'player_threes_alternate', 'player_points_rebounds_assists_alternate'] }
 };
-const OL_DEFAULTS = { key: '', sports: ['NFL', 'NBA'], alt: true, minHit: 0, sort: 'ev', side: 'all', books: 'sharp', min: -150, max: 1000, minEV: 5, minBooks: 3, ttl: 30, maxAge: 30, hideStale: true, q: '', myBooks: [] };
+const OL_DEFAULTS = { key: '', sports: ['NFL', 'NBA'], alt: true, minHit: 0, sort: 'ev', side: 'all', books: 'sharp', min: -150, max: 1000, minEV: 5, minBooks: 3, ttl: 30, maxAge: 30, hideStale: false, q: '', myBooks: [] };
 STORE.ol = { ...OL_DEFAULTS, ...(STORE.ol || {}) };
 // minutes between automatic prop reloads: NBA 120 (2 h), all other sports 240 (4 h); the shared server cache serves every visitor in between
 const ttlMin = sport => sport === 'NBA' ? 120 : 240;   // NBA every 2 h (owner, Nov 19 2026; was 60)
@@ -10369,6 +10368,22 @@ function computeOutliers() {
   OL.rows = rows;
 }
 
+// 🪜 Ladder thinning (owner, Dec 14 2026: "for laddering up of the same prop … every few stats don't need to be included. Points by
+// increments of 5, REB and AST by 2, PRA by 5"): for one player + stat + side, keep the main line (else the best-EV line) and only the
+// alternate lines a whole step away from it. Markets without a step keep every line. Display only.
+const OL_STEP = { player_points: 5, player_points_rebounds_assists: 5, player_points_rebounds: 5, player_points_assists: 5, player_rebounds: 2, player_assists: 2, player_rebounds_assists: 2,
+  player_pass_yds: 25, player_rush_yds: 10, player_reception_yds: 10, player_rush_reception_yds: 10 };
+const OL_THIN = { src: null, out: null };
+function olThin(rows) {
+  if (OL_THIN.src === rows && OL_THIN.out) return OL_THIN.out;
+  const groups = new Map(), out = [];
+  for (const r of rows) { const st = OL_STEP[r.market]; if (!st || r.line == null) { out.push(r); continue; } const k = `${r.eventId}|${normName(r.player)}|${r.market}|${r.side}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  for (const g of groups.values()) {
+    const st = OL_STEP[g[0].market], anchor = (g.find(r => !r.alt) || g.slice().sort((a, b) => b.ev - a.ev)[0]).line;
+    for (const r of g) { const q = Math.abs(r.line - anchor) / st; if (Math.abs(q - Math.round(q)) < 0.01) out.push(r); }
+  }
+  OL_THIN.src = rows; OL_THIN.out = out; return out;
+}
 /* ---------- scanning ---------- */
 async function scanOutliers(force = false) {
   if (OL.busy) return;
@@ -10449,18 +10464,18 @@ function renderOutliersControls() {
   $('olSocLeague').classList.toggle('hidden', !isSoc(o.tab)); if (isSoc(o.tab)) $('olSocLeague').value = o.tab;
   for (const sp of Object.keys(OL_SPORTS)) {
     const el = document.querySelector(`[data-olcount="${sp}"]`); if (!el) continue;
-    const n = OL.rows.filter(r => r.sport === sp && r.price >= o.min && r.price <= o.max && r.ev * 100 >= o.minEV && r.nBooks >= o.minBooks && !(o.hideStale && r.stale) && olHitOK(r) && olUnitsOK(r) && olSideOK(r)).length;
+    const n = OL.rows.filter(r => r.sport === sp && r.price >= o.min && r.price <= o.max && r.ev * 100 >= o.minEV && r.nBooks >= o.minBooks && olHitOK(r) && olUnitsOK(r) && olSideOK(r)).length;
     el.textContent = OL.scanAt[sp] ? `· ${n} · ${new Date(OL.scanAt[sp]).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
   }
   $('olScanBtn').textContent = `Scan ${spLabel(o.tab)}`;
-  $('olAlt').checked = o.alt; $('olBooks').value = o.books; $('olHideStale').checked = o.hideStale; $('olGameLines').checked = o.gameLines !== false;
+  $('olAlt').checked = o.alt; $('olBooks').value = o.books; $('olGameLines').checked = o.gameLines !== false;
   for (const [id, k] of [['olMin', 'min'], ['olMax', 'max'], ['olMinEV', 'minEV'], ['olMinBooks', 'minBooks'], ['olTtl', 'ttl'], ['olMaxAge', 'maxAge']]) $(id).value = o[k];
   $('olSort').value = o.sort || 'ev'; $('olSide').value = o.side || 'all'; $('olView').value = o.view || 'all';
   $('olMinHit').value = o.minHit || 0; $('olMinHitVal').textContent = o.minHit ? `${o.minHit}%+` : 'off';
   $('olHitWin').value = o.hitWin || 'L10'; $('olMinGames').value = o.minGames || 0; $('olMinUnits').value = String(o.minUnits || 0); $('olMinHitWin').textContent = olWinLab(o.hitWin || 'L10');
   $('olSort').querySelector('option[value="hit"]').textContent = `Hit rate ${olWinLab(o.hitWin || 'L10')} (highest first)`;
   $('olSearch').value = o.q;
-  { const D = OL_DEFAULTS, nAct = [o.min !== D.min || o.max !== D.max, o.minEV !== D.minEV, o.minBooks !== D.minBooks, o.minHit, o.minGames, o.minUnits, o.side && o.side !== 'all', o.view && o.view !== 'all', o.q, o.myBooks?.length, o.hideStale !== D.hideStale, !!o.alt !== D.alt, o.books !== D.books].filter(Boolean).length;
+  { const D = OL_DEFAULTS, nAct = [o.min !== D.min || o.max !== D.max, o.minEV !== D.minEV, o.minBooks !== D.minBooks, o.minHit, o.minGames, o.minUnits, o.side && o.side !== 'all', o.view && o.view !== 'all', o.q, o.myBooks?.length, !!o.alt !== D.alt, o.books !== D.books].filter(Boolean).length;
     const sn = $('olSumN'); if (sn) sn.textContent = nAct ? `· ${nAct} on` : ''; }
   const per = Math.round(olMarketsFor(o.tab).length * regionCount());
   const games = OL.nEvents[o.tab] || 0;
@@ -10524,16 +10539,16 @@ function renderOutliers() {
   mk.innerHTML = `<option value="">All markets</option>${markets.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}`;
   mk.value = markets.some(([k]) => k === prevM) ? prevM : '';
   { // stat chips (same look as the book chips): All + one per market, with how many outliers each has under the other filters
-    const okNoMkt = r => r.sport === o.tab && r.price >= o.min && r.price <= o.max && r.ev * 100 >= o.minEV && r.nBooks >= o.minBooks && !(o.hideStale && r.stale) && olHitOK(r) && olUnitsOK(r) && olSideOK(r) && (!q || normName(r.player).includes(q) || normName(r.label).includes(q));
-    const cnt = new Map(); let tot = 0; for (const r of OL.rows) if (okNoMkt(r)) { cnt.set(r.market, (cnt.get(r.market) || 0) + 1); tot++; }
+    const okNoMkt = r => r.sport === o.tab && r.price >= o.min && r.price <= o.max && r.ev * 100 >= o.minEV && r.nBooks >= o.minBooks && olHitOK(r) && olUnitsOK(r) && olSideOK(r) && (!q || normName(r.player).includes(q) || normName(r.label).includes(q));
+    const cnt = new Map(); let tot = 0; for (const r of olThin(OL.rows)) if (okNoMkt(r)) { cnt.set(r.market, (cnt.get(r.market) || 0) + 1); tot++; }
     const box = $('olStatChips'); if (box) box.innerHTML = markets.length
       ? `<button type="button" class="pf-chip ${!mk.value ? 'on' : ''}" data-olstat="">All <span class="ol-cn">${tot}</span></button>${markets.filter(([k]) => cnt.get(k) || mk.value === k).map(([k, l]) => `<button type="button" class="pf-chip ${mk.value === k ? 'on' : ''}" data-olstat="${esc(k)}">${esc(l)} <span class="ol-cn">${cnt.get(k) || 0}</span></button>`).join('')}`
       : '<span class="xs muted">Scan to see the stats</span>';
   }
-  const base = OL.rows.filter(r => r.sport === o.tab && r.price >= o.min && r.price <= o.max && r.ev * 100 >= o.minEV && r.nBooks >= o.minBooks && olHitOK(r) && olUnitsOK(r) && olSideOK(r) &&
+  const base = olThin(OL.rows).filter(r => r.sport === o.tab && r.price >= o.min && r.price <= o.max && r.ev * 100 >= o.minEV && r.nBooks >= o.minBooks && olHitOK(r) && olUnitsOK(r) && olSideOK(r) &&
       (!mk.value || r.market === mk.value) && (!q || normName(r.player).includes(q) || normName(r.label).includes(q)));
-  const hiddenStale = o.hideStale ? base.filter(r => r.stale).length : 0;
-  const all = base.filter(r => !(o.hideStale && r.stale)).sort(olSortFn(o.sort || 'ev')), rows = all.slice(0, 250);
+  const hiddenStale = 0;
+  const all = base.sort(olSortFn(o.sort || 'ev')), rows = all.slice(0, 250);
   // 🏆 Top 10 per stat (NBA & NFL): the best 10 in every category, same filters and sort as the cards
   const top10 = o.view === 'top10' && (o.tab === 'NBA' || o.tab === 'NFL');
   const errs = OL.errors.length ? `<div class="banner bad">${OL.errors.map(esc).join('<br>')}</div>` : '';
@@ -10720,7 +10735,7 @@ function renderTracker() {
   $('trVerdict').innerHTML = s.nClv < 30
     ? `<span class="muted">Track at least 30–50 bets with a captured close before judging. Average CLV is the number to watch: it shows skill long before profit does.</span>`
     : s.avgCLV > 0.01 ? `<b class="green">You're beating the closing line on average. That's the strongest sign of a real edge.</b>`
-    : `<b class="amber">Not beating the close yet. Tighten filters: higher minimum EV, sharp books only, hide stale prices.</b>`;
+    : `<b class="amber">Not beating the close yet. Tighten filters: higher minimum EV, sharp books only.</b>`;
   if (!STORE.bets.length) { $('trBody').innerHTML = '<div class="inset xs muted">No bets yet. Use "+ Track bet" on an outlier card or "Track" in a game\'s market table.</div>'; return; }
   $('trBody').innerHTML = `<div class="table-wrap"><table>
     <thead><tr><th>Game</th><th>Pick</th><th>Book</th><th>Price</th><th>Stake</th><th>EV at bet</th><th>Close</th><th>CLV</th><th>Result</th><th></th></tr></thead>
@@ -10768,7 +10783,6 @@ function bindOutliers() {
   $('olTabs').addEventListener('click', e => { const b = e.target.closest('[data-oltab]'); if (!b || OL.busy || !OL_TABS.includes(b.dataset.oltab)) return; o().tab = b.dataset.oltab === 'SOC' ? (o().socLeague || 'EPL') : b.dataset.oltab; OL.errors = []; $('olMarket').value = ''; saveRender(); });
   $('olAlt').addEventListener('change', e => { o().alt = e.target.checked; saveRender(); });
   $('olBooks').addEventListener('change', e => { o().books = e.target.value; saveRender(); });
-  $('olHideStale').addEventListener('change', e => { o().hideStale = e.target.checked; saveRender(); });
   $('olGameLines').addEventListener('change', e => { o().gameLines = e.target.checked; saveRender(); if (e.target.checked) syncSport(false, true); else { for (const ev of REG.events.values()) if (ev.espnOdds) { ev.odds = ev.espnOdds; delete ev.espnOdds; } APP.simCache.clear(); renderTicker(); renderSetup(); runSelected(); } });
   for (const [id, k] of [['olMin', 'min'], ['olMax', 'max'], ['olMinEV', 'minEV'], ['olMinBooks', 'minBooks'], ['olTtl', 'ttl'], ['olMaxAge', 'maxAge']])
     $(id).addEventListener('change', e => { const v = num(e.target.value); if (v !== null) o()[k] = v; if (k === 'minBooks' || k === 'maxAge') computeOutliers(); saveRender(); });
@@ -12909,9 +12923,9 @@ function renderGLO() {
   $('gloScanBtn').textContent = GLO.busy ? 'Loading…' : `Load ${spLabel(sport)} lines`; $('gloScanBtn').disabled = GLO.busy;
   const m = GLO.msg[sport];
   const base = GLO.rows.filter(r => r.sport === sport && (r.kind === 'Moneyline' ? g.ml : r.total ? g.tot && (g.side === 'all' || r.side === g.side) : g.sp) && r.price >= o.min && r.price <= o.max && r.ev * 100 >= g.minEV);
-  const hidden = o.hideStale ? base.filter(r => r.stale).length : 0;
+  const hidden = 0;
   const sk = g.sort || 'ev', sv = r => sk === 'model' ? r.modelP : sk === 'fair' ? r.p : r.ev;
-  const rows = base.filter(r => !(o.hideStale && r.stale)).sort((a, b) => ((sv(b) ?? -Infinity) - (sv(a) ?? -Infinity)) || b.ev - a.ev).slice(0, 120);
+  const rows = base.slice().sort((a, b) => ((sv(b) ?? -Infinity) - (sv(a) ?? -Infinity)) || b.ev - a.ev).slice(0, 120);
   $('gloStatus').innerHTML = (GLO.err ? `<div class="banner bad">${esc(GLO.err)}</div>` : '') + (m
     ? `${spLabel(sport)}: ${m.n} games · lines from ${m.server ? 'the background job' : m.src ? `${m.src} (international books, decimal odds converted)` : 'the books'} at ${hhmm(m.t)}${m.server || m.src ? ' (no Odds API credits used)' : ''} · <b class="green">${rows.length} outliers</b>${hidden ? ` · ${hidden} stale hidden` : ''}`
     : `<span class="muted">Press Load to price ${spLabel(sport)} ${isSoc(sport) || BOOKS_ONLY[sport] ? 'moneylines and over/unders' : `moneylines, ${MARKET_NAMES[sport][0].toLowerCase()}s and totals`}. ${BOOKS_ONLY[sport] ? 'Odds come from API-Sports (the current season needs a paid API-Sports plan); about 3 API-Sports requests per load, cached 30 min.' : `About ${isSoc(sport) ? 2 : 3} credits, or free if the lines were downloaded in the last 30 min.`}</span>`);
