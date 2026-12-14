@@ -7779,7 +7779,7 @@ const HELP = [
     <li><b>Totals zone</b>: totals where the model sits in its best range. <b>Traps</b>: lines that look easy but aren't (rest, travel, blowouts).</li>
     <li><b>Injuries</b> (who benefits when a starter sits), <b>Line moves</b>, <b>Schedule &amp; rest</b> (NBA) and <b>Weather</b> (football).</li></ul>`, 'slate'],
   ['ue', 'UnderEdge', `<ul><li>Live college and NBA games, looking for unders once the score runs ahead of the game's real pace.</li>
-    <li><b>TAKE NOW</b> = model 57%+ (60% for women's college) with a reason (blowout, scoring flurry) and no trap. <b>WATCH</b> = close. <b>PASS / TRAP</b> = stay away.</li>
+    <li><b>TAKE NOW</b> = model 57%+ for men's college (60% for the NBA and women's college; NBA tops out at 75%) with a reason (blowout, scoring flurry) and no trap. <b>WATCH</b> = close. <b>PASS / TRAP</b> = stay away.</li>
     <li><b>Wait for</b> = the live total you'd need. Use the <b>alerts button at the top of the tab</b> to get a phone ping on every TAKE NOW, with an optional minimum % per phone.</li>
     <li><b>Today's plays</b> (gold bar) lists every TAKE NOW so far, live ones included, with the line and price. Games already taken stay pinned while live. Tempo (points per minute, seconds per possession) shows on each note.</li></ul>`, 'ue'],
   ['more', 'More menu', `<ul><li><b>First Basket</b> (its own tab): who scores first in tonight's games, from the sims.</li>
@@ -11613,7 +11613,11 @@ const UE_CFG = {
   NCAA: { label: 'NCAA', icon: '🎓', min: 40, per: 2, plen: 20, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 3.0, K: 24, last: 8 },
   // women's college (owner, Dec 3 2026): 4 × 10-min quarters; same college rules as the men (tier rule, home/road blowout, deadlock)
   WNCAA: { label: 'NCAA W', icon: '🎓', take: 0.60, blowMinEl: 24, noBleed: true, min: 40, per: 4, plen: 10, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 2.9, K: 24, last: 10 },
-  NBA:  { label: 'NBA', icon: '🏀', min: 48, per: 4, plen: 12, ot: 5, inf: [11, 16], blowHT: 20, blow4: 18, dead: 8, deadQ4: true, buf: 6.5, sdK: 3.1, K: 24, last: 12 }
+  // NBA retune (owner, Dec 14 2026): TAKE at 60%, inflation +14…+20, blowout 25+ at the half / 22+ entering the 4th, deadlock ≤12 in
+  // the 4th, buffer 8.0, under % capped at 75% (70% after a 110+ point 1st half), pace bleed capped at 6% in deep-bench garbage time
+  // (25+ lead, last 4 min). `foul` keeps the late-foul allowance on the old ≤8 margin, so only the trap widened.
+  NBA:  { label: 'NBA', icon: '🏀', take: 0.60, pCap: 0.75, pCapHot: 0.70, hotHalf: 110, garbLead: 25, garbMin: 4, garbBleed: 0.06, foul: 8,
+          min: 48, per: 4, plen: 12, ot: 5, inf: [14, 20], blowHT: 25, blow4: 22, dead: 12, deadQ4: true, buf: 8.0, sdK: 3.1, K: 24, last: 12 }
 };
 // owner's rules after the Dec 3 2026 review: blowouts need 18+ when the HOME team leads, 20+ when the ROAD team leads
 // (EuroLeague + NCAA; the NBA keeps 20 at half / 18 entering the 4th); the blowout rule only counts in tier-1 basketball —
@@ -11696,13 +11700,15 @@ function ueEval(g) {
   if (!tier1) out.notes.push('Lower-tier: blowout rule off, needs a +12 spike');
   else if (g.lg !== 'NBA' && secondHalf && !homeLeads && margin >= C.blowHome && margin < C.blowRoad) out.notes.push(`Road lead +${margin}: needs 20+`);
   // pace bleed: a blowout's 2nd half slows down (bench minutes, clock running, no fouling)
-  const bleed = blow && !C.noBleed ? Math.min(0.12, 0.06 + 0.004 * (margin - blowThr)) : 0;
+  let bleed = blow && !C.noBleed ? Math.min(0.12, 0.06 + 0.004 * (margin - blowThr)) : 0;
+  // NBA deep-bench garbage time: the end of the bench still plays at a normal pace, so the bleed is capped
+  if (bleed && C.garbLead && margin >= C.garbLead && rem <= C.garbMin) { bleed = Math.min(bleed, C.garbBleed); out.notes.push(`Garbage time (+${margin}, last ${C.garbMin} min): pace bleed capped at ${Math.round(C.garbBleed * 100)}%`); }
   const raw = pts + pace * rem, rawAdj = pts + pace * rem * (1 - bleed);
   // model (recalibrated Dec 3 2026: it read slow starts as slow games, e.g. 82% under at 12-13 eight minutes in):
   // games don't score evenly — college 2nd halves and last quarters run hotter (bonus, fouls) — so the pre-game total is
   // spread over the clock with the league's scoring profile (`ueProf`), and the live pace only moves the rest of the game
   // by how far the score is ahead/behind that profile, trusted el/(el+K) (K = 20–24 min: early pace is mostly noise)
-  const lateF = margin <= C.dead + 3 && rem <= 3 && rem > 0 ? Math.min(6, 2 + (C.dead + 3 - margin)) : 0;   // late fouls when it's close
+  const FD = C.foul ?? C.dead, lateF = margin <= FD + 3 && rem <= 3 && rem > 0 ? Math.min(6, 2 + (FD + 3 - margin)) : 0;   // late fouls when it's close
   const late = lateF;
   let w = 1, rate, ratio = null, expNow = null;
   if (pre) {
@@ -11730,6 +11736,12 @@ function ueEval(g) {
     let p = normCdf((Math.floor(live) + (live % 1 ? 0.5 : -0.5) - proj) / sd);   // under = final ≤ line − 0.5
     if (live % 1 === 0) { const push = normCdf((live + 0.5 - proj) / sd) - normCdf((live - 0.5 - proj) / sd); p = p / Math.max(0.01, 1 - push); }
     out.pRaw = p;
+    // NBA ceiling (owner, Dec 14 2026): never above 75%, 70% after a 110+ point 1st half (hot halves don't cool as much as the math says)
+    if (C.pCap) {
+      const h1 = g.period >= 3 && (g.hq?.length >= 2) && (g.aq?.length >= 2) ? (g.hq[0] || 0) + (g.hq[1] || 0) + (g.aq[0] || 0) + (g.aq[1] || 0) : null;
+      const cap = h1 != null && h1 >= C.hotHalf ? C.pCapHot : C.pCap;
+      if (p > cap) { p = cap; out.capped = cap; out.h1 = h1; }
+    }
     out.p = out.traps.length ? Math.min(p, UE_TRAP_CAP) : p;
   }
   // wait-for line: the lowest x.5 total that clears 57% and the buffer (a deadlock can't be fixed by the line)
@@ -11809,7 +11821,7 @@ function ueTempoTxt(e) {
 function ueWhyShort(e) {
   const C = UE_CFG[e.g.lg];
   const a = e.pre ? `Live total ${signed(e.delta)} vs the ${e.pre} opener; model ${e.proj.toFixed(1)}.` : `Model ${e.proj.toFixed(1)}.`;
-  const b = e.bleed ? `Up ${e.margin}: pace should cool, no foul risk.` : e.margin <= C.dead + 4 ? `Close game (${e.margin}): late fouls possible.` : `Up ${e.margin}: late fouls unlikely.`;
+  const b = e.bleed ? `Up ${e.margin}: pace should cool, no foul risk.` : e.margin <= (C.foul ?? C.dead) + 4 ? `Close game (${e.margin}): late fouls possible.` : `Up ${e.margin}: late fouls unlikely.`;
   return `${a} ${b}`;
 }
 function ueTempoHtml(e) {
@@ -11825,7 +11837,7 @@ function ueWhy(e) {
   const C = UE_CFG[e.g.lg];
   const s1 = `Pace is ${e.pace.toFixed(2)} pts/min (${(e.pace * C.min).toFixed(0)} over a full game)${e.pre ? ` vs ${e.prePace.toFixed(2)} pre-game; the live total sits ${signed(e.delta)} over the ${e.pre} opener` : ''}, and the model lands at ${e.proj.toFixed(1)} with ${e.rem.toFixed(1)} min left.`;
   const s2 = e.bleed ? `A ${e.margin}-point margin should bleed about ${Math.round(e.bleed * 100)}% off the pace the rest of the way, and the whistle risk is low because the trailing team is too far back to foul.`
-    : e.margin <= C.dead + 4 ? `The margin (${e.margin}) is close enough that late fouling is a live risk, so the cushion matters.`
+    : e.margin <= (C.foul ?? C.dead) + 4 ? `The margin (${e.margin}) is close enough that late fouling is a live risk, so the cushion matters.`
     : `At a ${e.margin}-point margin late fouling is unlikely, and the line has ${signed(e.cushion)} points of cushion over the projection.`;
   const s3 = ueTempoTxt(e);
   return `${s1} ${s2}${s3 ? ' ' + s3 : ''}`;
@@ -12399,8 +12411,8 @@ function renderUE() {
     ${notes.length ? `<div class="ue-note">${notes.map(esc).join(' · ')}</div>` : ''}
   </div>
   ${recHtml}
-  <section class="ue-sec"><div class="ue-h3">Actionable unders <span class="muted" style="font-weight:500">57%+ · NCAA W 60%+</span>${takes.length ? ` <span class="ue-count">${takes.length}</span>` : ''}</div>
-    ${takes.length ? `<div class="ue-heros">${takes.map(e => ueCard(e, true)).join('')}</div>` : `<div class="ue-empty">Nothing clears its bar (57%, NCAA W 60%) with a trigger and no trap right now.</div>`}</section>
+  <section class="ue-sec"><div class="ue-h3">Actionable unders <span class="muted" style="font-weight:500">NCAA 57%+ · NBA &amp; NCAA W 60%+</span>${takes.length ? ` <span class="ue-count">${takes.length}</span>` : ''}</div>
+    ${takes.length ? `<div class="ue-heros">${takes.map(e => ueCard(e, true)).join('')}</div>` : `<div class="ue-empty">Nothing clears its bar (NCAA 57%, NBA and NCAA W 60%) with a trigger and no trap right now.</div>`}</section>
   <section class="ue-sec"><div class="ue-h3">Live slate <span class="ue-count">${rows.length}</span></div>
     ${rows.length ? `<div class="ue-list">${rows.map(e => ueCard(e)).join('')}</div>` : `<div class="ue-empty">${UE.busy ? 'Loading games…' : 'No games for this filter today.'}</div>`}</section>
   ${UE.open ? ueDrawer(evs.find(e => e.g.id === UE.open)) : ''}`;
@@ -12448,7 +12460,7 @@ function ueDrawer(e) {
       ${r('Model final total', `${e.proj.toFixed(1)} ± ${e.sd.toFixed(1)} (1 SD: shot luck + pace still unknown)`)}
       ${e.live != null ? r('Pre-game delta', e.delta == null ? '–' : `${e.live} − ${e.pre} = ${signed(e.delta)} (fade band ${signed(C.inf[0], 0)} to ${signed(C.inf[1], 0)})`) : ''}
       ${e.live != null ? r('Buffer cushion', `${e.live} − ${e.bufRef.toFixed(1)} (trusted projection; raw pace ${e.rawAdj.toFixed(1)}) = ${signed(e.cushion)} (needs ≥ ${C.buf})`) : ''}
-      ${e.live != null ? r('Under chance', `Φ((${e.live % 1 ? Math.floor(e.live) + 0.5 : e.live - 0.5} − ${e.proj.toFixed(1)}) ÷ ${e.sd.toFixed(1)}) = ${pct(e.pRaw)}${e.traps.length ? ` → capped at ${pct(UE_TRAP_CAP)} by the trap` : ''}`) : ''}
+      ${e.live != null ? r('Under chance', `Φ((${e.live % 1 ? Math.floor(e.live) + 0.5 : e.live - 0.5} − ${e.proj.toFixed(1)}) ÷ ${e.sd.toFixed(1)}) = ${pct(e.pRaw)}${e.capped ? ` → capped at ${pct(e.capped)} (NBA ceiling${e.h1 != null && e.capped === C.pCapHot ? `, ${e.h1}-point 1st half` : ''})` : ''}${e.traps.length ? ` → capped at ${pct(UE_TRAP_CAP)} by the trap` : ''}`) : ''}
       ${r('Wait-for line', e.wait == null ? 'none: a deadlock can\'t be fixed by a higher line' : `max(${Math.round((e.take ?? UE_TAKE) * 100)}%: ${e.proj.toFixed(1)} + ${z.toFixed(3)} × ${e.sd.toFixed(1)} + 0.5, buffer: ${e.rawAdj.toFixed(1)} + ${C.buf}) → ${e.wait}+`)}
     </table>` : '<div class="xs muted">The breakdown starts once the game is live.</div>'}
     ${e.live != null && e.proj != null ? `<div class="xs muted">${esc(ueWhy(e))}</div>` : ''}
