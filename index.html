@@ -905,6 +905,8 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   .ow-bars { display: flex; justify-content: space-around; align-items: flex-end; gap: 10px; padding-top: 8px; border-bottom: 1px dashed rgba(255,255,255,.12); }
   .ow-b { display: flex; flex-direction: column; align-items: center; gap: 2px; } .ow-b span { font-size: var(--fs-5); font-weight: 700; } .ow-b small { font-size: var(--fs-6); color: var(--muted); }
   .ow-att { width: 44px; position: relative; border: 1px solid rgba(255,255,255,.3); border-bottom: 0; border-radius: 4px 4px 0 0; display: flex; align-items: flex-end; }
+  .ow-st { font-size: var(--fs-6); font-weight: 800; letter-spacing: .08em; padding: .15rem .45rem; border-radius: 999px; border: 1px solid rgba(201,168,97,.5); color: #e3c98a; }
+  .ow-att.ow-v { border-color: rgba(255,255,255,.12); }
   .ow-att i { display: block; width: 100%; background: #10b981; opacity: .85; } .ow-att em { position: absolute; left: -4px; right: -4px; height: 0; border-top: 2px solid #fff; }
   /* 📉 UnderEdge Live — clean terminal look: #0B0F17 page, #111827 cards, monospace numbers */
   #ueRecCard { --ue-card: #111827; --ue-line: #1f2937; }
@@ -1888,7 +1890,7 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
         <label id="pfLbNL">Show <select id="pfLbN"><option value="10">top 10</option><option value="15">top 15</option></select> per stat</label>
         <label>Projection at least <select id="pfStrongPct"><option value="15">15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option></select> over the line</label>
         <label class="chk"><input type="checkbox" id="pfStrongUnder"> also unders (that far below)</label></div>
-      <div id="pfOwedBar" class="pf-strongbar hidden"><span>Heat check on threes: who is running hot, and who is cold and due to heat up, measured against what their recent attempts should have made at their own season shooting.</span><label>Show <select id="pfOwedF"><option value="all">hot + cold</option><option value="due">cold (due to heat up)</option><option value="hot">running hot</option></select></label></div>
+      <div id="pfOwedBar" class="pf-strongbar hidden"><span>Heat check: who is running hot, and who is cold and due to heat up, against his own baseline over the last 3 games.</span><label>Stat <select id="pfOwedS"><option value="all">all stats</option><option value="3pm">threes</option><option value="pts">points</option><option value="reb">rebounds</option><option value="ast">assists</option></select></label><label>Show <select id="pfOwedF"><option value="all">hot + cold</option><option value="due">cold (due to heat up)</option><option value="hot">running hot</option></select></label></div>
       <div id="pfStackBar" class="pf-strongbar hidden"><span>Players the model has over on several stats tonight: the more of their lines it likes, the higher they rank.</span>
         <label>Model at least <select id="stMinP"><option value="58">58%</option><option value="60">60%</option><option value="65">65%</option></select> on the over</label>
         <label>on at least <select id="stMinN"><option value="3">3 stats</option><option value="4">4 stats</option><option value="5">5 stats</option></select></label></div>
@@ -7659,27 +7661,67 @@ function owedCalc(pid) {
   const att = L3.reduce((x, g) => x + g.a, 0) / L3.length, made = L3.reduce((x, g) => x + g.m, 0) / L3.length, exp = att * base;
   return { G, base, L3, att, made, exp, banked: made - exp, pgA: sa / G.length };
 }
+// Points / rebounds / assists (owner, Dec 13 2026: "expand on the heat check tab, to include points rebounds and assists"):
+// same idea, each against his OWN baseline so a minutes or role change isn't read as a hot/cold streak.
+//   Points   = his last-3 shot volume (FGA + 0.44 × FTA) × his season points per shot (shrunk toward the league's 1.15 by 150 shots):
+//              ahead = making shots at a better clip than usual, behind = shooting cold on his usual looks.
+//   Reb, Ast = his last-3 minutes × his season per-minute rate: ahead / behind = more or fewer per minute than his norm.
+// A card needs the gap past `gap` (per game) and `rel` of what was expected. Display only: never changes the model.
+const HEAT_ST = {
+  '3pm': { mkt: 'nba_3pm', lab: 'Threes', short: '3PM', gap: OWED_GAP },
+  pts: { mkt: 'nba_pts', lab: 'Points', short: 'PTS', gap: 3.5, rel: 0.12 },
+  reb: { mkt: 'nba_reb', lab: 'Rebounds', short: 'REB', gap: 1.5, rel: 0.15 },
+  ast: { mkt: 'nba_ast', lab: 'Assists', short: 'AST', gap: 1.2, rel: 0.15 } };
+const HEAT_PPS = 1.15, HEAT_PPS_K = 150;
+function heatCalc(pid, k) {
+  if (k === '3pm') { const O = owedCalc(pid); if (!O || O.att < OWED_MINATT) return null;
+    return { ...O, act: O.made, games: O.L3.map(g => ({ v: g.m, a: g.a, opp: g.opp })), note: `3PA L3 <b>${O.att.toFixed(1)}</b> (${O.pgA.toFixed(1)} avg) · baseline <b>${(O.base * 100).toFixed(0)}%</b>` }; }
+  const lg = REG.logs[`NBA:${pid}`]; if (!lg?.games?.length) return null;
+  const G = [];
+  for (const g of lg.games) { const f = n => statFrom(g.names, g.stats, n), mn = f(['minutes']); if (!(mn > 0)) continue;
+    G.push({ mn, pts: f(['points']), reb: f(['totalRebounds', 'rebounds']), ast: f(['assists']), fga: f(['fieldGoalsAttempted']), fta: f(['freeThrowsAttempted']), opp: g.opp || '' }); }
+  if (G.length < 8) return null;
+  const L3 = G.slice(0, 3).reverse(), avg = (xs, f) => xs.reduce((a, x) => a + (f(x) || 0), 0) / xs.length;
+  if (k === 'pts') {
+    const shots = x => (x.fga || 0) + 0.44 * (x.fta || 0), S = G.reduce((a, x) => a + shots(x), 0); if (S < 80) return null;
+    const pps = (G.reduce((a, x) => a + (x.pts || 0), 0) + HEAT_PPS * HEAT_PPS_K) / (S + HEAT_PPS_K), sh = avg(L3, shots);
+    if (sh < 8) return null;
+    const exp = sh * pps, act = avg(L3, x => x.pts);
+    return { exp, act, banked: act - exp, games: L3.map(x => ({ v: x.pts || 0, e: shots(x) * pps, opp: x.opp })),
+      note: `shots L3 <b>${sh.toFixed(1)}</b> (${avg(G, shots).toFixed(1)} avg) · baseline <b>${pps.toFixed(2)}</b> pts per shot` };
+  }
+  const rate = G.reduce((a, x) => a + (x[k] || 0), 0) / G.reduce((a, x) => a + x.mn, 0), mn = avg(L3, x => x.mn), exp = mn * rate, act = avg(L3, x => x[k]);
+  if (exp < (k === 'reb' ? 3 : 2)) return null;
+  return { exp, act, banked: act - exp, games: L3.map(x => ({ v: x[k] || 0, e: x.mn * rate, opp: x.opp })),
+    note: `min L3 <b>${mn.toFixed(1)}</b> (${avg(G, x => x.mn).toFixed(1)} avg) · baseline <b>${(rate * 36).toFixed(1)}</b> per 36` };
+}
 function owedHtml(rows) {
-  const f = STORE.pf.owedF || 'all', by = new Map();
-  $('pfOwedF').value = f;
-  if (APP.sport !== 'NBA') return '<div class="pf-empty">Heat Check covers NBA threes. Pick NBA at the top.</div>';
-  for (const r of rows) { if (r.market !== 'nba_3pm' || r.binary || by.has(r.playerId)) continue;
-    const O = owedCalc(r.playerId); if (!O || O.att < OWED_MINATT) continue;
-    const kind = O.banked <= -OWED_GAP ? 'due' : O.banked >= OWED_GAP ? 'hot' : null; if (!kind) continue;
-    by.set(r.playerId, { r, O, kind }); }
-  let list = [...by.values()].filter(o => f === 'all' || o.kind === f).sort((a, b) => Math.abs(b.O.banked) - Math.abs(a.O.banked));
+  const f = STORE.pf.owedF || 'all', sk = STORE.pf.owedS || 'all', by = new Map();
+  $('pfOwedF').value = f; if ($('pfOwedS')) $('pfOwedS').value = sk;
+  if (APP.sport !== 'NBA') return '<div class="pf-empty">Heat Check covers NBA threes, points, rebounds and assists. Pick NBA at the top.</div>';
+  const keys = sk === 'all' ? Object.keys(HEAT_ST) : [sk];
+  for (const r of rows) { const k = keys.find(k => HEAT_ST[k].mkt === r.market); if (!k || r.binary || by.has(`${r.playerId}|${k}`)) continue;
+    const H = HEAT_ST[k], O = heatCalc(r.playerId, k); if (!O) continue;
+    const off = Math.abs(O.banked) >= H.gap && (!H.rel || Math.abs(O.banked) >= H.rel * O.exp);
+    const kind = off ? (O.banked < 0 ? 'due' : 'hot') : null; if (!kind) continue;
+    by.set(`${r.playerId}|${k}`, { r, O, kind, k, score: Math.abs(O.banked) / H.gap }); }
+  let list = [...by.values()].filter(o => f === 'all' || o.kind === f).sort((a, b) => b.score - a.score);
   const nd = [...by.values()].filter(o => o.kind === 'due').length, nh = by.size - nd;
-  if (!list.length) return `<div class="pf-empty">Nobody is far enough from his own shooting baseline right now (needs ${OWED_GAP}+ makes a game off, on ${OWED_MINATT}+ attempts). Game logs may still be loading.</div>`;
-  const lg = 'nba';
-  const card = (o, i) => { const { r, O, kind } = o, x = propEval(r), line = x.bk?.line ?? null, L = PF_HL?.lean.get(r.id);
+  const what = sk === 'all' ? 'threes, points, rebounds or assists' : HEAT_ST[sk].lab.toLowerCase();
+  if (!list.length) return `<div class="pf-empty">Nobody is far enough from his own baseline on ${what} right now. Game logs may still be loading.</div>`;
+  const card = (o, i) => { const { r, O, kind, k } = o, H = HEAT_ST[k], x = propEval(r), line = x.bk?.line ?? null, L = PF_HL?.lean.get(r.id);
     const ev = APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev, home = ev && r.team === ev.homeAbbr, P = ev ? teamPal(ev) : null, col = P ? (home ? P.h.c : P.a.c) : '#7c3aed';
-    const mx = Math.max(6, ...O.L3.map(g => g.a), O.exp * 1.4);
-    const bars = O.L3.map(g => `<div class="ow-b"><div class="ow-att" style="height:${Math.round(g.a / mx * 64)}px"><i style="height:${g.a ? Math.round(g.m / g.a * 100) : 0}%"></i><em style="bottom:${Math.round(Math.min(1, O.base) * 100)}%"></em></div><span class="mono">${g.m}/${g.a}</span><small>${esc(g.opp || '')}</small></div>`).join('');
-    return `<section class="ow-card ${kind}" style="--tc:${col}"><div class="ow-hd">${pfFace(r, 40)}<span class="ow-who"><b>${esc(r.name)}</b><em>${esc(r.team || '')} · ${esc(r.game || '')} ${pfGameTag(r)}</em><span class="ow-tag ${kind}">${kind === 'due' ? 'COLD · DUE' : 'RUNNING HOT'}</span></span><span class="ow-big ${kind}"><b class="mono">${O.banked > 0 ? '+' : '−'}${Math.abs(O.banked).toFixed(2)}</b><em>${kind === 'due' ? 'below' : 'above'} baseline / game</em></span></div>
-      <div class="ow-line mono">EXP <b>${O.exp.toFixed(1)}</b> vs ACT <b>${O.made.toFixed(1)}</b> L3 · 3PA L3 <b>${O.att.toFixed(1)}</b> (${O.pgA.toFixed(1)} avg) · baseline <b>${(O.base * 100).toFixed(0)}%</b></div>
+    let bars;
+    if (k === '3pm') { const mx = Math.max(6, ...O.L3.map(g => g.a), O.exp * 1.4);
+      bars = O.L3.map(g => `<div class="ow-b"><div class="ow-att" style="height:${Math.round(g.a / mx * 64)}px"><i style="height:${g.a ? Math.round(g.m / g.a * 100) : 0}%"></i><em style="bottom:${Math.round(Math.min(1, O.base) * 100)}%"></em></div><span class="mono">${g.m}/${g.a}</span><small>${esc(g.opp || '')}</small></div>`).join(''); }
+    else { const mx = Math.max(...O.games.map(g => Math.max(g.v, g.e)), 1) * 1.1;
+      bars = O.games.map(g => `<div class="ow-b"><div class="ow-att ow-v" style="height:64px"><i style="height:${Math.round(g.v / mx * 100)}%"></i><em style="bottom:${Math.round(g.e / mx * 100)}%"></em></div><span class="mono">${g.v}</span><small>exp ${g.e.toFixed(1)} · ${esc(g.opp || '')}</small></div>`).join(''); }
+    const unit = k === '3pm' ? 'makes' : H.short.toLowerCase();
+    return `<section class="ow-card ${kind}" style="--tc:${col}"><div class="ow-hd">${pfFace(r, 40)}<span class="ow-who"><b>${esc(r.name)}</b><em>${esc(r.team || '')} · ${esc(r.game || '')} ${pfGameTag(r)}</em><span class="ow-tag ${kind}">${kind === 'due' ? 'COLD · DUE' : 'RUNNING HOT'}</span> <span class="ow-st">${H.short}</span></span><span class="ow-big ${kind}"><b class="mono">${O.banked > 0 ? '+' : '−'}${Math.abs(O.banked).toFixed(k === 'pts' ? 1 : 2)}</b><em>${unit} ${kind === 'due' ? 'below' : 'above'} baseline / game</em></span></div>
+      <div class="ow-line mono">EXP <b>${O.exp.toFixed(1)}</b> vs ACT <b>${O.act.toFixed(1)}</b> L3 · ${O.note}</div>
       <div class="ow-tonight"><span>TONIGHT</span>${line != null ? `LINE <b class="mono">${line}</b> ` : ''}PROJ <b class="mono">${r.mean.toFixed(1)}</b>${L ? ` · ${L.side === 'O' ? 'OVER' : 'UNDER'} <b class="mono">${pct(L.p, 0)}</b>` : ''}${pfGradeChip(L ? pfGrade(r, L.side, L.p) : null)}</div>
-      <div class="ow-chart"><div class="ow-lab">HEAT CHECK · LAST 3 · 3PM vs EXPECTED <small>bar = attempts · fill = made · tick = baseline</small></div><div class="ow-bars">${bars}</div></div></section>`; };
-  return `<div class="ow-head"><span><b>${nh}</b> running hot</span><span><b>${nd}</b> cold, due to heat up</span><span class="muted">threes made over his last 3 games vs his own attempts × season 3P% · display only, the model's numbers don't use it</span></div>
+      <div class="ow-chart"><div class="ow-lab">LAST 3 · ${H.short} vs EXPECTED <small>${k === '3pm' ? 'bar = attempts · fill = made · tick = baseline' : 'fill = actual · tick = expected from his baseline'}</small></div><div class="ow-bars">${bars}</div></div></section>`; };
+  return `<div class="ow-head"><span><b>${nh}</b> running hot</span><span><b>${nd}</b> cold, due to heat up</span><span class="muted">last 3 games vs his own baseline (threes and points: his shot volume × his season efficiency; rebounds and assists: his minutes × his per-minute rate) · display only, the model's numbers don't use it</span></div>
     <div class="ow-grid">${list.map(card).join('')}</div>`;
 }
 function stHtml(rows) {
@@ -18375,6 +18417,7 @@ function bind() {
   $('pfStrongBar').addEventListener('click', e => { const b = e.target.closest('[data-lbview]'); if (!b) return; STORE.pf = { ...(STORE.pf || {}), lbView: b.dataset.lbview }; save(); renderPropFinder(); });
   $('stMinP').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), stMinP: +e.target.value }; save(); renderPropFinder(); });
   $('pfOwedF').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), owedF: e.target.value }; save(); renderPropFinder(); });
+  $('pfOwedS').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), owedS: e.target.value }; save(); renderPropFinder(); });
   $('stMinN').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), stMinN: +e.target.value }; save(); renderPropFinder(); });
   $('pfLbN').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), lbN: +e.target.value }; save(); renderPropFinder(); });
   $('pfBody').addEventListener('click', e => { const b = e.target.closest('[data-lbfind]'); if (!b) return; STORE.pf = { ...(STORE.pf || {}), sub: 'props' }; save(); pfSubPaint(); $('pfSearch').value = b.dataset.lbfind; renderPropFinder(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
