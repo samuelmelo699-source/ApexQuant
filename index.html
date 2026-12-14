@@ -3397,12 +3397,15 @@ const effStatus = r => { const k = playerKey(r.sport, r.teamId, r.playerId), ov 
   return (lsrvOn() && LSRV.statusOv[k]) || r.status; };
 const lineupEditor = () => !!ACC.me?.editor;
 // (owner, Dec 14 2026: "I moved LaMelo to questionable from out … I wanted the projections to affect as if he was playing"):
-// a player YOU set to Questionable in the lineup panel today (this device or the site-wide lineup) is modeled as playing — full
-// minutes, no share of his minutes handed to teammates, no injury cost on the team. The tag still shows Q. A feed-only
-// Questionable keeps the old partial treatment (35% chance he sits). If he's ruled out later, the new status re-sims as usual.
+// then (same day): "maybe 80-85% instead of 65 … there are earlier reports from reputable accounts". A player YOU set to
+// Questionable in the lineup panel today (this device or the site-wide lineup) is modeled as ~82.5% to play (Q_SIT_MANUAL 0.175
+// chance he sits: that share of his minutes goes to teammates and of his value off the team); a feed-only Questionable keeps the
+// old 35% sit chance. His own projection assumes he plays either way. If he's ruled out later, the new status re-sims as usual.
 function manualStatus(r) { const k = playerKey(r.sport, r.teamId, r.playerId), ov = STORE.statusOv[k];
   if (ov && STORE.statusOvDay?.[k] === ovToday()) return ov; return (lsrvOn() && LSRV.statusOv[k]) || null; }
-const modelStatus = r => { const st = effStatus(r); return st === 'questionable' && manualStatus(r) === 'questionable' ? 'verified' : st; };
+const Q_SIT_FEED = 0.35, Q_SIT_MANUAL = 0.175;
+const modelStatus = r => effStatus(r);
+const qSit = r => manualStatus(r) === 'questionable' ? Q_SIT_MANUAL : Q_SIT_FEED;
 // today's own edits on this device, in the server's shape
 function lineupMine() {
   const d = ovToday(), statusOv = {}, picks = {};
@@ -3992,7 +3995,7 @@ function teamInjuryImpact(sport, teamId) {
   const restF = sport === 'NBA' ? (() => { try { const ev = [...REG.events.values()].find(e => e.sport === 'NBA' && e.state === 'pre' && (e.awayTeamId === teamId || e.homeTeamId === teamId)); return ev ? rfForecast(ev, teamId) : null; } catch { return null; } })() : null;
   if (restF) for (const r of roster) { const rs = restF.list.get(r.playerId); if (rs && rs.p >= RF_SHOW && !hurt.includes(r)) { r._restShare = rs.p; hurt.push(r); } }
   for (const r of hurt) {
-    const restP = r._restShare, share = restP ?? (modelStatus(r) === 'questionable' ? 0.35 : 1); delete r._restShare;
+    const restP = r._restShare, share = restP ?? (modelStatus(r) === 'questionable' ? qSit(r) : 1); delete r._restShare;
     let off = 0, def = 0;
     if (sport === 'NBA') {
       const pts = logSeries('NBA', r.playerId, 'nba_pts'), reb = logSeries('NBA', r.playerId, 'nba_reb');
@@ -5025,7 +5028,7 @@ function nbaMinutesPlan(ev, teamId, sim) {
     const r = nbaRates(p.playerId, teamId); if (!r) continue;
     const st = modelStatus(p), fresh = 1 - missedShare(p.playerId);
     if (['out', 'inactive'].includes(st)) { if (r.min >= 10 && fresh > 0.05) freed.push({ id: p.playerId, name: p.playerName, min: r.min * fresh, group: p.group }); continue; }
-    if (st === 'questionable') freed.push({ id: p.playerId, name: p.playerName, min: r.min * 0.35 * fresh, group: p.group, q: true });
+    if (st === 'questionable') freed.push({ id: p.playerId, name: p.playerName, min: r.min * qSit(p) * fresh, group: p.group, q: true });
     else { const rs = rest?.list.get(p.playerId); if (rs && rs.p >= RF_SHOW) freed.push({ id: p.playerId, name: p.playerName, min: r.min * rs.p * fresh, group: p.group, rest: rs.p }); }
     // nobody plays more than ~5 min over his usual load, or more than 40 (regular season)
     const cap = Math.min(40, Math.max(r.min, r.minSeason) + 5);
