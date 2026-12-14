@@ -39,7 +39,7 @@ export default async (req) => {
     const s = body.sub; if (!s?.endpoint || !s?.keys?.p256dh) return json({ error: 'bad subscription' }, 400);
     const p = body.prefs || {};
     subs[s.endpoint] = { sub: s, t: Date.now(), prefs: { sports: Array.isArray(p.sports) ? p.sports.slice(0, 12).map(String) : ['NBA', 'NFL'], sides: Boolean(p.sides),
-      quietFrom: Number.isInteger(p.quietFrom) ? p.quietFrom : null, quietTo: Number.isInteger(p.quietTo) ? p.quietTo : null, cap: Math.max(1, Math.min(30, +p.cap || 8)), ue: p.ue !== false } };
+      quietFrom: Number.isInteger(p.quietFrom) ? p.quietFrom : null, quietTo: Number.isInteger(p.quietTo) ? p.quietTo : null, cap: Math.max(1, Math.min(30, +p.cap || 8)), ue: p.ue !== false, ueMin: Math.max(0, Math.min(95, +p.ueMin || 0)) } };
     if (Object.keys(subs).length > 200) return json({ error: 'too many phones' }, 400);
     await st.setJSON('push/subs', subs); return json({ ok: true, phones: Object.keys(subs).length });
   }
@@ -52,7 +52,7 @@ export default async (req) => {
   if (what === 'alert') {
     const now = Date.now(), day = etDay(now), h = etHour(now);
     const items = (Array.isArray(body.items) ? body.items : []).slice(0, MAX_ITEMS).filter(x => x && x.id && x.title);
-    const sent = await getJSON(st, `push/sent/${day}`, { ids: {}, per: {} });
+    const sent = await getJSON(st, `push/sent/${day}`, { ids: {}, per: {} }); sent.ue ||= {};
     const fresh = items.filter(x => !sent.ids[x.id]);
     let n = 0, gone = 0;
     for (const x of fresh) {
@@ -63,7 +63,9 @@ export default async (req) => {
         // owner, Dec 12 2026: "turn off the push notifications for the over / under zone alerts" — dropped here too, so open tabs
         // still running the old page can't send them
         if ((x.kind === 'total' && !PUSH_TOTALS) || (x.kind === 'side' && !PUSH_SIDES)) continue;
-        if (x.kind === 'ue') { if (p.ue === false) continue; }
+        // UnderEdge: the phone's own minimum model % (owner, Dec 13 2026), and at most one alert per game per phone
+        if (x.kind === 'ue') { if (p.ue === false) continue; if (Number.isFinite(+x.p) && +x.p * 100 < (p.ueMin || 0) - 1e-9) continue;
+          const gk = String(x.g || x.id).slice(0, 80), seen = (sent.ue[ep] ||= {}); if (seen[gk]) continue; seen[gk] = now; }
         else {
           if (p.sports?.length && !p.sports.includes(x.sport)) continue;
           if (x.kind === 'side' && !p.sides) continue;
