@@ -5890,6 +5890,9 @@ function nbaConfirmed(ev) {
   }
   return result;
 }
+const NBA_FEED = {};   // NBA.com confirmed-fives feed status per day (admins see it in the lineup panel)
+function nbaFeedNote(ev) { const f = NBA_FEED[nbaEventDay(ev)]; if (!f) return ''; const t = new Date(f.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return `<div class="xs muted">NBA.com confirmed fives: ${f.ok ? `${f.n} team${f.n === 1 ? '' : 's'} confirmed` : `unavailable${f.why ? ' (' + esc(f.why) + ')' : ''}, using ESPN`} · checked ${t}</div>`; }
 async function nbaRefresh(ev) {
   if (ev?.sport!=='NBA' || APP.view!=='sim' || document.hidden) return;
   const day=nbaEventDay(ev);
@@ -5900,6 +5903,7 @@ async function nbaRefresh(ev) {
     const r=await fetch('/api/nbainj?lineups='+day,{signal:AbortSignal.timeout(7500)});
     if (!r.ok) return;
     const j=await r.json();
+    NBA_FEED[day]={at:Date.now(),ok:!j.unavailable&&j.day===day,why:j.why||'',n:(j.teams||[]).filter(t=>t.confirmed).length};
     if (j.day!==day || j.unavailable || !Array.isArray(j.teams)) return;
     const teams=j.teams.filter(t=>t.confirmed);
     if (JSON.stringify(teams)===JSON.stringify(nbaDays.get(day)||[])) return;
@@ -6071,7 +6075,7 @@ function luNbaHtml(ev, side, teamId, slots, roster, depth) {
     .sort((a, b) => (b.useScore ?? 0) - (a.useScore ?? 0)).slice(0, 6);
   const outRows = outs.map(r => `<div class="slot lu xs out">${nbaControl(ev,r,nbaPosOf(r,ev))}<span class="lu-nm">${esc(r.playerName)}</span>${luStatusSel(ev, teamId, r)}</div>`).join('');
   return `<div class="lu-g">Starting five · ${nbaSource(ev,teamId,slots)}</div>
-    ${nbaMayEdit()?`<div class="xs muted" role="status">${esc(LSRV.posMsg||'Position edits save instantly for everyone until midnight ET. Auto restores the feed.')}</div>`:roster.some(r=>nbaOverride(r,ev))?'<div class="xs muted">* Admin position</div>':''}${rows(V.st)}<div class="lu-g">Bench</div>${rows(V.bn)}${outRows ? `<div class="lu-g">Out <span class="muted">· set Active to rule him in</span></div>${outRows}` : ''}`;
+    ${nbaMayEdit()?nbaFeedNote(ev):''}    ${nbaMayEdit()?`<div class="xs muted" role="status">${esc(LSRV.posMsg||'Position edits save instantly for everyone until midnight ET. Auto restores the feed.')}</div>`:roster.some(r=>nbaOverride(r,ev))?'<div class="xs muted">* Admin position</div>':''}${rows(V.st)}<div class="lu-g">Bench</div>${rows(V.bn)}${outRows ? `<div class="lu-g">Out <span class="muted">· set Active to rule him in</span></div>${outRows}` : ''}`;
 }
 function luGroupHtml(ev, side, teamId, slots, roster, depth) {
   const opts = roster.slice().sort((a, b) => a.group.localeCompare(b.group) || (a.depthRank ?? 999) - (b.depthRank ?? 999) || a.playerName.localeCompare(b.playerName)).map(o => ({ ...o, lpos: o.depthRank ? `#${o.depthRank}` : '' }));

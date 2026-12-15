@@ -13,9 +13,12 @@ async function lineupFeed(st, day) {
   if (cached && now-cached.checked<5*60e3) return cached;
   try {
     const response=await fetch('https://stats.nba.com/js/data/leaders/00_daily_lineups_'+day+'.json',{
-      signal:AbortSignal.timeout(4500),headers:{accept:'application/json'}
+      // stats.nba.com stalls or refuses requests that don't look like they come from nba.com's own pages
+      signal:AbortSignal.timeout(6000),headers:{accept:'application/json, text/plain, */*','accept-language':'en-US,en;q=0.9',
+        referer:'https://www.nba.com/',origin:'https://www.nba.com',
+        'user-agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'}
     });
-    if (!response.ok) throw Error('Unavailable');
+    if (!response.ok) throw Error('HTTP '+response.status);
     const body=await response.json();
     if (!Array.isArray(body.games)) throw Error('Bad lineup response');
     const teams=[];
@@ -32,8 +35,9 @@ async function lineupFeed(st, day) {
     const result={day,checked:now,teams};
     await st.setJSON(k,result);
     return result;
-  } catch {
-    const failed={day,checked:now,teams:[],unavailable:true};
+  } catch (e) {
+    // why = timeout / HTTP code / bad JSON, so /api/nbainj?lineups=<day> on the live site shows whether NBA.com blocks Netlify
+    const failed={day,checked:now,teams:[],unavailable:true,why:String(e?.name==='TimeoutError'?'timeout':e?.message||e).slice(0,80)};
     await st.setJSON(k,failed).catch(()=>{});
     return failed;
   }
