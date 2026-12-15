@@ -13742,10 +13742,10 @@ const TEAM_ALIAS = [[/\bst\b/g, 'state'], [/\bla\b/g, 'los angeles'], [/\bny\b/g
   [/\blopes\b/g, 'antelopes'], [/\bumkc\b/g, 'kansas city'], [/\bkangaroos\b/g, 'roos'], [/\blong beach state (beach|ers)\b/g, 'long beach state beach'],
   [/\bapp state\b/g, 'appalachian state'], [/\bsouthern miss\b/g, 'southern mississippi'], [/\bsam houston\b(?! state)/g, 'sam houston state'], [/\biupui\b/g, 'iu indianapolis'],
   [/\bpenn\b(?! state)/g, 'pennsylvania'], [/\bul monroe\b/g, 'louisiana monroe'], [/\bsiue\b/g, 'siu edwardsville'], [/\buic\b/g, 'illinois chicago'], [/\bfgcu\b/g, 'florida gulf coast']];
-function teamWords(n) { let x = normName(n); for (const [re, to] of TEAM_ALIAS) x = x.replace(re, to); return x.split(' ').filter(Boolean); }
+function teamWordsN(n) { let x = normName(n); for (const [re, to] of TEAM_ALIAS) x = x.replace(re, to); return x.split(' ').filter(Boolean); }
 function teamSim(a, b) {
   if (normName(a) === normName(b)) return 100;
-  const A = teamWords(a), B = teamWords(b);
+  const A = teamWordsN(a), B = teamWordsN(b);
   if (A.join(' ') === B.join(' ')) return 99;
   if (A[A.length - 1] !== B[B.length - 1]) return 0;                 // nicknames differ → different team
   const sa = new Set(A.slice(0, -1)), sb = new Set(B.slice(0, -1));
