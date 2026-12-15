@@ -5972,7 +5972,8 @@ function nbaOverride(r,ev) {
   return LU_FIVE.includes(v) && LSRV.posDay===ovToday() ? v : '';
 }
 function nbaAutoPos(r,ev) {
-  return nbaGameRoles(ev,r.teamId)?.get(String(r.playerId)) || r.posAbbr || r.group || '';
+  // NBA.com's confirmed role for tonight, else his position from how he plays (ESPN's G / F split into PG/SG/SF/PF/C), else ESPN's letter
+  return nbaGameRoles(ev,r.teamId)?.get(String(r.playerId)) || (()=>{ try { return dvpNbaPos(String(r.playerId), r.posAbbr, r.group); } catch { return ''; } })() || r.posAbbr || r.group || '';
 }
 function nbaPosOf(r,ev) { return nbaOverride(r,ev) || nbaAutoPos(r,ev); }
 function nbaLineupView(slots,ev) {
@@ -8968,20 +8969,23 @@ function gdBanner(g, reg) {
   const when = pre ? new Date(g.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : g.statusText || (fin ? 'Final' : 'Live');
   const tag = live ? `<span class="gd-tag live"><i></i>${esc(when)}</span>` : fin ? `<span class="gd-tag fin">${esc(when)}</span>` : `<span class="gd-tag pre">${esc(when)}</span>`;
   const sc = (v, w) => v == null || pre ? '' : `<div class="gd-sc mono ${fin && !w ? 'dim' : ''}">${v}</div>`;
-  const L = reg ? (() => { try { return linesFor(reg); } catch { return g.odds; } })() : g.odds, bookT = L?.total ?? g.odds?.total ?? null, bookS = L?.spread ?? g.odds?.spread ?? null;
+  // lines can be saved as text ("-4.5", "") on a device: read them as numbers so one bad value can't break the banner (Dec 15 2026: today's banners fell back to list rows)
+  const nf = v => { const x = typeof v === 'string' ? parseFloat(v) : v; return Number.isFinite(x) ? x : null; };
+  const safe = (f, d = '') => { try { return f(); } catch (e) { logReq('Gameday banner part ' + key, 'error', String(e)); return d; } };
+  const L = reg ? (() => { try { return linesFor(reg); } catch { return g.odds; } })() : g.odds, bookT = nf(L?.total) ?? nf(g.odds?.total), bookS = nf(L?.spread) ?? nf(g.odds?.spread);
   const logT = gdRec(g, 'tot')?.line, tShow = bookT ?? logT ?? null;
-  const mlr = win?.rec || gdRec(g, 'ml'), mt = win?.sim ? win.sim.avgAway + win.sim.avgHome : mlr?.proj ? mlr.proj[0] + mlr.proj[1] : null;
+  const mlr = win?.rec || gdRec(g, 'ml'), mt0 = win?.sim ? win.sim.avgAway + win.sim.avgHome : mlr?.proj ? +mlr.proj[0] + +mlr.proj[1] : null, mt = Number.isFinite(mt0) ? mt0 : null;
   const fin_t = fin && sA != null ? sA + sH : null;
   const totLine = [tShow != null ? `TOTAL <b class="mono">${tShow}</b>` : '', mt ? `MODEL <b class="mono">${mt.toFixed(1)}</b>` : '', fin_t != null ? `FINAL <b class="mono">${fin_t}</b>` : ''].filter(Boolean).join(' · ');
   const spLine = !fin && bookS != null && !SPORTS[g.sport]?.derivedSpread ? `<span class="muted">books ${esc(g.homeAbbr)} ${signed(bookS)}</span>` : '';
   const called = R?.ml ? `<span class="${R.ml.ok ? 'gd-ok' : 'gd-no'}">${R.ml.ok ? '✓ called it' : '✗ missed'}</span>` : '';
-  const bar = win ? `<div class="gd-mrow"><div class="gd-lab"><span class="muted">${win.src === 'log' ? 'Model before tip' : 'Model win chance'}</span>${called || spLine}</div>
+  const bar = safe(() => win && [win.a, win.h].every(Number.isFinite) ? `<div class="gd-mrow"><div class="gd-lab"><span class="muted">${win.src === 'log' ? 'Model before tip' : 'Model win chance'}</span>${called || spLine}</div>
       <div class="gd-bar"><i style="width:${(win.a * 100).toFixed(1)}%;background:${TP.a.c}"></i>${soc ? `<i style="width:${(win.d * 100).toFixed(1)}%;background:#475066"></i>` : ''}<i style="width:${(win.h * 100).toFixed(1)}%;background:${TP.h.c}"></i></div>
       <div class="gd-lab" style="margin:.3rem 0 0"><span class="mono">${esc(g.awayAbbr)} ${pct(win.a, 0)}</span>${soc ? `<span class="mono muted">Draw ${pct(win.d, 0)}</span>` : ''}<span class="mono">${esc(g.homeAbbr)} ${pct(win.h, 0)}</span></div></div>`
-    : fin ? `<div class="gd-mrow"><div class="gd-lab"><span class="muted">The model's numbers for this game weren't saved before tip.</span></div></div>` : '';
+    : fin ? `<div class="gd-mrow"><div class="gd-lab"><span class="muted">The model's numbers for this game weren't saved before tip.</span></div></div>` : '');
   const chip = (lab, x) => x ? `<div class="gd-r1 ${x.push ? 'ps' : x.ok ? 'ok' : 'no'}"><small>${lab}</small><div class="v">${esc(x.lab)}</div><div class="s">${esc(x.sub)}</div></div>` : `<div class="gd-r1 ps"><small>${lab}</small><div class="v">—</div><div class="s">not logged</div></div>`;
-  const resHtml = fin && R ? `<div class="gd-res">${chip('WINNER', R.ml)}${SPORTS[g.sport]?.draws ? '' : chip('SPREAD', R.sp)}${chip('TOTAL', R.tot)}</div>` : '';
-  const props = fin ? gdProps(g) : [];
+  const resHtml = safe(() => fin && R ? `<div class="gd-res">${chip('WINNER', R.ml)}${SPORTS[g.sport]?.draws ? '' : chip('SPREAD', R.sp)}${chip('TOTAL', R.tot)}</div>` : '');
+  const props = fin ? safe(() => gdProps(g), []) : [];
   const propsHtml = props.length ? `<div class="gd-props"><div class="gd-h">TOP MODEL PROPS</div>${props.map(r => {
     const over = r.p >= 0.5, lab = String(r.lab || '').replace(/^[A-Z]{2,5} /, ''), unit = (WHY_UNIT[r.market] || lab).toLowerCase(), done = r.y === 0 || r.y === 1, hit = done && (over ? r.y === 1 : r.y === 0), act = r.act;
     return `<div class="gd-pr"><span><b data-gdp="${esc(r.player || '')}">${esc(r.player || '')}</b> ${over ? 'over' : 'under'} ${r.line} ${esc(unit)}</span><span class="mono">${r.mu != null ? `<span class="muted">proj ${r.mu} · </span>` : ''}${done && act != null ? `<span class="${hit ? 'gd-ok' : 'gd-no'}">${esc(act)} ${hit ? '✓' : '✗'}</span>` : '<span class="muted">pending</span>'}</span></div>`; }).join('')}</div>` : '';
@@ -8996,7 +9000,7 @@ function gdBanner(g, reg) {
       <div class="gd-mid">${tag}<div class="gd-rec">${recA}${recA && recH ? ' · ' : ''}${recH}</div></div>
       <div class="gd-tm r"><span class="gd-crest" style="border-color:${TP.h.c}">${g.homeLogo ? `<img src="${esc(g.homeLogo)}" alt="${esc(g.homeAbbr)}" loading="lazy" onerror="this.replaceWith(document.createTextNode('${esc(g.homeAbbr)}'))">` : esc(g.homeAbbr)}</span><div class="gd-nm"><small>${esc(String(g.homeLoc || g.homeAbbr).toUpperCase())}</small><b class="gd-nf">${esc(g.homeNick || g.homeName)}</b><b class="gd-na">${esc(g.homeAbbr)}</b>${sc(sH, hWin)}</div></div>
     </div>
-    ${bar}${resHtml}${propsHtml}${!pre && SPORTS[g.sport]?.sport === 'basketball' && gdQuickLeads(g) ? gdQuickLeads(g) : gdLeadersHtml(g, reg, win)}${totLine ? `<div class="gd-tot">${totLine}</div>` : ''}${outHtml}
+    ${bar}${resHtml}${propsHtml}${safe(() => !pre && SPORTS[g.sport]?.sport === 'basketball' && gdQuickLeads(g) ? gdQuickLeads(g) : gdLeadersHtml(g, reg, win))}${totLine ? `<div class="gd-tot">${totLine}</div>` : ''}${outHtml}
     ${pre ? (MDV_POS[g.sport] ? `<div class="gd-fold2"><button type="button" class="gd-fold" data-gdtb="${esc(key)}">TARGET BOARD ${GD.tb[key] ? '▴' : '▾'}</button><button type="button" class="gd-fold" data-open="${esc(g.eventId)}">SIMULATOR ▸</button></div><div class="gd-box ${GD.tb[key] ? '' : 'hidden'}" id="gdtb-${esc(g.eventId)}">${GD.tb[key] ? tbHtml(g) : ''}</div>` : `<button type="button" class="gd-fold" data-open="${esc(g.eventId)}">${foldTxt}</button>`) : `<div class="gd-fold2"><button type="button" class="gd-fold" data-gdbox="${esc(key)}">${foldTxt}</button>${SPORTS[g.sport]?.props?`<button type="button" class="gd-fold" data-lockopen="${esc(g.eventId)}">LOCKED IN</button>`:''}</div><div class="gd-box ${open ? '' : 'hidden'}" id="gdbox-${esc(g.eventId)}">${open ? gdBoxShell(g) : ''}</div>`}
   </article>`;
 }
@@ -14785,7 +14789,7 @@ function anNbaPositions(teams) {
 const DVP_PC = new Map();   // memo per render (cleared in renderDvp)
 function dvpNbaPos(id, abbr, group) {
   const mk = `${id}|${abbr || ''}|${group || ''}`; if (DVP_PC.has(mk)) return DVP_PC.get(mk);
-  const p = dvpNbaPos0(id, abbr, group); DVP_PC.set(mk, p); return p;
+  const p = dvpNbaPos0(id, abbr, group); if (NBA_POS5.includes(String(abbr || '').toUpperCase()) || msData().P[id]) DVP_PC.set(mk, p); return p;   // don't remember a guess made before his box scores loaded
 }
 function dvpNbaPos0(id, abbr, group) {
   const raw = String(abbr || AN.nbaPos?.[id] || '').toUpperCase();
@@ -14794,7 +14798,12 @@ function dvpNbaPos0(id, abbr, group) {
   if (g === 'C') return 'C';
   const o = msData().P[id], per36 = k => o?.min > 0 ? o[k] * 36 / o.min : null;
   if (g === 'G') return (per36('ast') ?? 0) >= 5 ? 'PG' : 'SG';
-  if (g === 'F') { const r = per36('reb'); return r != null && r >= 8 ? 'PF' : 'SF'; }
+  if (g === 'F') {
+    const r = per36('reb'), b = per36('blk');
+    // ESPN lists some centers as F (Wembanyama): a forward with a center's rebounding + rim protection plays the 5 (owner, Dec 15 2026)
+    if (o?.min >= 100 && r != null && b != null && ((b >= 2.2 && r >= 9) || (/C/.test(raw) && r >= 9.5))) return 'C';
+    return /C/.test(raw) || (r != null && r >= 8) ? 'PF' : 'SF';   // listed F-C = at least a PF
+  }
   return '';
 }
 function anPosOf(sp, l) {
