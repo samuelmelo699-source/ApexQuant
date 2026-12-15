@@ -201,12 +201,16 @@ async function discordRecaps() {
   } catch { return { on: true, err: 'fetch', invite: DISCORD_INVITE, posts: [], ledger: [] }; }
 }
 
+// Explicit product keys only. Unknown sports and NCAA basketball are retained.
+const inactiveSport=s=>/^(?:NHL|CFB|NCAAF|SOC|SOCCER|EPL|LALIGA|SERIEA|BUNDES|LIGUE1|MLS|UCL|UEL|UECL|CHAMP|ERED|PRIM|LIGAMX|SPL|BRA)(?::|$)/i.test(String(s||''));
+const inactiveFeed=s=>/^(?:icehockey_nhl|americanfootball_ncaaf|soccer_[a-z0-9_]+)$/i.test(String(s||''));
+const keepRecord=r=>!inactiveSport(r?.sport)&&!inactiveSport(r?.k)&&!inactiveFeed(r?.sportKey);
 async function build(st) {
   const now = Date.now(), today = etDay(now), days = [...Array(8)].map((_, i) => etDay(now - i * 864e5));   // today + last 7
-  const byDay = {}; for (const d of days) byDay[d] = Object.values(await getJSON(st, `preds/${d}`, {}));
+  const byDay = {}; for (const d of days) byDay[d] = Object.values(await getJSON(st, `preds/${d}`, {})).filter(keepRecord);
   // 🏅 proven spots as of each day: graded leans of the PV_DAYS days before it (loaded once, shared with the 30-day report)
   const idx0 = await getJSON(st, 'preds/index', {}), allD = Object.keys(idx0).sort(), recsOf = {};
-  const getDay = async d => recsOf[d] ||= (byDay[d] || Object.values(await getJSON(st, `preds/${d}`, {})));
+  const getDay = async d => recsOf[d] ||= (byDay[d] || Object.values(await getJSON(st, `preds/${d}`, {})).filter(keepRecord));
   const pvMemo = {}, pvFor = async d => { if (d < PV_FROM) return null; if (pvMemo[d]) return pvMemo[d];
     const from = etDay(Date.parse(d + 'T12:00:00Z') - PV_DAYS * 864e5), cells = {};
     for (const x of allD) if (x < d && x >= from) pvAdd(cells, await getDay(x));

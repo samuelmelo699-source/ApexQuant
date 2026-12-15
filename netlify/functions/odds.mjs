@@ -24,6 +24,9 @@ export default async (req, context) => {
   if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
   { const g = await requirePro(req); if (g) return g; }   // PRO only when PAYWALL_ON=1 (else no-op)
   const path = url.pathname.replace(/^.*\/api\/odds\//, '');
+  if (/^(icehockey_nhl|americanfootball_ncaaf|soccer_[a-z0-9_]+)(\/|$)/i.test(path) ||
+      (path==='plines' && /^(icehockey_nhl|americanfootball_ncaaf|soccer_)/i.test(url.searchParams.get('sport')||'')))
+    return json({error:'sport retired'},410);
   if (path === 'usage') {                            // credit log, last 14 days (see logUsage in _shared.mjs)
     const st = globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({ name: 'apexquant', consistency: 'strong' }), out = {};
     for (let i = 0; i < 14; i++) { const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(Date.now() - i * 864e5));

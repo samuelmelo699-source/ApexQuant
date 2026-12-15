@@ -11,6 +11,10 @@ import { requirePro, whoIs, isEditor } from './_access.mjs';
 import { store, getJSON, sameSite, json, etDayOf } from './_shared.mjs';
 const etDay = t => Number.isFinite(t) ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t) : null;
 // a graded record wins; otherwise the one logged closest to the start (latest t); grades are never lost
+// Explicit product keys only. Unknown sports and NCAA basketball are retained.
+const inactiveSport=s=>/^(?:NHL|CFB|NCAAF|SOC|SOCCER|EPL|LALIGA|SERIEA|BUNDES|LIGUE1|MLS|UCL|UEL|UECL|CHAMP|ERED|PRIM|LIGAMX|SPL|BRA)(?::|$)/i.test(String(s||''));
+const inactiveFeed=s=>/^(?:icehockey_nhl|americanfootball_ncaaf|soccer_[a-z0-9_]+)$/i.test(String(s||''));
+const keepRecord=r=>!inactiveSport(r?.sport)&&!inactiveSport(r?.k)&&!inactiveFeed(r?.sportKey);
 const graded = r => r && (r.y === 0 || r.y === 1 || r.y === null);
 function mergePred(old, r) {
   if (!old) return r;
@@ -47,7 +51,7 @@ export default async (req) => {
     const now = Date.now(), cur = await getJSON(st, 'tracked', []);
     const byEv = new Map(cur.map(t => [t.eventId, t]));
     for (const b of (body.bets || []).slice(0, 200)) {
-      if (!b.eventId || !b.sportKey || !b.market || !b.start) continue;
+      if (!keepRecord(b) || !b.eventId || !b.sportKey || !b.market || !b.start) continue;
       const t = byEv.get(b.eventId) || { eventId: b.eventId, sportKey: b.sportKey, start: b.start, markets: [], closed: false };
       for (const m of [b.market, ...(b.alt ? [b.market + '_alternate'] : [])]) if (!t.markets.includes(m)) { t.markets.push(m); t.closed = false; }
       byEv.set(b.eventId, t);
@@ -65,7 +69,7 @@ export default async (req) => {
     const body = await req.json().catch(() => ({}));
     const byDay = new Map();
     for (const r of (body.preds || []).slice(0, 5000)) {
-      if (!r || typeof r.k !== 'string' || !r.start || r.k.length > 200) continue;
+      if (!keepRecord(r) || !r || typeof r.k !== 'string' || !r.start || r.k.length > 200) continue;
       const day = etDay(Date.parse(r.start)); if (!day) continue;
       if (!byDay.has(day)) byDay.set(day, []); byDay.get(day).push(r);
     }
@@ -81,11 +85,61 @@ export default async (req) => {
     await st.setJSON('preds/index', idx);
     return json({ ok: true, merged: n });
   }
+  // One compact cross-sport feed. No calls to an odds provider, no player data.
+  if (what === 'gamehistory') {
+    if (req.method !== 'GET') return json({error:'method'},405);
+    const now=Date.now(), key='history/core-v2';
+    const cached=await getJSON(st,key,null);
+    if (cached && now-cached.at<30*60e3) return json(cached);
+    const index=await getJSON(st,'preds/index',null);
+    if (!index) return cached ? json({...cached,partial:true}) : json({error:'history unavailable'},503);
+    const today=etDay(now), since=etDay(now-90*864e5);
+    const days=Object.keys(index).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=since&&d<=today).sort();
+    const games=[], seenDays={}, queue=days.slice();
+    let partial=false;
+    // Keep older settled days across refreshes. Recheck the last three days
+    // for late grades and rebuild the older portion once a day.
+    const old=cached?.rebuilt && now-cached.rebuilt<864e5 ? cached : null;
+    const byDay=new Map();
+    for (const g of old?.games||[]) {
+      if (!byDay.has(g.d)) byDay.set(g.d,[]);
+      byDay.get(g.d).push(g);
+    }
+    const recent=etDay(now-3*864e5);
+    await Promise.all(Array.from({length:4},async()=>{
+      while(queue.length){
+        const d=queue.shift();
+        if(d<recent && old?.seenDays?.[d]===index[d] && byDay.has(d)){
+          games.push(...byDay.get(d));seenDays[d]=index[d];continue;
+        }
+        const records=await getJSON(st,'preds/'+d,null);
+        if (!records) { partial=true;games.push(...(byDay.get(d)||[]));continue; }
+        seenDays[d]=index[d];
+        const group=new Map();
+        for(const r of Object.values(records)){
+          if(!['NBA','NFL','CBB'].includes(r?.sport)||r?.kind!=='game'||!['ml','sp','tot'].includes(r.mkt)||!Number.isFinite(r.t)||
+            !(r.t>0 && r.t<Date.parse(r.start) && Date.parse(r.start)<now) ||
+            !/^\d{1,16}$/.test(r.eid)||!/^\w{1,15}$/.test(r.sport)||typeof r.game!=='string'||r.game.length>65) continue;
+          const k=r.sport+':'+r.eid;
+          if(!group.has(k)) group.set(k,{d,s:r.sport,id:String(r.eid),start:r.start,game:r.game,neutral:!!r.neutral});
+          const g=group.get(k);
+          if((r.mkt==='ml'||r.mkt==='sp') && /^\d{1,3}-\d{1,3}$/.test(r.act)) g.final=r.act;
+          if(r.aid && r.hid){g.aid=String(r.aid);g.hid=String(r.hid);}
+          const n=x=>Number.isFinite(x)?x:null;
+          g[r.mkt]=[n(r.line),n(r.oA),n(r.oB)];
+        }
+        for(const g of group.values()) if(g.final) games.push(g);
+      }
+    }));
+    const data={at:now,rebuilt:old?.rebuilt||now,seenDays,games,partial};
+    if(!partial) await st.setJSON(key,data).catch(()=>{});
+    return json(data);
+  }
   if (what === 'predsindex') return json(await getJSON(st, 'preds/index', {}));
   if (what === 'preds') {
     const days = String(url.searchParams.get('days') || '').split(',').filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 10);
     const out = [];
-    for (const d of days) out.push(...Object.values(await getJSON(st, `preds/${d}`, {})));
+    for (const d of days) out.push(...Object.values(await getJSON(st, `preds/${d}`, {})).filter(keepRecord));
     return json(out);
   }
   // UnderEdge TAKE NOW record shared by every device (owner, Dec 4 2026: plays were only on the iPad that saw them)
@@ -103,7 +157,7 @@ export default async (req) => {
       if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
       const b = await req.json().catch(() => ({}));
       const start = Date.parse(b.start), at = +b.at;
-      if (!okDay(b.day) || !/^[A-Z]+:\w+$/.test(String(b.id || '')) || !(at > 0) || !(start > 0) || at > start + 60e3 || at > Date.now() + 60e3) return json({ error: 'bad' }, 400);
+      if (inactiveSport(b.id) || !okDay(b.day) || !/^[A-Z]+:\w+$/.test(String(b.id || '')) || !(at > 0) || !(start > 0) || at > start + 60e3 || at > Date.now() + 60e3) return json({ error: 'bad' }, 400);
       const r = b.r && typeof b.r === 'object' ? Object.fromEntries(Object.entries(b.r).slice(0, 900).filter(([, v]) => Array.isArray(v) && v.length === 4 && v.every(x => x === null || Number.isFinite(x))).map(([k, v]) => [String(k).slice(0, 80), v])) : {};
       if (!Object.keys(r).length) return json({ error: 'empty' }, 400);
       // pre-game book lines per row (owner, Dec 8 2026): numbers or short book names only
@@ -117,7 +171,7 @@ export default async (req) => {
       cur[b.id] = { start: b.start, at, r, b: { ...(old?.b || {}), ...bk } }; await st.setJSON(key, cur); return json({ ok: true, at });
     }
     if (!okDay(dayQ)) return json({ error: 'day' }, 400);
-    return json(await getJSON(st, `frz/${dayQ}`, {}));
+    return json(Object.fromEntries(Object.entries(await getJSON(st, `frz/${dayQ}`, {})).filter(([k])=>!inactiveSport(k))));
   }
   if (what === 'lineup') {
     const day = etDay(Date.now()), key = `lineup/${day}`;
@@ -193,6 +247,7 @@ export default async (req) => {
     }
     return json(Object.values(await getJSON(st, 'ue/log', {})));
   }
+  if (what === 'lines' && inactiveSport(url.searchParams.get('sport'))) return json([]);
   if (what === 'lines') return json(await getJSON(st, `lines/${url.searchParams.get('sport')}/${url.searchParams.get('day')}`, []));
   if (what === 'close') return json(await getJSON(st, `close/${url.searchParams.get('event')}`, null));
   if (what === 'alerts') return json(await getJSON(st, 'alerts', { t: null, list: [] }));

@@ -2013,6 +2013,30 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
 @media(prefers-reduced-motion:no-preference){.gd-views button,.gd-chips button,.mc-filter button{transition:background .15s,color .15s}}
 @media(max-width:600px){.mc-card .mc-actions button{min-height:34px}.mc-card small{font-size:11px}}
 
+body #sportPills>button[data-sport]{width:52px;height:42px;padding:4px!important;display:inline-grid;place-items:center;flex:none;transition:background .15s,border-color .15s}
+body.tp.hy.bk #sportPills>button[data-sport].pill-on{box-shadow:inset 0 -2px #eac26e!important;border-color:#c9a861!important}
+#sportPills img{width:34px;height:32px;display:block;object-fit:contain}
+#sportPills button:not(.pill-on) img{opacity:.84}
+#sportPills button:hover img{opacity:1}
+#sportPills button:focus-visible{outline:2px solid #ebc374;outline-offset:-3px}
+.gt-grid{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
+.gt-controls,.gt-head,.gt-row>summary{display:flex;align-items:center;justify-content:space-between;gap:.45rem}
+.gt-controls{flex-wrap:wrap}
+.gt-controls select,.gt-head button,.gt-more summary,.gt-row{font-size:12px}
+.gt-card{border:1px solid var(--line);border-radius:12px;padding:0 .85rem;background:rgba(17,25,39,.52);min-width:0}
+.gt-head{padding:.7rem 0;font-size:14px}
+.gt-head button,.gt-more>summary{color:#e9c479}
+.gt-row,.gt-more{border-top:1px solid var(--line)}
+.gt-card summary{padding:.72rem 0;cursor:pointer;line-height:1.55}
+.gt-row strong,.gt-record b{font-size:14px}
+.gt-record{white-space:nowrap;font-variant-numeric:tabular-nums}
+.gt-record b{color:#68e0b4}
+.gt-meta{color:#9cc8ff}
+.gt-row[open]{padding-bottom:.7rem;overflow-x:auto}
+.gt-row table{font-size:11px;width:100%;font-variant-numeric:tabular-nums}
+.gt-row :is(td,th){padding:.3rem .15rem;text-align:right;white-space:nowrap}
+.gt-row :is(td,th):first-child{text-align:left}
+@media(max-width:560px){.gt-card{padding:0 .55rem}.gt-controls select{padding:.4rem;font-size:11px}.gt-row>summary{flex-wrap:wrap}}
 </style>
 </head>
 <body class="tp hy bk">
@@ -2028,12 +2052,9 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
           <div class="xs muted dev-only" id="statusText">Starting…</div>
         </div><button type="button" id="accChip" class="btn-soft hidden" title="ModelCitizens PRO">Sign in</button></div>
         <div class="row" role="group" aria-label="Sport" id="sportPills" style="margin-left:.5rem">
-          <button type="button" data-sport="NFL">NFL</button>
-          <button type="button" data-sport="CFB">CFB</button>
-          <button type="button" data-sport="NBA">NBA</button>
-          <button type="button" data-sport="NHL">NHL</button>
-          <button type="button" data-sport="CBB">NCAAB</button>
-          <button type="button" data-sport="SOC">Soccer</button>
+          <button type="button" data-sport="NFL" title="NFL" aria-label="NFL" aria-pressed="false"><img src="https://upload.wikimedia.org/wikipedia/en/a/a2/National_Football_League_logo.svg" alt="" width="34" height="32" referrerpolicy="no-referrer" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false"><span hidden>NFL</span></button>
+          <button type="button" data-sport="NBA" title="NBA" aria-label="NBA" aria-pressed="false"><img src="https://a.espncdn.com/i/teamlogos/leagues/500/nba.png" alt="" width="34" height="32" referrerpolicy="no-referrer" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false"><span hidden>NBA</span></button>
+          <button type="button" data-sport="CBB" title="NCAA · College basketball" aria-label="NCAAB" aria-pressed="false"><img src="https://upload.wikimedia.org/wikipedia/commons/d/dd/NCAA_logo.svg" alt="" width="34" height="32" referrerpolicy="no-referrer" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false"><span hidden>NCAAB</span></button>
           <select id="socLeague" aria-label="Soccer league" class="hidden"></select>
           <button type="button" id="syncMini" class="sync-mini" title="Refresh schedule &amp; rosters" aria-label="Refresh schedule and rosters">↻</button>
         </div>
@@ -2220,6 +2241,7 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
         <div id="scBody"></div>
       </div>
     </details>
+    <div class="card stack se-off" data-sepane="trends" id="seTrends"></div>
     <div class="card stack" data-sepane="gameday" id="seGameday"></div>
     <div class="card stack" data-sepane="zone" id="seZone"></div>
     <div class="card stack" data-sepane="inj" id="seInj"></div>
@@ -2293,13 +2315,13 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
     <div class="card stack">
       <div class="row between">
         <div>
-          <h2 class="sm xb">Team ratings · NBA, NFL, NHL, CFB &amp; NCAAB</h2>
+          <h2 class="sm xb">Team ratings · NBA, NFL and NCAAB</h2>
           <p class="note" style="margin:0">Each team's offense and defense sliders, computed from ESPN season stats: points scored and allowed per game against the league average, blended with last season and pulled toward average while samples are small. Refreshed automatically once a day.</p>
         </div>
       </div>
       <div class="rt-controls">
         <label class="rt-field"><span class="xs muted">Sport</span>
-          <select id="rtSport"><option value="NBA">NBA</option><option value="NFL">NFL</option><option value="NHL">NHL</option><option value="CFB">College football</option><option value="CBB">College basketball</option><optgroup label="⚽ Soccer" data-soc></optgroup></select></label>
+          <select id="rtSport"><option value="NBA">NBA</option><option value="NFL">NFL</option><option value="CBB">College basketball</option></select></label>
         <button type="button" id="rtRefresh">↻ Refresh</button>
         <button type="button" id="rtUse" class="btn-go">Use in Simulator</button>
       </div>
@@ -2353,7 +2375,7 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
             <option value="sharp">9 US books + Pinnacle (sharp) · 1×</option><option value="us">US region · 1×</option><option value="us,us2">US + more US · 2× credits</option></select></div>
           <div class="dev-only"><label class="muted" for="olTtl">Cache (min)</label><input id="olTtl" type="number" step="5" min="1" class="mono"></div>
           <div><label class="muted" for="olMaxAge">Max price age (min)</label><input id="olMaxAge" type="number" step="5" min="1" class="mono"></div>
-          <div><label class="row" style="margin-top:1.2rem" title="Moneyline, spread and total for NFL, CFB, NBA and NHL from 10 books. About 3 credits per sport, refreshed at most every 30 min."><input type="checkbox" id="olGameLines"> Game lines from these books</label></div>
+          <div><label class="row" style="margin-top:1.2rem" title="Moneyline, spread and total for NBA, NFL and NCAAB from 10 books. About 3 credits per sport, refreshed at most every 30 min."><input type="checkbox" id="olGameLines"> Game lines from these books</label></div>
           <div class="hidden"><select id="olMarket" aria-hidden="true" tabindex="-1"></select></div>
           <div><label class="muted" for="olSort">Sort by</label><select id="olSort" style="width:100%">
             <option value="ev">EV % (best first)</option><option value="model">Model % (highest first)</option><option value="fair">Books' fair % (highest first)</option><option value="units">Units (most first)</option><option value="hit">Hit rate % (highest first)</option></select></div>
@@ -2415,7 +2437,7 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
       </div>
       <div class="inset grid g4 xs">
         <div><label class="muted" for="recapDay">Day</label><select id="recapDay" style="width:100%"></select></div>
-        <div><label class="muted" for="recapSport">Sport</label><select id="recapSport" style="width:100%"><option value="">All sports</option><option>NFL</option><option>NBA</option><option>NHL</option><option>CFB</option><option value="CBB">NCAAB</option><optgroup label="⚽ Soccer" data-soc></optgroup></select></div>
+        <div><label class="muted" for="recapSport">Sport</label><select id="recapSport" style="width:100%"><option value="">All sports</option><option>NFL</option><option>NBA</option><option value="CBB">NCAAB</option></select></div>
         <div><label class="muted" for="recapSearch">Player / team</label><input id="recapSearch" type="text" placeholder="Search props" style="width:100%"></div>
         <div><label class="row" style="margin-top:1.2rem"><input type="checkbox" id="recapProps"> Show player props</label></div>
       </div>
@@ -2548,7 +2570,7 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
         <div class="row"><button type="button" id="rcGradeBtn" class="btn-go">Grade now</button><button type="button" id="rcCsvBtn">⬇ CSV</button></div>
       </div>
       <div class="inset grid g4 xs">
-        <div><label class="muted" for="rcSport">Sport</label><select id="rcSport" style="width:100%"><option value="">All sports</option><option>NFL</option><option>NBA</option><option>NHL</option><option>CFB</option><option value="CBB">NCAAB</option><optgroup label="⚽ Soccer" data-soc></optgroup></select></div>
+        <div><label class="muted" for="rcSport">Sport</label><select id="rcSport" style="width:100%"><option value="">All sports</option><option>NFL</option><option>NBA</option><option value="CBB">NCAAB</option></select></div>
         <div><label class="muted" for="rcDays">Period</label><select id="rcDays" style="width:100%"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="0">All time</option></select></div>
         <div><label class="muted" for="rcEdge">Edge-bet test: min EV %</label><input id="rcEdge" type="number" step="1" min="0" class="mono"></div>
         <div class="xs muted" style="align-self:end">Games are graded automatically about 3 hours after they start, while the app is open.</div>
@@ -2596,7 +2618,7 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
   </section>
 
   <p class="note center">Model output only. Not betting advice. Lines and injuries come from ESPN's public API and can lag the books.</p>
-  <p class="note center mono dev-only" id="buildTag">ModelCitizens version 2026-11-03 · soccer · NCAAB + sort · model % uses no betting lines · stages 1-5: projections, defense vs position, auto-tuning, line movement, weather, lineups, referees, background job</p>
+  <p class="note center mono dev-only" id="buildTag">ModelCitizens version Game Trends · NBA, NFL and NCAAB · model % uses no betting lines · stages 1-5: projections, defense vs position, auto-tuning, line movement, weather, lineups, referees, background job</p>
 </main>
 
 <script>
@@ -2683,7 +2705,7 @@ function hpShell(join) {
       <h1>ModelCitizens</h1><p class="hp-tag">10,000 simulations of every game. Built from real stats, never from the betting lines.</p>
       <div class="hp-cta"><a href="#join" class="btn-go hp-go" data-hpgo="join">Start ${trial}</a><a href="#join" class="hp-ghost" data-hpgo="join">I have a key</a><span id="hpDj"></span></div>
       <div class="hp-strip" id="hpStrip"></div><div class="hp-float" id="hpFloat" aria-hidden="true"></div></header>
-    <div class="hp-feats"><div><i>🎲</i><b>10,000 sims a game</b><span>NBA, NFL, NHL, college. Win %, spreads, totals.</span></div>
+    <div class="hp-feats"><div><i>🎲</i><b>10,000 sims a game</b><span>NBA, NFL and NCAAB. Win %, spreads, totals.</span></div>
       <div><i>🎯</i><b>Every prop priced</b><span>Projections, hit rates and edges vs the books.</span></div>
       <div><i>📊</i><b>Graded in public</b><span>Every pick, every night, wins and losses.</span></div></div>
     <div id="hpBody" class="hp-body"><div class="hp-load"><span class="pf-spin"></span> Loading the model's record…</div></div>
@@ -2832,7 +2854,7 @@ function accOpen(gate = false) {
     : `<div class="acc-in">${gate ? '' : '<button type="button" class="acc-x" aria-label="Close">✕</button>'}
       <div class="acc-logo"><img src="img/logo-192.png" alt=""><h3>ModelCitizens <span class="acc-pro">PRO</span></h3></div>
       <div class="sm">10,000 simulations of every game, built from real stats, never from the betting lines.</div>
-      <ul class="acc-feats"><li>Model win %, spreads and totals for NFL, NBA, NHL, college and soccer, with edges vs the books</li>
+      <ul class="acc-feats"><li>Model win %, spreads and totals for NBA, NFL and NCAAB, with edges vs the books</li>
         <li>Every player prop priced: Prop Finder, Prop Outliers, Parlay Pieces, hit rates and splits</li>
         <li>Sim Breakdown game replays, X / TikTok video export, and the model's graded daily record</li></ul>
       ${P.trial ? `<div class="acc-trial">${esc(P.trial)}</div>` : ''}
@@ -2872,19 +2894,10 @@ const ESPN_CORE = 'https://sports.core.api.espn.com/v2/sports/';
 // otK: how much the projected margin tilts an overtime coin-flip.
 const SPORTS = {
   NFL: { sport: 'football',   league: 'nfl',              calibTotal: 45,  hfa: 1.6, marginSD: 13.5, totalSD: 13.0, ptsPerRating: 0.25, shrinkG: 4,  kind: 'normal',  otWin: 3, otLose: 0, otK: 0.02, props: true,  maxSpread: 30 },
-  CFB: { sport: 'football',   league: 'college-football', calibTotal: 52,  hfa: 2.5, marginSD: 16.0, totalSD: 15.5, ptsPerRating: 0.5, shrinkG: 4,  kind: 'normal',  otWin: 7, otLose: 3, otK: 0.02, props: false, maxSpread: 60 },
   NBA: { sport: 'basketball', league: 'nba',              calibTotal: 228, hfa: 2.3, marginSD: 12.5, totalSD: 18.0, ptsPerRating: 0.25, shrinkG: 15,  kind: 'normal',  otWin: 12, otLose: 9, otK: 0.015, props: true, maxSpread: 25 },
   CBB: { sport: 'basketball', league: 'mens-college-basketball', calibTotal: 145, hfa: 3.0, marginSD: 11.0, totalSD: 16.0, ptsPerRating: 0.5, shrinkG: 5, kind: 'normal', otWin: 9, otLose: 7, otK: 0.015, props: false, maxSpread: 45 },
-  NHL: { sport: 'hockey',     league: 'nhl',              calibTotal: 6.1, hfa: 0.2, marginSD: 0,    totalSD: 0,    ptsPerRating: 0.015, shrinkG: 20, kind: 'poisson', otWin: 1, otLose: 0, otK: 0.05, props: true,  maxSpread: 3.5, derivedSpread: 1.5 }
 };
-// ⚽ SOCCER: every competition is its own sport key (own ratings, schedule and odds feed), shown under one Soccer button
-const SOCCER_LEAGUES = [
-  ['EPL', 'eng.1', 'soccer_epl', 'Premier League'], ['LALIGA', 'esp.1', 'soccer_spain_la_liga', 'La Liga'], ['SERIEA', 'ita.1', 'soccer_italy_serie_a', 'Serie A'],
-  ['BUNDES', 'ger.1', 'soccer_germany_bundesliga', 'Bundesliga'], ['LIGUE1', 'fra.1', 'soccer_france_ligue_one', 'Ligue 1'], ['MLS', 'usa.1', 'soccer_usa_mls', 'MLS'],
-  ['UCL', 'uefa.champions', 'soccer_uefa_champs_league', 'Champions League'], ['UEL', 'uefa.europa', 'soccer_uefa_europa_league', 'Europa League'],
-  ['UECL', 'uefa.europa.conf', 'soccer_uefa_europa_conference_league', 'Conference League'], ['CHAMP', 'eng.2', 'soccer_efl_champ', 'Championship'],
-  ['ERED', 'ned.1', 'soccer_netherlands_eredivisie', 'Eredivisie'], ['PRIM', 'por.1', 'soccer_portugal_primeira_liga', 'Primeira Liga'],
-  ['LIGAMX', 'mex.1', 'soccer_mexico_ligamx', 'Liga MX'], ['SPL', 'sco.1', 'soccer_spl', 'Scottish Prem'], ['BRA', 'bra.1', 'soccer_brazil_campeonato', 'Brasileirão']];
+const SOCCER_LEAGUES = [];
 const SOC_KEYS = SOCCER_LEAGUES.map(x => x[0]);
 const SOC_CUPS = new Set(['UCL', 'UEL', 'UECL']);
 // Cup games: each club's domestic rating is shifted by its league's strength (goal difference per game vs an
@@ -2960,6 +2973,28 @@ const PLAYABLE = new Set(['verified', 'questionable']);
 /* =====================================================================
    PERSISTED USER INPUT (ratings, lineup picks, book prices)
    ===================================================================== */
+// Explicit product keys only. Unknown sports and NCAA basketball are retained.
+const inactiveSport=s=>/^(?:NHL|CFB|NCAAF|SOC|SOCCER|EPL|LALIGA|SERIEA|BUNDES|LIGUE1|MLS|UCL|UEL|UECL|CHAMP|ERED|PRIM|LIGAMX|SPL|BRA)(?::|$)/i.test(String(s||''));
+const inactiveFeed=s=>/^(?:icehockey_nhl|americanfootball_ncaaf|soccer_[a-z0-9_]+)$/i.test(String(s||''));
+const keepRecord=r=>!inactiveSport(r?.sport)&&!inactiveSport(r?.k)&&!inactiveFeed(r?.sportKey);
+const coreSports=['NBA','NFL','CBB'];
+function removeOldResults(){
+  // Only sport-labelled keys in model history. Keep unrelated app settings and user accounts.
+  for(const key of ['preds','finals','ratings','results','linehist','box','wx','oddscache','glcache']){
+    try{
+      const name='apexquant.'+key, value=JSON.parse(localStorage.getItem(name)||'null');
+      if(!value || typeof value!=='object')continue;
+      if(key==='preds'&&Array.isArray(value)){
+        const kept=value.filter(keepRecord);
+        if(kept.length!==value.length)localStorage.setItem(name,JSON.stringify(kept));
+      } else {
+        const keys=Object.keys(value).filter(k=>inactiveSport(k)||!keepRecord(value[k])||inactiveFeed(value[k]?.data?.sport_key));
+        if(keys.length){for(const k of keys)delete value[k];localStorage.setItem(name,JSON.stringify(value));}
+      }
+    }catch{}
+  }
+}
+removeOldResults();
 const STORE_KEY = 'apexquant.v2';
 const STORE = (() => {
   const base = { ratings: {}, picks: {}, statusOv: {}, lines: {}, propBook: {}, tdBook: {}, anchor: true, hfa: {} };
@@ -2968,6 +3003,16 @@ const STORE = (() => {
   // Nov 2026: the name matcher could hand one player another's line (Davion ← Donovan Mitchell). Drop every auto-filled
   // line once; the next sportsbook refresh fills them again with the stricter matcher. Lines typed by hand are kept.
   if (!st.afNameFix) { for (const k of Object.keys(st.propBook || {})) if (st.propBook[k]?.auto === true) delete st.propBook[k]; st.afNameFix = 1; }
+  for (const k of ['ratings','picks','statusOv','statusOvDay','lines','propBook','tdBook','hfa','pfFrz']){
+    for (const id of Object.keys(st[k]||{})) if(inactiveSport(id)) delete st[k][id];
+  }
+  for(const k of ['ol','glo','alerts','fs']){
+    if(inactiveSport(st[k]?.tab))st[k].tab='NBA';
+    if(Array.isArray(st[k]?.sports)) st[k].sports=st[k].sports.filter(x=>!inactiveSport(x));
+  }
+  for(const k of ['rc','recap'])if(inactiveSport(st[k]?.sport))st[k].sport='';
+  if(inactiveSport(st.last?.sport))st.last.sport='NBA';
+  delete st.socUsed;delete st.socLeague;
   return st;
 })();
 let saveTimer = null;
@@ -5737,7 +5782,7 @@ function renderChrome() {
   // remember where this device was (owner, Dec 11 2026: "when a device is last on a sport, it loads back to their latest point
   // instead of defaulting to NFL and simulator"); restored at start by lastPlaceRestore
   if (STORE.last?.sport !== APP.sport || STORE.last?.view !== APP.view) { STORE.last = { sport: APP.sport, view: APP.view }; save(); }
-  document.querySelectorAll('#sportPills button').forEach(b => b.classList.toggle('pill-on', b.dataset.sport === APP.sport || (b.dataset.sport === 'SOC' && isSoc(APP.sport))));
+  document.querySelectorAll('#sportPills [data-sport]').forEach(b => {const on=b.dataset.sport===APP.sport; b.classList.toggle('pill-on',on);b.setAttribute('aria-pressed',String(on));});
   $('socLeague').classList.toggle('hidden', !isSoc(APP.sport)); if (isSoc(APP.sport)) $('socLeague').value = APP.sport;
   document.querySelectorAll('#viewNav button').forEach(b => b.classList.toggle('on', b.dataset.view === APP.view || (b.dataset.view === 'props' && Object.values(PF_MERGED).includes(APP.view)) || (b.dataset.view === 'slate' && APP.view === 'trap')));   // Outliers is a Prop Finder sub-tab
   { const wp = $('slateWx'); if (wp) wp.classList.toggle('hidden', !['NFL', 'CFB'].includes(APP.sport)); }
@@ -6822,7 +6867,7 @@ async function rcEnsure(force = false) {
   try {
     let idx = {}; try { idx = await serverJSON('/api/data/predsindex') || {}; } catch { return; }
     const days = Object.keys(idx).sort().slice(-RC_DAYS), recs = [];
-    for (let i = 0; i < days.length; i += 6) { try { for (const r of await serverJSON(`/api/data/preds?days=${days.slice(i, i + 6).join(',')}`) || []) if (r?.kind === 'ou') recs.push(r); } catch {} }
+    for (let i = 0; i < days.length; i += 6) { try { for (const r of await serverJSON(`/api/data/preds?days=${days.slice(i, i + 6).join(',')}`) || []) if (keepRecord(r) && r?.kind === 'ou') recs.push(r); } catch {} }
     if (recs.length < 200) return;
     STORE.rc = { at: Date.now(), T: rcBuild(recs) }; save();
     if (APP.view === 'outliers') renderOutliers(true);
@@ -8131,7 +8176,7 @@ function zoneBadge() {
 // phone (Web Push), respecting each phone's sports, quiet hours and daily cap. 0 Odds API credits: the watcher uses
 // free ESPN data and the background job's server line snapshots only (applyBookGameLines serverOnly).
 const ALR = { sw: null, sub: null, busy: false, last: null, lastN: 0, msg: '', scanning: false, found: [], err: '', prompt: null };
-const ALR_SPORTS = ['NBA', 'NFL', 'CBB', 'CFB', 'NHL'];
+const ALR_SPORTS = coreSports;
 const ALR_SCAN_MS = 20 * 60e3;
 const ALR_SIDE = { pLo: .55, pHi: .75, edge: .05 };
 const alrSt = () => { const a = (STORE.alerts ||= { sports: ['NBA', 'NFL'], sides: false, quietFrom: 1, quietTo: 8, cap: 8, watch: true }); if (a.ue == null) a.ue = true; return a; };
@@ -8215,7 +8260,7 @@ async function alrScan(force = false) {
 // ❓ How to use (owner, Dec 12 2026: "a tab for how to use … key features and how a new user should operate the site").
 // Static guide, More → How to use. Tapping a "Go to" button opens that tab (data-hgo → the nav button's click).
 const HELP = [
-  ['start', 'Start here', `<ol class="hp-steps"><li><b>Pick a sport</b> in the row at the top (NBA, NFL, NHL, college, soccer…). Every tab follows it.</li>
+  ['start', 'Start here', `<ol class="hp-steps"><li><b>Pick a sport</b> in the row at the top (NBA, NFL and NCAAB). Every tab follows it.</li>
     <li><b>Simulator</b> — tap a game in the strip. The model plays it 10,000 times and shows who wins, by how much and the total.</li>
     <li><b>Prop Finder</b> — every player prop tonight, the model's pick and how it compares to the books. Start with the green and red pills.</li>
     <li><b>Slate &amp; Edges</b> — the day's best spread, moneyline and total plays in one list.</li>
@@ -8530,12 +8575,216 @@ function ibHtml(sims) {
 // 🗂️ Slate & Edges sub-tabs (owner, Dec 8 2026: "Trap Radar can be placed within the slate and edges … very scroll heavy … make it
 // more compact"): Edges · Totals zone · Traps · Injuries · Line moves · Schedule & rest (NBA) · Weather (NFL/CFB). One section
 // at a time (`STORE.se.sub`); Traps opens the Trap Radar page under a copy of this strip, like Prop Finder's Outliers.
+// Historical splits, never inputs to simulation or grading.
+const GT={archive:[],at:0,pending:null,error:false,partial:false,bySport:new Map(),market:'all',window:20,min:5};
+const gtDate=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
+const gtDay=t=>gtDate.format(t);
+const gtValidOdds=x=>Number.isFinite(x)&&Math.abs(x)>=100;
+function gtHistory(sp,upcoming,archive,local,cache) {
+  const byId=new Map(), aliases=new Map(), cut=Date.now()-90*864e5;
+  const alias=(code,id)=>{
+    if(!code||!id)return;
+    if(aliases.has(code)&&aliases.get(code)!==String(id))aliases.set(code,null);
+    else aliases.set(code,String(id));
+  };
+  for(const ev of upcoming){alias(ev.awayAbbr,ev.awayTeamId);alias(ev.homeAbbr,ev.homeTeamId);}
+  for(const [k,events] of Object.entries(cache)){
+    if(!k.startsWith(sp+':')||!Array.isArray(events))continue;
+    for(const ev of events){
+      if(!ev.status?.type?.completed||ev.season?.type===1||Date.parse(ev.date)<cut)continue;
+      const c=ev.competitions?.[0], h=c?.competitors?.find(x=>x.homeAway==='home'),a=c?.competitors?.find(x=>x.homeAway==='away');
+      if(!a?.team?.id||!h?.team?.id||num(a.score)==null||num(h.score)==null)continue;
+      const aw=a.team.abbreviation,ho=h.team.abbreviation;
+      alias(aw,a.team.id);alias(ho,h.team.id);
+      byId.set(String(ev.id),{id:String(ev.id),game:aw+' @ '+ho,aid:String(a.team.id),hid:String(h.team.id),neutral:!!c.neutralSite,start:ev.date,final:num(a.score)+'-'+num(h.score)});
+    }
+  }
+  for(const g of archive)if(g.s===sp&&g.final){
+    const old=byId.get(g.id);
+    byId.set(g.id,{...g,...old});
+  }
+  for(const r of local){
+    if(r.sport!==sp||r.kind!=='game'||!['ml','sp','tot'].includes(r.mkt)||!(r.t>0&&r.t<Date.parse(r.start)&&Date.parse(r.start)<Date.now()))continue;
+    const id=String(r.eid), g=byId.get(id)||{id,game:r.game,start:r.start,aid:r.aid,hid:r.hid,neutral:r.neutral};
+    if(!g.final&&r.mkt!=='tot'&&/^\d+-\d+$/.test(r.act))g.final=r.act;
+    g[r.mkt]??=[r.line,r.oA,r.oB];byId.set(id,g);
+  }
+  const teams=new Map();
+  for(const g of byId.values()){
+    const t=Date.parse(g.start);
+    if(!(t>=cut&&t<Date.now())||!/^\d{1,3}-\d{1,3}$/.test(g.final))continue;
+    const ab=String(g.game).split(' @ '),scores=g.final.split('-').map(Number);
+    if(ab.length!==2)continue;
+    const date=gtDay(t);
+    for(let i=0;i<=1;i++){
+      const id=i?g.hid:g.aid,team=id?String(id):aliases.get(ab[i]);
+      if(!team)continue;
+      const side=i?1:2,other=i?2:1,margin=scores[i]-scores[1-i], total=scores[0]+scores[1];
+      const spread=Number.isFinite(g.sp?.[0])?(i?1:-1)*g.sp[0]:null;
+      const line=Number.isFinite(g.tot?.[0])?g.tot[0]:null;
+      const price=g.ml?.[side],oppPrice=g.ml?.[other];
+      const fav=spread!=null?Math.sign(-spread):gtValidOdds(price)&&gtValidOdds(oppPrice)?Math.sign(oppPrice-price):null;
+      const x={id:g.id,t,date,home:g.neutral?null:!!i,opp:ab[1-i],pf:scores[i],pa:scores[1-i],fav,spread,line,
+        results:{ml:[margin,price,oppPrice],sp:[spread==null?null:margin+spread,g.sp?.[side],g.sp?.[other]],tot:[line==null?null:total-line,g.tot?.[1],g.tot?.[2]]}};
+      if(!teams.has(team))teams.set(team,[]);
+      teams.get(team).push(x);
+    }
+  }
+  for(const list of teams.values())list.sort((a,b)=>a.t-b.t);
+  return teams;
+}
+function gtRules(game,last,prev,sp){
+  const rules=['Recent form'];
+  if(game.home!=null)rules.push(game.home?'At home':'On the road');
+  const role=game.fav===1?'As favorite':game.fav===-1?'As underdog':'';
+  if(role)rules.push(role);
+  if(!last)return rules;
+  const rest=(Date.parse(game.date)-Date.parse(last.date))/864e5-1;
+  if(rest<0||rest>(sp==='NFL'?17:9))return rules;
+  const r=rest===0?'Back-to-back':rest+' day'+(rest===1?'':'s')+' rest';
+  rules.push(r);
+  const prior=last.results.tot[0], out=prior>0?'After an over':prior<0?'After an under':'';
+  const win=Math.sign(last.pf-last.pa);
+  if(win)rules.push(win>0?'After a win':'After a loss');
+  if(win&&prev&&Math.sign(prev.pf-prev.pa)===win)rules.push(win>0?'Off consecutive wins':'Off consecutive losses');
+  if(out)rules.push(out);
+  if(role&&out)rules.push(role+' · '+r+' · '+out.toLowerCase());
+  return rules;
+}
+function gtFind(events,teams,sp,limit,min){
+  const cards=[];
+  for(const ev of events){
+    const rows=[],o=ev.odds||{}, start=Date.parse(ev.start);
+    for(const home of [false,true]){
+      const team=home?ev.homeAbbr:ev.awayAbbr,opp=home?ev.awayAbbr:ev.homeAbbr;
+      const list=(teams.get(String(home?ev.homeTeamId:ev.awayTeamId))||[]).filter(g=>g.t<start&&g.id!==String(ev.eventId));
+      if(list.length<min)continue;
+      const spread=Number.isFinite(o.spread)?(home?1:-1)*o.spread:null;
+      const ml=home?o.homeMl:o.awayMl, away=home?o.awayMl:o.homeMl;
+      const fav=spread!=null?Math.sign(-spread):gtValidOdds(ml)&&gtValidOdds(away)?Math.sign(away-ml):null;
+      const current={home:ev.neutral?null:home,date:gtDay(start),fav};
+      const active=gtRules(current,list.at(-1),list.at(-2),sp);
+      const sets=new Map(active.map(k=>[k,[]]));
+      list.forEach((g,i)=>{for(const k of gtRules(g,list[i-1],list[i-2],sp))sets.get(k)?.push(g);});
+      for(const [rule,matches] of sets)for(const m of ['ml','sp','tot']){
+        if(m==='sp'&&spread==null||m==='tot'&&!Number.isFinite(o.total))continue;
+        const history=matches.filter(g=>Number.isFinite(g.results[m][0])).slice(-limit);
+        const w=history.filter(g=>g.results[m][0]>0).length,l=history.filter(g=>g.results[m][0]<0).length,n=w+l;
+        if(n<min||Math.max(w,l)/n<.7)continue;
+        const pos=w>l,win=Math.max(w,l),push=history.length-n;
+        const teamPick=pos?team:opp;
+        const currentLine=m==='sp'?(pos?spread:-spread):o.total;
+        const pick=m==='ml'?teamPick+' ML':m==='sp'?teamPick+' '+signed(currentLine):(pos?'Over ':'Under ')+currentLine;
+        const price=m==='ml'?(pos?ml:away):o.assumed?null:m==='tot'?(pos?o.overOdds:o.underOdds):pos===home?o.homeSpreadOdds:o.awaySpreadOdds;
+        let net=0,priced=0;
+        const samples=history.map(g=>{
+          const a=g.results[m],value=a[0]*(pos?1:-1),odds=a[pos?1:2];
+          if(value!==0&&gtValidOdds(odds)){priced++;net+=value>0?payout(odds):-1;}
+          return {g,odds,value};
+        });
+        // Shrink tiny records toward 50% for sorting only.
+        rows.push({rule,team,home,pos,m,samples,pick,price,win,n,push,rank:(win+3)/(n+6),roi:priced===n?net/n:null});
+      }
+    }
+    if(rows.length){
+      const seen=new Map();
+      const unique=rows.filter(r=>{
+        const key=JSON.stringify([r.team,r.m,r.pick,r.samples.map(x=>x.g.id)]);
+        if(seen.has(key)){seen.get(key).also.push(r.rule);return false;}
+        r.also=[];seen.set(key,r);return true;
+      });
+      cards.push({ev,rows:unique.sort((a,b)=>b.rank-a.rank||b.n-a.n)});
+    }
+  }
+  return cards;
+}
+function gtSlate(){
+  const now=Date.now(),events=eventsForSport().filter(e=>e.state==='pre'&&Date.parse(e.start)>now);
+  if(!events.length)return [];
+  const first=gtDay(Date.parse(events[0].start));
+  return [...new Map(events.filter(e=>gtDay(Date.parse(e.start))===first).map(e=>[e.eventId,e])).values()];
+}
+function gtCount(){return GT.bySport.get(APP.sport)?.count??(GT.pending?'…':0);}
+function gtRebuild(){
+  const sp=APP.sport,events=gtSlate();
+  const teams=gtHistory(sp,events,GT.archive,PRED.list,resultsCache());
+  const cards=gtFind(events,teams,sp,GT.window,GT.min);
+  GT.bySport.set(sp,{cards,count:cards.length,events});
+  document.querySelectorAll('[data-sesub="trends"] .se-ct').forEach(el=>el.textContent=String(cards.length));
+  if(APP.view==='slate'&&seSub()==='trends')gtPaint();
+}
+function gtStart(){
+  if(!['slate','trap'].includes(APP.view))return;
+  if(!GT.pending&&Date.now()-GT.at>1800000){
+    GT.pending=serverJSON('/api/data/gamehistory',{signal:AbortSignal.timeout(20000)}).then(d=>{
+      if(!Array.isArray(d.games))throw Error('No archive');
+      GT.archive=d.games;GT.at=Date.now();GT.partial=!!d.partial;GT.error=false;
+    }).catch(()=>{GT.error=true;GT.at=Date.now()-1740000;}).finally(()=>{
+      GT.pending=null;GT.bySport.clear();
+      if(['slate','trap'].includes(APP.view))gtRebuild();
+    });
+  }
+  gtRebuild();
+}
+function gtRow(ev,r){
+  const sim=APP.simCache.get(ev.sport+':'+ev.eventId),o=ev.odds||{};
+  let model=null;
+  if(sim?.ev===ev){
+    const L=sim.P?.lines||{};
+    const p=r.m==='ml'?[sim.pHome,sim.pAway]:r.m==='sp'&&L.spread===o.spread?[sim.pHomeCover,sim.pAwayCover]:r.m==='tot'&&L.total===o.total?[sim.pOver,sim.pUnder]:null;
+    if(p&&p[0]+p[1]>0)model=p[(r.m==='tot'?r.pos:r.pos===r.home)?0:1]/(p[0]+p[1]);
+  }
+  const hist=r.samples.slice().reverse().map(({g,value,odds})=>{
+    const line=r.m==='tot'?g.line:r.m==='sp'?signed(r.pos?g.spread:-g.spread):'ML';
+    return `<tr><td>${esc(g.date.slice(5))}</td><td>${g.home===null?'N':g.home?'vs':'@'} ${esc(g.opp)}</td><td>${g.pf}–${g.pa}</td><td>${line}</td><td>${gtValidOdds(odds)?fmtOdds(odds):'—'}</td><td class="${value>0?'green':value<0?'rose':'muted'}">${value>0?'W':value<0?'L':'P'}</td></tr>`;
+  }).join('');
+  return `<details class="gt-row" data-gtid="${esc(JSON.stringify([ev.eventId,r.team,r.m,r.rule]))}"><summary><div><strong>${esc(r.pick)}</strong> <span class="muted mono">${gtValidOdds(r.price)?fmtOdds(r.price):'—'}</span>
+    <div class="muted">${esc(r.team)} · ${esc(r.rule)}</div></div>
+    <div class="gt-record"><b>${pct(r.win/r.n,0)}</b> · ${r.win}–${r.n-r.win}${r.push?'–'+r.push+'P':''} ▾</div></summary>
+    <div class="gt-meta">Model ${model==null?'—':pct(model,1)} · Historical ROI ${r.roi==null?'—':signed(r.roi*100)+'%'} · ${r.n} decisions</div>
+    ${r.also?.length?`<p class="muted">Same games also match ${esc(r.also.join(' · '))}</p>`:''}
+    <p class="muted">Scores from ${esc(r.team)}’s perspective. Results use each game’s saved line. ${r.roi==null?'Missing prices prevent an ROI calculation.':'ROI assumes one unit per decision.'}</p>
+    <table><thead><tr><th>Date</th><th>Opp</th><th>Final</th><th>Line</th><th>Price</th><th>Result</th></tr></thead><tbody>${hist}</tbody></table></details>`;
+}
+function gtPaint(){
+  const sp=APP.sport, data=GT.bySport.get(sp), el=$('seTrends');
+  if(!el||!data)return;
+  const {events,cards}=data;
+  const opened=new Set([...el.querySelectorAll('details[open][data-gtid]')].map(x=>x.dataset.gtid));
+  const filtered=cards.map(({ev,rows})=>({ev,rows:rows.filter(r=>GT.market==='all'||r.m===GT.market)})).filter(c=>c.rows.length);
+  const options=(pairs,val)=>pairs.map(([v,n])=>`<option value="${v}" ${v===val?'selected':''}>${n}</option>`).join('');
+  const notice=GT.pending?'Checking shared results…':GT.error?'Shared results unavailable. Showing local history.':GT.partial?'Some days are unavailable.':'';
+  const blank=events.length?'No games meet these filters yet.':'No upcoming games on this slate.';
+  el.innerHTML=`<div class="row between" style="flex-wrap:wrap"><div><h2 class="sm xb">Game Trends</h2><div class="muted xs">${esc(spLabel(sp))} · ${events.length?gtDay(Date.parse(events[0].start))+' ET · ':''}${filtered.length} of ${events.length} games</div></div>
+    <div class="gt-controls"><select aria-label="Trend market" data-gt="market">${options([['all','All markets'],['ml','Moneyline'],['sp','Spread'],['tot','Total']],GT.market)}</select>
+    <select aria-label="Trend sample" data-gt="window">${options([5,10,20,90].map(n=>[n,n===90?'All · 90 days':'Last '+n]),GT.window)}</select>
+    <select aria-label="Minimum decisions" data-gt="min">${options([5,10,15].filter(n=>n<=GT.window).map(n=>[n,'Min '+n]),GT.min)}</select></div></div>
+    <div class="xs muted">70%+ historical hit rate over matching games in the last 90 days. The badge counts unique games across markets. Rest and streaks use available results. Pushes are excluded. Small samples are exploratory.</div>
+    ${notice?`<div class="xs amber" role="status">${notice} ${GT.error?'<button type="button" data-gtretry>Retry</button>':''}</div>`:''}
+    <div class="gt-grid">${filtered.map(({ev,rows})=>`<article class="gt-card"><div class="gt-head"><b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b><button type="button" data-gtgame="${esc(ev.eventId)}">Simulator ↗</button></div>
+      ${rows.slice(0,3).map(r=>gtRow(ev,r)).join('')}
+      ${rows.length>3?`<details class="gt-more" data-gtid="more-${esc(ev.eventId)}"><summary>Show ${rows.length-3} more trends</summary>${rows.slice(3).map(r=>gtRow(ev,r)).join('')}</details>`:''}</article>`).join('')}</div>
+    ${filtered.length?'':`<div class="se-empty">${GT.pending?'Loading trends…':blank}</div>`}`;
+  if(opened.size)for(const panel of el.querySelectorAll('details[data-gtid]'))if(opened.has(panel.dataset.gtid))panel.open=true;
+}
+document.addEventListener('change',e=>{
+  const k=e.target.dataset?.gt;
+  if(!['market','window','min'].includes(k))return;
+  GT[k]=k==='market'?e.target.value:+e.target.value;
+  GT.min=Math.min(GT.window,GT.min);gtRebuild();
+});
+document.addEventListener('click',e=>{
+  if(e.target.hasAttribute?.('data-gtretry')){GT.at=0;gtStart();}
+  const id=e.target.dataset?.gtgame;
+  if(id&&REG.events.has(APP.sport+':'+id)){APP.view='sim';renderChrome();selectEvent(id);}
+});
+
 const SE = { n: {} };
-const SE_TABS = [['edges', 'Edges'], ['gameday', 'Gameday'], ['zone', 'Totals zone'], ['traps', 'Traps'], ['inj', 'Injuries'], ['moves', 'Line moves'], ['sched', 'Schedule & rest'], ['wx', 'Weather']];
+const SE_TABS = [['edges', 'Edges'], ['gameday', 'Gameday'], ['trends','Game Trends'], ['zone', 'Totals zone'], ['traps', 'Traps'], ['inj', 'Injuries'], ['moves', 'Line moves'], ['sched', 'Schedule & rest'], ['wx', 'Weather']];
 function seTabs() { return SE_TABS.filter(([k]) => !(k === 'sched' && APP.sport !== 'NBA') && !(k === 'wx' && !['NFL', 'CFB'].includes(APP.sport)) && !(k === 'inj' && APP.sport !== 'NBA')); }
 function seSub() { const t = seTabs().map(x => x[0]), k = (STORE.se || {}).sub; return t.includes(k) && k !== 'traps' ? k : 'edges'; }
 function seStrip(on) {
-  return seTabs().map(([k, l]) => { const n = SE.n[k]; return `<button type="button" role="tab" data-sesub="${k}" class="${k === on ? 'on' : ''}" aria-selected="${k === on}">${l}${n ? `<b class="se-ct">${n}</b>` : ''}</button>`; }).join('');
+  return seTabs().map(([k, l]) => { const n = k==='trends'?gtCount():SE.n[k]; return `<button type="button" role="tab" data-sesub="${k}" class="${k === on ? 'on' : ''}" aria-selected="${k === on}">${l}${n || k==='trends' ? `<b class="se-ct">${n}</b>` : ''}</button>`; }).join('');
 }
 function sePaint() {
   const on = APP.view === 'trap' ? 'traps' : seSub();
@@ -8544,15 +8793,17 @@ function sePaint() {
   document.querySelectorAll('#view-slate [data-sepane]').forEach(p => p.classList.toggle('se-off', p.dataset.sepane !== on));
   if (on === 'sched' && APP.sport === 'NBA' && !SC.busy) { if (SC.data) renderSched(); else openSched(); }
   if (on === 'gameday') gdOpen();
+  if (on==='trends'||APP.view==='trap') gtStart();
 }
 function seClick(e) {
   const b = e.target.closest('[data-sesub]'); if (!b) return;
   const k = b.dataset.sesub;
   if (k === 'traps') { if (APP.view !== 'trap') document.querySelector('#viewNav [data-view="trap"]').click(); return; }
   const previous=seSub();
+  if(k==='trends')++slateTicket;
   STORE.se = { ...(STORE.se || {}), sub: k }; save();
   if (APP.view !== 'slate') document.querySelector('#viewNav [data-view="slate"]').click();
-  else if (previous==='gameday' || k==='inj' || k==='moves') renderSlate();
+  else if (previous==='gameday' || previous==='trends' || k==='inj' || k==='moves') renderSlate();
   else sePaint();
 }
 /* =====================================================================
@@ -9175,9 +9426,11 @@ let slateTicket=0;
 function renderSlate() {
   const ticket=++slateTicket;
   sePaint();
+  if (seSub()==='trends')return;
+  gtStart();
   if (seSub()==='gameday') return;
   const sport=APP.sport;
-  const active=()=>ticket===slateTicket && APP.view==='slate' && APP.sport===sport && seSub()!=='gameday';
+  const active=()=>ticket===slateTicket && APP.view==='slate' && APP.sport===sport && !['trends','gameday'].includes(seSub());
   if (SE.sport!==sport) {
     SE.sport=sport;
     $('slateBody').innerHTML='<div class="se-empty" role="status">Loading slate…</div>';
@@ -10792,7 +11045,7 @@ function bindRatings() {
     APP.view = 'sim'; renderChrome(); syncSport();
   });
   // daily auto-update for all four leagues (checked at start-up and every hour)
-  const daily = async () => { if (await ensureDailyRatings(['NBA', 'NFL', 'NHL', 'CFB', 'CBB', ...(STORE.socUsed || [])])) { if (APP.view === 'ratings') renderRatings(); if (!STORE.anchor) { APP.simCache.clear(); renderSetup(); runSelected(); } } };
+  const daily = async () => { if (await ensureDailyRatings(coreSports)) { if (APP.view === 'ratings') renderRatings(); if (!STORE.anchor) { APP.simCache.clear(); renderSetup(); runSelected(); } } };
   daily(); setInterval(daily, 3600e3);
 }
 
@@ -10808,7 +11061,7 @@ function bindRatings() {
    EV = P(win) × profit − P(lose).  Stake = quarter-Kelly, capped.
    ===================================================================== */
 const ODDS_API = 'https://api.the-odds-api.com/v4/sports/';
-const OL_SPORTS = { NFL: { key: 'americanfootball_nfl', days: 7 }, NBA: { key: 'basketball_nba', days: 2 }, NHL: { key: 'icehockey_nhl', days: 2 }, CBB: { key: 'basketball_ncaab', days: 1 } };   // NCAAB: many games, so only the next 24 h (games without props cost no credits)
+const OL_SPORTS = { NFL: { key: 'americanfootball_nfl', days: 7 }, NBA: { key: 'basketball_nba', days: 2 }, CBB: { key: 'basketball_ncaab', days: 1 } };   // NCAAB: many games, so only the next 24 h (games without props cost no credits)
 const ONE_SIDED_HOLD = 1.07;
 const BOOK_WEIGHT = { pinnacle: 3, circasports: 3, betonlineag: 1.5, lowvig: 1.5 };
 const bookW = k => BOOK_WEIGHT[k] || 1;
@@ -10957,7 +11210,7 @@ async function serverRefresh() {
 // tell the background job which games to capture closing prices for
 function serverSyncBets() {
   if (!SERVER.on) return;
-  const bets = STORE.bets.filter(b => b.kind === 'prop' && b.status === 'open' && b.eventId && b.sportKey && b.market && new Date(b.start).getTime() > Date.now())
+  const bets = STORE.bets.filter(b => keepRecord(b) && b.kind === 'prop' && b.status === 'open' && b.eventId && b.sportKey && b.market && new Date(b.start).getTime() > Date.now())
     .map(b => ({ eventId: b.eventId, sportKey: b.sportKey, market: b.market, alt: Boolean(b.alt), start: b.start }));
   const sig = JSON.stringify(bets); if (sig === SERVER.sig || !bets.length) return;
   fetch('/api/data/bets', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ bets }) })
@@ -11699,7 +11952,7 @@ function updateGameCloses() {
 async function captureCloses(force = false) {
   if (!hasOdds()) return 0;
   const now = Date.now();
-  const due = STORE.bets.filter(b => b.kind === 'prop' && b.status === 'open' && (force ? true : (!b.close || b.close.src === 'server')) &&
+  const due = STORE.bets.filter(b => keepRecord(b) && b.kind === 'prop' && b.status === 'open' && (force ? true : (!b.close || b.close.src === 'server')) &&
     now < new Date(b.start).getTime() && (force || new Date(b.start).getTime() - now < 15 * 60e3));
   const byEv = new Map();
   for (const b of due) { if (!byEv.has(b.eventId)) byEv.set(b.eventId, []); byEv.get(b.eventId).push(b); }
@@ -11739,7 +11992,7 @@ function applyCloseData(bets, data, when = new Date().toISOString()) {
 }
 
 function trackerStats() {
-  const all = STORE.bets, settled = all.filter(b => ['won', 'lost', 'push'].includes(b.status));
+  const all = STORE.bets.filter(keepRecord), settled = all.filter(b => ['won', 'lost', 'push'].includes(b.status));
   const staked = settled.reduce((a, b) => a + (b.status === 'push' ? 0 : b.stake), 0);
   const profit = settled.reduce((a, b) => a + betProfit(b), 0);
   const clvs = all.map(clvOf).filter(x => x !== null);
@@ -11761,10 +12014,10 @@ function renderTracker() {
     ? `<span class="muted">Track at least 30–50 bets with a captured close before judging. Average CLV is the number to watch: it shows skill long before profit does.</span>`
     : s.avgCLV > 0.01 ? `<b class="green">You're beating the closing line on average. That's the strongest sign of a real edge.</b>`
     : `<b class="amber">Not beating the close yet. Tighten filters: higher minimum EV, sharp books only.</b>`;
-  if (!STORE.bets.length) { $('trBody').innerHTML = '<div class="inset xs muted">No bets yet. Use "+ Track bet" on an outlier card or "Track" in a game\'s market table.</div>'; return; }
+  if (!s.n) { $('trBody').innerHTML = '<div class="inset xs muted">No bets yet. Use "+ Track bet" on an outlier card or "Track" in a game\'s market table.</div>'; return; }
   $('trBody').innerHTML = `<div class="table-wrap"><table>
     <thead><tr><th>Game</th><th>Pick</th><th>Book</th><th>Price</th><th>Stake</th><th>EV at bet</th><th>Close</th><th>CLV</th><th>Result</th><th></th></tr></thead>
-    <tbody>${STORE.bets.map(b => {
+    <tbody>${STORE.bets.filter(keepRecord).map(b => {
       const clv = clvOf(b);
       const closeTxt = !b.close ? (b.kind === 'prop' ? (Date.now() > new Date(b.start).getTime() ? '<span class="rose">missed</span>' : 'pending') : 'pending')
         : b.close.missing ? '<span class="amber">line gone</span>'
@@ -11889,7 +12142,7 @@ function bindOutliers() {
   $('trCloseBtn').addEventListener('click', async () => { $('trCloseBtn').disabled = true; const n = await captureCloses(true); $('trCloseBtn').disabled = false; $('trMsg').textContent = n ? `Captured ${n} closing prices.` : (hasOdds() ? 'No open prop bets before kick-off.' : 'Add your Odds API key on the Outliers tab.'); });
   $('trCsvBtn').addEventListener('click', () => {
     const head = ['placed', 'game', 'start', 'pick', 'book', 'price', 'stake', 'ev_at_bet', 'close_fair_prob', 'clv', 'status', 'profit'];
-    const lines = [head.join(','), ...STORE.bets.map(b => [b.placedAt, b.label, b.start, b.pick, b.book, b.price, b.stake, (b.ev ?? '').toString(), b.close?.pWin ?? '', clvOf(b) ?? '', b.status, betProfit(b)].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))];
+    const lines = [head.join(','), ...STORE.bets.filter(keepRecord).map(b => [b.placedAt, b.label, b.start, b.pick, b.book, b.price, b.stake, (b.ev ?? '').toString(), b.close?.pWin ?? '', clvOf(b) ?? '', b.status, betProfit(b)].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))];
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' })); a.download = `modelcitizens_bets_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
   });
   // closing-line watcher: game lines every schedule sync, props in the 15-min window before start
@@ -11908,7 +12161,7 @@ function bindOutliers() {
    Main line = the line most books post. Price shown = best price at that line (book named).
    Fair = sharp-weighted median of each book's no-vig probability; the model anchors to it.
    ===================================================================== */
-const GL_KEYS = { NFL: 'americanfootball_nfl', CFB: 'americanfootball_ncaaf', NBA: 'basketball_nba', NHL: 'icehockey_nhl', CBB: 'basketball_ncaab' };
+const GL_KEYS = { NFL: 'americanfootball_nfl', NBA: 'basketball_nba', CBB: 'basketball_ncaab' };
 for (const k of SOC_KEYS) GL_KEYS[k] = SPORTS[k].oddsKey;
 // Books-only leagues (no ESPN data / model): moneyline + over/under from the odds feed. The feed's key is looked up
 // from its free league list, so the tab works as soon as the feed carries the league.
@@ -15007,7 +15260,7 @@ async function tsPredsLoad() {
   try {
     let idx = {}; try { idx = await serverJSON('/api/data/predsindex') || {}; } catch {}
     const days = Object.keys(idx).sort().slice(-21);
-    for (let i = 0; i < days.length; i += 7) { try { for (const r of await serverJSON(`/api/data/preds?days=${days.slice(i, i + 7).join(',')}`) || []) if (r?.kind === 'ou' && r.pid) out.set(r.k, r); } catch {} }
+    for (let i = 0; i < days.length; i += 7) { try { for (const r of await serverJSON(`/api/data/preds?days=${days.slice(i, i + 7).join(',')}`) || []) if (keepRecord(r) && r?.kind === 'ou' && r.pid) out.set(r.k, r); } catch {} }
   } finally {
     for (const r of PRED.list) if (r.kind === 'ou' && r.pid) { const o = out.get(r.k); if (!o || (o.y == null && r.y != null)) out.set(r.k, r); }
     TSP.recs = [...out.values()]; TSP.at = Date.now(); TSP.busy = false;
@@ -19174,7 +19427,7 @@ const FINALS_KEY = 'apexquant.finals', PRED_KEY = 'apexquant.preds';
 const GR = { finals: {}, busy: false, msg: '', last: null };
 const PRED = { list: [], byK: new Map(), dirty: false };
 try { GR.finals = JSON.parse(localStorage.getItem(FINALS_KEY) || '{}'); } catch {}
-try { PRED.list = JSON.parse(localStorage.getItem(PRED_KEY) || '[]').filter(r => r.sport !== 'UFC'); PRED.list.forEach(r => PRED.byK.set(r.k, r)); } catch {}
+try { PRED.list = JSON.parse(localStorage.getItem(PRED_KEY) || '[]').filter(r => keepRecord(r) && r.sport !== 'UFC'); PRED.list.forEach(r => PRED.byK.set(r.k, r)); } catch {}
 try { calcTotCal(); } catch {}
 try { localStorage.removeItem('apexquant.ufc'); localStorage.removeItem('apexquant.ufcodds'); } catch {}   // UFC was removed
 function saveFinals() {
@@ -19210,6 +19463,7 @@ async function predsPush() {
   if (PRED.dirty) { PRED.dirty = false; try { localStorage.setItem(PRED_KEY, JSON.stringify(PRED.list)); } catch {} }
 }
 function mergePredLocal(r) {
+  if(!keepRecord(r))return false;
   const old = PRED.byK.get(r.k);
   if (!old) { r.su = predSig(r); PRED.list.push(r); PRED.byK.set(r.k, r); return true; }
   const og = old.y !== undefined, rg = r.y !== undefined;
@@ -19224,7 +19478,7 @@ async function predsPull(days) {
   want.forEach(d => PSYNC.loaded.add(d));
   try {
     const recs = await serverJSON(`/api/data/preds?days=${want.join(',')}`);
-    let n = 0; for (const r of recs || []) if (r && r.k && mergePredLocal(r)) n++;
+    let n = 0; for (const r of recs || []) if (r && r.k && keepRecord(r) && mergePredLocal(r)) n++;
     if (n) { PRED.dirty = true; savePreds(); }
     return n;
   } catch { want.forEach(d => PSYNC.loaded.delete(d)); return 0; }
@@ -19400,7 +19654,7 @@ function logPredictions(sims = APP.simCache.values()) {
     const ev = sim.ev;
     if (ev.state !== 'pre' || new Date(ev.start).getTime() <= now) continue;
     const base = { sport: ev.sport, eid: ev.eventId, start: ev.start, game: `${ev.awayAbbr} @ ${ev.homeAbbr}` };
-    const up = r => { const old = PRED.byK.get(r.k); if (old && old.y !== undefined) return; const rec = { ...base, ...r, t: now }; if (old) Object.assign(old, rec); else { PRED.list.push(rec); PRED.byK.set(rec.k, rec); } PRED.dirty = true; };
+    const up = r => { if(r.kind==='game'){r.neutral=!!ev.neutral;r.aid=ev.awayTeamId;r.hid=ev.homeTeamId;} const old = PRED.byK.get(r.k); if (old && old.y !== undefined) return; const rec = { ...base, ...r, t: now }; if (old) Object.assign(old, rec); else { PRED.list.push(rec); PRED.byK.set(rec.k, rec); } PRED.dirty = true; };
     const rows = gameMarketRows(sim), L = sim.P.lines;
     const byKey = (mkt, side) => rows.find(r => r.sideKey === side && (mkt === 'ml' ? r.mkt === 'Moneyline' : mkt === 'tot' ? r.line === L.total && /over|under/.test(r.sideKey) : r.mkt !== 'Moneyline' && /home|away/.test(r.sideKey)));
     const mlH = byKey('ml', 'home'), mlA = byKey('ml', 'away');
@@ -19530,7 +19784,7 @@ async function ocLoad() {
   const days = Object.keys(idx).sort(), out = [];
   for (let i = 0; i < days.length; i += 6) {
     OC.msg = `Loading ${Math.min(i + 6, days.length)}/${days.length} days…`; ocPaint();
-    try { const recs = await serverJSON(`/api/data/preds?days=${days.slice(i, i + 6).join(',')}`); for (const r of recs || []) if (r && r.kind === 'ou' && (r.y === 0 || r.y === 1)) out.push(r); } catch {}
+    try { const recs = await serverJSON(`/api/data/preds?days=${days.slice(i, i + 6).join(',')}`); for (const r of recs || []) if (keepRecord(r) && r && r.kind === 'ou' && (r.y === 0 || r.y === 1)) out.push(r); } catch {}
   }
   for (const r of PRED.list) if (r.kind === 'ou' && (r.y === 0 || r.y === 1) && !out.some(x => x.k === r.k)) out.push(r);
   return out;
@@ -19888,7 +20142,7 @@ async function recapLogAll() {
   RECAP.busy = true;
   try {
     const now = Date.now();
-    for (const sp of ['NFL', 'NBA', 'NHL', 'CFB', 'CBB', ...(STORE.socUsed || [])]) {
+    for (const sp of coreSports) {
       const last = REG.schedSync[sp];
       if (!last || now - new Date(last).getTime() > 2 * 3600e3) { try { await fetchSchedule(sp); } catch { continue; } }
       for (const ev of REG.events.values()) {
@@ -20502,8 +20756,8 @@ function bind() {
   for (const id of ['socLeague', 'olSocLeague', 'gloSocLeague']) $(id).innerHTML = socOptions;
   document.querySelectorAll('optgroup[data-soc]').forEach(g => { g.innerHTML = socOptions; });
   const switchSport = sp => {
-    if (!sp || sp === APP.sport) return;
-    if (isSoc(sp)) { STORE.socLeague = sp; STORE.socUsed = [...new Set([sp, ...(STORE.socUsed || [])])].slice(0, 6); save(); }
+    if (!coreSports.includes(sp) || sp === APP.sport) return;
+    
     APP.sport = sp; APP.eventId = null; APP.simCache.clear();
     if (!SPORTS[APP.sport].props && ['props'].includes(APP.view)) APP.view = 'sim';
     if ((!SPORTS[APP.sport].props && ['props', 'td', 'td30'].includes(APP.tab)) || (APP.tab === 'td30' && APP.sport !== 'NBA')) APP.tab = 'summary';
