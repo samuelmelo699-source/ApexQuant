@@ -8978,24 +8978,57 @@ function gdFindPlayer(name, sub) {
   setTimeout(() => { try { pfSubPaint(); $('pfSearch').value = name; renderPropFinder(); window.scrollTo({ top: 0, behavior: 'smooth' }); } catch {} }, 80);
 }
 
+// Make the tab strip usable before any slate simulations. Background results
+// belong to the sport and navigation request that started them.
+let slateTicket=0;
 function renderSlate() {
-  // Scoreboard and locked lines work independently from the Edges list.
-  if (seSub()==='gameday') { sePaint(); return; }
+  const ticket=++slateTicket;
+  sePaint();
+  if (seSub()==='gameday') return;
+  const sport=APP.sport;
+  const active=()=>ticket===slateTicket && APP.view==='slate' && APP.sport===sport && seSub()!=='gameday';
+  if (SE.sport!==sport) {
+    SE.sport=sport;
+    $('slateBody').innerHTML='<div class="se-empty" role="status">Loading slate…</div>';
+  }
+  setTimeout(()=>{
+    if (!active()) return;
+    renderSlateGames(active).catch(err=>{
+      if (!active()) return;
+      logReq('Slate','error',String(err));
+      $('slateBody').innerHTML='<div class="se-empty" role="alert">Unable to refresh this slate. <button type="button" data-slateretry>Retry</button></div>';
+    });
+  },0);
+}
+async function renderSlateGames(active) {
   const etDay = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'America/New_York' });
   let evs = eventsForSport();   // the game search lives in the strip that's hidden on this page, so it doesn't filter here
   { const up = evs.filter(e => e.state !== 'post').sort((a, b) => new Date(a.start) - new Date(b.start)); const d0 = up.length ? etDay(up[0].start) : null; if (d0) evs = evs.filter(e => etDay(e.start) === d0); }
   if (!evs.length) { $('slateTitle').textContent = `${APP.sport === 'CBB' ? 'NCAAB' : APP.sport} Slate`; $('slateBody').innerHTML = '<div class="se-empty">No games on the slate right now.</div>'; SE.n = { gameday: SE.n.gameday }; sePaint(); return; }
-  const picks = [];
-  const games = evs.map(ev => {
+  const picks = [], games = [];
+  for (const ev of evs) {
     const key = `${ev.sport}:${ev.eventId}`;
-    const cached=APP.simCache.get(key);
-    const sim=cached?.ev===ev && Date.now()-cached.at<15e3 ? cached : simulate(ev, paramsFor(ev, 10000));
-    APP.simCache.set(key, sim);
+    let sim=APP.simCache.get(key);
+    if (sim?.ev!==ev || Date.now()-sim.at>=15e3) {
+      const previous=sim, started=performance.now();
+      const P=paramsFor(ev,10000), pr=projection(ev,P);
+      const scores=await mcAsyncScores(hashStr(ev.eventId),SPORTS[ev.sport],pr,P);
+      if (!active()) return;
+      if (REG.events.get(key)!==ev) { renderSlate(); return; }
+      const current=APP.simCache.get(key);
+      if (current && current!==previous && current.ev===ev) sim=current;
+      else {
+        sim=mcFinish(ev,P,pr,scores,started);
+        APP.simCache.set(key,sim);
+      }
+      await new Promise(res=>setTimeout(res,12));
+      if (!active()) return;
+    }
     const rows = gameMarketRows(sim).filter(r => r.ev !== null);
     for (const r of rows) picks.push({ game: `${ev.awayAbbr} @ ${ev.homeAbbr}`, ev, mkt: r.mkt, pick: r.pick, p: r.pNoPush, odds: r.odds, book: r.book || null, edge: r.edge, evd: r.ev, se: sim.se(r.pNoPush) });
     const rated = !isNeutral(sim.P.ratings.away) || !isNeutral(sim.P.ratings.home);
-    return { ev, sim, rated };
-  });
+    games.push({ev,sim,rated});
+  }
   // only the bets with an edge (EV > 0), grouped by game; games ordered by their best edge. Every game is already
   // listed in the slate picker above, so games without an edge are just counted here.
   const edges = sortRows('slate', picks.filter(p => p.evd > 0).sort((a, b) => b.evd - a.evd),
@@ -20358,7 +20391,7 @@ function bind() {
     gdLockResults();
   });
   document.addEventListener('click', e => { if (e.target.closest('[data-gohelp]')) { (document.querySelector('#navMenu [data-view="help"]') || document.querySelector('[data-view="help"]'))?.click(); window.scrollTo({ top: 0 }); } });
-  $('slateBody').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.open); } });
+  $('slateBody').addEventListener('click', e => { if (e.target.closest('[data-slateretry]')) return renderSlate(); const b = e.target.closest('[data-open]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.open); } });
   $('slateWxBody').addEventListener('click', e => { const b = e.target.closest('[data-wxopen]'); if (b) { APP.view = 'sim'; renderChrome(); selectEvent(b.dataset.wxopen); } });
   $('wxRefresh').addEventListener('click', async () => { const b = $('wxRefresh'); b.disabled = true; b.textContent = 'Loading…';
     await wxRefresh(true); b.disabled = false; b.textContent = '↻ Refresh'; renderWxPanel(); });
