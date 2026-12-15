@@ -81,6 +81,57 @@ export default async (req) => {
     await st.setJSON('preds/index', idx);
     return json({ ok: true, merged: n });
   }
+  // One compact cross-sport feed. No calls to an odds provider, no player data.
+  if (what === 'gamehistory') {
+    if (req.method !== 'GET') return json({error:'method'},405);
+    const now=Date.now(), key='history/games-v1';
+    const cached=await getJSON(st,key,null);
+    if (cached && now-cached.at<30*60e3) return json(cached);
+    const index=await getJSON(st,'preds/index',null);
+    if (!index) return cached ? json({...cached,partial:true}) : json({error:'history unavailable'},503);
+    const today=etDay(now), since=etDay(now-90*864e5);
+    const days=Object.keys(index).filter(d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&d>=since&&d<=today).sort();
+    const games=[], seenDays={}, queue=days.slice();
+    let partial=false;
+    // Keep older settled days across refreshes. Recheck the last three days
+    // for late grades and rebuild the older portion once a day.
+    const old=cached?.rebuilt && now-cached.rebuilt<864e5 ? cached : null;
+    const byDay=new Map();
+    for (const g of old?.games||[]) {
+      if (!byDay.has(g.d)) byDay.set(g.d,[]);
+      byDay.get(g.d).push(g);
+    }
+    const recent=etDay(now-3*864e5);
+    await Promise.all(Array.from({length:4},async()=>{
+      while(queue.length){
+        const d=queue.shift();
+        if(d<recent && old?.seenDays?.[d]===index[d] && byDay.has(d)){
+          games.push(...byDay.get(d));seenDays[d]=index[d];continue;
+        }
+        const records=await getJSON(st,'preds/'+d,null);
+        if (!records) { partial=true;games.push(...(byDay.get(d)||[]));continue; }
+        seenDays[d]=index[d];
+        const group=new Map();
+        for(const r of Object.values(records)){
+          if(r?.kind!=='game'||!['ml','sp','tot'].includes(r.mkt)||!Number.isFinite(r.t)||
+            !(r.t>0 && r.t<Date.parse(r.start) && Date.parse(r.start)<now) ||
+            !/^\d{1,16}$/.test(r.eid)||!/^\w{1,15}$/.test(r.sport)||typeof r.game!=='string'||r.game.length>65) continue;
+          const k=r.sport+':'+r.eid;
+          if(!group.has(k)) group.set(k,{d,s:r.sport,id:String(r.eid),start:r.start,game:r.game,neutral:!!r.neutral});
+          const g=group.get(k);
+          if((r.mkt==='ml'||r.mkt==='sp') && /^\d{1,3}-\d{1,3}$/.test(r.act)) g.final=r.act;
+          const n=x=>Number.isFinite(x)?x:null;
+          g[r.mkt]=[n(r.line),n(r.oA),n(r.oB)];
+          if(r.mkt==='ml'&&Number.isFinite(r.pd)&&Number.isFinite(r.p)&&r.proj?.length===2)
+            g.soc=[r.p,r.pd,n(r.proj[0]),n(r.proj[1])];
+        }
+        for(const g of group.values()) if(g.final) games.push(g);
+      }
+    }));
+    const data={at:now,rebuilt:old?.rebuilt||now,seenDays,games,partial};
+    if(!partial) await st.setJSON(key,data).catch(()=>{});
+    return json(data);
+  }
   if (what === 'predsindex') return json(await getJSON(st, 'preds/index', {}));
   if (what === 'preds') {
     const days = String(url.searchParams.get('days') || '').split(',').filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 10);
