@@ -2247,7 +2247,7 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
         </div>
         <div class="pf-actions"><button type="button" id="pfAutoBtn" class="btn-soft">↻ Refresh book lines</button><button type="button" id="csvBtn" class="btn-soft">⬇ CSV</button></div>
       </div>
-      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">Props</button><button type="button" role="tab" data-pfsub="strong">Spotlight</button><button type="button" role="tab" data-pfsub="stacked">Overload</button><button type="button" role="tab" data-pfsub="owed">Heat Check</button><button type="button" role="tab" data-pfsub="pieces">Parlay Pieces</button><button type="button" role="tab" data-pfsub="outliers">Outliers</button><button type="button" role="tab" data-pfsub="lab">Player Lab</button><button type="button" role="tab" data-pfsub="dvp">Defense vs Position</button><button type="button" role="tab" data-pfsub="fpa">Fantasy Points Allowed</button></div>
+      <div class="pf-sub" role="tablist" aria-label="Prop Finder sections"><button type="button" role="tab" data-pfsub="props">Props</button><button type="button" role="tab" data-pfsub="strong">Spotlight</button><button type="button" role="tab" data-pfsub="stacked">Overload</button><button type="button" role="tab" data-pfsub="owed">Heat Check</button><button type="button" role="tab" data-pfsub="pieces">Parlay Pieces</button><button type="button" role="tab" data-pfsub="outliers">Outliers</button><button type="button" role="tab" data-pfsub="lab">Player Lab</button><button type="button" role="tab" data-pfsub="dvp">Defense vs Position</button></div>
       <div id="pfStrongBar" class="pf-strongbar hidden"><span>Players the model projects well past tonight's Vegas line, every stat, all games.</span>
         <label id="pfLbNL">Show <select id="pfLbN"><option value="10">top 10</option><option value="15">top 15</option></select> per stat</label>
         <label>Projection at least <select id="pfStrongPct"><option value="15">15%</option><option value="20">20%</option><option value="25">25%</option><option value="35">35%</option><option value="50">50%</option></select> over the line</label>
@@ -8232,7 +8232,7 @@ const HELP = [
     <li>On each card: projection vs the line, best price + book, EV, units, the model %, <b>real ≈ %</b> (how often picks like this have actually hit) and the last 10 games as squares.</li>
     <li><b>Headshot + letter grade</b> on each pick: the grade blends the model %, his last 10, his season and tonight's defense. <b>Blowout risk</b> tag: the model has a lopsided game, so starters may sit the fourth quarter. A <b>greyed card with ⚠</b> means the model may be missing data on that player (no recent games, or a big under on thin numbers): don't trust that one.</li>
     <li>Tap a card for the <b>Why</b> panel: minutes, defense, injuries, splits and every line the books offer. <b>＋ Parlay</b> adds it to your slip; the flask opens Player Lab.</li></ul>
-    <p class="muted">Tabs inside Prop Finder: <b>Spotlight</b> (projection far past the line) · <b>Overload</b> (players over on 3+ stats) · <b>Heat Check</b> (hot / cold shooters) · <b>Parlay Pieces</b> (safe legs) · <b>Outliers</b> (best prices across books) · <b>Player Lab</b> (one player, every line) · <b>Defense vs Position</b> · <b>Fantasy Points Allowed</b>. Open Gameday → Locked In for pregame lines and live totals.</p>
+    <p class="muted">Tabs inside Prop Finder: <b>Spotlight</b> (projection far past the line) · <b>Overload</b> (players over on 3+ stats) · <b>Heat Check</b> (hot / cold shooters) · <b>Parlay Pieces</b> (safe legs) · <b>Outliers</b> (best prices across books) · <b>Player Lab</b> (one player, every line) · <b>Defense vs Position</b> (Grid, Matchup edges, By position and Fantasy ranks). Open Gameday → Locked In for pregame lines and live totals.</p>
     <p><b>Defense vs Position</b> opens on a <b>grid</b>: one row per defense, one column per position (NBA PG–C, NFL QB / RB1–2 / WR1–3 / TE1). Each cell is what that defense allows per game, with its league rank under it: <span style="color:#34d399">green = soft</span> (allows the most), <span style="color:#fb7185">red = tough</span>. Pick a <b>market</b> (fantasy points allowed — NBA DraftKings, NFL PPR — or points, rebounds, yards…), <b>Tonight</b> or all teams, and tap a column to sort. The strip above lists tonight's softest matchups with the player who benefits. ⬇ CSV downloads the table.</p>`, 'props'],
   ['sb', 'Sim Breakdown', `<p>Open the <b>Sim Breakdown</b> tab. It shows how the model's 10,000 games for one matchup actually played out.</p>
     <ul><li><b>Pick a game</b> from the chips at the top (it follows the sport you picked).</li>
@@ -9747,6 +9747,8 @@ function tsDvpHtml(X, SP) {
 const PF_MERGED = { outliers: 'outliers', lab: 'testing' };   // Prop Finder sub-tab → the page it opens
 function pfSubPaint() {
   if (STORE.pf?.sub === 'earlier') STORE.pf.sub = 'props';
+  // Fantasy Points Allowed lives inside Defense vs Position (owner, Dec 15 2026: "should be ranked within defense vs position, not its own tab")
+  if (STORE.pf?.sub === 'fpa') { STORE.pf.sub = 'dvp'; try { DVP.view = 'fpa'; } catch {} }
   const sub = ['dvp', 'fpa', 'strong', 'pieces', 'stacked', 'owed'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props';
   $('pfStrongBar').classList.toggle('hidden', sub !== 'strong');
   $('pfStackBar').classList.toggle('hidden', sub !== 'stacked');
@@ -9757,7 +9759,7 @@ function pfSubPaint() {
   const defense = sub === 'dvp' || sub === 'fpa';
   $('dvpWrap').classList.toggle('hidden', !defense);
   document.querySelector('.pf-main').classList.toggle('hidden', defense);
-  $('dvpWrap').querySelector('span').textContent = sub==='fpa' ? 'Fantasy points allowed per game · #1 allows the most' : "What each defense allows per game to a position, from this season's ESPN box scores.";
+  $('dvpWrap').querySelector('span').textContent = "What each defense allows per game to a position, from this season's ESPN box scores.";
   $('pfAutoBtn').classList.toggle('hidden',defense);
   $('csvBtn').classList.toggle('hidden',defense);
 }
@@ -18554,7 +18556,7 @@ function dvgCompute(sp, mk, win) {
 }
 function dvgViewRow(view) {
   const c = (v, l) => `<button type="button" class="pf-chip ${v === view ? 'on' : ''}" data-dvpview="${v}">${l}</button>`;
-  return `<div class="dvp-ctl-row"><span class="dvp-lbl">View</span>${c('grid', 'Grid')}${c('edges', 'Matchup edges')}${c('pos', 'By position')}</div>`;
+  return `<div class="dvp-ctl-row"><span class="dvp-lbl">View</span>${c('grid', 'Grid')}${c('edges', 'Matchup edges')}${c('pos', 'By position')}${c('fpa', 'Fantasy ranks')}</div>`;
 }
 function renderDvpGrid() {
   const sp = APP.sport, mkList = DVG_MK[sp], mk = mkList.some(m => m[0] === DVP.mk[sp]) ? DVP.mk[sp] : 'fp', mkLab = mkList.find(m => m[0] === mk)[1];
@@ -18623,7 +18625,7 @@ const dvpShown = () => APP.view === 'props' && ['dvp','fpa'].includes(STORE.pf?.
 function renderDvp() {
   const sp = APP.sport; DVP_PC.clear();
   if (sp !== 'NBA' && sp !== 'NFL') { $('dvpBody').innerHTML = '<div class="note">Defense vs Position covers the NBA and NFL. Switch the sport at the top.</div>'; $('dvpMeta').textContent = ''; return; }
-  if (STORE.pf?.sub === 'fpa') return mcFpa(sp);
+  if (DVP.view === 'fpa') return mcFpa(sp);
   if (DVP.view === 'grid') return renderDvpGrid();
   const prog = TS.prog?.[sp], pos = DVP.pos[sp], win = DVP.win[sp];
   const cols = sp === 'NBA' ? DVP_COLS.NBA : DVP_COLS.NFL[dvpSlot(pos).grp].map(([k, lab]) => [k, lab, l => msnVal(l, k)]);
@@ -18675,7 +18677,7 @@ function mcFpa(sp) {
   const wins=[['S','Season'],['G10','Last 10'],['G5','Last 5']];
   const mean=ids.length?anAvg(ids.map(id=>data[id].v)):0;
   $('dvpMeta').textContent=(nba?'NBA · DraftKings':'NFL · PPR')+' · '+ids.length+' defenses';
-  $('dvpBody').innerHTML=`<div class="mc-filter">${['',...DVG_POS[sp].filter(Boolean)].map(p=>chip('p',p,pos===p,p||'All positions')).join('')}</div>
+  $('dvpBody').innerHTML=`<div class="dvp-ctl">${dvgViewRow('fpa')}</div><div class="mc-filter">${['',...DVG_POS[sp].filter(Boolean)].map(p=>chip('p',p,pos===p,p||'All positions')).join('')}</div>
    <div class="mc-filter">${wins.map(([k,label])=>chip('w',k,win===k,label)).join('')}</div>
    <p class="note">${MS.loading?'Updating games… ':''}Minimum 2 games. Δ compares each defense with the average shown.${nba?'':' Fumbles and two-point conversions excluded.'}</p>
    ${ids.length?`<div class="table-wrap"><table class="mc-fpa"><thead><tr><th>Rank</th><th>Defense</th><th>GP</th><th>FPTS/G</th><th>Δ</th></tr></thead><tbody>${ids.map(id=>{
