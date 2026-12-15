@@ -5937,8 +5937,9 @@ function nbaConfirmed(ev) {
   return result;
 }
 const NBA_FEED = {};   // NBA.com confirmed-fives feed status per day (admins see it in the lineup panel)
-function nbaFeedNote(ev) { const f = NBA_FEED[nbaEventDay(ev)]; if (!f) return ''; const t = new Date(f.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-  return `<div class="xs muted">NBA.com confirmed fives: ${f.ok ? `${f.n} team${f.n === 1 ? '' : 's'} confirmed` : `unavailable${f.why ? ' (' + esc(f.why) + ')' : ''}, using ESPN`} · checked ${t}</div>`; }
+function nbaFeedNote(ev) { const I = NBP.info, pos = I ? `<div class="xs muted">NBA.com positions: ${I.games ? `${I.games} games read${I.left ? ` (${I.left} to go)` : ''}` : 'none yet'}${I.why ? ' · ' + esc(I.why) : ''}</div>` : '';
+  const f = NBA_FEED[nbaEventDay(ev)]; if (!f) return pos; const t = new Date(f.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return `<div class="xs muted">NBA.com confirmed fives: ${f.ok ? `${f.n} team${f.n === 1 ? '' : 's'} confirmed` : `unavailable${f.why ? ' (' + esc(f.why) + ')' : ''}, using ESPN`} · checked ${t}</div>` + pos; }
 async function nbaRefresh(ev) {
   if (ev?.sport!=='NBA' || APP.view!=='sim' || document.hidden) return;
   const day=nbaEventDay(ev);
@@ -14788,10 +14789,54 @@ function anNbaPositions(teams) {
 // else from the G/F/C group + how he plays this season (guards: 5+ assists per 36 = PG; forwards: 8+ rebounds per 36 = PF)
 const DVP_PC = new Map();   // memo per render (cleared in renderDvp)
 function dvpNbaPos(id, abbr, group) {
-  const mk = `${id}|${abbr || ''}|${group || ''}`; if (DVP_PC.has(mk)) return DVP_PC.get(mk);
+  const mk = `${id}|${abbr || ''}|${group || ''}|${NBP.ver}`; if (DVP_PC.has(mk)) return DVP_PC.get(mk);
   const p = dvpNbaPos0(id, abbr, group); if (NBA_POS5.includes(String(abbr || '').toUpperCase()) || msData().P[id]) DVP_PC.set(mk, p); return p;   // don't remember a guess made before his box scores loaded
 }
+// NBA.com starting spots (owner, Dec 15 2026: "when ESPN and NBA are conflicting … go to NBA data"): /api/nbapos =
+// each player's starts per spot this season from NBA.com's own box scores (nbapos-cron.mjs). Loaded once per 3 h,
+// matched by name (NBA ids differ from ESPN's). Beats ESPN's roster letter and the stat rule below; only tonight's
+// confirmed role (nbaGameRoles) and an admin's hand-set position rank above it. Bench players have no starts → stat rule.
+const NBP = { m: null, t: 0, busy: false, alias: null, ver: 0 }, NBP_KEY = 'apexquant.nbapos2';
+const nbpNorm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b(jr|sr|ii|iii|iv|v)\b\.?/g, '').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+function nbpSet(m, t) {
+  NBP.m = m; NBP.t = t; NBP.ver++;
+  // second key: first initial + last name, kept only when it points at one player (Nic / Nicolas Claxton)
+  const al = {}, n = {};
+  for (const k of Object.keys(m)) { const w = k.split(' '); if (w.length < 2) continue; const a = w[0][0] + ' ' + w.slice(1).join(' '); n[a] = (n[a] || 0) + 1; al[a] = k; }
+  for (const a of Object.keys(n)) if (n[a] > 1) delete al[a];
+  NBP.alias = al;
+  try { DVP_PC.clear(); } catch {}
+}
+function nbpLoad() {
+  if (NBP.busy || Date.now() - NBP.t < 3 * 3600e3) return;
+  if (!NBP.m) { try { const c = JSON.parse(localStorage.getItem(NBP_KEY) || 'null'); if (c?.m && Date.now() - c.t < 3 * 3600e3) { nbpSet(c.m, c.t); return; } else if (c?.m) nbpSet(c.m, 0); } catch {} }
+  NBP.busy = true;
+  fetch('/api/nbapos').then(r => r.ok ? r.json() : null).then(d => {
+    if (d) NBP.info = { games: d.games, left: d.left, why: d.why };
+    if (!d?.players || !Object.keys(d.players).length) { NBP.t = Date.now() - 2.5 * 3600e3; return; }   // nothing yet: ask again in ~30 min
+    NBP.info = { games: d.games, left: d.left, why: d.why };
+    const m = {}; for (const [k, e] of Object.entries(d.players)) m[k] = { c: e.c || {}, last: e.last || null, tm: e.tm || '' };
+    nbpSet(m, Date.now()); try { localStorage.setItem(NBP_KEY, JSON.stringify({ t: NBP.t, m })); } catch {}
+    try { if (APP.view === 'sim') renderSetup(); } catch {}
+  }).catch(() => { NBP.t = Date.now() - 2.5 * 3600e3; }).finally(() => { NBP.busy = false; });
+}
+const NBP_NAME = new Map();
+function nbpName(id) {
+  const o = (() => { try { return msData().P[id]; } catch { return null; } })(); if (o?.name) return o.name;
+  if (NBP_NAME.size === 0 || NBP_NAME._n !== REG.players.size) { NBP_NAME.clear(); for (const r of REG.players.values()) if (r.sport === 'NBA') NBP_NAME.set(String(r.playerId), r.playerName); NBP_NAME._n = REG.players.size; }
+  return NBP_NAME.get(String(id)) || '';
+}
+// his most-started spot this season per NBA.com (ties → the spot of his latest start), or ''
+function nbaStartPos(id, name) {
+  nbpLoad(); if (!NBP.m) return '';
+  const k = nbpNorm(name || nbpName(id)); if (!k) return '';
+  const w = k.split(' '), e = NBP.m[k] || (w.length > 1 && NBP.m[NBP.alias?.[w[0][0] + ' ' + w.slice(1).join(' ')]]);
+  if (!e) return '';
+  let best = '', n = 0; for (const [p, c] of Object.entries(e.c)) if (NBA_POS5.includes(p) && (c > n || (c === n && p === e.last))) { best = p; n = c; }
+  return n > 0 ? best : '';
+}
 function dvpNbaPos0(id, abbr, group) {
+  { const nb = nbaStartPos(id); if (nb) return nb; }
   const raw = String(abbr || AN.nbaPos?.[id] || '').toUpperCase();
   if (NBA_POS5.includes(raw)) return raw;
   const g = /^C/.test(raw) ? 'C' : /^G/.test(raw) ? 'G' : /^F/.test(raw) ? 'F' : group;
