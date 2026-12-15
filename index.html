@@ -1902,6 +1902,43 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
 
 .home-foot{display:none}
 @media (min-width:1000px){.home-foot{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-top:1.2rem;padding:.9rem 1.1rem;border:1px solid rgba(255,255,255,.09);border-radius:var(--r-card);background:rgba(255,255,255,.025)}.home-foot>div{display:flex;flex-direction:column;gap:.15rem;font-size:var(--fs-3)}.home-foot .muted{font-size:var(--fs-4)}.home-foot button{flex:none}}
+#mcSummary,.mc-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));font-variant-numeric:tabular-nums}
+#mcSummary:empty{display:none}
+#mcSummary{background:linear-gradient(105deg,#221d13,#101113 52%);border:1px solid #50412a;border-radius:14px;padding:16px 0}
+#mcSummary>div{padding:0 clamp(8px,2vw,25px);border-left:1px solid #ffffff17}
+#mcSummary>div:first-child{border:0}
+#mcSummary small,.mc-card small,.mc-foot,.mc-curve{display:block;font-size:12px;line-height:1.45;color:#a9b0ba}
+#mcSummary b{font-size:clamp(19px,2vw,27px);letter-spacing:-.04em;color:#ffe1a1}
+.mc-tools,#mcQuick,.mc-actions,.mc-head,.mc-line,.mc-foot,.mc-curve>div{display:flex;align-items:center;gap:8px}
+.mc-tools,#mcQuick,.mc-actions,.mc-foot{flex-wrap:wrap}
+.mc-tools input{flex:1;min-width:145px}
+#mcQuick button,.mc-actions button{border-radius:24px;border:1px solid #ffffff22;background:#14161a;color:#cad0d7;font-size:12px;padding:8px 13px;transition:background .14s,border-color .14s}
+#mcQuick button[aria-pressed=true],.mc-actions button:first-child,.mc-actions button:hover{background:#2d2517;color:#ffda88;border-color:#795d2e}
+.mc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,410px),1fr));gap:14px;align-items:start}
+.mc-card,.mc-skel,.mc-detail{min-width:0;border:1px solid #ffffff21;border-radius:16px;padding:clamp(13px,2vw,20px);background:linear-gradient(135deg,#17191c,#0b0c0f 80%);color:#f7f7fa;overflow-wrap:anywhere}
+.mc-card{transition:border-color .16s,box-shadow .16s;content-visibility:auto;contain-intrinsic-size:auto 340px}
+.mc-card:hover,.mc-card:focus-within{border-color:#947543;box-shadow:0 6px 20px #0003}
+.mc-head strong{font-size:18px;letter-spacing:-.035em}
+.mc-face{position:relative;overflow:hidden;width:46px;height:46px;border-radius:50%;flex:none;background:#27251f;border:1px solid #6b5432;color:#ffd784;display:grid;place-items:center;font-weight:800}
+.mc-face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#27251f}
+.mc-ev{margin-left:auto;text-align:right;font-size:19px;white-space:nowrap}
+.mc-line,.mc-foot,.mc-curve>div{justify-content:space-between}
+.mc-line{margin:16px 0 12px;padding:12px 0;border-block:1px solid #ffffff15}
+.mc-line b{font-size:22px;font-variant-numeric:tabular-nums;color:#ffdb8e}
+.mc-line>div:last-child{text-align:right}
+.mc-line>div:last-child b{color:white}
+.mc-stats{gap:6px;margin:10px 0}
+.mc-stats b{font-size:15px}
+.mc-curve{padding:6px 0}
+.mc-curve svg{display:block;width:100%;height:52px;margin:3px 0}
+.mc-foot{margin:6px 0 14px}
+.mc-detail,.mc-grid>.ol-inline{grid-column:1/-1;min-width:0;overflow:auto}
+.mc-more{display:block;margin:16px auto}
+.mc-skel{height:300px;background:linear-gradient(110deg,#14171a 35%,#242528 50%,#14171a 65%);background-size:250% 100%}
+@media(prefers-reduced-motion:no-preference){.mc-skel{animation:mcScan 1.5s infinite linear}.mc-detail{animation:olIn .16s ease-out}}
+@keyframes mcScan{to{background-position:-200% 0}}
+@media(max-width:540px){#mcSummary{grid-template-columns:1fr 1fr;row-gap:12px}.mc-stats small,.mc-foot{font-size:11px}.mc-actions button,#mcQuick button{padding:9px 10px}.mc-tools input{width:100%;font-size:16px}.mc-head strong{font-size:16px}.mc-ev{font-size:16px}}
+
 </style>
 </head>
 <body class="tp hy bk">
@@ -2210,8 +2247,8 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
     <div class="card stack">
       <div class="row between">
         <div>
-          <h2 class="sm xb">Prop outliers <span class="ol-sub">NBA &amp; NFL</span></h2>
-          <p class="note" style="margin:0">Every player prop from every book, priced against the other books' no-vig consensus. The best price at each line is ranked by expected value. Books are always shown. Each sport has its own tab: <b>Scan only spends credits on the tab you're on.</b></p>
+          <h2 style="font-size:clamp(24px,3vw,32px);letter-spacing:-.045em;font-weight:850">Prop <span style="color:#f4ce83">Outliers</span></h2>
+          <p class="note" style="margin:0">EV compares the best price with the other books’ no-vig consensus. Scans use credits for the selected sport.</p>
         </div>
         <div class="row ol-acts"><button type="button" id="olScanBtn" class="btn-go">Scan</button><button type="button" id="olRefreshBtn" title="Ignore cache and re-download (uses credits)" aria-label="Force refresh">↻<span class="ol-fr"> Force refresh</span></button></div>
       </div>
@@ -2246,11 +2283,10 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
           <div class="hidden"><select id="olMarket" aria-hidden="true" tabindex="-1"></select></div>
           <div><label class="muted" for="olSort">Sort by</label><select id="olSort" style="width:100%">
             <option value="ev">EV % (best first)</option><option value="model">Model % (highest first)</option><option value="fair">Books' fair % (highest first)</option><option value="units">Units (most first)</option><option value="hit">Hit rate % (highest first)</option></select></div>
-          <div><label class="muted" for="olView">View</label><select id="olView" style="width:100%" title="Top 10 per stat: the 10 best outliers in each category (points, rebounds, passing yards…), ranked by the Sort by choice">
-            <option value="all">All outliers</option><option value="top10">Top 10 per stat</option></select></div>
+          
           <div><label class="muted" for="olSide">Show</label><select id="olSide" style="width:100%">
             <option value="all">Overs &amp; unders</option><option value="O">Overs only (incl. yes bets)</option><option value="U">Unders only</option></select></div>
-          <div><label class="muted" for="olSearch">Search</label><input id="olSearch" type="text" placeholder="Player or team" style="width:100%"></div>
+          
         </div>
       </div>
       </details>
@@ -2259,6 +2295,11 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
       <div class="ol-bookbar"><span class="xs muted ol-bat">Stat</span><div class="ol-books" id="olStatChips"></div></div>
       <div class="xs" id="olStatus"></div>
       <div id="olServer" class="dev-only"></div>
+      <section id="mcSummary" aria-label="Filtered board statistics"></section>
+      <div class="mc-tools"><input id="olSearch" aria-label="Search player or team" type="search" placeholder="Search player or team">
+        <div id="mcQuick" aria-label="Quick filters"><button type="button" data-quick="all">All matches</button><button type="button" data-quick="ev">+EV</button><button type="button" data-quick="model">Model ≥65%</button><button type="button" data-quick="fresh">Fresh prices</button></div>
+        <select id="olView" aria-label="View"><option value="cards">Cards</option><option value="all">Compact table</option><option value="top10">Top 10 per stat</option></select>
+      </div>
       <div id="olBody"></div>
     </div>
     <!-- moneyline / spread / total outliers: removed from Prop Outliers (kept hidden so nothing else breaks; never loads) -->
@@ -2888,7 +2929,7 @@ const playerKey = (sport, teamId, playerId) => `${sport}:${teamId}:${playerId}`;
 // A cleared slate (new box scores, starters, injuries, lineup edits…) is rebuilt on its own when a page that lists the slate is
 // open (owner, Dec 13 2026: the live check showed Prop Finder sitting on the saved numbers for 30 s+ after a clear that nothing
 // followed up). The rebuild is the debounced one, so a burst of clears still means one rebuild.
-class SimCache extends Map { clear() { super.clear(); try { if (['props', 'first', 'outliers'].includes(APP.view)) refreshAllSims(); } catch {} } }
+class SimCache extends Map { clear() { ++mcRevision; super.clear(); try { if (['props', 'first', 'outliers'].includes(APP.view)) refreshAllSims(); } catch {} } }
 const APP = { sport: 'NFL', view: 'sim', tab: 'summary', eventId: null, simCache: new SimCache(), loading: false };
 
 /* =====================================================================
@@ -4172,12 +4213,9 @@ function projection(ev, P) {
   return { totCal, wxF, muMargin, muTotal, muHome: (muTotal + muMargin) / 2, muAway: (muTotal - muMargin) / 2, edgesAway: ea, edgesHome: eh, paceMult, basis, injA, injH, xg: ev.sport === 'NHL' && basis === 'shots × save %' ? nhlShotModel(ev, P) : null };
 }
 
-function simulate(ev, P) {
-  const t0 = performance.now();
-  const cfg = SPORTS[ev.sport];
-  const pr = projection(ev, P);
+function mcScoreKernel(seed, cfg, pr, P) {
   const n = P.simCount;
-  const rng = mulberry32(hashStr(ev.eventId));            // same seed per game = stable, comparable runs
+  const rng = mulberry32(seed);            // same seed per game = stable, comparable runs
   const L = P.lines, hasSpread = L.spread !== null, hasTotal = L.total !== null;
   const pHomeOT = clamp(0.5 + pr.muMargin * cfg.otK, 0.25, 0.75);
   const lamA = Math.max(0.3, pr.muAway), lamH = Math.max(0.3, pr.muHome);
@@ -4205,14 +4243,75 @@ function simulate(ev, P) {
     totals[i] = a + h; simA[i] = a; simH[i] = h;
   }
   totals.sort();
-  const res = {
-    ev, P, pr, n,
+  return {
+    n,
     avgAway: sA / n, avgHome: sH / n, totCal: pr.totCal || 0, medTotal: totals[Math.floor(n / 2)],
     pHome: homeW / n, pAway: cfg.draws ? awayW / n : 1 - homeW / n, pDraw: cfg.draws ? 1 - (homeW + awayW) / n : 0,
     pHomeCover: hCov / n, pAwayCover: aCov / n, pSpreadPush: hasSpread ? 1 - (hCov + aCov) / n : 0,
     pOver: over / n, pUnder: under / n, pTotalPush: hasTotal ? 1 - (over + under) / n : 0,
-    se: p => Math.sqrt(p * (1 - p) / n), simA, simH
+    simA, simH
   };
+}
+// The exact same deterministic score kernel supports workers and synchronous callers.
+// Only primitives cross the worker boundary. Rosters, accounts and keys stay in the page.
+let mcRevision = 0, mcPool = null, mcDisabled = false, mcSequence = 0;
+const mcPending = new Map();
+function mcWorkerSource() {
+  return [mulberry32.toString(), poissonSample.toString(), 'const clamp = '+clamp.toString()+';', mcScoreKernel.toString(),
+    'self.onmessage = ({data}) => { const result = mcScoreKernel(...data.args); self.postMessage({id:data.id,result},[result.simA.buffer,result.simH.buffer]); };'].join('\n');
+}
+function mcStopWorker() {
+  mcDisabled = true;
+  mcPool?.terminate(); mcPool = null;
+  for (const done of [...mcPending.values()]) done(null);
+}
+async function mcAsyncScores(seed, cfg, pr, P) {
+  const {kind,corr,marginSD,totalSD,otK,otWin,otLose,draws} = cfg;
+  const {muMargin,muTotal,muAway,muHome,totCal} = pr;
+  const args = [seed,{kind,corr,marginSD,totalSD,otK,otWin,otLose,draws},
+    {muMargin,muTotal,muAway,muHome,totCal},{simCount:P.simCount,lines:{spread:P.lines.spread,total:P.lines.total}}];
+  if (!mcDisabled && typeof Worker !== 'undefined') {
+    try {
+      if (!mcPool) {
+        const url = URL.createObjectURL(new Blob([mcWorkerSource()], {type:'text/javascript'}));
+        try { mcPool = new Worker(url); } finally { URL.revokeObjectURL(url); }
+        mcPool.onmessage = e => mcPending.get(e.data.id)?.(e.data.result);
+        mcPool.onerror = mcPool.onmessageerror = mcStopWorker;
+      }
+      const result = await new Promise(resolve => {
+        const id = ++mcSequence, timer = setTimeout(mcStopWorker, 5000);
+        mcPending.set(id, value => { clearTimeout(timer); mcPending.delete(id); resolve(value); });
+        mcPool.postMessage({id,args});
+      });
+      if (result) return result;
+    } catch { mcStopWorker(); }
+  }
+  await new Promise(resolve => setTimeout(resolve, 0));
+  return mcScoreKernel(...args);
+}
+async function mcRebuild() {
+  clearTimeout(RB.t); RB.t = null; RB.first = 0;
+  const revision = ++mcRevision, sport = APP.sport;
+  const current = () => revision === mcRevision && sport === APP.sport;
+  for (const ev of eventsForSport()) {
+    if (!current()) return false;
+    const key = sport + ':' + ev.eventId, previous = APP.simCache.get(key);
+    if (!simUpFront(ev) || (ev.eventId === APP.eventId && previous)) continue;
+    const t = performance.now(), P = paramsFor(ev, 10000), pr = projection(ev, P);
+    const scores = await mcAsyncScores(hashStr(ev.eventId), SPORTS[sport], pr, P);
+    if (!current()) return false;
+    if (APP.simCache.get(key) !== previous || REG.events.get(key) !== ev) continue;
+    APP.simCache.set(key, mcFinish(ev, P, pr, scores, t));
+  }
+  return current();
+}
+
+function simulate(ev, P) {
+  const t0 = performance.now(), pr = projection(ev, P);
+  return mcFinish(ev, P, pr, mcScoreKernel(hashStr(ev.eventId), SPORTS[ev.sport], pr, P), t0);
+}
+function mcFinish(ev, P, pr, scores, t0) {
+  const res = { ev, P, pr, ...scores, se: p => Math.sqrt(p * (1 - p) / scores.n) };
   res.gate = runGate(ev);
   res.players = res.gate.players ? playerMarkets(ev, res) : [];
   try { honestSim(res); } catch (e) { console.warn('honest %', e); }   // ⚖️ honest model % (raw kept in res.raw / r.probRaw)
@@ -9901,16 +10000,18 @@ const REBUILD_QUIET_MS = 1500, REBUILD_MAX_MS = 6000, RB = { t: null, first: 0 }
 function refreshAllSims() {
   const now = Date.now(); if (!RB.first) RB.first = now;
   clearTimeout(RB.t);
-  RB.t = setTimeout(() => {
+  RB.t = setTimeout(async () => {
     RB.t = null; RB.first = 0;
-    try { refreshAllSimsNow(); } catch (e) { logReq('rebuild', 'error', e.message); }
+    try { if (!await mcRebuild()) return; } catch (e) { logReq('rebuild', 'error', e.message); }
     try {
       if (APP.view === 'props') renderPropFinder(false);
       else if (APP.view === 'first') renderFirst();
+      else if (APP.view === 'outliers' && !OL.busy && OL.data.size) { computeOutliers(); renderOutliers(); }
     } catch {}
   }, Math.max(0, Math.min(REBUILD_QUIET_MS, RB.first + REBUILD_MAX_MS - now)));
 }
 function refreshAllSimsNow() {
+  ++mcRevision;
   clearTimeout(RB.t); RB.t = null; RB.first = 0;
   SLOT_MEMO = new Map();
   try {
@@ -10508,7 +10609,7 @@ function fairAt(g, line, side, exclude = null) {
 }
 
 function computeOutliers() {
-  if (OL_SPORTS[APP.sport] && SPORTS[APP.sport].props) { try { refreshAllSimsNow(); } catch {} }
+  // Filter changes reuse the last completed model pass.
   const rows = [];
   const modelIndex = new Map();
   const loose = new Map(), addLoose = (k, r) => loose.set(k, loose.has(k) && loose.get(k)?.playerId !== r.playerId ? null : r);
@@ -10583,6 +10684,7 @@ async function scanOutliers(force = false) {
   if (!hasOdds()) { $('olStatus').innerHTML = '<span class="amber">Add your Odds API key first.</span>'; return; }
   OL.busy = true; OL.errors = []; $('olScanBtn').disabled = true;
   const tab0 = STORE.ol.tab;
+  if (!OL.rows.some(r => r.sport === tab0)) $('olBody').innerHTML = '<div class="mc-grid" aria-hidden="true">' + '<div class="mc-skel"></div>'.repeat(4) + '</div>';
   if (SPORTS[tab0]?.props) {
     try {
       if (APP.sport !== tab0) {   // the model % needs that sport's games, rosters and logs: switch the top sport to it
@@ -10631,6 +10733,10 @@ async function scanOutliers(force = false) {
     for (const [k, v] of [...OL.data.entries()]) if (v.sport === tab && !live.has(k)) OL.data.delete(k);   // other tabs keep their results
     OL.scanAt[tab] = Date.now(); OL.nEvents[tab] = OL.events.length; OL.callStat = { live: OLQ.live - l0, shared: OLQ.hits - h0 };
     olCacheSave(cache);
+    if (APP.sport === tab && SPORTS[tab]?.props) {
+      $('olStatus').textContent = 'Updating model projections…';
+      await mcRebuild();
+    }
   } catch (e) { OL.errors.push(e.message); }
   finally { OL.busy = false; $('olScanBtn').disabled = false; }
   computeOutliers();
@@ -10662,12 +10768,12 @@ function renderOutliersControls() {
   $('olScanBtn').textContent = `Scan ${spLabel(o.tab)}`;
   $('olAlt').checked = o.alt; $('olBooks').value = o.books; $('olGameLines').checked = o.gameLines !== false;
   for (const [id, k] of [['olMin', 'min'], ['olMax', 'max'], ['olMinEV', 'minEV'], ['olMinBooks', 'minBooks'], ['olTtl', 'ttl'], ['olMaxAge', 'maxAge']]) $(id).value = o[k];
-  $('olSort').value = o.sort || 'ev'; $('olSide').value = o.side || 'all'; $('olView').value = o.view || 'all';
+  $('olSort').value = o.sort || 'ev'; $('olSide').value = o.side || 'all'; $('olView').value = o.view || 'cards';
   $('olMinHit').value = o.minHit || 0; $('olMinHitVal').textContent = o.minHit ? `${o.minHit}%+` : 'off';
   $('olHitWin').value = o.hitWin || 'L10'; $('olMinGames').value = o.minGames || 0; $('olMinUnits').value = String(o.minUnits || 0); $('olMinHitWin').textContent = olWinLab(o.hitWin || 'L10');
   $('olSort').querySelector('option[value="hit"]').textContent = `Hit rate ${olWinLab(o.hitWin || 'L10')} (highest first)`;
   $('olSearch').value = o.q;
-  { const D = OL_DEFAULTS, nAct = [o.min !== D.min || o.max !== D.max, o.minEV !== D.minEV, o.minBooks !== D.minBooks, o.minHit, o.minGames, o.minUnits, o.side && o.side !== 'all', o.view && o.view !== 'all', o.q, o.myBooks?.length, !!o.alt !== D.alt, o.books !== D.books].filter(Boolean).length;
+  { const D = OL_DEFAULTS, nAct = [o.min !== D.min || o.max !== D.max, o.minEV !== D.minEV, o.minBooks !== D.minBooks, o.minHit, o.minGames, o.minUnits, o.side && o.side !== 'all', o.view && o.view !== 'cards', false, o.myBooks?.length, !!o.alt !== D.alt, o.books !== D.books].filter(Boolean).length;
     const sn = $('olSumN'); if (sn) sn.textContent = nAct ? `· ${nAct} on` : ''; }
   const per = Math.round(olMarketsFor(o.tab).length * regionCount());
   const games = OL.nEvents[o.tab] || 0;
@@ -10721,55 +10827,139 @@ function olMini(r) {
   const bars = g10.map(g => `<div class="why-bar ${g.v === cut ? 'p' : win(g.v) ? 'w' : 'l'}" title="${esc(g.date ? new Date(g.date).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '')} ${g.home ? 'vs' : '@'} ${esc(g.opp || '')}: ${g.v}"><span>${fmtN(g.v)}</span><i style="height:${Math.max(4, g.v / mx * 100).toFixed(0)}%"></i></div>`).join('');
   return `<div class="ol-mini"><div class="why-cut" style="bottom:${(cut / mx * 100).toFixed(0)}%"></div>${bars}</div>${h ? `<em class="mono ${h.rate >= 0.7 ? 'green' : h.rate >= 0.5 ? 'amber' : 'rose'}">${h.hits}/${h.n}</em>` : ''}`;
 }
-function renderOutliers() {
+// Prop Outliers • presentation only. EV is the book consensus calculation.
+const mcBoard = { limit:12, quick:'all', filterKey:'', search:new WeakMap(), timer:null };
+const mcPercent = x => Number.isFinite(x) ? (x > 0 ? '+' : '') + (x*100).toFixed(1)+'%' : '—';
+function mcMatches(r,q) {
+  if (!q) return true;
+  let value = mcBoard.search.get(r);
+  if (!value) {
+    value = [r.player,r.label,r.away,r.home].filter(Boolean).map(normName);
+    mcBoard.search.set(r,value);
+  }
+  return value.some(v=>v.includes(q));
+}
+function mcQuick(r) {
+  switch(mcBoard.quick) {
+    case 'ev': return r.ev > 0;
+    case 'model': return r.modelP != null && r.modelP >= .65;
+    case 'fresh': return !r.stale && Number.isFinite(r.ageMin);
+    default: return true;
+  }
+}
+function mcSummary(rows, cards) {
+  const n = rows.length, values = rows.map(r=>r.ev);
+  const stats = [['Matching props',n],['Top EV',mcPercent(n ? values.reduce((a,b)=>Math.max(a,b)) : null)],
+    ['Average EV',mcPercent(n ? values.reduce((a,b)=>a+b,0)/n : null)],['Players',new Set(rows.map(r=>r.pid || r.player)).size]];
+  const target = $('mcSummary');
+  const html = cards ? stats.map(([label,val])=>`<div><small>${label}</small><b>${val}</b></div>`).join('') : '';
+  if(target.innerHTML!==html) target.innerHTML=html;
+  for(const el of $('mcQuick').querySelectorAll('button')) el.setAttribute('aria-pressed',String(el.dataset.quick===mcBoard.quick));
+}
+function mcModels() {
+  const index=new Map();
+  for(const sim of APP.simCache.values()) {
+    if (!sim.players || sim.ev.sport!==STORE.ol.tab) continue;
+    const add=x=>{const k=x.playerId+'|'+x.market;if(!index.has(k))index.set(k,x)};
+    sim.players.forEach(add); sim.players.derived?.forEach(add);
+  }
+  return index;
+}
+// Bin the underlying model distribution at integer boundaries. The calibrated
+// probability displayed separately can differ from the raw curve.
+function mcCurve(r,m) {
+  if (!m || m.binary || !Number.isFinite(m.mean) || !Number.isFinite(r.line) || m.mean<0) return '';
+  const sd=m.dist==='poisson'?Math.sqrt(m.mean):sdEff(m);
+  if(!(sd>0)) return '';
+  const lo=Math.max(0,Math.floor(Math.min(m.mean-2.8*sd,r.line-2)));
+  const hi=Math.ceil(Math.max(m.mean+2.8*sd,r.line+2));
+  const n=Math.min(38,hi-lo+1), bars=[];
+  let prev=lo ? probAtLineRaw(m,lo-.5).under : 0;
+  for(let i=0;i<n;i++){
+    const end=lo+Math.floor((i+1)*(hi-lo+1)/n)-1, next=probAtLineRaw(m,end+.5).under;
+    bars.push(Math.max(0,next-prev)); prev=next;
+  }
+  const peak=Math.max(...bars);
+  if(!(peak>0))return '';
+  const x=(r.line-lo+.5)/(hi-lo+1)*304;
+  const rects=bars.map((p,i)=>{
+    const w=304/n,h=Math.max(1,Math.round(p/peak*46));
+    return `<rect x="${i*w+1}" y="${48-h}" rx="1.5" width="${w-2}" height="${h}" fill="${(i+.5)*w<x === (r.side==='U')?'#e6bb67':'#39414b'}"/>`;
+  }).join('');
+  return `<div class="mc-curve"><div><span>Model distribution</span><span>Line ${r.line}</span></div><svg viewBox="0 0 304 50" preserveAspectRatio="none" role="img" aria-label="Raw model distribution, ${lo} to ${hi}. Vertical marker at ${r.line}.">${rects}<path stroke="#fff" stroke-dasharray="3 2" stroke-width="1.5" d="M${x} 0v50"/></svg><div><span>${lo}</span><span>${hi}</span></div></div>`;
+}
+function mcCard(r,model,details) {
+  const id=esc(r.id), open=!!OL.more?.has(r.id), binary=r.side==='Yes';
+  const shot=r.pid && ['NFL','NBA'].includes(r.sport) ? `<img loading="lazy" alt="" src="${esc(heroShot(r.sport,r.pid))}" onerror="this.remove()">`:'';
+  const initials=r.player.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('');
+  const line=binary?'Yes':(r.side==='O'?'Over ':'Under ')+r.line;
+  const h=olHit(r,'L10'), u=olUnits(r);
+  const mean=!binary && Number.isFinite(model?.mean)?model.mean.toFixed(1):'—';
+  const priceAge=Number.isFinite(r.ageMin)?Math.max(0,Math.round(r.ageMin))+'m old at scan':'Age unknown';
+  const when=new Date(r.start).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'});
+  const warning=r.stale?'Possibly stale price':r.ev>.5?'Unusual edge · check price':'';
+  return `<article class="mc-card">
+    <div class="mc-head"><span class="mc-face">${esc(initials)}${shot}</span><div><strong>${esc(r.player)}</strong><small>${esc(r.label)} · ${esc(when)}</small></div>
+    <div class="mc-ev"><small>EV</small><b class="${warning?'amber':r.ev<0?'rose':'green'}">${mcPercent(r.ev)}</b></div></div>
+    <div class="mc-line"><div><b>${line}</b><small>${esc(r.mLabel)}${r.alt?' · Alt':''}</small></div><div><b>${fmtOdds(r.price)}</b><small>${esc(r.book)}</small></div></div>
+    ${warning?`<div class="amber xs">⚠ ${warning}</div>`:''}
+    <div class="mc-stats"><div><small>Model</small><b>${r.modelP==null?'—':pct(r.modelP)}</b></div><div><small>Implied</small><b>${pct(1/(1+payout(r.price)))}</b></div><div><small>Projection</small><b>${mean}</b></div><div><small>Last 10</small><b>${h?h.hits+'/'+h.n:'—'}</b></div></div>
+    ${mcCurve(r,model)}
+    <div class="mc-foot"><span>Fair ${fmtOdds(r.fairOdds)} · ${r.nBooks} books</span><span>${priceAge}</span></div>
+    <div class="mc-actions"><button type="button" data-olmore="${id}" aria-expanded="${open}">${open?'Hide details −':'Details +'}</button>
+    ${r.mm && (!binary||r.mm==='nba_dd')?`<button type="button" data-olchart="${id}" aria-expanded="${OL.chart===r.id}">Game log</button>`:''}
+    ${r.mm?`<button type="button" data-oladd="${id}" aria-label="Add ${esc(r.player)} to parlay">+ Parlay</button>`:''}
+    ${u!=null?unitBadge(u):''}</div>
+  </article>${open?`<div class="mc-detail">${details}</div>`:''}`;
+}
+
+function renderOutliers(fast = false) {
+  clearTimeout(mcBoard.timer);
   OL_HITC.clear();
-  renderOutliersControls();
-  renderGLO();
+  if (fast !== true) { renderOutliersControls(); renderGLO(); }
   const o = STORE.ol, q = normName(o.q);
   const mk = $('olMarket'), prevM = mk.value;
   const markets = [...new Map(OL.rows.filter(r => r.sport === o.tab).map(r => [r.market, r.mLabel])).entries()];
   mk.innerHTML = `<option value="">All markets</option>${markets.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}`;
   mk.value = markets.some(([k]) => k === prevM) ? prevM : '';
-  { // stat chips (same look as the book chips): All + one per market, with how many outliers each has under the other filters
-    const okNoMkt = r => r.sport === o.tab && r.price >= o.min && r.price <= o.max && r.ev * 100 >= o.minEV && r.nBooks >= o.minBooks && olHitOK(r) && olUnitsOK(r) && olSideOK(r) && (!q || normName(r.player).includes(q) || normName(r.label).includes(q));
-    const cnt = new Map(); let tot = 0; for (const r of olThin(OL.rows)) if (okNoMkt(r)) { cnt.set(r.market, (cnt.get(r.market) || 0) + 1); tot++; }
+  const cards = !o.view || o.view === 'cards';
+  const filterKey = JSON.stringify([o.tab,q,mk.value,o.min,o.max,o.minBooks,o.minEV,o.sort,o.side,o.minHit,o.minGames,o.hitWin,o.minUnits,o.myBooks,o.view,mcBoard.quick]);
+  if (filterKey !== mcBoard.filterKey) { mcBoard.limit = 12; mcBoard.filterKey = filterKey; }
+  const base = [];
+  {
+    const okNoMkt = r => r.sport === o.tab && r.price >= o.min && r.price <= o.max && r.ev * 100 >= o.minEV && r.nBooks >= o.minBooks && olSideOK(r) && mcQuick(r) && mcMatches(r,q) && olHitOK(r) && olUnitsOK(r);
+    const cnt = new Map(); let tot = 0; for (const r of olThin(OL.rows)) if (okNoMkt(r)) { if (!mk.value || r.market === mk.value) base.push(r); cnt.set(r.market, (cnt.get(r.market) || 0) + 1); tot++; }
     const box = $('olStatChips'); if (box) box.innerHTML = markets.length
       ? `<button type="button" class="pf-chip ${!mk.value ? 'on' : ''}" data-olstat="">All <span class="ol-cn">${tot}</span></button>${markets.filter(([k]) => cnt.get(k) || mk.value === k).map(([k, l]) => `<button type="button" class="pf-chip ${mk.value === k ? 'on' : ''}" data-olstat="${esc(k)}">${esc(l)} <span class="ol-cn">${cnt.get(k) || 0}</span></button>`).join('')}`
       : '<span class="xs muted">Scan to see the stats</span>';
   }
-  const base = olThin(OL.rows).filter(r => r.sport === o.tab && r.price >= o.min && r.price <= o.max && r.ev * 100 >= o.minEV && r.nBooks >= o.minBooks && olHitOK(r) && olUnitsOK(r) && olSideOK(r) &&
-      (!mk.value || r.market === mk.value) && (!q || normName(r.player).includes(q) || normName(r.label).includes(q)));
+  mcSummary(base,cards);
   const hiddenStale = 0;
-  const all = base.sort(olSortFn(o.sort || 'ev')), rows = all.slice(0, 250);
+  const all = base.sort(olSortFn(o.sort || 'ev')), rows = all.slice(0, cards ? mcBoard.limit : 250);
   // 🏆 Top 10 per stat (NBA & NFL): the best 10 in every category, same filters and sort as the cards
   const top10 = o.view === 'top10' && (o.tab === 'NBA' || o.tab === 'NFL');
   const errs = OL.errors.length ? `<div class="banner bad">${OL.errors.map(esc).join('<br>')}</div>` : '';
   const nG = [...OL.data.values()].filter(v => v.sport === o.tab).length;
   const cs = OL.callStat && OL.scanAt[o.tab] ? ` · last scan: ${OL.callStat.live} paid request${OL.callStat.live === 1 ? '' : 's'}${OL.callStat.shared ? `, ${OL.callStat.shared} from cache (free)` : ''}` : '';
   $('olStatus').innerHTML = nG
-    ? `${spLabel(o.tab)}: ${nG} games · ${OL.rows.filter(r => r.sport === o.tab).length} prices checked · <b class="green">${rows.length} outliers</b>${o.myBooks?.length ? ` at ${o.myBooks.map(k => esc(OL_BOOK_NAMES[k] || k)).join(', ')}` : ''}${hiddenStale ? ` · ${hiddenStale} stale hidden` : ''}<span class="muted">${cs}</span>${o.minHit && o.tab !== APP.sport && !OL.rows.some(r => r.sport === o.tab && olHit(r)) ? `<div class="amber">Hit rates need ${o.tab} game logs: pick ${o.tab} at the top of the page once, then come back.</div>` : ''}`
+    ? `${spLabel(o.tab)}: ${nG} games · ${OL.rows.filter(r => r.sport === o.tab).length} prices checked · <b class="green">${all.length} outliers</b>${o.myBooks?.length ? ` at ${o.myBooks.map(k => esc(OL_BOOK_NAMES[k] || k)).join(', ')}` : ''}${hiddenStale ? ` · ${hiddenStale} stale hidden` : ''}<span class="muted">${cs}</span>${o.minHit && o.tab !== APP.sport && !OL.rows.some(r => r.sport === o.tab && olHit(r)) ? `<div class="amber">Hit rates need ${o.tab} game logs: pick ${o.tab} at the top of the page once, then come back.</div>` : ''}`
     : (hasOdds() ? `Press Scan ${spLabel(o.tab)} to load ${spLabel(o.tab)} props.${o.tab === 'CBB' ? ' NCAAB props are priced against the other books only (no college player model).' : ''} Other tabs aren't touched.` : '<span class="amber">Add your Odds API key to start.</span>');
+  if (!rows.length && OL.busy && !nG) return;
   if (!rows.length) { $('olBody').innerHTML = errs + (nG ? `<div class="inset xs muted">No outliers match${o.myBooks?.length ? ` at ${o.myBooks.map(k => esc(OL_BOOK_NAMES[k] || k)).join(', ')}` : ''}. Try a lower minimum EV, a wider odds range${o.myBooks?.length ? ' or more books' : ''}.</div>` : ''); return; }
-  const chartRow = OL.chart ? OL.rows.find(r => r.id === OL.chart) : null, chartX = chartRow ? paFromOutlier(chartRow) : null;
+  const chartRow = OL.chart ? rows.find(r => r.id === OL.chart) : null, chartX = chartRow ? paFromOutlier(chartRow) : null;
   PA.cw = $('olBody').clientWidth || 600;
   const chartBox = chartRow ? `<div class="inset pa-detail-box ol-inline">${chartX && chartX.r ? paDetail(chartX) : chartX?.loading ? `<div class="xs muted">Loading ${esc(chartRow.player)}'s game log from ESPN…</div>` : `<div class="xs muted">Couldn't find ${esc(chartRow.player)} on a loaded ${esc(chartRow.sport)} roster yet (scan with ${esc(chartRow.sport)} picked at the top).</div>`}<div style="text-align:right;margin-top:.3rem"><button type="button" class="xs" data-olchartclose>Close ✕</button></div></div>` : '';
   const anBox = AN.open && rows.some(r => r.id === AN.open) ? `<div class="inset an-box ol-inline"></div>` : '';
   // compact table (owner, Nov 2026): one line per prop with a last-10 mini chart; tap ▾ for books, projection and notes
   const hdr = `<div class="ol-tr ol-th"><span>Player · bet</span><span title="offered price · its implied %">Odds</span><span title="expected value against the books' no-vig consensus">EV</span><span title="the model's own %, the odds it's worth and the EV at this price if the model is right">Model · fair · EV</span><span>Units</span><span></span></div>`;
+  const index = cards ? mcModels() : null;
   const olRow = r => {
-    const pj = olProj(r), bin = r.side === 'Yes', sus = r.ev > 0.5, open = OL.more?.has(r.id), u = olUnits(r);
+    const pj = cards ? null : olProj(r), bin = r.side === 'Yes', sus = r.ev > 0.5, open = OL.more?.has(r.id), u = olUnits(r);
     const when = new Date(r.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
     const age = r.ageMin === null ? '' : ` · updated ${r.ageMin < 1 ? '<1' : Math.round(r.ageMin)}m ago`;
     const warn = r.stale || sus ? ` <span class="amber" title="${r.stale ? 'Possibly stale price' : 'Unusually large edge: often a stale or wrong line'}">⚠</span>` : '';
     const projV = !bin && pj?.mean != null ? `<div class="xs mono ${(r.side === 'U' ? pj.mean < r.line : pj.mean > r.line) ? 'green' : 'rose'}">proj ${fmtN(Math.round(pj.mean * 10) / 10)}</div>` : '';
-    return `<div class="ol-tr ${open ? 'open' : ''}">
-      <span class="ol-c-p"><b>${esc(r.player)}</b>${warn}<em>${r.side === 'Yes' ? 'Yes · ' : `${r.side === 'U' ? 'Under' : 'Over'} ${r.line} · `}${esc(r.mLabel)}${r.alt ? ' · alt' : ''}<i class="ol-when"> · ${spIcon(r.sport)} ${when}</i></em></span>
-      <span class="ol-c-o"><b class="mono green">${fmtOdds(r.price)}</b><em>${esc(r.book)} · ${pct(1 / (1 + payout(r.price)), 0)}</em></span>
-      <span class="ol-c-e"><b class="mono ${sus ? 'amber' : r.ev < 0 ? 'rose' : 'green'}">${r.ev >= 0 ? '+' : ''}${(r.ev * 100).toFixed(1)}%</b><em><span class="ol-fair">fair ${fmtOdds(r.fairOdds)}</span><span class="ol-u-ph">${u == null ? '' : unitBadge(u) || ''}</span></em></span>
-      <span class="ol-c-m">${r.modelP !== null ? `<b class="mono sky">${pct(r.modelP)} <span class="muted" style="font-weight:500;font-size:.72rem" title="the odds the model's chance is worth">${fmtOdds(toAmerican(r.modelP))}</span></b><em class="mono" title="EV at this price if the model's % is right">model EV <span class="${r.modelP * (1 + payout(r.price)) - 1 > 0 ? 'green' : 'rose'}">${r.modelP * (1 + payout(r.price)) - 1 > 0 ? '+' : ''}${((r.modelP * (1 + payout(r.price)) - 1) * 100).toFixed(0)}%</span></em>` : '<span class="muted">—</span>'}${projV}</span>
-      <span class="ol-c-u">${u == null ? `<span class="xs muted">$${r.stake}</span>` : unitBadge(u) || '<span class="muted xs">0u</span>'}</span>
-      <span class="ol-c-a">${r.mm ? `<button type="button" class="xs" data-oladd="${esc(r.id)}" title="Add this leg to the parlay in the 💵 Bankroll Coach (More menu)">＋</button>` : ''}${r.mm && (r.side !== 'Yes' || r.mm === 'nba_dd') ? `<button type="button" class="xs ${OL.chart === r.id ? 'on' : ''}" data-olchart="${esc(r.id)}" title="Full game-log chart">📈</button>` : ''}<button type="button" class="xs" data-olmore="${esc(r.id)}" title="Books, projection and notes">${open ? '▴' : '▾'}</button></span>
-      ${open ? `<div class="ol-more xs">
+    const details = open ? `<div class="ol-more xs">
         ${olProjHtml(r) || ''}
         ${(() => { try { for (const sim of APP.simCache.values()) { if (sim.ev.sport !== r.sport || !sim.players) continue;
           const m = sim.players.find(y => y.market === r.mm && normName(y.name) === normName(r.player)); if (m && !m.binary) return altLinesHtml(m, sim, { max: 24 }); } } catch {} return ''; })()}
@@ -10779,7 +10969,16 @@ function renderOutliers() {
         <div class="muted">Fair price from: ${esc(r.method)}</div>
         ${r.stale ? `<div class="amber" style="margin-top:.3rem">⚠ Possibly stale: ${r.lagMin !== null && r.lagMin > 10 ? `this book updated ${Math.round(r.lagMin)} min before the others` : `price is ${Math.round(r.ageMin)} min old`}.</div>` : ''}
         ${sus ? '<div class="amber" style="margin-top:.3rem">Unusually large edge: often a stale or wrong line that books limit or void.</div>' : ''}
-      </div>` : ''}
+      </div>` : '';
+    if (cards) return mcCard(r,index.get(r.pid+'|'+r.mm),details) + (r.id===AN.open?anBox:'') + (r.id===OL.chart?chartBox:'');
+    return `<div class="ol-tr ${open ? 'open' : ''}">
+      <span class="ol-c-p"><b>${esc(r.player)}</b>${warn}<em>${r.side === 'Yes' ? 'Yes · ' : `${r.side === 'U' ? 'Under' : 'Over'} ${r.line} · `}${esc(r.mLabel)}${r.alt ? ' · alt' : ''}<i class="ol-when"> · ${spIcon(r.sport)} ${when}</i></em></span>
+      <span class="ol-c-o"><b class="mono green">${fmtOdds(r.price)}</b><em>${esc(r.book)} · ${pct(1 / (1 + payout(r.price)), 0)}</em></span>
+      <span class="ol-c-e"><b class="mono ${sus ? 'amber' : r.ev < 0 ? 'rose' : 'green'}">${r.ev >= 0 ? '+' : ''}${(r.ev * 100).toFixed(1)}%</b><em><span class="ol-fair">fair ${fmtOdds(r.fairOdds)}</span><span class="ol-u-ph">${u == null ? '' : unitBadge(u) || ''}</span></em></span>
+      <span class="ol-c-m">${r.modelP !== null ? `<b class="mono sky">${pct(r.modelP)} <span class="muted" style="font-weight:500;font-size:.72rem" title="the odds the model's chance is worth">${fmtOdds(toAmerican(r.modelP))}</span></b><em class="mono" title="EV at this price if the model's % is right">model EV <span class="${r.modelP * (1 + payout(r.price)) - 1 > 0 ? 'green' : 'rose'}">${r.modelP * (1 + payout(r.price)) - 1 > 0 ? '+' : ''}${((r.modelP * (1 + payout(r.price)) - 1) * 100).toFixed(0)}%</span></em>` : '<span class="muted">—</span>'}${projV}</span>
+      <span class="ol-c-u">${u == null ? `<span class="xs muted">$${r.stake}</span>` : unitBadge(u) || '<span class="muted xs">0u</span>'}</span>
+      <span class="ol-c-a">${r.mm ? `<button type="button" class="xs" data-oladd="${esc(r.id)}" title="Add this leg to the parlay in the 💵 Bankroll Coach (More menu)">＋</button>` : ''}${r.mm && (r.side !== 'Yes' || r.mm === 'nba_dd') ? `<button type="button" class="xs ${OL.chart === r.id ? 'on' : ''}" data-olchart="${esc(r.id)}" title="Full game-log chart">📈</button>` : ''}<button type="button" class="xs" data-olmore="${esc(r.id)}" title="Books, projection and notes">${open ? '▴' : '▾'}</button></span>
+      ${details}
     </div>${r.id === AN.open ? anBox : ''}${r.id === OL.chart ? chartBox : ''}`;
   };
   if (top10) {
@@ -10802,7 +11001,10 @@ function renderOutliers() {
         </tbody></table></div></div>`; }).join('')}</div>`;
     return;
   }
-  $('olBody').innerHTML = errs + `<div class="ol-tbl">${hdr}${rows.map(olRow).join('')}</div>`;
+  if (cards) {
+    const more = all.length>rows.length ? `<button class="mc-more" type="button" data-mcmore>Show more · ${rows.length} of ${all.length}</button>` : '';
+    $('olBody').innerHTML = errs + `<div class="mc-grid">${rows.map(olRow).join('')}</div>` + more;
+  } else $('olBody').innerHTML = errs + `<div class="ol-tbl">${hdr}${rows.map(olRow).join('')}</div>`;
   if (anBox) anPaint();
 
 }
@@ -10978,7 +11180,14 @@ function bindOutliers() {
   $('olGameLines').addEventListener('change', e => { o().gameLines = e.target.checked; saveRender(); if (e.target.checked) syncSport(false, true); else { for (const ev of REG.events.values()) if (ev.espnOdds) { ev.odds = ev.espnOdds; delete ev.espnOdds; } APP.simCache.clear(); renderTicker(); renderSetup(); runSelected(); } });
   for (const [id, k] of [['olMin', 'min'], ['olMax', 'max'], ['olMinEV', 'minEV'], ['olMinBooks', 'minBooks'], ['olTtl', 'ttl'], ['olMaxAge', 'maxAge']])
     $(id).addEventListener('change', e => { const v = num(e.target.value); if (v !== null) o()[k] = v; if (k === 'minBooks' || k === 'maxAge') computeOutliers(); saveRender(); });
-  $('olSearch').addEventListener('input', e => { o().q = e.target.value; save(); renderOutliers(); });
+  $('olSearch').addEventListener('input', e => {
+    o().q = e.target.value; save(); clearTimeout(mcBoard.timer);
+    mcBoard.timer = setTimeout(() => renderOutliers(true), 80);
+  });
+  $('mcQuick').addEventListener('click', e => {
+    const b = e.target.closest('[data-quick]'); if (!b) return;
+    mcBoard.quick = b.dataset.quick; renderOutliers(true);
+  });
   $('olBookChips').addEventListener('click', e => { const b = e.target.closest('[data-olbook]'); if (!b) return; const k = b.dataset.olbook, cur = new Set(o().myBooks || []);
     if (!k) cur.clear(); else cur.has(k) ? cur.delete(k) : cur.add(k);
     o().myBooks = [...cur]; save(); computeOutliers(); renderOutliers(); });
@@ -10995,12 +11204,14 @@ function bindOutliers() {
   $('olRefreshBtn').addEventListener('click', () => scanOutliers(true));
   $('olBody').addEventListener('toggle', e => { if (e.target.matches?.('[data-olproj]')) { STORE.olProjOpen = e.target.open; save(); } }, true);
   $('olBody').addEventListener('click', e => {
+    if (e.target.closest('[data-mcmore]')) { mcBoard.limit += 12; renderOutliers(true); return; }
     const b = e.target.closest('[data-track]'); if (b) { trackOutlier(b.dataset.track); return; }
     if (e.target.closest('[data-olchartclose]')) { OL.chart = null; renderOutliers(); return; }
     if (e.target.closest('[data-olanclose]')) { AN.open = null; renderOutliers(); return; }
     const an = e.target.closest('[data-olan]'); if (an) { olRefreshEvent(an.dataset.olan); if (AN.open === an.dataset.olan) { AN.open = null; renderOutliers(); } else anOpen(an.dataset.olan); return; }
     const om = e.target.closest('[data-olmore]');
-    if (om) { OL.more ||= new Set(); const id = om.dataset.olmore; OL.more.has(id) ? OL.more.delete(id) : OL.more.add(id); return renderOutliers(); }
+    if (om) { OL.more ||= new Set(); const id = om.dataset.olmore; OL.more.has(id) ? OL.more.delete(id) : OL.more.add(id); renderOutliers(true);
+      Array.from($('olBody').querySelectorAll('[data-olmore]')).find(x=>x.dataset.olmore===id)?.focus({preventScroll:true}); return; }
     const oa = e.target.closest('[data-oladd]');
     if (oa) { const r = OL.rows.find(x => x.id === oa.dataset.oladd); if (!r) return;
       pbAddLeg({ sport: r.sport, mm: r.mm, name: r.player, label: r.mLabel, ou: r.side === 'Yes' ? 'y' : r.side === 'U' || /^under$/i.test(r.side) ? 'u' : 'o', line: r.side === 'Yes' ? null : r.line, price: r.price, book: r.book }, oa); return; }
