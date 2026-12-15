@@ -48,6 +48,8 @@
   .p-off { color:#fca5a5; border-color:rgba(248,113,113,.4); background:rgba(248,113,113,.08); }
   .p-ed { color:var(--gold2); border-color:rgba(201,168,97,.45); }
   .p-src { color:var(--muted); border-color:var(--line); }
+  .kv { grid-column:1 / -1; display:flex; gap:8px; align-items:center; flex-wrap:wrap; background:rgba(201,168,97,.08); border:1px solid rgba(201,168,97,.35); border-radius:8px; padding:6px 10px; }
+  .kv code { font-size:15px; letter-spacing:.04em; color:#f3e3b5; word-break:break-all; user-select:all; flex:1 1 auto; }
   .acts { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
   .lock { max-width:420px; margin:12vh auto 0; }
   .hide { display:none !important; }
@@ -125,7 +127,7 @@
   // owner, Dec 12 2026: an admin key signed in on this site opens the page with no password (its session token goes along);
   // the ACCESS_ADMIN_TOKEN password stays as the fallback for anyone else.
   let tok = ''; try { tok = localStorage.getItem('apexquant.access') || ''; } catch {}
-  const S = { pw: sessionStorage.getItem('mc.adm') || '', list: [], f: 'all', key: false };
+  const S = { pw: sessionStorage.getItem('mc.adm') || '', list: [], f: 'all', key: false, shown: {} };
 
   async function api(body) {
     const h = { 'content-type': 'application/json' }; if (S.pw) h['x-admin-token'] = S.pw; else if (tok) h['x-access'] = tok;
@@ -170,10 +172,11 @@
       <div class="sub">${esc(ago(m.lastLogin))}<br>${m.devices} of 3 devices · ${m.logins} sign-ins</div>
       <div class="acts">
         <select class="xs" data-ext title="Add time"><option value="">+ time</option><option value="7">+1 week</option><option value="30">+1 month</option><option value="365">+1 year</option><option value="0">Lifetime</option></select>
+        <button class="xs" data-act="reveal" title="${m.has ? 'Show the key so you can copy it' : 'This key was made before keys were saved: it shows here after its next sign-in'}"${m.has ? '' : ' disabled'}>Reveal key</button>
         <button class="xs" data-act="reset" title="Sign this key out of every device">Sign out devices</button>
         <button class="xs" data-act="admin" title="Admin on/off: opens this page with no password, sees Admin in the menu, and its lineup changes apply to the whole site">${m.admin ? 'Remove admin' : 'Make admin'}</button>
         ${m.status === 'revoked' ? '' : '<button class="xs bad" data-act="revoke">Revoke</button>'}
-      </div></div>`).join('') : '<p class="muted">No members match.</p>';
+      </div>${S.shown[m.id] ? `<div class="kv"><code>${esc(S.shown[m.id])}</code><button class="xs" data-act="copy">Copy</button><button class="xs" data-act="hide">Hide</button></div>` : ''}</div>`).join('') : '<p class="muted">No members match.</p>';
   }
   $('q').oninput = paint;
   $('seg').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; S.f = b.dataset.f; [...$('seg').children].forEach(x => x.classList.toggle('on', x === b)); paint(); };
@@ -182,6 +185,9 @@
   $('list').onclick = async e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
     const row = b.closest('[data-id]'), id = row.dataset.id, m = S.list.find(x => x.id === id), act = b.dataset.act;
+    if (act === 'reveal') { b.disabled = true; try { const j = await api({ action: 'reveal', id }); S.shown[id] = j.key; paint(); } catch (er) { setMsg($('listMsg'), er.message === 'not_saved' ? `${m.name || 'This key'} was made before keys were saved. It will show here after its next sign-in.` : er.message); b.disabled = false; } return; }
+    if (act === 'hide') { delete S.shown[id]; paint(); return; }
+    if (act === 'copy') { try { await navigator.clipboard.writeText(S.shown[id]); setMsg($('listMsg'), `${m.name || 'Key'} copied.`, true); } catch { setMsg($('listMsg'), 'Copy failed: select the key and copy it by hand.'); } return; }
     if (act === 'revoke' && !confirm(`Revoke ${m.name || 'this key'}? They lose access right away (you can add time later to turn it back on).`)) return;
     b.disabled = true;
     try {

@@ -22,6 +22,23 @@ async function hmac(data) {
   const k = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return b64u(await crypto.subtle.sign('HMAC', k, enc.encode(data)));
 }
+// 🔑 Reveal key (owner, Dec 14 2026: "make the admin keys tab have the keys visible … easier to share"): a key is kept
+// encrypted (AES-GCM, key derived from ACCESS_SECRET) next to its hash so the admin page can show it again. Only admins can
+// ask for it (/api/access/admin action 'reveal'); the plain key is never stored.
+async function vaultKey() {
+  const secret = process.env.ACCESS_SECRET; if (!secret || secret.length < 32) throw new Error('ACCESS_SECRET is not set');
+  const raw = await crypto.subtle.digest('SHA-256', enc.encode(`${secret}|key-vault`));
+  return crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+}
+export async function sealKey(key) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await vaultKey(), enc.encode(String(key).trim()));
+  return `${b64u(iv)}.${b64u(ct)}`;
+}
+export async function openKey(ek) {
+  const [iv, ct] = String(ek || '').split('.'); if (!iv || !ct) return null;
+  try { return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: Buffer.from(iv, 'base64url') }, await vaultKey(), Buffer.from(ct, 'base64url'))); } catch { return null; }
+}
 const same = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
 export async function sign(payload) { const body = b64u(enc.encode(JSON.stringify(payload))); return `${body}.${await hmac(body)}`; }
 export async function unsign(token) {
