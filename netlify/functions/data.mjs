@@ -125,13 +125,29 @@ export default async (req) => {
       if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
       const w = await whoIs(req); if (!w.ok || !isEditor(w.member)) return json({ error: 'not_editor' }, 403);
       const b = await req.json().catch(() => ({})); if (b.day && b.day !== day) return json({ error: 'stale_day', day }, 409);
+      // Independent of full lineup saves, which may come from an older client.
+      if (b && 'positionChange' in Object(b)) {
+        const { key: id, pos } = b.positionChange || {};
+        if (b.day !== day || typeof id !== 'string' || !/^\d{1,15}:\d{1,12}:\d{1,15}$/.test(id) ||
+            !['', 'PG', 'SG', 'SF', 'PF', 'C'].includes(pos)) return json({ error: 'invalid_position' }, 400);
+        const pk = 'nba-positions/' + day;
+        const positions = (await st.get(pk, { type: 'json', consistency: 'strong' })) || {};
+        if (pos) positions[id] = pos;
+        else delete positions[id];
+        await st.setJSON(pk, positions);
+        return json({ ok: true, day, positions });
+      }
       const clean = (o, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 400).map(([k, v]) => [String(k).slice(0, 80), f(v)]).filter(([, v]) => v != null));
       const statusOv = clean(b.statusOv, v => ['verified', 'questionable', 'out', 'inactive'].includes(v) ? v : null);
       const picks = clean(b.picks, t => { const o = clean(t, id => id == null || id === '' ? '' : String(id).slice(0, 20)); return Object.keys(o).length ? o : null; });
       const rec = { day, statusOv, picks, at: Date.now(), by: w.member.name || '' };
       await st.setJSON(key, rec); return json({ ok: true, ...rec });
     }
-    return json(await getJSON(st, key, { day, statusOv: {}, picks: {}, at: 0 }));
+    const [base, positions] = await Promise.all([
+      getJSON(st, key, { day, statusOv: {}, picks: {}, at: 0 }),
+      getJSON(st, 'nba-positions/' + day, {})
+    ]);
+    return json({ ...base, positions });
   }
   // 📉 UnderEdge pre-game totals shared between devices (owner, Dec 11 2026: "most games never show because there's no pre-game line"):
   // a device that saw a game's pre-game total (ESPN scoreboard before tip, the Odds API pull, ESPN pickcenter) posts it; every device reads
