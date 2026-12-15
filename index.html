@@ -591,6 +591,15 @@
   .an-box table td { padding: .15rem .35rem; } .an-box table td:last-child { text-align: right; }
   .slot input { width: 64px; }
   .slot.lu { grid-template-columns: 40px 1fr auto; }
+  .slot.lu:has([data-nbapos]) { grid-template-columns:76px minmax(0,1fr) minmax(0,90px); }
+  .slot.lu select[data-nbapos] { font-size:11px; padding-inline:3px; text-align:left; }
+  .mc-est { margin:.55rem .8rem; border-top:1px solid var(--line); padding:.5rem 0; }
+  .mc-est summary { cursor:pointer; color:#e4c17e; }
+  .mc-mins { overflow:auto; margin:.6rem 0; }
+  .mc-mins input { width: min(185px,55%); }
+  .mc-mins table { width:100%; font-variant-numeric:tabular-nums; }
+  .mc-mins :is(th,td) { padding:.25rem; text-align:right; }
+  .mc-mins :is(th,td):first-child { text-align:left; }
   .slot.lu .lu-pos { color: #c9a861; text-align: center; }
   .slot.lu.out { opacity: .75; }
   .slot.lu .lu-nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3487,6 +3496,7 @@ async function fetchRoster(ev, side) {
   const ids = new Set(recs.map(r => r.playerId));
   for (const [k, r] of REG.players) if (r.sport === sport && (r.teamId === teamId || ids.has(r.playerId))) REG.players.delete(k);
   for (const r of recs) REG.players.set(playerKey(sport, teamId, r.playerId), r);
+  if (sport==='NBA') nbaRoleMemo=new WeakMap();
   REG.rosterSync[teamKey(sport, teamId)] = now;
   REG.depthStatus[teamKey(sport, teamId)] = source;
   REG.depthMissing[teamKey(sport, teamId)] = source === 'ok' ? missing : 0;
@@ -3560,6 +3570,7 @@ async function lineupSaveNow() {
 }
 function lineupApply(j) {
   if (!j || j.day !== ovToday()) return false;
+  if (!LSRV.posSaving && applyPositions(j)) repaintPositions();
   const sig = JSON.stringify([j.statusOv || {}, j.picks || {}]); if (sig === LSRV.sig) return false;
   Object.assign(LSRV, { day: j.day, statusOv: j.statusOv || {}, picks: j.picks || {}, at: j.at || 0, by: j.by || '', sig });
   return true;
@@ -3602,9 +3613,9 @@ function buildSlots0(sport, teamId, ev = null) {
     const p = id && playable.find(r => r.playerId === id && (s.group === '*' || r.group === s.group));
     if (p && !used.has(p.playerId)) { s.player = p; s.source = own ? 'pick' : 'site'; used.add(p.playerId); }
   }
-  // 1b) NBA: tonight's official starting five (once ESPN posts it) fills S1-S5.
+  // NBA.com confirmed starters take precedence when the entire five matches our roster.
   if (sport === 'NBA' && ev) {
-    const five = REG.pregame?.[`NBA:${ev.eventId}`]?.starters?.[String(teamId)] || [];
+    const five = nbaConfirmed(ev)[String(teamId)] || [];
     const sl = out.filter(s => /^S\d/.test(s.slot) && !s.player);
     for (const id of five) {
       const p = playable.find(r => r.playerId === String(id)); if (!p || used.has(p.playerId)) continue;
@@ -5227,10 +5238,10 @@ function nbaMinutesPlan(ev, teamId, sim) {
   const start = new Date(ev.start).getTime(), last = teamGames('NBA', teamId).find(g => new Date(g.date).getTime() < start - 3 * 3600e3);
   const b2b = last && (start - new Date(last.date).getTime()) / 864e5 < 1.4;
   const mySp = teamId === ev.homeTeamId ? sim.avgAway - sim.avgHome : sim.avgHome - sim.avgAway;   // model's projected margin (negative = favourite), not the betting spread
-  const confirmed = REG.pregame[`NBA:${ev.eventId}`]?.starters?.[String(teamId)];
   const slots5 = buildSlots('NBA', teamId, ev).filter(s => s.player && /^S\d/.test(s.slot));
+  const confirmed = slots5.length===5 && slots5.every(s=>s.source==='official') ? slots5.map(s=>s.player.playerId) : null;
   // a starter you set yourself in the lineup panel today (a coach's late change ESPN hasn't posted) counts like an official one
-  const manual = !confirmed && slots5.some(s => s.source === 'pick');
+  const manual = !confirmed && slots5.some(s => s.source === 'pick' || s.source === 'site');
   const starters = new Set(confirmed || slots5.map(s => s.player.playerId));
   // a usual starter starting tonight keeps a starter's minutes (owner, Dec 13 2026): recent dips from a return from injury or
   // blowouts don't cut him below NBA_ROLE_FLOOR of his usual (non-blowout) minutes. Not when he's questionable.
@@ -5838,30 +5849,205 @@ function sliderHtml(side, key, label, min, max, val, cls) {
     <input type="range" min="${min}" max="${max}" value="${val}" data-rate="${side}" data-key="${key}"></div>`;
 }
 
-/* 🏀 Lineups by position (owner, Dec 14 2026: "S1-5 and B1-5 isn't a clear look of lineups … it needs to be by position. But that
-   shouldn't have an impact on the projections"): display only. The model still runs on the same slots (buildSlots, S1–S5 / B1–B5);
-   these helpers only label who's there. The starting five get one of PG / SG / SF / PF / C each (ordered by the player's own position,
-   guards with more assists first, bigs with more rebounds last); bench and out players show their own position. Picks and status
-   changes go through the same data-pick / data-status handlers as before, so only a real lineup change (someone ruled out / in, a
-   new starter) re-sims. */
-const LU_IDX = { PG: 0, G: 0.5, SG: 1, SF: 2, F: 2.5, PF: 3, C: 4 }, LU_FIVE = ['PG', 'SG', 'SF', 'PF', 'C'];
-function nbaPosOf(r) { let p = ''; try { p = dvpNbaPos(r.playerId, r.posAbbr, r.group); } catch {} return p || r.posAbbr || r.group || ''; }
-function nbaFiveLabels(players) {
-  let P = {}; try { P = msData().P || {}; } catch {}
-  const per36 = (r, k) => { const o = P[r.playerId]; return o?.min > 0 ? (o[k] || 0) * 36 / o.min : 0; };
-  const key = r => (LU_IDX[nbaPosOf(r)] ?? 2) - per36(r, 'ast') * 0.02 + per36(r, 'reb') * 0.02;
-  const m = new Map(), five = players.length === 5;
-  players.slice().sort((a, b) => key(a) - key(b)).forEach((r, i) => m.set(r.playerId, five ? LU_FIVE[i] : nbaPosOf(r)));
-  return m;
+// Starter membership drives the existing slots. A position correction is display-only.
+const LU_FIVE = ['PG','SG','SF','PF','C'], LU_IDX = {PG:0,G:.5,SG:1,SF:2,F:2.5,PF:3,C:4};
+const nbaDays = new Map(), nbaRequests = new Map();
+const nbaCode = a => ({SA:'SAS',GS:'GSW',NY:'NYK',WSH:'WAS',NO:'NOP',UTAH:'UTA',BRK:'BKN',CHO:'CHA',PHO:'PHX'})[a] || a;
+let nbaRoleMemo=new WeakMap();
+const nbaDateMemo=new Map();
+function nbaEventDay(ev) {
+  if (!ev?.start) return '';
+  if (!nbaDateMemo.has(ev.start)) nbaDateMemo.set(ev.start,scDay(ev.start).replaceAll('-',''));
+  return nbaDateMemo.get(ev.start);
 }
-// the starters in PG → C order with their labels, then the bench with each player's own position
-function nbaLineupView(slots) {
-  const st = slots.filter(s => /^S/.test(s.slot)), bn = slots.filter(s => /^B/.test(s.slot));
-  const L = nbaFiveLabels(st.filter(s => s.player).map(s => s.player));
-  const lab = s => s.player ? L.get(s.player.playerId) : '';
-  const stv = st.map(s => ({ s, pos: lab(s) })).sort((a, b) => (a.pos ? LU_FIVE.indexOf(a.pos) : 9) - (b.pos ? LU_FIVE.indexOf(b.pos) : 9));
-  return { st: stv, bn: bn.map(s => ({ s, pos: s.player ? nbaPosOf(s.player) : '' })) };
+const nbaMayEdit = () => ACC.me?.admin === true && lineupEditor();
+const nbaId = (ev,r) => [ev.eventId,r.teamId,r.playerId].join(':');
+function nbaGameRoles(ev,tid) {
+  if (!ev || !nbaDays.size) return null;
+  const day=nbaDays.get(nbaEventDay(ev));
+  if (!day) return null;
+  const a=String(tid)===String(ev.awayTeamId);
+  if (!a && String(tid)!==String(ev.homeTeamId)) return null;
+  const us=nbaCode(a?ev.awayAbbr:ev.homeAbbr), opp=nbaCode(a?ev.homeAbbr:ev.awayAbbr);
+  const t=day.find(t=>t.confirmed && t.team===us && t.opp===opp);
+  if (!t || t.players.length!==5) return null;
+  const cached=nbaRoleMemo.get(t);
+  if (cached?.tid===String(tid)) return cached.roles;
+  const roster=teamRoster('NBA',String(tid)), roles=new Map();
+  for (const p of t.players) {
+    const candidates=roster.filter(r=>normName(r.playerName)===normName(p.name));
+    if (candidates.length!==1 || !LU_FIVE.includes(p.pos)) return null;
+    roles.set(String(candidates[0].playerId),p.pos);
+  }
+  if (roles.size!==5) return null;
+  nbaRoleMemo.set(t,{tid:String(tid),roles});
+  return roles;
 }
+function nbaConfirmed(ev) {
+  const result={...REG.pregame?.['NBA:'+ev.eventId]?.starters};
+  if (nbaDays.size) for (const tid of [ev.awayTeamId,ev.homeTeamId]) {
+    const roles=nbaGameRoles(ev,tid), prev=result[tid] || [];
+    if (roles && (new Set(prev.map(String)).size!==5 || !prev.every(id=>roles.has(String(id))))) result[tid]=[...roles.keys()];
+  }
+  return result;
+}
+async function nbaRefresh(ev) {
+  if (ev?.sport!=='NBA' || APP.view!=='sim' || document.hidden) return;
+  const day=nbaEventDay(ev);
+  if (!/^\d{8}$/.test(day) || Math.abs(Date.parse(scDay(ev.start))-Date.parse(ovToday()))>864e5 ||
+      Date.now()-(nbaRequests.get(day)||0)<300000) return;
+  nbaRequests.set(day,Date.now());
+  try {
+    const r=await fetch('/api/nbainj?lineups='+day,{signal:AbortSignal.timeout(7500)});
+    if (!r.ok) return;
+    const j=await r.json();
+    if (j.day!==day || j.unavailable || !Array.isArray(j.teams)) return;
+    const teams=j.teams.filter(t=>t.confirmed);
+    if (JSON.stringify(teams)===JSON.stringify(nbaDays.get(day)||[])) return;
+    const active=currentEvent();
+    const watch=active?.sport==='NBA' && nbaEventDay(active)===day && APP.view==='sim';
+    const old=watch && JSON.stringify(nbaConfirmed(active));
+    nbaDays.set(day,teams);
+    LINEUP_VER++;
+    if (watch) {
+      if (old!==JSON.stringify(nbaConfirmed(active)) && active.state==='pre') {
+        APP.simCache.delete('NBA:'+active.eventId);
+        runSelected();
+      }
+      repaintPositions();
+    }
+  } catch { /* Keep the last confirmed lineup or ESPN fallback. */ }
+}
+function nbaOverride(r,ev) {
+  const v=ev && LSRV.positions?.[nbaId(ev,r)];
+  return LU_FIVE.includes(v) && LSRV.posDay===ovToday() ? v : '';
+}
+function nbaAutoPos(r,ev) {
+  return nbaGameRoles(ev,r.teamId)?.get(String(r.playerId)) || r.posAbbr || r.group || '';
+}
+function nbaPosOf(r,ev) { return nbaOverride(r,ev) || nbaAutoPos(r,ev); }
+function nbaLineupView(slots,ev) {
+  const list=re=>slots.filter(s=>re.test(s.slot)).map(s=>({s,pos:s.player?nbaPosOf(s.player,ev):''}));
+  return {st:list(/^S/).sort((a,b)=>(LU_IDX[a.pos]??5)-(LU_IDX[b.pos]??5)),bn:list(/^B/)};
+}
+function nbaSource(ev,tid,slots) {
+  const st=slots.filter(s=>/^S/.test(s.slot) && s.player);
+  if (st.some(s=>s.source==='pick'||s.source==='site')) return 'Custom lineup';
+  if (st.length!==5 || !st.every(s=>s.source==='official')) return 'Projected starters';
+  return nbaGameRoles(ev,tid) ? 'NBA.com confirmed' : 'ESPN starters';
+}
+function nbaControl(ev,r,pos) {
+  const fixed=r && nbaOverride(r,ev);
+  if (!r || !nbaMayEdit()) return `<b class="mono lu-pos" title="${fixed?'Admin position':'Listed position'}">${esc(pos||'—')}${fixed?'*':''}</b>`;
+  const auto=nbaAutoPos(r,ev)||'—';
+  return `<select class="mono lu-pos" aria-label="${esc(r.playerName)} position" title="${fixed?'Admin position':'Automatic position'} · Auto restores ${esc(auto)}" data-nbapos="${esc(nbaId(ev,r))}" ${LSRV.posSaving?'disabled':''}><option value="">${esc(auto)} · Auto</option>${LU_FIVE.map(p=>`<option value="${p}" ${p===fixed?'selected':''}>${p}</option>`).join('')}</select>`;
+}
+function repaintPositions() {
+  if (APP.view!=='sim') return;
+  renderSetup(); dcRepaint(); mdvRepaint();
+}
+function applyPositions(j) {
+  if (j?.day!==ovToday() || !j.positions) return false;
+  const changed=JSON.stringify(j.positions)!==JSON.stringify(LSRV.positions||{});
+  LSRV.posDay=j.day; LSRV.positions=j.positions;
+  return changed;
+}
+async function savePosition(key,pos) {
+  if (!nbaMayEdit() || LSRV.posSaving || (pos && !LU_FIVE.includes(pos))) return;
+  LSRV.posSaving=true;
+  LSRV.posMsg='Saving position…';
+  renderSetup();
+  try {
+    const res=await fetch('/api/data/lineup',{method:'POST',headers:{'content-type':'application/json'},
+      signal:AbortSignal.timeout(10000),body:JSON.stringify({day:ovToday(),positionChange:{key,pos}})});
+    const j=await res.json();
+    if (!res.ok || !j.ok || !j.positions || j.day!==ovToday()) throw Error();
+    applyPositions(j);
+    LSRV.posMsg=pos?'Position saved for everyone today.':'Automatic position restored.';
+  } catch { LSRV.posMsg='Could not verify the save. Refresh before retrying.'; }
+  finally { LSRV.posSaving=false; repaintPositions(); }
+}
+document.addEventListener('change',e=>{
+  if (e.target.dataset?.nbapos) savePosition(e.target.dataset.nbapos,e.target.value);
+});
+// Optional local Basketball Reference Play-by-Play export. Never infer minutes
+// at a position from a starter designation or send the uploaded file anywhere.
+function nbaSplitKey(ev) {
+  const d=new Date(ev.start);
+  return 'mc.positionEstimates.'+(d.getUTCFullYear()+(d.getUTCMonth()>=6?1:0));
+}
+function nbaReadSplits(ev) {
+  try {return JSON.parse(localStorage.getItem(nbaSplitKey(ev))||'{}');} catch {return {};}
+}
+function nbaCsvRows(text) {
+  return text.replace(/^\uFEFF/,'').split(/\r?\n/).map(line=>{
+    let quoted=false, field=''; const cells=[];
+    for(let i=0;i<line.length;i++) {
+      const c=line[i];
+      if (c==='"') { if (quoted && line[i+1]==='"') {field+='"';i++;} else quoted=!quoted; }
+      else if (c===','&&!quoted) {cells.push(field.trim());field='';}
+      else field+=c;
+    }
+    return [...cells,field.trim()];
+  });
+}
+function nbaEstimateRows(text,team,roster) {
+  const rows=nbaCsvRows(text), header=rows.findIndex(r=>r.includes('Player') && r.includes('MP'));
+  if (header<0) throw Error('Choose the Play-by-Play table with Player and MP.');
+  const h=rows[header], at=h.findIndex(s=>s==='Team'||s==='Tm'), mp=h.indexOf('MP'), nm=h.indexOf('Player');
+  const cols=LU_FIVE.map(p=>h.findIndex(s=>s.replace(/[% ]/g,'')===p));
+  if (cols.includes(-1)) throw Error('Include all five position estimate columns, PG% through C%.');
+  const result={};
+  for (const r of rows.slice(header+1)) {
+    if (at>=0 && nbaCode(r[at])!==team) continue;
+    const match=roster.filter(p=>normName(p.playerName)===normName(r[nm]));
+    const total=Number(r[mp]?.replaceAll(',',''));
+    if (match.length!==1 || !(total>0 && total<=6000)) continue;
+    const v=cols.map(i=>Number(r[i]?.replace('%',''))), sum=v.reduce((a,b)=>a+b,0);
+    if (!v.every(n=>Number.isFinite(n)&&n>=0&&n<=100) || !(Math.abs(sum-100)<=2.51 || Math.abs(sum-1)<=.025 && !cols.some(i=>r[i].includes('%')))) continue;
+    const id=String(match[0].playerId);
+    if (!/^\d+$/.test(id)) continue;
+    result[id]={total,minutes:v.map(n=>total*n/sum)};
+  }
+  if (!Object.keys(result).length) throw Error('No valid position estimates matched this team. Check the season and team.');
+  return result;
+}
+function nbaSplitHtml(ev) {
+  if (!nbaMayEdit()) return '';
+  const data=nbaReadSplits(ev);
+  const panels=[[ev.awayTeamId,ev.awayAbbr],[ev.homeTeamId,ev.homeAbbr]].map(([tid,abbr])=>{
+    const code=nbaCode(abbr), roster=teamRoster('NBA',String(tid)), saved=data[code]||{};
+    const players=roster.filter(p=>saved[p.playerId]).sort((a,b)=>saved[b.playerId].total-saved[a.playerId].total);
+    const table=players.length?`<table><thead><tr><th>Player</th><th>MP</th>${LU_FIVE.map(k=>'<th>'+k+'</th>').join('')}</tr></thead><tbody>${players.map(p=>{
+      const r=saved[p.playerId];
+      return `<tr><td>${esc(p.playerName)}</td><td>${r.total}</td>${r.minutes.map(m=>`<td title="${(100*m/r.total).toFixed(1)}%">${m.toFixed(1)}</td>`).join('')}</tr>`;
+    }).join('')}</tbody></table><button type="button" data-splitclear="${esc(code)}">Clear ${esc(code)}</button>`:'';
+    return `<div class="mc-mins"><label><b>${esc(code)}</b> · Import CSV <input type="file" accept=".csv,text/csv" data-splitfile="${esc(code)}" data-tid="${esc(tid)}" data-event="${esc(ev.eventId)}"></label>${table}</div>`;
+  }).join('');
+  return `<details class="mc-est xs" id="mcEst"><summary>Estimated minutes by position · Admin</summary><p>Use this season’s Basketball Reference team Play-by-Play CSV. Total minutes × each position’s estimated share, adjusted for rounding. For reference on this browser only. Does not change projections.</p><div role="status" class="amber" id="mcEstMsg"></div>${panels}</details>`;
+}
+async function nbaUpdateSplits(el,reset) {
+  if (!nbaMayEdit()) return;
+  const ev=currentEvent(), team=el.dataset.splitfile||el.dataset.splitclear, file=el.files?.[0];
+  if (!ev || ev.sport!=='NBA' || ![nbaCode(ev.homeAbbr),nbaCode(ev.awayAbbr)].includes(team) || (!reset && !file)) return;
+  try {
+    const data=nbaReadSplits(ev);
+    if (reset) delete data[team];
+    else {
+      if (file.size>1000000 || String(ev.eventId)!==el.dataset.event) throw Error('Choose a team CSV under 1 MB.');
+      data[team]=nbaEstimateRows(await file.text(),team,teamRoster('NBA',el.dataset.tid));
+    }
+    if (!nbaMayEdit() || ev.eventId!==currentEvent()?.eventId) return;
+    localStorage.setItem(nbaSplitKey(ev),JSON.stringify(data));
+    dcRepaint();
+    if ($('mcEst')) $('mcEst').open=true;
+  } catch (err) {
+    if ($('mcEstMsg')) $('mcEstMsg').textContent=err.message;
+    if (!reset) el.value='';
+  }
+}
+document.addEventListener('change',e=>{if (e.target.dataset?.splitfile) nbaUpdateSplits(e.target,false);});
+document.addEventListener('click',e=>{if (e.target.dataset?.splitclear) nbaUpdateSplits(e.target,true);});
 const LU_HURT = new Set(['out', 'inactive', 'doubtful']);
 // only manual / official sources get a line under the row; auto picks are explained once in the header (owner asked what 'ranked' meant)
 function luSrc(s) { return s.source === 'official' ? 'Official starter' : s.source === 'pick' ? 'Your pick' : s.source === 'site' ? 'Site-wide pick' : ''; }
@@ -5871,21 +6057,22 @@ function luStatusSel(ev, teamId, r) {
 }
 function luRow(ev, side, teamId, s, pos, choices, depth) {
   const p = s.player;
-  return `<div class="slot lu xs"><b class="mono lu-pos">${esc(pos || '—')}</b>
+  return `<div class="slot lu xs">${ev.sport==='NBA'?nbaControl(ev,p,pos):`<b class="mono lu-pos">${esc(pos || '—')}</b>`}
     <select data-pick="${side}" data-slot="${s.slot}" aria-label="${esc(pos || s.slot)} player"><option value="">${p ? 'Auto' + (p ? ` · ${esc(p.playerName)}` : '') : '— empty —'}</option>
       ${choices.map(o => { const os = effStatus(o); return `<option value="${esc(o.playerId)}" ${p && p.playerId === o.playerId && (s.source === 'pick' || s.source === 'site') ? 'selected' : ''}>${esc(o.playerName)}${o.lpos ? ` · ${esc(o.lpos)}` : ''}${os !== 'verified' ? ` · ${os}${PLAYABLE.has(os) ? '' : ' (pick = playing)'}` : ''}</option>`; }).join('')}</select>
     ${p ? luStatusSel(ev, teamId, p) : '<span></span>'}</div>${!p && s.warn ? `<div class="xs amber lu-note">${esc(s.warn)}</div>` : ''}`;
 }
 function luNbaHtml(ev, side, teamId, slots, roster, depth) {
-  const V = nbaLineupView(slots), used = new Set(slots.filter(s => s.player).map(s => s.player.playerId));
-  const opts = roster.map(o => ({ ...o, lpos: nbaPosOf(o) })).sort((a, b) => (b.useScore ?? -1) - (a.useScore ?? -1) || a.playerName.localeCompare(b.playerName));
+  const V = nbaLineupView(slots,ev), used = new Set(slots.filter(s => s.player).map(s => s.player.playerId));
+  const opts = roster.map(o => ({ ...o, lpos: nbaPosOf(o,ev) })).sort((a, b) => (b.useScore ?? -1) - (a.useScore ?? -1) || a.playerName.localeCompare(b.playerName));
   const named = x => x.s.player ? esc(luSrc(x.s)) : '';
   const rows = list => list.map(x => luRow(ev, side, teamId, x.s, x.pos, opts, depth) + (x.s.player && named(x) ? `<div class="lu-who">${named(x)}</div>` : '')).join('');
   let P = {}; try { P = msData().P || {}; } catch {}
   const outs = roster.filter(r => !used.has(r.playerId) && LU_HURT.has(effStatus(r)) && ((r.useScore ?? 0) > 0 || (P[r.playerId]?.g ?? 0) >= 3))
     .sort((a, b) => (b.useScore ?? 0) - (a.useScore ?? 0)).slice(0, 6);
-  const outRows = outs.map(r => `<div class="slot lu xs out"><b class="mono lu-pos">${esc(nbaPosOf(r) || '—')}</b><span class="lu-nm">${esc(r.playerName)}</span>${luStatusSel(ev, teamId, r)}</div>`).join('');
-  return `<div class="lu-g">Starting five</div>${rows(V.st)}<div class="lu-g">Bench</div>${rows(V.bn)}${outRows ? `<div class="lu-g">Out <span class="muted">· set Active to rule him in</span></div>${outRows}` : ''}`;
+  const outRows = outs.map(r => `<div class="slot lu xs out">${nbaControl(ev,r,nbaPosOf(r,ev))}<span class="lu-nm">${esc(r.playerName)}</span>${luStatusSel(ev, teamId, r)}</div>`).join('');
+  return `<div class="lu-g">Starting five · ${nbaSource(ev,teamId,slots)}</div>
+    ${nbaMayEdit()?`<div class="xs muted" role="status">${esc(LSRV.posMsg||'Position edits save instantly for everyone until midnight ET. Auto restores the feed.')}</div>`:roster.some(r=>nbaOverride(r,ev))?'<div class="xs muted">* Admin position</div>':''}${rows(V.st)}<div class="lu-g">Bench</div>${rows(V.bn)}${outRows ? `<div class="lu-g">Out <span class="muted">· set Active to rule him in</span></div>${outRows}` : ''}`;
 }
 function luGroupHtml(ev, side, teamId, slots, roster, depth) {
   const opts = roster.slice().sort((a, b) => a.group.localeCompare(b.group) || (a.depthRank ?? 999) - (b.depthRank ?? 999) || a.playerName.localeCompare(b.playerName)).map(o => ({ ...o, lpos: o.depthRank ? `#${o.depthRank}` : '' }));
@@ -5920,7 +6107,7 @@ function renderTeamPanel(ev, side) {
   if (SPORTS[ev.sport].props) {
     const slots = buildSlots(ev.sport, teamId, ev);
     const labels = new Map();
-    if (ev.sport === 'NBA') { const V = nbaLineupView(slots); for (const x of [...V.st, ...V.bn]) labels.set(x.s.slot, x.pos || x.s.slot); }
+    if (ev.sport === 'NBA') { const V = nbaLineupView(slots,ev); for (const x of [...V.st, ...V.bn]) labels.set(x.s.slot, x.pos || x.s.slot); }
     lineup = `<div class="stack">
       <div style="border-bottom:1px solid var(--line);padding-bottom:.4rem"><div class="xs muted">${side === 'away' ? 'AWAY' : 'HOME'}</div><h3 class="sm xb">${esc(name)} (${esc(abbr)})</h3></div>
       <div class="row between xs"><b class="muted">Lineup${lineupEditor() ? ' <span class="green" title="Your picks and status changes today apply on every device">site-wide</span>' + (LSRV.msg ? ` <span class="amber">${esc(LSRV.msg)}</span>` : '') : lsrvOn() && slots.some(s => s.source === 'site') ? ` <span class="muted" title="Set for everyone${LSRV.by ? ' by ' + esc(LSRV.by) : ''}">site lineup</span>` : ''}</b>
@@ -5955,6 +6142,7 @@ function renderSetup() {
   const ev = currentEvent();
   if (!ev) { $('setupLabel').textContent = ''; $('teamAway').innerHTML = $('teamHome').innerHTML = $('lineAway').innerHTML = $('lineHome').innerHTML = '<div class="muted xs">No game selected.</div>'; return; }
   const L = linesFor(ev);
+  nbaRefresh(ev);
   $('setupLabel').textContent = `${ev.awayAbbr} @ ${ev.homeAbbr}`;
   const [spName, totName] = MARKET_NAMES[ev.sport];
   $('lblSpread').textContent = `Home ${spName.toLowerCase()}`;
@@ -6254,7 +6442,7 @@ function dcRow(r, slot, cols, o, proj, out, tag) {
   const nm = String(r.playerName || ''), sn = nm.replace(/^(\S)\S*\s+/, '$1. '), st = effStatus(r);
   const flag = out ? `<em class="o">${/doubt/.test(st) ? 'DOUBT' : 'OUT'}</em>` : st === 'questionable' ? '<em class="q">Q</em>' : '';
   const cell = c => { const v = o?.g ? c[2](o) : null; return `<span class="mono${c[4] ? ' dc-x' : ''}">${v == null || !Number.isFinite(v) ? '—' : v.toFixed(c[3])}</span>`; };
-  return `<div class="dc-r ${out ? 'out' : ''}" style="--n:${cols.length};--m:${cols.filter(c => !c[4]).length}"><div class="dc-n"><span class="dc-s">${esc(slot)}</span>${pfFace({ name: nm, playerId: r.playerId }, 22)}<div><b data-dcfind="${esc(nm)}" title="${esc(nm)}: open in Prop Finder">${esc(sn)}</b><i>${esc(r.posAbbr || r.group || '')}${o?.g ? ` · ${o.g}g` : ''}${tag || ''}</i></div>${flag}</div>${cols.map(cell).join('')}<span class="mono dc-p">${proj == null ? '—' : proj.toFixed(0)}</span></div>`;
+  return `<div class="dc-r ${out ? 'out' : ''}" style="--n:${cols.length};--m:${cols.filter(c => !c[4]).length}"><div class="dc-n"><span class="dc-s">${esc(slot)}</span>${pfFace({ name: nm, playerId: r.playerId }, 22)}<div><b data-dcfind="${esc(nm)}" title="${esc(nm)}: open in Prop Finder">${esc(sn)}</b><i>${cols===DC_NBA?'Roster ':''}${esc(r.posAbbr || r.group || '')}${o?.g ? ` · ${o.g}g` : ''}${tag || ''}</i></div>${flag}</div>${cols.map(cell).join('')}<span class="mono dc-p">${proj == null ? '—' : proj.toFixed(0)}</span></div>`;
 }
 function dcHead(cols, projLab) { return `<div class="dc-h" style="--n:${cols.length};--m:${cols.filter(c => !c[4]).length}"><span></span>${cols.map(c => `<span${c[4] ? ' class="dc-x"' : ''}>${c[1]}</span>`).join('')}<span class="dc-p">${projLab}</span></div>`; }
 function dcTeam(sim, ev, side) {
@@ -6262,16 +6450,15 @@ function dcTeam(sim, ev, side) {
   const TP = teamPal(ev), c = TP[side].c, roster = teamRoster(sp, tid), P = sp === 'NBA' ? msData().P : msnData().P;
   const rows = new Map((sim.players || []).map(r => [`${r.playerId}|${r.market}`, r.mean]));
   const slots = buildSlots(sp, tid, ev), src = REG.depthStatus[teamKey(sp, tid)];
-  const official = sp === 'NBA' && slots.filter(x => /^S/.test(x.slot) && x.player).length && slots.filter(x => /^S/.test(x.slot) && x.player).every(x => x.source === 'official');
   const hurt = r => ['out', 'inactive', 'doubtful'].includes(effStatus(r));
   let body = '';
   if (!roster.length) body = '<div class="muted xs" style="padding:.6rem">Lineup not loaded yet.</div>';
   else if (sp === 'NBA') {
     // by position (owner, Dec 14 2026): starters labeled PG → C, bench with his own position (nbaLineupView; display only)
     const sect = (lab, list) => list.length ? `<div class="dc-g">${lab}</div>${dcHead(DC_NBA, 'PROJ')}${list.map(x => dcRow(x.s.player, x.pos, DC_NBA, P[x.s.player.playerId], rows.get(`${x.s.player.playerId}|nba_pts`))).join('')}` : '';
-    const V = nbaLineupView(slots), st = V.st.filter(x => x.s.player), bn = V.bn.filter(x => x.s.player), used = new Set([...st, ...bn].map(x => x.s.player.playerId));
+    const V = nbaLineupView(slots,ev), st = V.st.filter(x => x.s.player), bn = V.bn.filter(x => x.s.player), used = new Set([...st, ...bn].map(x => x.s.player.playerId));
     const outs = roster.filter(r => hurt(r) && !used.has(r.playerId) && P[r.playerId]?.g >= 3).sort((a, b) => (P[b.playerId].min / P[b.playerId].g) - (P[a.playerId].min / P[a.playerId].g)).slice(0, 5);
-    body = sect('Starters', st) + sect('Bench', bn) + (outs.length ? `<div class="dc-g">Out · missing from the rotation</div>${outs.map(r => dcRow(r, nbaPosOf(r), DC_NBA, P[r.playerId], null, true)).join('')}` : '');
+    body = sect('Starters', st) + sect('Bench', bn) + (outs.length ? `<div class="dc-g">Out · missing from the rotation</div>${outs.map(r => dcRow(r, nbaPosOf(r,ev), DC_NBA, P[r.playerId], null, true)).join('')}` : '');
   } else {
     const vol = (grp, r) => { const o = P[r.playerId]; return o?.g ? (MSN_ROLE[grp].vol(o) / o.g) : -1; };
     for (const grp of ['QB', 'RB', 'WR', 'TE']) {
@@ -6283,7 +6470,7 @@ function dcTeam(sim, ev, side) {
       body += `<div class="dc-g">${grp}</div>${dcHead(D.cols, 'PROJ')}${list.map(x => dcRow(x.r, x.slot, D.cols, P[x.r.playerId], rows.get(`${x.r.playerId}|${D.mk}`))).join('')}${outs.map(r => dcRow(r, '', D.cols, P[r.playerId], null, true)).join('')}`;
     }
   }
-  return `<div class="dc-t" style="--tc:${c}"><div class="dc-th">${teamLogo(logo, 24, abbr)}<b>${esc(name || abbr)}</b><span>${official ? 'official starters' : esc(DC_SRC[src] || '')}</span></div>${body}</div>`;
+  return `<div class="dc-t" style="--tc:${c}"><div class="dc-th">${teamLogo(logo, 24, abbr)}<b>${esc(name || abbr)}</b><span>${sp==='NBA' ? nbaSource(ev,tid,slots) : esc(DC_SRC[src] || '')}</span></div>${body}</div>`;
 }
 function dcHtml(sim) {
   const ev = sim.ev; if (ev.sport !== 'NBA' && ev.sport !== 'NFL') return '';
@@ -6293,6 +6480,7 @@ function dcHtml(sim) {
   return `<details class="dc-box" id="dcBox" ${open ? 'open' : ''}><summary><b>Depth chart</b><span class="muted">${esc(ev.awayAbbr)} · ${esc(ev.homeAbbr)} · season per game${ev.sport === 'NBA' ? ' · FPTS = DraftKings' : ' · FPTS = PPR'}</span><span class="dc-cv">▾</span></summary>
     ${have ? '' : '<div class="xs muted" style="padding:.4rem .8rem">Loading this season\'s box scores for the stat columns (first time only)…</div>'}
     <div class="dc-grid">${dcTeam(sim, ev, 'a')}${dcTeam(sim, ev, 'h')}</div>
+    ${ev.sport==='NBA'?nbaSplitHtml(ev):''}
     <div class="xs muted dc-foot">Lineups follow the app's own lineup (official starters, ESPN depth chart, lineup-panel picks), shown by position. Tap a name to open him in Prop Finder. PROJ = tonight's model projection (NBA points; NFL passing / rushing / receiving yards).</div></details>`;
 }
 function dcRepaint() { const sim = APP.simCache.get(`${APP.sport}:${APP.eventId}`), el = $('dcBox'); if (!sim || !el || APP.view !== 'sim') return; const o = el.open; el.outerHTML = dcHtml(sim); const n = $('dcBox'); if (n) n.open = o; }
@@ -6322,9 +6510,9 @@ function mdvRank(sp, win) {
 function mdvPlayers(sp, ev, tid) {
   const out = {}; for (const p of MDV_POS[sp]) out[p] = [];
   let slots = []; try { slots = buildSlots(sp, String(tid), ev) || []; } catch {}
-  const five = sp === 'NBA' ? nbaFiveLabels(slots.filter(x => /^S/.test(x.slot) && x.player).map(x => x.player)) : null;
   for (const x of slots) { const r = x.player; if (!r || !PLAYABLE.has(effStatus(r))) continue;
-    const pos = sp === 'NBA' ? (five.get(r.playerId) || dvpNbaPos(r.playerId, r.posAbbr, r.group)) : x.slot;
+    const role = sp==='NBA' ? nbaPosOf(r,ev) : '';
+    const pos = sp==='NBA' ? (LU_FIVE.includes(role) ? role : dvpNbaPos(r.playerId,r.posAbbr,r.group)) : x.slot;
     if (out[pos]) out[pos].push({ name: r.playerName, pid: r.playerId, st: sp !== 'NBA' || /^S/.test(x.slot), q: effStatus(r) === 'questionable' }); }
   return out;
 }
@@ -13919,7 +14107,7 @@ function fsModelIndex() {
       //   play-by-play, among tonight's five starters (official lineup once posted, else the projected five).
       // Projection: P(team scores first) incl. team strength × the player's share of the starters' projected scoring.
       const pts = rows.filter(r => r.market === 'nba_pts');
-      const official = REG.pregame[`NBA:${sim.ev.eventId}`]?.starters || {};
+      const official = nbaConfirmed(sim.ev);
       const TS = tipStats(), tip = tipFor(sim.ev, TS);
       for (const side of ['away', 'home']) {
         const abbr = side === 'away' ? sim.ev.awayAbbr : sim.ev.homeAbbr, teamId = side === 'away' ? sim.ev.awayTeamId : sim.ev.homeTeamId;
@@ -13978,7 +14166,7 @@ function firstShotStats(teamId) {
 }
 function tipFor(ev, TS = tipStats()) {
   if (ev.sport !== 'NBA') return null;
-  const official = REG.pregame[`NBA:${ev.eventId}`]?.starters || {};
+  const official = nbaConfirmed(ev);
   const pick = teamId => {
     const recent = (TS.teamJ[String(teamId)] || []).slice(0, 8);
     if (!recent.length) return null;
@@ -15959,7 +16147,7 @@ function sbNbaAnimate(ev, sc, A, H, T) {
 // P(team scores first) from the tip (jump records × how often the tip winner scores first) × the player's share of
 // his team's first shots in recent box scores (+1 smoothing). No projections involved.
 function sbTipStarters(ev, t) {
-  const official = REG.pregame[`NBA:${ev.eventId}`]?.starters || {}, out = {};
+  const official = nbaConfirmed(ev), out = {};
   for (const side of ['a', 'h']) {
     const tid = side === 'a' ? ev.awayTeamId : ev.homeTeamId, pTip = side === 'h' ? t.pHome : t.pAway;
     const pTeam = pTip * t.rFirst + (1 - pTip) * (1 - t.rFirst);
@@ -15979,7 +16167,7 @@ function sbTipCard(ev, TS = tipStats(), asBtn = true) {
   const rec = j => j ? `<b>${esc(j.name)}</b><span class="mono muted"> ${j.w}-${j.n - j.w}</span>` : '<span class="muted">unknown</span>';
     const t = tipFor(ev, TS), pf = Math.max(t.pHome, t.pAway), homeFav = t.pHome >= t.pAway, fav = homeFav ? ev.homeAbbr : ev.awayAbbr;
     const sf = pf * t.rFirst + (1 - pf) * (1 - t.rFirst);
-    const posted = Object.keys(REG.pregame[`NBA:${ev.eventId}`]?.starters || {}).length > 0;
+    const posted = Object.keys(nbaConfirmed(ev)).length > 0;
     const when = ev.state === 'pre' ? new Date(ev.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : esc(ev.statusText || 'Live');
     return `<${tag} class="sb-tip ${asBtn && ev.eventId === SB.eid ? 'on' : ''} ${asBtn ? '' : 'flat'}" ${asBtn ? `type="button" data-sbev="${esc(ev.eventId)}"` : ''}>
       <div class="sb-tiph"><b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b><span>${when}${posted ? ' · ✅ starters' : ''}</span></div>
@@ -18850,7 +19038,7 @@ function renderTips() {
     const t = tipFor(ev, TS), homeFav = t.pHome >= t.pAway, fav = homeFav ? ev.homeAbbr : ev.awayAbbr, pf = Math.max(t.pHome, t.pAway);
     const sf = pf * t.rFirst + (1 - pf) * (1 - t.rFirst);
     const when = new Date(ev.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-    const posted = Object.keys(REG.pregame[`NBA:${ev.eventId}`]?.starters || {}).length > 0;
+    const posted = Object.keys(nbaConfirmed(ev)).length > 0;
     const split = [shares(ev, ev.awayAbbr), shares(ev, ev.homeAbbr)].filter(Boolean);
     return `<div class="ol-card">
       <div class="row between xs"><b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b><span class="muted">${when}${posted ? ' · ✅ lineups posted' : ''}</span></div>
@@ -18921,7 +19109,7 @@ function renderFirst() {
   const ev = evs.find(e => e.eventId === f.game);
   if (!ev) { $('fsBody').innerHTML = ''; return; }
   const P = teamPal(ev), TS = tipStats(), t = tipFor(ev, TS), mine = MI.filter(m => m.sim.ev.eventId === ev.eventId);
-  const posted = Object.keys(REG.pregame[`NBA:${ev.eventId}`]?.starters || {}).length > 0;
+  const posted = Object.keys(nbaConfirmed(ev)).length > 0;
   const firstA = mine.filter(m => m.team === ev.awayAbbr).reduce((a, m) => a + m.p, 0), firstH = mine.filter(m => m.team === ev.homeAbbr).reduce((a, m) => a + m.p, 0);
   const sfA = firstA + firstH > 0 ? firstA / (firstA + firstH) : 0.5, max = Math.max(0.01, ...mine.map(m => m.p));
   const jr = j => j ? `<b>${esc(fbShort(j.name))}</b> <span class="mono muted">${j.w}-${j.n - j.w}</span>` : '<span class="muted">unknown</span>';
@@ -20336,7 +20524,7 @@ function bind() {
     APP.view = b.dataset.view; renderChrome();
     // start the new page at its top (the tab bar stays pinned above it)
     if (changed) { const h = document.querySelector('header'), top = h ? h.offsetTop + h.offsetHeight : 0; if (window.scrollY > top) window.scrollTo({ top, behavior: 'auto' }); }
-    if (APP.view === 'sim') refreshPlayerViews();
+    if (APP.view === 'sim') { renderSetup(); refreshPlayerViews(); }
     if (APP.view === 'slate') renderSlate();
     if (APP.view === 'props') { refreshAllSims(); renderPropFinder(); autoFillSoon(); }
     if (APP.view === 'audit') renderAudit();
@@ -20599,7 +20787,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   try { const t = sessionStorage.getItem('apexquant.accToast'); if (t) { sessionStorage.removeItem('apexquant.accToast'); setTimeout(() => accToast(t), 600); } } catch {}
   $('accChip')?.addEventListener('click', () => accOpen());
   if (!(await accInit())) return;   // paywall on and not a member: the sign-up screen is up, the app doesn't start
-  lineupPull(); setInterval(lineupPull, 120e3); document.addEventListener('visibilitychange', lineupPull);
+  lineupPull(); setInterval(lineupPull, 120e3);
+  setInterval(()=>{ if (APP.view==='sim' && !document.hidden) nbaRefresh(currentEvent()); },60000); document.addEventListener('visibilitychange', lineupPull);
   loadRatings();
   bind();
   bindOutliers();
