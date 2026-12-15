@@ -3064,19 +3064,26 @@ async function fetchSchedule(sport) {
   //  • NFL/CFB: the default board (this week) + next week (?week=N+1)
   const extra = grp(sport);                                    // FBS only / Division I only
   const board = `${urlFor(sport, 'scoreboard')}?limit=400${extra}`;
-  const first = await fetchJson(board);
-  const ok = [first];
+  const ok = [];
   const football = sport === 'NFL' || sport === 'CFB';
   if (football) {
+    const first = await fetchJson(board);
+    ok.push(first);
     const wk = first.week?.number, st = first.season?.type || 2;
     if (wk) { try { ok.push(await fetchJson(`${urlFor(sport, 'scoreboard')}?week=${wk + 1}&seasontype=${st}&limit=400${extra}`, 12000, 0)); } catch {} }
   } else {
     const days = [];
     for (let i = -1; i <= LOOKAHEAD_DAYS[sport]; i++) { const d = new Date(); d.setDate(d.getDate() + i); days.push(ymd(d)); }
-    const res = await Promise.allSettled(days.map(d => fetchJson(`${urlFor(sport, 'scoreboard')}?dates=${d}&limit=400${extra}`, 12000, 0)));
-    for (const r of res) if (r.status === 'fulfilled') ok.push(r.value);
+    // Request independent boards together; preserve merge order (dated boards win).
+    const res = await Promise.allSettled([
+      fetchJson(board),
+      ...days.map(d => fetchJson(`${urlFor(sport, 'scoreboard')}?dates=${d}&limit=400${extra}`, 12000, 0))
+    ]);
+    for (const r of res) if (r.status === 'fulfilled' && Array.isArray(r.value?.events)) ok.push(r.value);
+    if (!ok.length) throw res[0].reason || new Error('Invalid scoreboard response');
     // Nothing in the normal window (off-day, All-Star break…)? Walk forward day by day, up to 30 days, to the next games.
     const countEvents = ds => ds.reduce((a, d) => a + (d.events || []).length, 0);
+    if (!countEvents(ok) && ok.length !== res.length) throw new Error('Incomplete scoreboard response');
     for (let i = LOOKAHEAD_DAYS[sport] + 1; !countEvents(ok) && i <= 30; i++) {
       const d = new Date(); d.setDate(d.getDate() + i);
       try { ok.push(await fetchJson(`${urlFor(sport, 'scoreboard')}?dates=${ymd(d)}&limit=400${extra}`, 12000, 0)); } catch { break; }
@@ -3087,7 +3094,7 @@ async function fetchSchedule(sport) {
   const season = ok[0].season?.year || new Date().getFullYear();
   const now = new Date().toISOString();
   const staleCut = Date.now() - 12 * 3600e3;                    // drop games that finished >12h ago
-  for (const [k, ev] of REG.events) if (ev.sport === sport) REG.events.delete(k);
+  const nextEvents = new Map();
   let n = 0, bad = 0;
   for (const ev of byId.values()) {
     try {
@@ -3099,7 +3106,7 @@ async function fetchSchedule(sport) {
     if (!away?.team?.id || !home?.team?.id) continue;
     const awayAbbr = String(away.team.abbreviation || away.team.shortDisplayName || 'AWY').toUpperCase();
     const homeAbbr = String(home.team.abbreviation || home.team.shortDisplayName || 'HOM').toUpperCase();
-    REG.events.set(`${sport}:${ev.id}`, {
+    nextEvents.set(`${sport}:${ev.id}`, {
       eventId: String(ev.id), sport, season, fetchedAt: now,
       start: comp.date || ev.date, state: ev.status?.type?.state || 'pre', statusText: ev.status?.type?.shortDetail || '',
       venue: comp.venue?.fullName || '', indoor: comp.venue?.indoor === true, neutral: Boolean(comp.neutralSite),
@@ -3115,6 +3122,12 @@ async function fetchSchedule(sport) {
     n++;
     } catch (e) { bad++; }
   }
+  // Keep the previous slate on malformed results, but allow genuine off days.
+  if (!n && byId.size && [...byId.values()].some(ev => !(ev.status?.type?.state === 'post' && new Date(ev.date).getTime() < staleCut))) {
+    throw new Error('No usable games in scoreboard response');
+  }
+  for (const [k, ev] of REG.events) if (ev.sport === sport) REG.events.delete(k);
+  for (const [key, ev] of nextEvents) REG.events.set(key, ev);
   logReq(`${sport} parse`, 'ok', `${n} games from ${byId.size} ESPN events${bad ? ` · ${bad} could not be read` : ''}`);
   REG.schedSync[sport] = now;
   return n;
@@ -8189,8 +8202,9 @@ function seClick(e) {
 const GD = { day: 0, filt: 'all', data: {}, sum: {}, open: {}, tb: {}, bt: {}, limit: 15, timer: null, busy: {}, drawn: '' };
 const GD_FILT = [['all', 'All'], ['in', 'Live'], ['pre', 'Upcoming'], ['post', 'Final'], ['hit', 'Called it'], ['miss', 'Missed']];
 function gdEtParts(off) {
-  const s = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  const [y, m, d] = s.split('-').map(Number), t = new Date(Date.UTC(y, m - 1, d + off));
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+  const {year, month, day} = Object.fromEntries(parts.map(p => [p.type, p.value]));
+  const t = new Date(Date.UTC(+year, month - 1, +day + off));
   return { ymd: `${t.getUTCFullYear()}${String(t.getUTCMonth() + 1).padStart(2, '0')}${String(t.getUTCDate()).padStart(2, '0')}`, t };
 }
 const gdDayLabel = off => { const { t } = gdEtParts(off), w = t.toLocaleDateString([], { weekday: 'short', day: 'numeric', timeZone: 'UTC' }); return off === 0 ? `Today · ${w}` : off === -1 ? 'Yesterday' : off === 1 ? 'Tomorrow' : w; };
@@ -8221,15 +8235,23 @@ function gdParse(sport, d) {
 async function gdLoad(sport, off, force = false) {
   const k = gdKey(sport, off), c = GD.data[k], age = c ? Date.now() - c.t : Infinity;
   const live = c?.games.some(g => g.state === 'in'), ttl = live ? 12e3 : off === 0 ? 60e3 : off > 0 ? 5 * 60e3 : 10 * 60e3;
-  if (!force && c && age < ttl) return c;
-  if (GD.busy[k]) return c || null;
-  GD.busy[k] = true;
-  try {
-    const d = await fetchJson(`${urlFor(sport, 'scoreboard')}?dates=${gdEtParts(off).ymd}&limit=400${grp(sport)}`, 12000, 1);
-    GD.data[k] = { t: Date.now(), games: gdParse(sport, d) };
-  } catch (e) { if (!c) GD.data[k] = { t: Date.now() - ttl + 15e3, games: [], err: true }; }
-  finally { GD.busy[k] = false; }
-  return GD.data[k];
+  if (GD.busy[k]) return GD.busy[k];
+  if (!force && c && (c.err ? Date.now() < c.retryAt : age < ttl)) return c;
+  // One scoreboard request per sport and Eastern date, shared by all viewers.
+  const work = async () => {
+    try {
+      const d = await fetchJson(`${urlFor(sport, 'scoreboard')}?dates=${gdEtParts(off).ymd}&limit=400${grp(sport)}`, 10000, 0);
+      if (!Array.isArray(d?.events)) throw new Error('Missing scoreboard events');
+      const games = gdParse(sport, d);
+      if (d.events.length && !games.length) throw new Error('Unreadable scoreboard events');
+      return GD.data[k] = { t: Date.now(), games };
+    } catch (e) {
+      logReq('Gameday ' + k, 'error', e.message);
+      return GD.data[k] = { t: c?.t || 0, games: c?.games || [], err: true, retryAt: Date.now() + 15000 };
+    }
+  };
+  GD.busy[k] = work();
+  try { return await GD.busy[k]; } finally { delete GD.busy[k]; }
 }
 async function gdSummary(g, force = false) {
   const k = `${g.sport}:${g.eventId}`, c = GD.sum[k], ttl = g.state === 'in' ? 12e3 : 10 * 60e3;
@@ -8452,31 +8474,62 @@ function gdVisible(games) {
     return g.state === f;
   }).sort((a, b) => gdOrder(a) - gdOrder(b) || (a.state === 'post' ? new Date(b.start) - new Date(a.start) : new Date(a.start) - new Date(b.start)));
 }
+const gdRetry = '<button type="button" class="btn-soft" data-gdretry="1">Retry</button>';
 async function gdPaint(force = false) {
   const host = $('seGameday'); if (!host) return;
-  const sp = APP.sport, off = GD.day, k = gdKey(sp, off), paintKey = `${sp}|${off}`;
-  const cached = GD.data[k];
-  if (!cached) host.innerHTML = gdChrome(null) + '<div class="se-empty">Loading games from ESPN…</div>';
-  const c = await gdLoad(sp, off, force); if (!c) return;
-  if (APP.sport !== sp || GD.day !== off || APP.view !== 'slate' || seSub() !== 'gameday') return;   // the page moved on while loading
+  const ticket = GD.ticket = (GD.ticket || 0) + 1;
+  try { await gdDraw(force, ticket); }
+  catch (error) {
+    if (ticket !== GD.ticket) return;
+    delete host.dataset.sig;
+    host.innerHTML = '<div class="se-empty" role="alert">Could not display Gameday. ' + gdRetry + '</div>';
+    logReq('Gameday display', 'error', String(error));
+  }
+}
+async function gdDraw(force, ticket) {
+  const host = $('seGameday'); if (!host) return;
+  const sp = APP.sport, off = GD.day, k = gdKey(sp, off);
+  const active = () => ticket === GD.ticket && APP.sport === sp && GD.day === off && APP.view === 'slate' && seSub() === 'gameday';
+  if (!GD.data[k] || (force && !GD.data[k].games.length)) {
+    // A placeholder invalidates the previous date's last-render signature.
+    delete host.dataset.sig;
+    host.innerHTML = gdChrome(null) + '<div class="se-empty" role="status">Loading games from ESPN…</div>';
+  }
+  const c = await gdLoad(sp, off, force);
+  if (!active()) return;
   gdIndexProps();
   const games = c.games;
-  // sims for upcoming games that aren't simmed yet (free; same ratings the Slate uses)
-  for (const g of games) { if (g.state !== 'pre') continue; const key = `${sp}:${g.eventId}`; if (APP.simCache.get(key)) continue; const reg = REG.events.get(key); if (!reg || reg.state !== 'pre') continue; try { APP.simCache.set(key, simulate(reg, paramsFor(reg, 10000))); } catch {} }
   const vis = gdVisible(games);
   const live = games.filter(g => g.state === 'in').length;
   SE.n = { ...SE.n, gameday: live || 0 };
   if ($('seSub')) $('seSub').innerHTML = seStrip('gameday');
   const view = (STORE.gd || {}).v2 === 'list' ? 'list' : 'banners', shown = vis.slice(0, GD.limit);
-  const body = !games.length ? `<div class="se-empty">${c.err ? 'Couldn\'t reach ESPN for this day.' : `No ${APP.sport === 'CBB' ? 'NCAAB' : APP.sport} games ${off === 0 ? 'today' : off < 0 ? 'yesterday' : 'tomorrow'}.`}</div>`
+  const body = c.err && !games.length ? '' : !games.length ? `<div class="se-empty">${`No ${APP.sport === 'CBB' ? 'NCAAB' : APP.sport} games ${off === 0 ? 'today' : off < 0 ? 'yesterday' : 'tomorrow'}.`}</div>`
     : !vis.length ? '<div class="se-empty">No games match this filter.</div>'
-    : view === 'list' ? `<div class="gd-list">${shown.map(gdRow).join('')}</div>` : `<div class="gd-grid2">${shown.map(g => gdBanner(g, REG.events.get(`${g.sport}:${g.eventId}`))).join('')}</div>`;
+    : view === 'list' ? `<div class="gd-list">${shown.map(gdRow).join('')}</div>` : `<div class="gd-grid2">${shown.map(g => {
+      try { return gdBanner(g, REG.events.get(`${g.sport}:${g.eventId}`)); }
+      catch (e) { logReq('Gameday card ' + g.eventId, 'error', String(e)); return gdRow(g); }
+    }).join('')}</div>`;
   const more = vis.length > shown.length ? `<button type="button" class="btn-soft gd-more" data-gdmore="1">Show ${Math.min(15, vis.length - shown.length)} more (${vis.length - shown.length} left)</button>` : '';
-  const html = gdChrome(games) + (GD.filt === 'all' || GD.filt === 'post' || GD.filt === 'hit' || GD.filt === 'miss' ? gdSummaryHtml(games) : '') + body + more;
+  const warning = c.err ? '<div class="se-empty" role="status">' + (games.length ? 'Refresh failed. Showing last saved scores. ' : 'Scoreboard unavailable. ') + gdRetry + '</div>' : '';
+  const html = gdChrome(games) + warning + (GD.filt === 'all' || GD.filt === 'post' || GD.filt === 'hit' || GD.filt === 'miss' ? gdSummaryHtml(games) : '') + body + more;
   if (host.dataset.sig !== html) { const y = window.scrollY; host.innerHTML = html; host.dataset.sig = html; if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }
   // open fold-outs that don't have their ESPN summary yet
   for (const g of vis) { const key = `${g.sport}:${g.eventId}`; if (GD.open[key] && g.state !== 'pre') gdSummary(g, false).then(() => gdFillBox(g)); }
-  gdSchedule(games);
+  // Render scores first. Run only visible missing projections, yielding between games.
+  const missing = shown.filter(g => g.state === 'pre' && !APP.simCache.has(`${sp}:${g.eventId}`));
+  let changed = false;
+  for (const g of missing) {
+    const key = `${sp}:${g.eventId}`;
+    if (REG.events.get(key)?.state !== 'pre') continue;
+    await new Promise(resolve => setTimeout(resolve, 16));
+    if (!active() || document.hidden) return;
+    const reg = REG.events.get(key);
+    if (reg?.state !== 'pre' || APP.simCache.has(key)) continue;
+    try { APP.simCache.set(key, simulate(reg, paramsFor(reg, 10000))); changed = true; }
+    catch (e) { logReq('Gameday projection', 'error', String(e)); }
+  }
+  if (changed && active()) gdPaint();
 }
 function gdChrome(games) {
   const cnt = f => games ? gdVisibleCount(games, f) : '';
@@ -8497,10 +8550,14 @@ function gdFillBox(g) {
   el.innerHTML = gdBoxShell(g);
 }
 function gdOpen() { if (GD.timer == null) GD.timer = setInterval(gdTick, 15e3); gdPaint(); }
-function gdSchedule() {}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && APP.view === 'slate' && seSub() === 'gameday') gdPaint();
+});
 function gdTick() {
   if (document.hidden || APP.view !== 'slate' || seSub() !== 'gameday') return;
-  const k = gdKey(APP.sport, GD.day), c = GD.data[k]; if (!c) return;
+  const k = gdKey(APP.sport, GD.day), c = GD.data[k];
+  if (GD.busy[k]) return;
+  if (!c || c.err) { if (!c || Date.now() >= c.retryAt) gdPaint(); return; }
   const needs = c.games.some(g => g.state === 'in') || (GD.day === 0 && c.games.some(g => g.state === 'pre' && new Date(g.start) - Date.now() < 10 * 60e3) );
   if (needs) gdPaint(false);
   // live games with an open box score
@@ -8510,6 +8567,7 @@ function gdTick() {
 function gdClick(e) {
   const t = e.target;
   let b;
+  if (t.closest('[data-gdretry]')) { gdPaint(true); return; }
   if ((b = t.closest('[data-gdp]'))) { e.stopPropagation(); const art = b.closest('[data-gdk]'), st = art ? (art.dataset.gdk.split(':')[0], art.querySelector('.gd-tag')?.className.includes('pre') ? 'props' : 'earlier') : 'earlier'; gdFindPlayer(b.dataset.gdp, st); return; }
   if ((b = t.closest('[data-gdday]'))) { GD.day = +b.dataset.gdday; GD.limit = 15; gdPaint(); return; }
   if ((b = t.closest('[data-gdf]'))) { GD.filt = b.dataset.gdf; GD.limit = 15; gdPaint(); return; }
@@ -8882,14 +8940,21 @@ function pfThin(r) {
 // a search for a player or team simulates his upcoming games that aren't simulated yet (at most 3 per search)
 function pfSearchSims(q) {
   const n = normName(q); if (n.length < 3) return;
-  let left = 3;
+  let left = 3, matchingTeams;
+  function playerMatch(ev) {
+    if (!matchingTeams) {
+      matchingTeams = new Set();
+      for (const p of REG.players.values()) {
+        if (p.sport === APP.sport && normName(p.playerName).includes(n)) matchingTeams.add(String(p.teamId));
+      }
+    }
+    return matchingTeams.has(String(ev.awayTeamId)) || matchingTeams.has(String(ev.homeTeamId));
+  }
   for (const ev of eventsForSport()) {
     if (!left) break;
     if (ev.state !== 'pre' || APP.simCache.has(`${ev.sport}:${ev.eventId}`)) continue;
     const teamHit = [ev.awayAbbr, ev.homeAbbr, ev.awayName, ev.homeName].some(x => x && normName(x).includes(n));
-    const ids = new Set([String(ev.awayTeamId), String(ev.homeTeamId)]);
-    const playerHit = !teamHit && [...REG.players.values()].some(p => p.sport === ev.sport && ids.has(String(p.teamId)) && normName(p.playerName).includes(n));
-    if (teamHit || playerHit) { simFor(ev); left--; }
+    if (teamHit || playerMatch(ev)) { simFor(ev); left--; }
   }
 }
 function propFinderRows(future = true) {
@@ -9874,22 +9939,38 @@ async function selectEvent(id, force = false) {
 async function syncSport(force = false, quiet = false) {
   if (APP.loading) { APP.pendingSync = { force: force || APP.pendingSync?.force, quiet: quiet && (APP.pendingSync?.quiet ?? true) }; return; }   // run again when the current load finishes
   APP.loading = true;
+  const requestedSport = APP.sport;
+  try {
+    await refreshSportView(requestedSport, force, quiet);
+  } finally {
+    APP.loading = false;
+    $('syncBtn').disabled = false;
+    const pending = APP.pendingSync;
+    APP.pendingSync = null;
+    if (pending) await syncSport(pending.force, pending.quiet);
+  }
+}
+
+async function refreshSportView(requestedSport, force, quiet) {
   $('syncBtn').disabled = true;
   if (!quiet) setStatus(`Loading ${APP.sport} schedule from ESPN…`);
   let schedErr = null;
   try {
-    const n = await fetchSchedule(APP.sport);
+    const n = await fetchSchedule(requestedSport);
+    if (APP.sport !== requestedSport) return;
     try { await applyBookGameLines(APP.sport); } catch (e) { logReq('game lines', 'error', e.message); }
+    if (APP.sport !== requestedSport) return;
     // season ratings load in the background (they pull a season of scores once a day); never block the slate on them
     const sp = APP.sport;
     ensureDailyRatings([sp]).then(async changed => {
       if (changed && APP.sport === sp && !STORE.anchor) { APP.simCache.clear(); renderSetup(); runSelected(); }
       if (changed && APP.view === 'ratings') renderRatings();
-      if (APP.sport === sp && await ensureBoxes(eventsForSport()).catch(() => 0)) { APP.simCache.clear(); runSelected(); if (APP.view === 'props') { refreshAllSims(); renderPropFinder(false); } }
+      if (APP.sport === sp && await ensureBoxes(eventsForSport()).catch(() => 0) && APP.sport === sp) { APP.simCache.clear(); runSelected(); if (APP.view === 'props') { refreshAllSims(); renderPropFinder(false); } }
     }).catch(() => {});
     updateGameCloses();
     setStatus(n ? `ESPN live · ${n} ${spLabel(APP.sport)} games` : `ESPN returned no ${spLabel(APP.sport)} games in the next 30 days — details under Roster audit › ESPN request log`);
   } catch (e) {
+    if (APP.sport !== requestedSport) return;
     schedErr = e;
     setStatus(`Schedule fetch failed: ${e.message}`);
   }
@@ -9899,13 +9980,11 @@ async function syncSport(force = false, quiet = false) {
   const cur = evs.find(e => e.eventId === APP.eventId);
   if (APP.view === 'sim' && cur && cur.state !== 'pre' && evs.some(e => e.state === 'pre')) APP.eventId = null;   // the open game started: move to the next upcoming one (it's off the strip now)
   if (!evs.some(e => e.eventId === APP.eventId)) APP.eventId = (evs.find(e => e.state === 'pre') || evs.find(e => e.state === 'in') || evs[0])?.eventId || null;
-  try {
-    if (quiet) { renderTicker(); renderSetup(); runSelected(); }
-    else await selectEvent(APP.eventId, force);
-  } finally { APP.loading = false; $('syncBtn').disabled = false; }
+  if (quiet) { renderTicker(); renderSetup(); runSelected(); }
+  else await selectEvent(APP.eventId, force);
+  if (APP.sport !== requestedSport) return;
   if (APP.view === 'breakdown') openBreakdown();
-  if (APP.pendingSync) { const p = APP.pendingSync; APP.pendingSync = null; return syncSport(p.force, p.quiet); }
-  if (!schedErr) preloadSlate(force);
+  if (!schedErr && !APP.pendingSync) preloadSlate(force).catch(e => logReq('preload', 'error', e.message));
 }
 
 // Keep everything current without user action.
@@ -10239,8 +10318,16 @@ async function serverLines(sport) {
   if (!SERVER.on) return null;
   const c = SERVER.lines[sport]; if (c && Date.now() - c.at < 5 * 60e3) return c.snaps;
   const days = [etDayOf(Date.now() - 864e5), etDayOf(Date.now())];
-  let snaps = [];
-  for (const d of days) { try { snaps.push(...await serverJSON(`/api/data/lines?sport=${sport}&day=${d}`)); } catch {} }
+  const results = await Promise.all(days.map(async d => {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 12000);
+    try {
+      const data = await serverJSON(`/api/data/lines?sport=${sport}&day=${d}`, { signal: ctl.signal });
+      return Array.isArray(data) ? data : [];
+    } catch { return []; }
+    finally { clearTimeout(timer); }
+  }));
+  let snaps = results.flat();
   snaps = snaps.filter(x => x && x.t && Array.isArray(x.list)).sort((a, b) => a.t - b.t);
   SERVER.lines[sport] = { at: Date.now(), snaps };
   return snaps;
@@ -19709,7 +19796,17 @@ function bind() {
   };
   $('tab-td').addEventListener('click', onPaste); $('tab-td30').addEventListener('click', onPaste);
 
-  for (const id of ['pfSearch', 'pfMarket', 'pfGame']) $(id).addEventListener(id === 'pfSearch' ? 'input' : 'change', renderPropFinder);
+  let searchTimer;
+  function drawSearch() {
+    clearTimeout(searchTimer);
+    if (APP.view === 'props') renderPropFinder();
+  }
+  $('pfSearch').addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    if (!$('pfSearch').value) drawSearch();
+    else searchTimer = setTimeout(drawSearch, 140);
+  });
+  for (const id of ['pfMarket', 'pfGame']) $(id).addEventListener('change', drawSearch);
   $('pfChips').addEventListener('click', e => { const c = e.target.closest('[data-pfmk]'); if (!c) return; $('pfMarket').value = c.dataset.pfmk; renderPropFinder(); });
   $('pfBody').addEventListener('click', e => {
     // ＋ Parlay: the model's side at the book line (or the anytime-TD "yes") goes to My slip in the Parlay Builder
