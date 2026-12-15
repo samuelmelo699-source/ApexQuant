@@ -8,6 +8,62 @@
 //     phone with the free ntfy app if NTFY_TOPIC is set.                                     ≈5 credits per game per scan
 import { kalBoard, KAL_SERIES } from './_kalshi.mjs';
 import { SPORTS, BOOKS, PROP_MARKETS, PROP_BACKSTOP, store, getJSON, odds, propOutliers, savePlines, etDayOf } from './_shared.mjs';
+// Explicit product keys only. Unknown sports and NCAA basketball are retained.
+const inactiveSport=s=>/^(?:NHL|CFB|NCAAF|SOC|SOCCER|EPL|LALIGA|SERIEA|BUNDES|LIGUE1|MLS|UCL|UEL|UECL|CHAMP|ERED|PRIM|LIGAMX|SPL|BRA)(?::|$)/i.test(String(s||''));
+const inactiveFeed=s=>/^(?:icehockey_nhl|americanfootball_ncaaf|soccer_[a-z0-9_]+)$/i.test(String(s||''));
+const keepRecord=r=>!inactiveSport(r?.sport)&&!inactiveSport(r?.k)&&!inactiveFeed(r?.sportKey);
+// Scheduled maintenance. Work through the prediction and frozen-line archives
+// in bounded batches. Never replace a newer edit with a stale read.
+async function cleanSports(st) {
+  const key='maintenance/core-v1', read=k=>st.get(k,{type:'json',consistency:'strong'});
+  const state=await read(key)||{removed:0};
+  if(state.done)return;
+  if(!state.pending){
+    state.pending=[];
+    for (const prefix of ['preds/','frz/','lines/NHL/','lines/CFB/']) {
+      const {blobs}=await st.list({prefix});
+      for(const b of blobs) if(/^(?:preds|frz|lines\/(?:NHL|CFB))\/\d{4}-\d\d-\d\d$/.test(b.key))state.pending.push(b.key);
+    }
+    state.pending.sort();
+  }
+  const batch=state.pending.slice(0,16);
+  let removed=0;
+  await Promise.all(Array.from({length:3},async()=>{
+    while(batch.length){
+      const k=batch.shift();
+      if(k.startsWith('lines/')) {await st.delete(k);removed++;continue;}
+      const item=await st.getWithMetadata(k,{type:'json',consistency:'strong'});
+      if(!item?.data)continue;
+      if(!item.etag||Array.isArray(item.data)||typeof item.data!=='object')throw Error('Unexpected sports archive');
+      const rows=Object.entries(item.data), keep=rows.filter(([id,r])=>!inactiveSport(id)&&keepRecord(r));
+      if(keep.length===rows.length)continue;
+      const result=await st.setJSON(k,Object.fromEntries(keep),{onlyIfMatch:item.etag});
+      if(result?.modified===false)throw Error('Concurrent sports archive change');
+      removed+=rows.length-keep.length;
+    }
+  }));
+  state.pending.splice(0,16);
+  state.removed+=removed;
+  if(!state.pending.length) {
+    const idx=await st.getWithMetadata('preds/index',{type:'json',consistency:'strong'});
+    if(idx?.etag && idx.data){
+      const updated={...idx.data};
+      const days=Object.keys(updated).filter(d=>/^\d{4}-\d\d-\d\d$/.test(d));
+      await Promise.all(Array.from({length:4},async()=>{
+        while(days.length){
+          const d=days.shift(), rows=await read('preds/'+d);
+          if(!rows)continue;
+          const n=Object.keys(rows).length;
+          if(n)updated[d]=n;else delete updated[d];
+        }
+      }));
+      const res=await st.setJSON('preds/index',updated,{onlyIfMatch:idx.etag});
+      if(res?.modified===false)throw Error('Archive index changed');
+    }
+    state.done=true;
+  }
+  await st.setJSON(key,state);
+}
 export default async () => {
   const st = await store(), now = Date.now(), log = [];
   const state = await getJSON(st, 'state', {}); state.linesAt ||= {}; state.alertsDone ||= {};
@@ -21,6 +77,7 @@ export default async () => {
   try {
     // 1. game lines
     for (const [sp, key] of Object.entries(SPORTS)) {
+      if (inactiveSport(sp)) continue;
       try {
         const events = await call(`${key}/events`, {});                       // free
         const soon = events.filter(e => { const t = Date.parse(e.commence_time); return t > now && t - now < 36 * 3600e3; });
@@ -76,7 +133,7 @@ export default async () => {
       } catch (e) { log.push(`${sp} props backstop failed: ${e.message}`); }
     }
     // 2. closing prices for tracked bets
-    const tracked = await getJSON(st, 'tracked', []);
+    const tracked = (await getJSON(st, 'tracked', [])).filter(keepRecord);
     for (const t of tracked) {
       const start = Date.parse(t.start);
       if (t.closed || start - now > 40 * 60e3 || now > start + 5 * 60e3) continue;
@@ -109,6 +166,7 @@ export default async () => {
       }
       log.push(`alerts: ${found.length}`);
     }
+    try { await cleanSports(st); } catch (err) { log.push('Sports cleanup retry: '+err.message); }
   } finally {
     state.lastRun = now; state.lastLog = log.slice(-20); if (remaining !== null) state.creditsLeft = +remaining;
     await st.setJSON('state', state);
