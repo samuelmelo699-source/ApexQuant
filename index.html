@@ -2053,7 +2053,7 @@ body.tp.hy.bk #sportPills>button[data-sport].pill-on{box-shadow:inset 0 -2px #ea
         </div><button type="button" id="accChip" class="btn-soft hidden" title="ModelCitizens PRO">Sign in</button></div>
         <div class="row" role="group" aria-label="Sport" id="sportPills" style="margin-left:.5rem">
           <button type="button" data-sport="NFL" title="NFL" aria-label="NFL" aria-pressed="false"><img src="https://upload.wikimedia.org/wikipedia/en/a/a2/National_Football_League_logo.svg" alt="" width="34" height="32" referrerpolicy="no-referrer" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false"><span hidden>NFL</span></button>
-          <button type="button" data-sport="NBA" title="NBA" aria-label="NBA" aria-pressed="false"><img src="https://upload.wikimedia.org/wikipedia/en/0/03/National_Basketball_Association_logo.svg" alt="" width="34" height="32" referrerpolicy="no-referrer" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false"><span hidden>NBA</span></button>
+          <button type="button" data-sport="NBA" title="NBA" aria-label="NBA" aria-pressed="false"><img src="https://a.espncdn.com/i/teamlogos/leagues/500/nba.png" alt="" width="34" height="32" referrerpolicy="no-referrer" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false"><span hidden>NBA</span></button>
           <button type="button" data-sport="CBB" title="NCAA · College basketball" aria-label="NCAAB" aria-pressed="false"><img src="https://upload.wikimedia.org/wikipedia/commons/d/dd/NCAA_logo.svg" alt="" width="34" height="32" referrerpolicy="no-referrer" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false"><span hidden>NCAAB</span></button>
           <select id="socLeague" aria-label="Soccer league" class="hidden"></select>
           <button type="button" id="syncMini" class="sync-mini" title="Refresh schedule &amp; rosters" aria-label="Refresh schedule and rosters">↻</button>
@@ -2980,7 +2980,7 @@ const keepRecord=r=>!inactiveSport(r?.sport)&&!inactiveSport(r?.k)&&!inactiveFee
 const coreSports=['NBA','NFL','CBB'];
 function removeOldResults(){
   // Only sport-labelled keys in model history. Keep unrelated app settings and user accounts.
-  for(const key of ['preds','finals','ratings','results','linehist','box','wx']){
+  for(const key of ['preds','finals','ratings','results','linehist','box','wx','oddscache','glcache']){
     try{
       const name='apexquant.'+key, value=JSON.parse(localStorage.getItem(name)||'null');
       if(!value || typeof value!=='object')continue;
@@ -2988,7 +2988,7 @@ function removeOldResults(){
         const kept=value.filter(keepRecord);
         if(kept.length!==value.length)localStorage.setItem(name,JSON.stringify(kept));
       } else {
-        const keys=Object.keys(value).filter(inactiveSport);
+        const keys=Object.keys(value).filter(k=>inactiveSport(k)||!keepRecord(value[k])||inactiveFeed(value[k]?.data?.sport_key));
         if(keys.length){for(const k of keys)delete value[k];localStorage.setItem(name,JSON.stringify(value));}
       }
     }catch{}
@@ -8686,7 +8686,15 @@ function gtFind(events,teams,sp,limit,min){
         rows.push({rule,team,home,pos,m,samples,pick,price,win,n,push,rank:(win+3)/(n+6),roi:priced===n?net/n:null});
       }
     }
-    if(rows.length)cards.push({ev,rows:rows.sort((a,b)=>b.rank-a.rank||b.n-a.n)});
+    if(rows.length){
+      const seen=new Map();
+      const unique=rows.filter(r=>{
+        const key=JSON.stringify([r.team,r.m,r.pick,r.samples.map(x=>x.g.id)]);
+        if(seen.has(key)){seen.get(key).also.push(r.rule);return false;}
+        r.also=[];seen.set(key,r);return true;
+      });
+      cards.push({ev,rows:unique.sort((a,b)=>b.rank-a.rank||b.n-a.n)});
+    }
   }
   return cards;
 }
@@ -8730,10 +8738,11 @@ function gtRow(ev,r){
     const line=r.m==='tot'?g.line:r.m==='sp'?signed(r.pos?g.spread:-g.spread):'ML';
     return `<tr><td>${esc(g.date.slice(5))}</td><td>${g.home===null?'N':g.home?'vs':'@'} ${esc(g.opp)}</td><td>${g.pf}–${g.pa}</td><td>${line}</td><td>${gtValidOdds(odds)?fmtOdds(odds):'—'}</td><td class="${value>0?'green':value<0?'rose':'muted'}">${value>0?'W':value<0?'L':'P'}</td></tr>`;
   }).join('');
-  return `<details class="gt-row"><summary><div><strong>${esc(r.pick)}</strong> <span class="muted mono">${gtValidOdds(r.price)?fmtOdds(r.price):'—'}</span>
+  return `<details class="gt-row" data-gtid="${esc(JSON.stringify([ev.eventId,r.team,r.m,r.rule]))}"><summary><div><strong>${esc(r.pick)}</strong> <span class="muted mono">${gtValidOdds(r.price)?fmtOdds(r.price):'—'}</span>
     <div class="muted">${esc(r.team)} · ${esc(r.rule)}</div></div>
     <div class="gt-record"><b>${pct(r.win/r.n,0)}</b> · ${r.win}–${r.n-r.win}${r.push?'–'+r.push+'P':''} ▾</div></summary>
     <div class="gt-meta">Model ${model==null?'—':pct(model,1)} · Historical ROI ${r.roi==null?'—':signed(r.roi*100)+'%'} · ${r.n} decisions</div>
+    ${r.also?.length?`<p class="muted">Same games also match ${esc(r.also.join(' · '))}</p>`:''}
     <p class="muted">Scores from ${esc(r.team)}’s perspective. Results use each game’s saved line. ${r.roi==null?'Missing prices prevent an ROI calculation.':'ROI assumes one unit per decision.'}</p>
     <table><thead><tr><th>Date</th><th>Opp</th><th>Final</th><th>Line</th><th>Price</th><th>Result</th></tr></thead><tbody>${hist}</tbody></table></details>`;
 }
@@ -8741,6 +8750,7 @@ function gtPaint(){
   const sp=APP.sport, data=GT.bySport.get(sp), el=$('seTrends');
   if(!el||!data)return;
   const {events,cards}=data;
+  const opened=new Set([...el.querySelectorAll('details[open][data-gtid]')].map(x=>x.dataset.gtid));
   const filtered=cards.map(({ev,rows})=>({ev,rows:rows.filter(r=>GT.market==='all'||r.m===GT.market)})).filter(c=>c.rows.length);
   const options=(pairs,val)=>pairs.map(([v,n])=>`<option value="${v}" ${v===val?'selected':''}>${n}</option>`).join('');
   const notice=GT.pending?'Checking shared results…':GT.error?'Shared results unavailable. Showing local history.':GT.partial?'Some days are unavailable.':'';
@@ -8753,8 +8763,9 @@ function gtPaint(){
     ${notice?`<div class="xs amber" role="status">${notice} ${GT.error?'<button type="button" data-gtretry>Retry</button>':''}</div>`:''}
     <div class="gt-grid">${filtered.map(({ev,rows})=>`<article class="gt-card"><div class="gt-head"><b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b><button type="button" data-gtgame="${esc(ev.eventId)}">Simulator ↗</button></div>
       ${rows.slice(0,3).map(r=>gtRow(ev,r)).join('')}
-      ${rows.length>3?`<details class="gt-more"><summary>Show ${rows.length-3} more trends</summary>${rows.slice(3).map(r=>gtRow(ev,r)).join('')}</details>`:''}</article>`).join('')}</div>
+      ${rows.length>3?`<details class="gt-more" data-gtid="more-${esc(ev.eventId)}"><summary>Show ${rows.length-3} more trends</summary>${rows.slice(3).map(r=>gtRow(ev,r)).join('')}</details>`:''}</article>`).join('')}</div>
     ${filtered.length?'':`<div class="se-empty">${GT.pending?'Loading trends…':blank}</div>`}`;
+  if(opened.size)for(const panel of el.querySelectorAll('details[data-gtid]'))if(opened.has(panel.dataset.gtid))panel.open=true;
 }
 document.addEventListener('change',e=>{
   const k=e.target.dataset?.gt;
@@ -11981,7 +11992,7 @@ function applyCloseData(bets, data, when = new Date().toISOString()) {
 }
 
 function trackerStats() {
-  const all = STORE.bets, settled = all.filter(b => ['won', 'lost', 'push'].includes(b.status));
+  const all = STORE.bets.filter(keepRecord), settled = all.filter(b => ['won', 'lost', 'push'].includes(b.status));
   const staked = settled.reduce((a, b) => a + (b.status === 'push' ? 0 : b.stake), 0);
   const profit = settled.reduce((a, b) => a + betProfit(b), 0);
   const clvs = all.map(clvOf).filter(x => x !== null);
@@ -12003,10 +12014,10 @@ function renderTracker() {
     ? `<span class="muted">Track at least 30–50 bets with a captured close before judging. Average CLV is the number to watch: it shows skill long before profit does.</span>`
     : s.avgCLV > 0.01 ? `<b class="green">You're beating the closing line on average. That's the strongest sign of a real edge.</b>`
     : `<b class="amber">Not beating the close yet. Tighten filters: higher minimum EV, sharp books only.</b>`;
-  if (!STORE.bets.length) { $('trBody').innerHTML = '<div class="inset xs muted">No bets yet. Use "+ Track bet" on an outlier card or "Track" in a game\'s market table.</div>'; return; }
+  if (!s.n) { $('trBody').innerHTML = '<div class="inset xs muted">No bets yet. Use "+ Track bet" on an outlier card or "Track" in a game\'s market table.</div>'; return; }
   $('trBody').innerHTML = `<div class="table-wrap"><table>
     <thead><tr><th>Game</th><th>Pick</th><th>Book</th><th>Price</th><th>Stake</th><th>EV at bet</th><th>Close</th><th>CLV</th><th>Result</th><th></th></tr></thead>
-    <tbody>${STORE.bets.map(b => {
+    <tbody>${STORE.bets.filter(keepRecord).map(b => {
       const clv = clvOf(b);
       const closeTxt = !b.close ? (b.kind === 'prop' ? (Date.now() > new Date(b.start).getTime() ? '<span class="rose">missed</span>' : 'pending') : 'pending')
         : b.close.missing ? '<span class="amber">line gone</span>'
@@ -12131,7 +12142,7 @@ function bindOutliers() {
   $('trCloseBtn').addEventListener('click', async () => { $('trCloseBtn').disabled = true; const n = await captureCloses(true); $('trCloseBtn').disabled = false; $('trMsg').textContent = n ? `Captured ${n} closing prices.` : (hasOdds() ? 'No open prop bets before kick-off.' : 'Add your Odds API key on the Outliers tab.'); });
   $('trCsvBtn').addEventListener('click', () => {
     const head = ['placed', 'game', 'start', 'pick', 'book', 'price', 'stake', 'ev_at_bet', 'close_fair_prob', 'clv', 'status', 'profit'];
-    const lines = [head.join(','), ...STORE.bets.map(b => [b.placedAt, b.label, b.start, b.pick, b.book, b.price, b.stake, (b.ev ?? '').toString(), b.close?.pWin ?? '', clvOf(b) ?? '', b.status, betProfit(b)].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))];
+    const lines = [head.join(','), ...STORE.bets.filter(keepRecord).map(b => [b.placedAt, b.label, b.start, b.pick, b.book, b.price, b.stake, (b.ev ?? '').toString(), b.close?.pWin ?? '', clvOf(b) ?? '', b.status, betProfit(b)].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))];
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' })); a.download = `modelcitizens_bets_${new Date().toISOString().slice(0, 10)}.csv`; a.click();
   });
   // closing-line watcher: game lines every schedule sync, props in the 15-min window before start
@@ -15249,7 +15260,7 @@ async function tsPredsLoad() {
   try {
     let idx = {}; try { idx = await serverJSON('/api/data/predsindex') || {}; } catch {}
     const days = Object.keys(idx).sort().slice(-21);
-    for (let i = 0; i < days.length; i += 7) { try { for (const r of await serverJSON(`/api/data/preds?days=${days.slice(i, i + 7).join(',')}`) || []) if (r?.kind === 'ou' && r.pid) out.set(r.k, r); } catch {} }
+    for (let i = 0; i < days.length; i += 7) { try { for (const r of await serverJSON(`/api/data/preds?days=${days.slice(i, i + 7).join(',')}`) || []) if (keepRecord(r) && r?.kind === 'ou' && r.pid) out.set(r.k, r); } catch {} }
   } finally {
     for (const r of PRED.list) if (r.kind === 'ou' && r.pid) { const o = out.get(r.k); if (!o || (o.y == null && r.y != null)) out.set(r.k, r); }
     TSP.recs = [...out.values()]; TSP.at = Date.now(); TSP.busy = false;
@@ -19773,7 +19784,7 @@ async function ocLoad() {
   const days = Object.keys(idx).sort(), out = [];
   for (let i = 0; i < days.length; i += 6) {
     OC.msg = `Loading ${Math.min(i + 6, days.length)}/${days.length} days…`; ocPaint();
-    try { const recs = await serverJSON(`/api/data/preds?days=${days.slice(i, i + 6).join(',')}`); for (const r of recs || []) if (r && r.kind === 'ou' && (r.y === 0 || r.y === 1)) out.push(r); } catch {}
+    try { const recs = await serverJSON(`/api/data/preds?days=${days.slice(i, i + 6).join(',')}`); for (const r of recs || []) if (keepRecord(r) && r && r.kind === 'ou' && (r.y === 0 || r.y === 1)) out.push(r); } catch {}
   }
   for (const r of PRED.list) if (r.kind === 'ou' && (r.y === 0 || r.y === 1) && !out.some(x => x.k === r.k)) out.push(r);
   return out;
