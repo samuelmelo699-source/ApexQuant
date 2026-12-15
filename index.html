@@ -1963,8 +1963,10 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
 .mc-pricing span:last-child b{color:var(--sky)}
 .mc-stats>div:first-child b{color:var(--sky)}
 .mc-stats>div:last-child{text-align:right}
-.mc-card .mc-actions{gap:4px;margin-top:7px}
-.mc-card .mc-actions button,.mc-why button{font-size:11px;padding:4px 7px;min-height:26px;line-height:1.2;white-space:nowrap}
+.mc-card .mc-actions{gap:4px;margin-top:6px}
+.mc-card .mc-actions button{flex:0 1 auto}
+.mc-card .mc-actions .u-badge{white-space:nowrap}
+.mc-card .mc-actions button,.mc-why button{font-size:11px;padding:4px 6px;min-height:26px;line-height:1.2;white-space:nowrap}
 .mc-card .mc-actions .u-badge{margin-left:auto;padding:2px 5px}
 .mc-card .mc-actions button[aria-expanded=true]{color:#101114;background:var(--amber)}
 #olBody .mc-detail,#olBody .pa-detail-box{background:#10151e;color:var(--text)}
@@ -2347,10 +2349,10 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
           <div class="hidden"><select id="olMarket" aria-hidden="true" tabindex="-1"></select></div>
           <div><label class="muted" for="olSort">Sort by</label><select id="olSort" style="width:100%">
             <option value="ev">EV % (best first)</option><option value="model">Model % (highest first)</option><option value="fair">Books' fair % (highest first)</option><option value="units">Units (most first)</option><option value="hit">Hit rate % (highest first)</option></select></div>
-          
+
           <div><label class="muted" for="olSide">Show</label><select id="olSide" style="width:100%">
             <option value="all">Overs &amp; unders</option><option value="O">Overs only (incl. yes bets)</option><option value="U">Unders only</option></select></div>
-          
+
         </div>
       </div>
       </details>
@@ -5729,7 +5731,7 @@ function renderChrome() {
   $('socLeague').classList.toggle('hidden', !isSoc(APP.sport)); if (isSoc(APP.sport)) $('socLeague').value = APP.sport;
   document.querySelectorAll('#viewNav button').forEach(b => b.classList.toggle('on', b.dataset.view === APP.view || (b.dataset.view === 'props' && Object.values(PF_MERGED).includes(APP.view)) || (b.dataset.view === 'slate' && APP.view === 'trap')));   // Outliers is a Prop Finder sub-tab
   { const wp = $('slateWx'); if (wp) wp.classList.toggle('hidden', !['NFL', 'CFB'].includes(APP.sport)); }
-  { const sp = $('slateSched'); if (sp) { sp.classList.toggle('hidden', APP.sport !== 'NBA'); if (APP.sport === 'NBA' && APP.view === 'slate' && sp.open && !SC.data && !SC.busy) openSched(); } }
+  { const sp = $('slateSched'); if (sp) { sp.classList.toggle('hidden', APP.sport !== 'NBA'); if (APP.sport === 'NBA' && APP.view === 'slate' && seSub()==='sched' && sp.open && !SC.data && !SC.busy) openSched(); } }
   { // a page under More: light up the More button and show that page's name on it; keep the active tab in view on narrow screens
     const inMenu = document.querySelector(`#navMenu [data-view="${APP.view}"]`);
     $('navMoreBtn').classList.toggle('on', Boolean(inMenu)); $('navMoreLabel').textContent = inMenu ? ([...inMenu.childNodes].find(n => n.nodeType === 3 && n.textContent.trim())?.textContent.trim() || 'More') : 'More';
@@ -6625,7 +6627,7 @@ function rcBuild(recs) {
   T.n = rows.length; return T;
 }
 async function rcEnsure(force = false) {
-  const st = STORE.rc; if (!force && st?.T && Date.now() - st.at < RC_TTL) return; if (RC_BUSY.on) return; RC_BUSY.on = true;
+  const st = STORE.rc; if (!force && st?.T && Date.now() - st.at < RC_TTL) return; if (RC_BUSY.on) return; RC_BUSY.on = true; RC_BUSY.lastAttempt=Date.now();
   try {
     let idx = {}; try { idx = await serverJSON('/api/data/predsindex') || {}; } catch { return; }
     const days = Object.keys(idx).sort().slice(-RC_DAYS), recs = [];
@@ -8349,15 +8351,18 @@ function sePaint() {
   if ($('seSub')) $('seSub').innerHTML = seStrip(on);
   if ($('seSubTr')) $('seSubTr').innerHTML = seStrip('traps');
   document.querySelectorAll('#view-slate [data-sepane]').forEach(p => p.classList.toggle('se-off', p.dataset.sepane !== on));
-  if (on === 'sched' && APP.sport === 'NBA' && !SC.data && !SC.busy) openSched();
+  if (on === 'sched' && APP.sport === 'NBA' && !SC.busy) { if (SC.data) renderSched(); else openSched(); }
   if (on === 'gameday') gdOpen();
 }
 function seClick(e) {
   const b = e.target.closest('[data-sesub]'); if (!b) return;
   const k = b.dataset.sesub;
   if (k === 'traps') { if (APP.view !== 'trap') document.querySelector('#viewNav [data-view="trap"]').click(); return; }
+  const previous=seSub();
   STORE.se = { ...(STORE.se || {}), sub: k }; save();
-  if (APP.view !== 'slate') document.querySelector('#viewNav [data-view="slate"]').click(); else sePaint();
+  if (APP.view !== 'slate') document.querySelector('#viewNav [data-view="slate"]').click();
+  else if (previous==='gameday' || k==='inj' || k==='moves') renderSlate();
+  else sePaint();
 }
 /* =====================================================================
    🏟️ GAMEDAY (Slate & Edges sub-tab, owner Dec 14 2026: "slate recap … box scores … called it … similar to Propedia")
@@ -8868,8 +8873,9 @@ function gdLockDraw(host,games,active,force) {
   if ($('mcLockSearch').value!==gdLocks.query) $('mcLockSearch').value=gdLocks.query;
   if (GD.motion) {gdMotion(host);GD.motion=false;}
   const queue=started.filter(g=>{
-    if (g.sport!=='NBA' || (gdLocks.game && g.eventId!==gdLocks.game)) return false;
+    if (document.hidden || g.sport!=='NBA' || (gdLocks.game && g.eventId!==gdLocks.game)) return false;
     const last=GD.sum[g.sport+':'+g.eventId];
+    if (g.state==='post' && last?.state==='post' && last.d && !last.err && !force) return false;
     return force || !last || last.state!==g.state || Date.now()-last.t>=(g.state==='in'?12e3:600e3);
   });
   gdLocks.loading=queue.length>0;
@@ -8880,7 +8886,7 @@ function gdLockDraw(host,games,active,force) {
   }
   if (!queue.length) return;
   async function worker() {
-    while (queue.length && active()) {
+    while (queue.length && active() && !document.hidden) {
       const game=queue.shift();
       await gdSummary(game,force);
       if (active() && GD.tracker && !gdLocks.rows.length) gdLockRender();
@@ -8922,7 +8928,7 @@ function gdTick() {
   if (!c || c.err) { if (!c || Date.now() >= c.retryAt) gdPaint(); return; }
   const needs = c.games.some(g => g.state === 'in') || (GD.day === 0 && c.games.some(g => g.state === 'pre' && new Date(g.start) - Date.now() < 10 * 60e3) );
   if (needs) gdPaint(false);
-  if (GD.tracker) return;
+  if (GD.tracker) { if (!needs && GD.day===0 && Date.now()-c.t>60e3) gdPaint(false); return; }
   // live games with an open box score
   for (const g of c.games) { const key = `${g.sport}:${g.eventId}`; if (g.state === 'in' && GD.open[key]) gdSummary(g).then(() => gdFillBox(g)); }
   if (!needs && GD.day === 0 && Date.now() - c.t > 60e3) gdPaint(false);   // pick up new tip-offs / finals even when nothing is live
@@ -8973,6 +8979,8 @@ function gdFindPlayer(name, sub) {
 }
 
 function renderSlate() {
+  // Scoreboard and locked lines work independently from the Edges list.
+  if (seSub()==='gameday') { sePaint(); return; }
   const etDay = d => new Date(d).toLocaleDateString('en-US', { timeZone: 'America/New_York' });
   let evs = eventsForSport();   // the game search lives in the strip that's hidden on this page, so it doesn't filter here
   { const up = evs.filter(e => e.state !== 'post').sort((a, b) => new Date(a.start) - new Date(b.start)); const d0 = up.length ? etDay(up[0].start) : null; if (d0) evs = evs.filter(e => etDay(e.start) === d0); }
@@ -8980,7 +8988,8 @@ function renderSlate() {
   const picks = [];
   const games = evs.map(ev => {
     const key = `${ev.sport}:${ev.eventId}`;
-    const sim = simulate(ev, paramsFor(ev, 10000));
+    const cached=APP.simCache.get(key);
+    const sim=cached?.ev===ev && Date.now()-cached.at<15e3 ? cached : simulate(ev, paramsFor(ev, 10000));
     APP.simCache.set(key, sim);
     const rows = gameMarketRows(sim).filter(r => r.ev !== null);
     for (const r of rows) picks.push({ game: `${ev.awayAbbr} @ ${ev.homeAbbr}`, ev, mkt: r.mkt, pick: r.pick, p: r.pNoPush, odds: r.odds, book: r.book || null, edge: r.edge, evd: r.ev, se: sim.se(r.pNoPush) });
@@ -9006,7 +9015,7 @@ function renderSlate() {
   const slateSims = evs.map(ev => APP.simCache.get(`${ev.sport}:${ev.eventId}`)).filter(Boolean);
   if (['NFL', 'CFB'].includes(APP.sport) && !WX.busy) wxRefresh();
   renderWxPanel();
-  const inj = ibHtml(slateSims), mv = slateMoveHtml(slateSims);
+  const inj = seSub()==='inj' ? ibHtml(slateSims) : '', mv = seSub()==='moves' ? slateMoveHtml(slateSims) : '';
   $('seZone').innerHTML = zoneHtml;
   $('seInj').innerHTML = inj || '<div class="se-empty">No new injuries on today\'s slate.<div class="xs muted">' + (APP.sport === 'NBA' ? 'Teams with a regular out show here, with the teammates whose numbers move without him.' : 'Injury splits are NBA only for now.') + '</div></div>';
   $('seMoves').innerHTML = mv || '<div class="se-empty">No saved line moves yet.<div class="xs muted">Moves show once the books have posted and the lines have been saved a couple of times.</div></div>';
@@ -11257,22 +11266,28 @@ function mcWhyPanel(r) {
   return `<section class="mc-detail mc-why"><div class="row between"><strong>${esc(r.player)} · ${esc(quote)} ${esc(r.mLabel)}</strong><button type="button" data-mcwhy="${esc(r.id)}" aria-label="Close Why">Close</button></div>
     <p>${esc(r.book)} <b>${fmtOdds(r.price)}</b> · Fair ${fmtOdds(r.fairOdds)} · ${r.nBooks} books · EV ${mcPercent(r.ev)}</p>
     <p>${comparison} ${r.stale?'⚠ Price may be stale.':''}</p>
+    ${r.alt?'<p class="muted">Real % uses graded main lines. This alternate line shows the market’s fair probability and the model projection.</p>':''}
     ${olHitStrip(r)}${curve}${expanded||'<p class="muted">Full player breakdown unavailable for this market. EV uses sportsbook prices.</p>'}</section>`;
 }
 
 // Calibrate the model lean on the actual offered line. A whole-number push is excluded.
 function mcRealChance(r,model) {
+  // The calibration archive contains the main line, not the alternative ladders.
+  const primary=STORE.propBook?.[model?.id]?.line;
+  if (r.alt || (primary!=null && primary!==r.line)) return null;
   if (!model || model.binary || !Number.isFinite(r.line) || !['O','U'].includes(r.side)) return null;
   const pr=probAtLine(model,r.line);
   const decisive=pr.over+pr.under;
   if (!(decisive>0)) return null;
   const lean=pr.over>=pr.under ? 'O' : 'U';
   const estimate=trueP(r.sport,lean,Math.max(pr.over,pr.under)/decisive,model,r.line);
-  if (!Number.isFinite(estimate?.p)) return null;
+  if (!Number.isFinite(estimate?.p) || !(estimate.n>=TRUE_MIN)) return null;
   return r.side===lean ? estimate.p : 1-estimate.p;
 }
 function mcCard(r,model,details) {
   const real=mcRealChance(r,model);
+  const total=r.pWin+r.pLose;
+  const fairPct=total>0 ? pct(r.pWin/total,1) : '—';
   const id=esc(r.id), open=!!OL.more?.has(r.id), binary=r.side==='Yes';
   const shot=r.pid && ['NFL','NBA'].includes(r.sport) ? `<img loading="lazy" alt="" src="${esc(heroShot(r.sport,r.pid))}" onerror="this.remove()">`:'';
   const initials=r.player.trim().split(/\s+/).slice(0,2).map(x=>x[0]).join('');
@@ -11285,8 +11300,8 @@ function mcCard(r,model,details) {
     <div class="mc-ev"><small>EV</small><b class="${warning?'amber':r.ev<0?'rose':'green'}">${mcPercent(r.ev)}</b></div></div>
     <div class="mc-line"><div><b>${line}</b><small>${esc(r.mLabel)}${r.alt?' · Alt':''}</small></div><div><b>${fmtOdds(r.price)}</b><small>${esc(r.book)}</small></div></div>
     ${warning?`<div class="amber xs">⚠ ${warning}</div>`:''}
-    <div class="mc-pricing"><span title="Fair odds from other sportsbooks">Fair <b>${fmtOdds(r.fairOdds)}</b></span>
-      <span title="Calibrated from graded model picks at this line size, excluding pushes. A dash means insufficient data.">Real % <b>${real==null?'—':'≈ '+pct(real,1)}</b></span></div>
+    <div class="mc-pricing"><span title="Market fair price and probability, excluding pushes">Fair <b>${fmtOdds(r.fairOdds)} · ${fairPct}</b></span>
+      <span title="Estimate from graded main-line picks, excluding pushes. Unavailable for alternate lines, binary markets and insufficient history.">Real % <b>${real==null?'—':'≈ '+pct(real,1)}</b></span></div>
     <div class="mc-stats"><div><small>Model</small><b>${r.modelP==null?'—':pct(r.modelP)}</b></div><div><small>Implied</small><b>${pct(1/(1+payout(r.price)))}</b></div><div><small>Projection</small><b>${mean}</b></div><div><small>Last 10</small><b>${h?h.hits+'/'+h.n:'—'}</b></div></div>
 
     ${mcCurve(r,model,true)}
@@ -11298,7 +11313,7 @@ function mcCard(r,model,details) {
 }
 
 function renderOutliers(fast = false) {
-  if (!fast && APP.view==='outliers') rcEnsure().catch(()=>{});
+  if (!fast && APP.view==='outliers' && Date.now()-(RC_BUSY.lastAttempt||0)>5*60e3) rcEnsure().catch(()=>{});
   clearTimeout(mcBoard.timer);
   OL_HITC.clear();
   if (fast !== true) { renderOutliersControls(); renderGLO(); }
@@ -11614,7 +11629,17 @@ function bindOutliers() {
     const oa = e.target.closest('[data-oladd]');
     if (oa) { const r = OL.rows.find(x => x.id === oa.dataset.oladd); if (!r) return;
       pbAddLeg({ sport: r.sport, mm: r.mm, name: r.player, label: r.mLabel, ou: r.side === 'Yes' ? 'y' : r.side === 'U' || /^under$/i.test(r.side) ? 'u' : 'o', line: r.side === 'Yes' ? null : r.line, price: r.price, book: r.book }, oa); return; }
-    const c = e.target.closest('[data-olchart]'); if (c) { OL.why = null; olRefreshEvent(c.dataset.olchart); OL.chart = OL.chart === c.dataset.olchart ? null : c.dataset.olchart; renderOutliers(); if (OL.chart) $('olBody').scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+    const c = e.target.closest('[data-olchart]');
+    if (c) {
+      OL.why=null;
+      OL.chart=OL.chart===c.dataset.olchart ? null : c.dataset.olchart;
+      if (OL.chart) {
+        OL.more?.delete(OL.chart);
+        olRefreshEvent(OL.chart);
+      }
+      renderOutliers();
+      if (OL.chart) $('olBody').querySelector('.pa-detail-box')?.scrollIntoView({block:'nearest'});
+    }
   });
 
   bindFirst();
@@ -20104,6 +20129,7 @@ const AF_LADDER = { nba_20: 19.5, nba_30: 29.5 };   // "20+ / 30+ points" = Over
 async function autoFillLines(sport, force = false, only = null, earlyBoards = null) {
   const nextDay = !!earlyBoards;
   if ((!hasOdds() && !nextDay) || !OL_SPORTS[sport] || !SPORTS[sport].props) return 0;
+  if (nextDay && AF.busy) return 0;
   if (AF.busy && Date.now() - (AF.busyAt || 0) > 120e3) AF.busy = false;   // a load stuck for 2 min is dead: start over
   if (AF.busy) { AF.pending = true; AF.pendingOnly = AF.pendingOnly === undefined ? only : AF.pendingOnly && AF.pendingOnly === only ? only : null; return 0; }
   const ttl = ttlMin(sport) * 60e3, now = Date.now();
