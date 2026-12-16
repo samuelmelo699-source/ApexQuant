@@ -2124,6 +2124,7 @@ body.we-on .navwrap,body.we-on #viewNav{display:none!important}
 .we-mks{margin-top:7px;display:grid;gap:4px}.we-mk{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:12px;padding:5px 7px;border-radius:8px;background:rgba(255,255,255,.02)}
 .we-mk.ok{box-shadow:inset 0 0 0 1px rgba(34,197,94,.4);background:rgba(34,197,94,.06)}.we-mkn{color:var(--muted);font-size:10px;text-transform:uppercase;width:68px}.we-mk small{width:100%}
 .we-ok{font-style:normal;font-weight:800;font-size:10px;color:#22c55e}
+.we-real{color:#c9a861}
 .we-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
 .we-rec{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.we-rt{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
 .we-rt small{color:var(--muted);font-size:10px;text-transform:uppercase}.we-rt b{font-size:18px;font-family:var(--mono,monospace)}.we-rt em{font-style:normal;font-size:11px;color:var(--muted)}
@@ -8359,13 +8360,13 @@ async function alrScan(force = false) {
 // ❓ How to use (owner, Dec 12 2026: "a tab for how to use … key features and how a new user should operate the site").
 // Static guide, More → How to use. Tapping a "Go to" button opens that tab (data-hgo → the nav button's click).
 const HELP = [
-  ['start', 'Start here', `<ol class="hp-steps"><li><b>Pick a sport</b> in the row at the top (NBA, NFL and NCAAB). Every tab follows it. The <b>W</b> button is NCAAW Edge, women's college basketball on its own page.</li>
+  ['start', 'Start here', `<ol class="hp-steps"><li><b>Pick a sport</b> in the row at the top (NBA, NFL and NCAAB). Every tab follows it. The <b>W</b> button is NCAAW, women's college basketball on its own page.</li>
     <li><b>Simulator</b> — tap a game in the strip. The model plays it 10,000 times and shows who wins, by how much and the total.</li>
     <li><b>Prop Finder</b> — every player prop tonight, the model's pick and how it compares to the books. Start with the green and red pills.</li>
     <li><b>Slate &amp; Edges</b> — the day's best spread, moneyline and total plays in one list.</li>
     <li>Come back after the games: <b>Daily Recap</b> (More) grades every pick.</li></ol>
     <p class="muted">The model is built from real stats only. It never looks at the betting lines; those are shown next to it so you can compare.</p>`, null],
-  ['ncaaw', 'NCAAW Edge', `<p>The <b>W</b> button in the sport row opens women's college basketball on its own page with three separate models. Tap any other sport to go back.</p>
+  ['ncaaw', 'NCAAW', `<p>The <b>W</b> button in the sport row opens women's college basketball on its own page with three separate models. Tap any other sport to go back.</p>
     <ul><li><b>Live overs</b>: overs while games are on (women's live unders stay in UnderEdge). TAKE NOW = the model gives the over 60%+, a trigger fired and nothing in the game is a trap. WATCH = close; PASS = under 54%.</li>
     <li><b>Fake comeback</b>: a big favorite that led by 18+ early sees the underdog cut it to 6–12 in the 3rd or early 4th; the model looks at the favorite's live spread.</li>
     <li><b>Pre-game</b>: spreads, totals and moneylines from each team's opponent-adjusted offense, defense and pace. Only plays that clear the bar show unless you tick "Show every game".</li>
@@ -14376,8 +14377,12 @@ function weGamePoss(r, side) {   // r = season row; side 0 = home, 1 = away; exa
 function weRatings() {
   if (!WE.season) return null;
   if (WE.rat && Date.now() - WE.ratAt < 60e3) return WE.rat;
+  WE.rat = weRateRows(Object.values(WE.season.days).flatMap(d => d.g || [])); WE.ratAt = Date.now();
+  return WE.rat;
+}
+function weRateRows(rows) {
   const C = WE_CFG, games = {};
-  for (const d of Object.values(WE.season.days)) for (const r of d.g || []) {
+  for (const r of rows) {
     if (r[3] == null || r[4] == null) continue;
     const ph = weGamePoss(r, 0), pa = weGamePoss(r, 1), poss = (ph + pa) / 2, mins = 40 + 5 * Math.max(0, (r[6] || 4) - 4);
     (games[r[1]] ||= []).push({ t: r[13], opp: r[2], pf: r[3], pa: r[4], poss, mins, eid: r[0] });
@@ -14402,9 +14407,48 @@ function weRatings() {
     const n = S.n, k = n / (n + 3);   // a team with few games leans on the D-I average
     out[t] = { o: C.avgRtg + (mix('o') - C.avgRtg) * k, d: C.avgRtg + (mix('d') - C.avgRtg) * k, pace: C.avgPace + (mix('pace') - C.avgPace) * k, n, last: X.gs[0] };
   }
-  WE.rat = out; WE.ratAt = Date.now();
   return out;
 }
+// 🎯 real ≈ % for NCAAW pre-game moneylines (owner, Dec 16 2026: "real % for ml … ncaa w, do not touch anything else"). Display only.
+// Replays this season day by day: each game gets the model's home win % from ratings built ONLY on earlier games (same formula as
+// wePre, without the four factors), then real = σ(a + k·logit(model)) is fitted on who actually won (k 0.1–1.2, |a| ≤ 0.5, needs
+// WE_REAL_MIN games). Refit when the season data changes (at most every 6 h). Results only; betting lines are never used.
+const WE_REAL_MIN = 150, WE_REAL_START = 14;   // days of results before the first replayed game day
+function weRealFit() {
+  if (!WE.season) return null;
+  const key = Object.keys(WE.season.days).length + ':' + Object.values(WE.season.days).reduce((a, d) => a + (d.g || []).length, 0);
+  if (WE.realCal && WE.realKey === key) return WE.realCal;
+  const C = WE_CFG, days = Object.keys(WE.season.days).sort(), pts = [];
+  let prior = [];
+  days.forEach((d, i) => {
+    const today = (WE.season.days[d].g || []).filter(r => r[3] != null && r[4] != null && r[3] !== r[4]);
+    if (i >= WE_REAL_START && today.length) {
+      const R = weRateRows(prior);
+      for (const r of today) {
+        const H = R[r[1]], A = R[r[2]]; if (!H || !A || H.n < 4 || A.n < 4) continue;
+        const pace = H.pace * A.pace / C.avgPace, m = pace * (H.o + A.d - C.avgRtg) / 100 - pace * (A.o + H.d - C.avgRtg) / 100 + (r[5] ? 0 : C.hca);
+        pts.push([clamp(normCdf(m / C.sdM), 0.01, 0.99), r[3] > r[4] ? 1 : 0]);
+      }
+    }
+    prior = prior.concat(WE.season.days[d].g || []);
+  });
+  let cal = null;
+  if (pts.length >= WE_REAL_MIN) {
+    let a = 0, k = 1; const lg = p => Math.log(p / (1 - p));
+    for (let it = 0; it < 30; it++) {   // Newton steps for the 2-parameter logistic fit
+      let ga = 0, gk = 0, haa = 0, hak = 0, hkk = 0;
+      for (const [p, y] of pts) { const x = lg(p), q = 1 / (1 + Math.exp(-(a + k * x))), w = q * (1 - q); ga += y - q; gk += (y - q) * x; haa += w; hak += w * x; hkk += w * x * x; }
+      const det = haa * hkk - hak * hak; if (!(det > 1e-9)) break;
+      a += (hkk * ga - hak * gk) / det; k += (haa * gk - hak * ga) / det;
+    }
+    a = clamp(a, -0.5, 0.5); k = clamp(k, 0.1, 1.2);
+    const hits = pts.filter(([p, y]) => (p >= 0.5) === (y === 1)).length;
+    cal = { a, k, n: pts.length, hit: hits / pts.length };
+  }
+  WE.realCal = cal; WE.realKey = key;
+  return cal;
+}
+function weRealP(p) { const c = weRealFit(); if (!c || p == null) return null; const x = Math.log(clamp(p, 0.01, 0.99) / (1 - clamp(p, 0.01, 0.99))); return 1 / (1 + Math.exp(-(c.a + c.k * x))); }
 // last-5 box scores for a team playing within 3 h (four factors + the injury trap); ESPN team schedule → summaries, cached per game
 async function weHistory(tid) {
   if (WE.histBusy.has(tid) || (WE.hist[tid] && Date.now() - WE.hist[tid].at < 3 * 3600e3)) return; WE.histBusy.add(tid);
@@ -14603,7 +14647,7 @@ function wePreCard(P) {
   const g = P.g, o = g.odds || {};
   const line = `${o.spread != null ? `${o.spread < 0 ? g.h : g.a} ${-Math.abs(o.spread)}` : 'No spread'} · O/U ${o.total ?? g.pre ?? '—'}${o.mlH != null ? ` · ML ${fmtOdds(o.mlA)} / ${fmtOdds(o.mlH)}` : ''}`;
   const rows = (P.plays || []).map(x => `<div class="we-mk ${x.ok ? 'ok' : ''}"><span class="we-mkn">${{ SP: 'Spread', ML: 'Moneyline', TOT: 'Total' }[x.mkt]}</span><b>${esc(x.pick)}</b><span class="mono">${fmtOdds(x.price)}</span>
-    <span>model <b>${pct(x.p, 1)}</b></span><span class="muted">fair ${x.fair != null ? pct(x.fair, 1) : '—'}</span><span class="${x.ev >= 0 ? 'green' : 'rose'}">EV ${signed(x.ev * 100)}%</span>${x.ok ? '<em class="we-ok">PLAY</em>' : ''}<small class="muted">${esc(x.why)}</small></div>`).join('');
+    <span>model <b>${pct(x.p, 1)}</b></span>${x.mkt === 'ML' ? (rp => rp != null ? `<span class="we-real" title="Model replayed on ${WE.realCal.n} games this season (only earlier games each time): its ${pct(x.p, 0)} picks really won about ${pct(rp, 0)}">real ≈ <b>${pct(rp, 0)}</b></span>` : `<span class="muted" title="Needs ${WE_REAL_MIN}+ replayed games this season">real ≈ —</span>`)(weRealP(x.p)) : ''}<span class="muted">fair ${x.fair != null ? pct(x.fair, 1) : '—'}</span><span class="${x.ev >= 0 ? 'green' : 'rose'}">EV ${signed(x.ev * 100)}%</span>${x.ok ? '<em class="we-ok">PLAY</em>' : ''}<small class="muted">${esc(x.why)}</small></div>`).join('');
   return `<article class="we-card ${String(P.status).toLowerCase()}"><div class="we-top"><span class="we-clk">${esc(weClk(g))}${g.neutral ? ' · neutral' : ''}</span><span class="muted xs">${esc(line)}</span>${weBadge(P.status)}</div>
     ${weTeams(g, false)}
     ${P.ph != null ? `<div class="we-cells"><div class="we-cell"><small>Model score</small><b>${esc(g.a)} ${P.pa.toFixed(1)} – ${P.ph.toFixed(1)} ${esc(g.h)}</b></div><div class="we-cell"><small>Model spread</small><b>${P.margin >= 0 ? esc(g.h) : esc(g.a)} −${Math.abs(P.margin).toFixed(1)}</b></div>
@@ -14625,7 +14669,7 @@ function weRecHtml() {
 }
 const WE_HOW = `<div class="we-how">
   <p>Three separate models for women's D-I basketball (four 10-minute quarters, team fouls reset each quarter, the 5th team foul in a quarter means two shots). Every number comes from team stats, the live score and clock, and the pre-game baseline. Book lines are only compared against the model, never fed into it.</p>
-  <h4>1 · Pre-game (spreads, totals, moneylines)</h4><ul><li>Opponent-adjusted offense, defense and pace from this season's results: 55% season, 30% last 10, 15% last 5.</li><li>Possessions per team = pace A × pace B ÷ 71.0; points = possessions × (offense + opponent defense − 97.5) ÷ 100.</li><li>Four factors (inside 3 h of tip): ±0.35 pts per 1% turnover-rate gap, ±0.25 per 1% offensive-rebound gap. Home court +3.2 (0 at neutral sites).</li><li>Plays: spreads and moneylines need +3% EV; totals need 4.5+ points of edge and 57%+.</li><li>Auto-pass: spreads of 30.5+, or a 25%-usage ball-handler / main rim protector out or missing the last game.</li></ul>
+  <h4>1 · Pre-game (spreads, totals, moneylines)</h4><ul><li>Opponent-adjusted offense, defense and pace from this season's results: 55% season, 30% last 10, 15% last 5.</li><li>Possessions per team = pace A × pace B ÷ 71.0; points = possessions × (offense + opponent defense − 97.5) ÷ 100.</li><li>Four factors (inside 3 h of tip): ±0.35 pts per 1% turnover-rate gap, ±0.25 per 1% offensive-rebound gap. Home court +3.2 (0 at neutral sites).</li><li>Plays: spreads and moneylines need +3% EV; totals need 4.5+ points of edge and 57%+.</li><li><b>real ≈ %</b> on moneylines: the model replayed on this season's games (each using only earlier results) shows how often its picks really won at that %. Shown only; plays still use the model %.</li><li>Auto-pass: spreads of 30.5+, or a 25%-usage ball-handler / main rim protector out or missing the last game.</li></ul>
   <h4>2 · Live overs</h4><ul><li>Women's live <b>unders</b> are in UnderEdge (NCAA W); this page only looks for overs, so the two never double up.</li><li>The pre-game total is spread over the quarters 23.5 / 24.5 / 25.0 / 27.0%; live pace counts more as the clock runs. Late-foul allowance when it's close or both teams are in the bonus early.</li><li>TAKE NOW = 60%+, a trigger, no traps. WATCH = 54–59.9% (or 60%+ with no trigger). PASS = under 54%. Any trap caps the chance at 53.9%.</li><li>Triggers: cold streak −8 to −13 after Q1 or at the half with normal shot volume (30+ FGA per quarter) and FG under 32% or 3P under 20%; Q4 bonus fouls — entering the 4th up to 6:00 left, margin 4–10, free-throw rate 35%+.</li><li>Traps: 30+ blowout in Q4, brick fest, under 5 points of buffer.</li></ul>
   <h4>3 · Fake comeback (live spreads)</h4><ul><li>A −9.5 or bigger favorite that led by 18+ in the 1st half, and the underdog cuts it to 6–12 between 8:00 of the 3rd and 7:30 of the 4th.</li><li>Play the favorite's live spread at −7.5 to −12.5 with 57%+ or +3% EV; alt −13.5 / −14.5 shown for when the starters come back.</li><li>Traps: the favorite's top scorer or main post in foul trouble (3+ in Q3, 4+ in Q4); the underdog 8+ threes at 45%+ while winning the boards; still only 6–8 up inside 5:30 of the 4th.</li></ul>
   <p class="muted">Pre-game lines: ESPN, then the odds feed, then other devices' saved lines, then Kalshi for small schools. No pre-game line → "NO PRE-GAME LINE" and no guess. Every TAKE NOW / PLAY is logged at 1 unit at the price it showed.</p></div>`;
@@ -14652,7 +14696,7 @@ function weRender() {
   } else if (sub === 'rec') body = weRecHtml();
   else body = WE_HOW;
   const lv = live.length, msg = [WE.err && `ESPN: ${WE.err}`, WE.oddsErr].filter(Boolean).join(' · ');
-  el.innerHTML = `<div class="we-hd"><div><h2 class="sm xb">NCAAW Edge</h2><div class="muted xs">Women's D-I · ${lv} live · ${WE.games.filter(g => g.state === 'pre').length} to come · updated ${WE.at ? new Date(WE.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) : '—'}</div></div>
+  el.innerHTML = `<div class="we-hd"><div><h2 class="sm xb">NCAAW</h2><div class="muted xs">Women's D-I · ${lv} live · ${WE.games.filter(g => g.state === 'pre').length} to come · updated ${WE.at ? new Date(WE.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' }) : '—'}</div></div>
     <button type="button" class="btn-soft" data-werefresh>↻ Refresh</button></div>
     <div class="se-sub we-sub" role="tablist">${strip}</div>
     ${msg ? `<div class="xs amber">${esc(msg)}</div>` : ''}${body}
