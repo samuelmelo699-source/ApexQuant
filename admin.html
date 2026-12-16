@@ -41,7 +41,12 @@
   .seg button.on { background:rgba(201,168,97,.12); color:var(--gold2); font-weight:700; }
   .m { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) minmax(0,1fr) auto; gap:6px 14px; align-items:center; padding:10px 0; border-top:1px solid rgba(255,255,255,.06); }
   .m:first-child { border-top:0; }
-  .m .nm { font-weight:700; } .m .nm small { font-weight:400; color:var(--muted); font-family:ui-monospace, Menlo, monospace; margin-left:6px; }
+  .m .nm { font-weight:700; text-transform:none; display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
+  .m .nm .nn { white-space:pre-wrap; word-break:break-word; } .m .nm .nn.none { font-weight:400; font-style:italic; color:var(--muted); }
+  .m .nm .ed { background:transparent; border:1px solid transparent; color:var(--muted); border-radius:6px; padding:1px 5px; cursor:pointer; line-height:1; font-size:.8rem; }
+  .m .nm .ed:hover, .m .nm .ed:focus-visible { border-color:var(--line, #334155); color:var(--text, #e5e7eb); }
+  .m .nm form { display:flex; gap:4px; align-items:center; width:100%; } .m .nm form input { flex:1; min-width:0; text-transform:none; font-weight:600; }
+  .m .nm .wh { font-size:.65rem; font-weight:700; color:var(--muted); border:1px solid currentColor; border-radius:999px; padding:0 6px; opacity:.8; } .m .nm small { font-weight:400; color:var(--muted); font-family:ui-monospace, Menlo, monospace; margin-left:6px; }
   .m .sub { font-size:.78rem; color:var(--muted); }
   .pill { display:inline-block; font-size:.7rem; font-weight:800; letter-spacing:.05em; padding:1px 8px; border-radius:999px; border:1px solid; margin-right:4px; text-transform:uppercase; }
   .p-on { color:#6ee7b7; border-color:rgba(52,211,153,.45); background:rgba(52,211,153,.1); }
@@ -127,7 +132,7 @@
   // owner, Dec 12 2026: an admin key signed in on this site opens the page with no password (its session token goes along);
   // the ACCESS_ADMIN_TOKEN password stays as the fallback for anyone else.
   let tok = ''; try { tok = localStorage.getItem('apexquant.access') || ''; } catch {}
-  const S = { pw: sessionStorage.getItem('mc.adm') || '', list: [], f: 'all', key: false, shown: {} };
+  const S = { pw: sessionStorage.getItem('mc.adm') || '', list: [], f: 'all', key: false, shown: {}, edit: null };
 
   async function api(body) {
     const h = { 'content-type': 'application/json' }; if (S.pw) h['x-admin-token'] = S.pw; else if (tok) h['x-access'] = tok;
@@ -166,7 +171,9 @@
       && (!q || (m.name || '').toLowerCase().includes(q) || (m.hint || '').toLowerCase().includes(q)));
     $('count').textContent = `· ${S.list.filter(m => m.active).length} active of ${S.list.length}`;
     $('list').innerHTML = rows.length ? rows.map(m => `<div class="m" data-id="${esc(m.id)}">
-      <div><div class="nm">${esc(m.name || '(no name)')}${m.hint ? `<small>…${esc(m.hint)}</small>` : ''}</div>
+      <div><div class="nm">${S.edit === m.id
+          ? `<form data-nameform><input data-namein value="${esc(m.name || '')}" maxlength="60" placeholder="Name" aria-label="Member name" autocomplete="off" spellcheck="false"><button class="xs" type="submit">Save</button><button class="xs" type="button" data-act="ncancel">Cancel</button></form>`
+          : `<span class="nn${m.name ? '' : ' none'}">${esc(m.name || '(no name)')}</span><button class="ed" type="button" data-act="nedit" title="Edit name" aria-label="Edit name for ${esc(m.name || 'this member')}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>${m.nameSet && m.source !== 'admin' ? '<span class="wh" title="Name set here; Whop won\'t change it">edited</span>' : ''}${m.hint ? `<small>…${esc(m.hint)}</small>` : ''}`}</div>
         <div class="sub"><span class="pill ${m.active ? 'p-on' : 'p-off'}">${m.active ? 'active' : m.status === 'revoked' ? 'revoked' : 'off'}</span>${m.admin ? '<span class="pill p-ed">admin</span>' : ''}<span class="pill p-src">${m.source === 'admin' ? 'made here' : 'whop'}</span></div></div>
       <div class="sub">${esc(left(m))}<br>${esc(m.plan || '')}</div>
       <div class="sub">${esc(ago(m.lastLogin))}<br>${m.devices} of 3 devices · ${m.logins} sign-ins</div>
@@ -187,6 +194,8 @@
     const row = b.closest('[data-id]'), id = row.dataset.id, m = S.list.find(x => x.id === id), act = b.dataset.act;
     if (act === 'reveal') { b.disabled = true; try { const j = await api({ action: 'reveal', id }); S.shown[id] = j.key; paint(); } catch (er) { setMsg($('listMsg'), er.message === 'not_saved' ? `${m.name || 'This key'} was made before keys were saved. It will show here after its next sign-in.` : er.message); b.disabled = false; } return; }
     if (act === 'hide') { delete S.shown[id]; paint(); return; }
+    if (act === 'nedit') { S.edit = id; paint(); const i = $('list').querySelector('[data-namein]'); if (i) { i.focus(); i.select(); } return; }
+    if (act === 'ncancel') { S.edit = null; paint(); return; }
     if (act === 'copy') { try { await navigator.clipboard.writeText(S.shown[id]); setMsg($('listMsg'), `${m.name || 'Key'} copied.`, true); } catch { setMsg($('listMsg'), 'Copy failed: select the key and copy it by hand.'); } return; }
     if (act === 'revoke' && !confirm(`Revoke ${m.name || 'this key'}? They lose access right away (you can add time later to turn it back on).`)) return;
     b.disabled = true;
@@ -196,6 +205,17 @@
       await load(); setMsg($('listMsg'), act === 'reset' ? `${m.name || 'Key'}: signed out of every device.` : act === 'revoke' ? `${m.name || 'Key'} revoked.` : `${m.name || 'Key'}: admin ${m.admin ? 'removed' : 'on'}.`, true);
     } catch (er) { setMsg($('listMsg'), er.message); b.disabled = false; }
   };
+  // edit a name in place (owner, Dec 16 2026): saved exactly as typed; Enter saves, Esc cancels; empty = back to Whop's name / (no name)
+  $('list').addEventListener('submit', async e => {
+    const f = e.target.closest('[data-nameform]'); if (!f) return; e.preventDefault();
+    const row = f.closest('[data-id]'), id = row.dataset.id, inp = f.querySelector('[data-namein]'), name = inp.value.trim(), btns = f.querySelectorAll('button, input');
+    btns.forEach(x => x.disabled = true);
+    try { const j = await api({ action: 'rename', id, name }); const m = S.list.find(x => x.id === id); if (m) { m.name = j.name; m.nameSet = j.nameSet; }
+      S.edit = null; paint(); setMsg($('listMsg'), j.name ? `Name saved: ${j.name}` : 'Name cleared.', true);
+      if (!j.name) load().catch(() => {});
+    } catch (er) { btns.forEach(x => x.disabled = false); setMsg($('listMsg'), er.message); }
+  });
+  $('list').addEventListener('keydown', e => { if (e.key === 'Escape' && e.target.matches('[data-namein]')) { S.edit = null; paint(); } });
   $('list').onchange = async e => {
     const s = e.target.closest('[data-ext]'); if (!s || s.value === '') return;
     const id = s.closest('[data-id]').dataset.id, m = S.list.find(x => x.id === id), d = +s.value;

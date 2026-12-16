@@ -18,5 +18,27 @@ export async function verifyWithProvider(key) {
   const active = OK.has(m.status) && (!prod || m.product_id === prod);
   const end = m.expires_at || m.current_period_end || null;
   return { active, source: 'whop', plan: m.variant_id === ANNUAL() ? 'annual' : m.status === 'trialing' ? 'trial' : 'monthly',
-           expires: end ? new Date(Date.parse(end) + GRACE_MS).toISOString() : null, status: m.status, name: m.member?.username || m.member?.name || '' };
+           expires: end ? new Date(Date.parse(end) + GRACE_MS).toISOString() : null, status: m.status, name: await whopNameOf(m, k).catch(() => '') };
+}
+// The buyer's name (owner, Dec 16 2026: Whop members showed "(no name)"): the membership object carries the buyer under `user`
+// ({name, username}) in current API versions, but some versions only give user_id / member_id. Name first, then username; then
+// Whop's member record (display_name = name, else username) and the user's public profile. Empty only if Whop has neither.
+const pickName = (...xs) => xs.map(x => typeof x === 'string' ? x.trim() : '').find(Boolean) || '';
+async function whopGet(path, k) {
+  const r = await fetch(`https://api.whop.com/api/v1/${path}`, { headers: { authorization: `Bearer ${k}`, accept: 'application/json' } });
+  return r.ok ? r.json() : null;
+}
+export async function whopNameOf(m, k = process.env.WHOP_API_KEY) {
+  let n = pickName(m?.user?.name, m?.user?.username, m?.member?.display_name, m?.member?.user?.name, m?.member?.user?.username, m?.member?.name, m?.member?.username);
+  if (n || !k) return n;
+  const mid = m?.member_id || (typeof m?.member?.id === 'string' ? m.member.id : null), uid = m?.user_id || m?.user?.id;
+  if (mid) { const x = await whopGet(`members/${encodeURIComponent(mid)}`, k).catch(() => null); n = pickName(x?.display_name, x?.user?.name, x?.user?.username); if (n) return n; }
+  if (uid) { const x = await whopGet(`users/${encodeURIComponent(uid)}`, k).catch(() => null); n = pickName(x?.name, x?.username); }
+  return n;
+}
+// name only, from a license key (admin list backfill for members saved before names were read)
+export async function whopNameForKey(key) {
+  const k = process.env.WHOP_API_KEY; if (!k || !key) return '';
+  const m = await whopGet(`memberships/${encodeURIComponent(String(key).trim())}`, k).catch(() => null);
+  return m ? whopNameOf(m, k).catch(() => '') : '';
 }

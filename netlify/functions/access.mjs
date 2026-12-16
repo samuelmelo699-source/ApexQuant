@@ -7,13 +7,14 @@
 //      { action: 'add', key, plan: 'monthly'|'annual'|'comp', days?, name? }   add or extend a member (days → expiry)
 //      { action: 'revoke', key }   { action: 'get', key }   { action: 'reset', key }  (signs every device out)
 //      { action: 'list' } every member (hash id, name, plan, status, expiry, devices, last login, key's last 4); revoke/reset/get/editor/add also take { id } in place of key
+//      { action: 'rename', id, name }   set a member's name exactly as typed (empty = clear, Whop's name comes back); never overwritten by Whop
 //      { action: 'reveal', id } the key itself (kept encrypted, ek; Whop keys from lk); keys made before Dec 14 2026 show up after their next sign-in
 //      { action: 'trace', code }   who a leaked copy of the PRO code belongs to (code = the watermark found in it)
 // Brakes: sign-in 10 tries / 10 min per IP; admin 5 wrong passwords / 15 min per IP (and 30 site-wide per hour)
 // lock the admin endpoint for everyone. ACCESS_ADMIN_TOKEN must be 24+ characters or the admin endpoint stays shut.
 import { json, sameSite } from './_shared.mjs';
 import { paywallOn, plans, PRO_VIEWS, sha, sign, unsign, whoIs, getMember, putMember, activeNow, newSid, setCookie, cookieTok, members, addSid, dropSid, memberSids, isEditor, isAdmin, sealKey, openKey } from './_access.mjs';
-import { verifyWithProvider } from './_billing.mjs';
+import { verifyWithProvider, whopNameForKey } from './_billing.mjs';
 import { ip, count, peek, sameSecret } from './_guard.mjs';
 const SESSION_DAYS = 30;
 // re-check a Whop member's license key (kept server-side, encrypted-at-rest by Netlify Blobs) and update the member
@@ -22,6 +23,7 @@ async function recheck(req, w) {
   const m = p?.m && await getMember(p.m); if (!m || m.source !== 'whop' || !m.lk) return w;
   const v = await verifyWithProvider(m.lk).catch(() => null); if (!v) return w;   // Whop unreachable: keep what we had
   Object.assign(m, { status: v.active ? 'active' : 'inactive', plan: v.plan || m.plan, expires: v.expires || null, checked: new Date().toISOString() });
+  if (!m.nameSet && v.name) m.name = v.name;   // Whop name, unless an admin set one by hand
   await putMember(p.m, m);
   return whoIs(req);
 }
@@ -41,7 +43,7 @@ export default async (req) => {
     let m = await getMember(id);
     if (!activeNow(m)) {   // not in our list (or lapsed): ask the payment provider, if one is connected
       const v = await verifyWithProvider(String(key).trim()).catch(() => null);
-      if (v?.active) { m = { ...(m || {}), plan: v.plan || 'monthly', status: 'active', expires: v.expires || null, source: v.source, name: v.name || m?.name || '', lk: v.source === 'whop' ? String(key).trim() : undefined, checked: new Date().toISOString() }; }
+      if (v?.active) { m = { ...(m || {}), plan: v.plan || 'monthly', status: 'active', expires: v.expires || null, source: v.source, name: m?.nameSet ? m.name : (v.name || m?.name || ''), lk: v.source === 'whop' ? String(key).trim() : undefined, checked: new Date().toISOString() }; }
     }
     if (!activeNow(m)) return json({ error: m ? 'inactive' : 'unknown_key' }, 401);
     if (!m.ek && !m.lk) { try { m.ek = await sealKey(key); } catch {} }   // older keys become revealable on their next sign-in
@@ -90,13 +92,17 @@ export default async (req) => {
     // so rows carry the hash id (actions below accept it in place of the key) and the key's last 4 (hint) for admin-made keys.
     if (b.action === 'list') {
       const st = await members(), { blobs = [] } = await st.list({ prefix: 'members/' });
-      const out = [];
-      for (let i = 0; i < blobs.length && i < 2000; i += 25) {
-        const part = await Promise.all(blobs.slice(i, i + 25).map(async x => { const m = await st.get(x.key, { type: 'json' }).catch(() => null);
-          return m && { id: x.key.slice(8), name: m.name || '', plan: m.plan || '', status: m.status || '', source: m.source || '', expires: m.expires || null,
-            active: activeNow(m), devices: memberSids(m).length, lastLogin: m.lastLogin || null, logins: m.logins || 0, editor: isEditor(m), admin: isAdmin(m), hint: m.hint || '', made: m.made || null, has: !!(m.ek || m.lk) }; }));
-        out.push(...part.filter(Boolean));
-      }
+      const out = [], raw = [];
+      for (let i = 0; i < blobs.length && i < 2000; i += 25)
+        raw.push(...(await Promise.all(blobs.slice(i, i + 25).map(async x => [x.key.slice(8), await st.get(x.key, { type: 'json' }).catch(() => null)]))).filter(x => x[1]));
+      // Whop members saved before names were read (owner, Dec 16 2026): look their name up once (up to 30 per load), keep it
+      const miss = raw.filter(([, m]) => m.source === 'whop' && !m.nameSet && !String(m.name || '').trim() && m.lk && !(m.nameTry && Date.now() - Date.parse(m.nameTry) < 6 * 3600e3)).slice(0, 30);
+      for (let i = 0; i < miss.length; i += 6) await Promise.all(miss.slice(i, i + 6).map(async ([mid, m]) => {
+        const n = await whopNameForKey(m.lk).catch(() => ''); if (n) { m.name = n; delete m.nameTry; } else m.nameTry = new Date().toISOString();
+        await putMember(mid, m).catch(() => {});
+      }));
+      for (const [mid, m] of raw) out.push({ id: mid, name: m.name || '', nameSet: !!m.nameSet, plan: m.plan || '', status: m.status || '', source: m.source || '', expires: m.expires || null,
+        active: activeNow(m), devices: memberSids(m).length, lastLogin: m.lastLogin || null, logins: m.logins || 0, editor: isEditor(m), admin: isAdmin(m), hint: m.hint || '', made: m.made || null, has: !!(m.ek || m.lk) });
       out.sort((a, b) => String(b.made || b.lastLogin || '').localeCompare(String(a.made || a.lastLogin || '')));
       return json({ members: out });
     }
@@ -110,9 +116,18 @@ export default async (req) => {
     // lineup editor (owner, Dec 7 2026): this key's manual lineup picks / status changes apply to the whole site
     if (b.action === 'admin') { if (!m) return json({ error: 'no_member' }, 404); m.admin = b.on !== false; await putMember(id, m); return json({ ok: true, admin: isAdmin(m) }); }
     if (b.action === 'editor') { if (!m) return json({ error: 'no_member' }, 404); m.admin = b.on !== false; delete m.editor; await putMember(id, m); return json({ ok: true, admin: isAdmin(m) }); }   // old name for 'admin'
+    // edit a member's name from the admin page (owner, Dec 16 2026): saved exactly as typed (casing kept), and never overwritten by
+    // Whop afterwards (nameSet). Admin status is pinned first, because hand-made keys named Jawad / Melo / Shuzon are admins by name.
+    if (b.action === 'rename') {
+      if (!m) return json({ error: 'no_member' }, 404);
+      const nm = String(b.name ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 60);
+      if (m.admin === undefined) m.admin = isAdmin(m);
+      m.name = nm; if (nm) m.nameSet = true; else { delete m.nameSet; delete m.nameTry; }
+      await putMember(id, m); return json({ ok: true, name: m.name, nameSet: !!m.nameSet, admin: isAdmin(m) });
+    }
     if (b.action === 'add') {
       const base = m?.expires && Date.parse(m.expires) > Date.now() ? Date.parse(m.expires) : Date.now();
-      m = { ...(m || {}), plan: b.plan || m?.plan || 'comp', status: 'active', name: b.name || m?.name || '', source: m?.source || 'admin',
+      m = { ...(m || {}), plan: b.plan || m?.plan || 'comp', status: 'active', name: b.name || m?.name || '', nameSet: b.name ? true : m?.nameSet, source: m?.source || 'admin',
             made: m?.made || new Date().toISOString(), hint: m?.hint || (b.key ? String(b.key).trim().slice(-4) : ''), ek: m?.ek || (b.key ? await sealKey(b.key).catch(() => undefined) : undefined),
             expires: b.days ? new Date(base + b.days * 864e5).toISOString() : (b.plan === 'comp' ? null : m?.expires || null) };
       await putMember(id, m); return json({ ok: true, member: { ...m, sid: undefined, sids: undefined, ek: undefined } });
