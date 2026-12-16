@@ -38,7 +38,7 @@ async function nflCsv(tag, base, want) {
   if (a.name.endsWith('.gz')) buf = zlib.gunzipSync(buf);
   return readCsv(buf.toString('utf8'), want);
 }
-const PBP = ['play_id', 'game_id', 'season_type', 'defteam', 'play_type', 'qb_dropback', 'pass_attempt', 'sack', 'yards_gained', 'epa', 'receiver_player_id', 'receiving_yards', 'rusher_player_id', 'rushing_yards', 'passer_player_id', 'two_point_attempt'];
+const PBP = ['play_id', 'game_id', 'season_type', 'defteam', 'play_type', 'qb_dropback', 'pass_attempt', 'sack', 'yards_gained', 'epa', 'receiver_player_id', 'receiving_yards', 'rusher_player_id', 'rushing_yards', 'passer_player_id', 'two_point_attempt', 'posteam', 'pass_location', 'air_yards'];
 async function pbpMap(season) {
   const rows = await nflCsv('pbp', `play_by_play_${season}`, PBP); if (!rows) return null;
   const m = new Map(); for (const p of rows) if (['REG', 'POST'].includes(p.season_type) && (p.play_type === 'pass' || p.play_type === 'run') && p.two_point_attempt !== '1') m.set(`${p.game_id}|${p.play_id}`, p);
@@ -55,21 +55,22 @@ const has = v => v && v !== 'NA';
 
 // ---------------- NFL, this season (FTN charting) ----------------
 export async function buildNflSeason(season = nflSeasonNow()) {
-  const [pbp, ftn, ids] = await Promise.all([pbpMap(season), nflCsv('ftn_charting', `ftn_charting_${season}`, ['nflverse_game_id', 'nflverse_play_id', 'n_defense_box', 'n_blitzers', 'n_pass_rushers', 'is_play_action', 'is_motion', 'is_screen_pass', 'is_rpo']), espnIds()]);
+  const [pbp, ftn, ids] = await Promise.all([pbpMap(season), nflCsv('ftn_charting', `ftn_charting_${season}`, ['nflverse_game_id', 'nflverse_play_id', 'n_defense_box', 'n_blitzers', 'n_pass_rushers', 'is_play_action', 'is_motion', 'is_screen_pass', 'is_rpo', 'is_no_huddle']), espnIds()]);
   if (!pbp || !ftn) return null;
   const blank = () => ({ db: 0, dbY: 0, dbE: 0, dbX: 0, tag: 0, bl: 0, blY: 0, nbY: 0, rush: 0, rushN: 0, ru: 0, ruY: 0, ruE: 0, ruX: 0, box: 0, boxN: 0, light: 0, heavy: 0, pa: 0, mo: 0, scr: 0, rpo: 0 });
-  const teams = {}, L = blank(), pl = {};
-  const P = gsis => { const e = ids.get(gsis); if (!e) return null; return pl[e[0]] ||= { n: e[1], tg: 0, ty: 0, tgB: 0, tyB: 0, car: 0, ry: 0, cL: 0, yL: 0, cH: 0, yH: 0, db: 0, dy: 0, dbB: 0, dyB: 0 }; };
+  const teams = {}, L = blank(), pl = {}, offs = {}, OL = blank();   // offs = the same counts by OFFENSE (posteam): offensive tendencies (Dec 16 2026)
+  const P = gsis => { const e = ids.get(gsis); if (!e) return null; return pl[e[0]] ||= { n: e[1], tg: 0, ty: 0, mid: 0, loc: 0, ay: 0, ayN: 0, tgB: 0, tyB: 0, car: 0, ry: 0, cL: 0, yL: 0, cH: 0, yH: 0, db: 0, dy: 0, dbB: 0, dyB: 0 }; };
   for (const r of ftn) {
     const p = pbp.get(`${r.nflverse_game_id}|${r.nflverse_play_id}`); if (!p || !p.defteam || p.defteam === 'NA') continue;
     const D = (teams[ab(p.defteam)] ||= blank()), y = num(p.yards_gained) || 0, e = num(p.epa) || 0, box = num(r.n_defense_box), bz = num(r.n_blitzers), ru = num(r.n_pass_rushers), drop = p.qb_dropback === '1';
-    for (const X of [D, L]) {
+    const O = has(p.posteam) ? (offs[ab(p.posteam)] ||= blank()) : null;
+    for (const X of O ? [D, L, O, OL] : [D, L]) {
       if (drop) { X.db++; X.dbY += y; X.dbE += e; if (y >= 20) X.dbX++; if (bz != null) { X.tag++; if (bz > 0) { X.bl++; X.blY += y; } else X.nbY += y; } if (ru != null) { X.rush += ru; X.rushN++; } if (yes(r.is_play_action)) X.pa++; if (yes(r.is_screen_pass)) X.scr++; }
       else if (p.play_type === 'run') { X.ru++; X.ruY += y; X.ruE += e; if (y >= 10) X.ruX++; if (box != null) { X.box += box; X.boxN++; if (box <= 6) X.light++; if (box >= 8) X.heavy++; } }
-      if (yes(r.is_motion)) X.mo++; if (yes(r.is_rpo)) X.rpo++;
+      if (yes(r.is_motion)) X.mo++; if (yes(r.is_rpo)) X.rpo++; if (yes(r.is_no_huddle)) X.nh = (X.nh || 0) + 1;
     }
     const blitz = bz != null && bz > 0;
-    if (p.pass_attempt === '1' && p.sack !== '1' && has(p.receiver_player_id)) { const q = P(p.receiver_player_id); if (q) { const v = num(p.receiving_yards) || 0; q.tg++; q.ty += v; if (blitz) { q.tgB++; q.tyB += v; } } }
+    if (p.pass_attempt === '1' && p.sack !== '1' && has(p.receiver_player_id)) { const q = P(p.receiver_player_id); if (q) { const v = num(p.receiving_yards) || 0, ay = num(p.air_yards); q.tg++; q.ty += v; if (has(p.pass_location)) { q.loc++; if (p.pass_location === 'middle') q.mid++; } if (ay != null) { q.ay += ay; q.ayN++; } if (blitz) { q.tgB++; q.tyB += v; } } }
     if (p.play_type === 'run' && has(p.rusher_player_id)) { const q = P(p.rusher_player_id); if (q) { const v = num(p.rushing_yards) || 0; q.car++; q.ry += v; if (box != null && box <= 6) { q.cL++; q.yL += v; } if (box != null && box >= 8) { q.cH++; q.yH += v; } } }
     if (drop && has(p.passer_player_id)) { const q = P(p.passer_player_id); if (q) { q.db++; q.dy += y; if (blitz) { q.dbB++; q.dyB += y; } } }
   }
@@ -79,13 +80,17 @@ export async function buildNflSeason(season = nflSeasonNow()) {
   const players = {};
   for (const [id, q] of Object.entries(pl)) {
     const o = { n: q.n };
-    if (q.tg >= 8) Object.assign(o, { tg: q.tg, ypt: r1(q.ty / q.tg), tgB: q.tgB, yptB: q.tgB >= 4 ? r1(q.tyB / q.tgB) : null, yptNB: q.tg - q.tgB >= 4 ? r1((q.ty - q.tyB) / (q.tg - q.tgB)) : null });
+    if (q.tg >= 8) Object.assign(o, { tg: q.tg, ypt: r1(q.ty / q.tg), mid: q.loc >= 8 ? r3(q.mid / q.loc) : null, adot: q.ayN >= 8 ? r1(q.ay / q.ayN) : null, tgB: q.tgB, yptB: q.tgB >= 4 ? r1(q.tyB / q.tgB) : null, yptNB: q.tg - q.tgB >= 4 ? r1((q.ty - q.tyB) / (q.tg - q.tgB)) : null });
     if (q.car >= 15) Object.assign(o, { car: q.car, ypc: r1(q.ry / q.car), cL: q.cL, ypcL: q.cL >= 5 ? r1(q.yL / q.cL) : null, cH: q.cH, ypcH: q.cH >= 5 ? r1(q.yH / q.cH) : null });
     if (q.db >= 40) Object.assign(o, { db: q.db, ydb: r1(q.dy / q.db), dbB: q.dbB, ydbB: q.dbB >= 10 ? r1(q.dyB / q.dbB) : null, ydbNB: q.db - q.dbB >= 10 ? r1((q.dy - q.dyB) / (q.db - q.dbB)) : null });
     if (Object.keys(o).length > 1) players[id] = o;
   }
-  return { built: new Date().toISOString(), season, source: 'nflverse FTN charting + play-by-play', league: team(L), teams: Object.fromEntries(Object.entries(teams).map(([k, v]) => [k, team(v)])), players };
+  return { built: new Date().toISOString(), season, source: 'nflverse FTN charting + play-by-play', league: team(L), teams: Object.fromEntries(Object.entries(teams).map(([k, v]) => [k, team(v)])), players,
+    // offensive tendencies (Dec 16 2026): how each offense plays, from the same charted plays
+    offLeague: offT(OL), offense: Object.fromEntries(Object.entries(offs).map(([k, v]) => [k, offT(v)])) };
 }
+const offT = X => ({ plays: X.db + X.ru, passRate: r3(dv(X.db, X.db + X.ru)), pa: r3(dv(X.pa, X.db)), motion: r3(dv(X.mo, X.db + X.ru)), screen: r3(dv(X.scr, X.db)), rpo: r3(dv(X.rpo, X.db + X.ru)),
+  noHuddle: r3(dv(X.nh || 0, X.db + X.ru)), ydb: r1(dv(X.dbY, X.db)), ypc: r1(dv(X.ruY, X.ru)), xpl: r3(dv(X.dbX, X.db)), boxFaced: r1(dv(X.box, X.boxN)), blitzFaced: r3(dv(X.bl, X.tag)) });
 
 // ---------------- NFL, last season (coverage) ----------------
 export async function buildNflCover(season) {
