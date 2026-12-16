@@ -14208,6 +14208,26 @@ async function wePreFill() {
     if (B?.pc && (g.odds?.spread == null) && B.pc.spread != null) { const P = weSt().pre[weEid(g)] ||= {}; if (P.spread == null) Object.assign(P, { spread: B.pc.spread, mlH: P.mlH ?? B.pc.mlH, mlA: P.mlA ?? B.pc.mlA, t: Date.now() }); g.odds = P; } }
   const keep = UE.games;
   try { UE.games = WE.games; await uePreShare(); } catch {} finally { UE.games = keep; }
+  await weSavedTotals().catch(() => {});
+}
+// owner, Dec 16 2026 ("why every game doesn't have a line"): upcoming games now also use the background job's saved women's totals
+// (lines/WCBB/<ET day of the pull>, totals only, 0 extra credits) and tonight's ESPN summary pickcenter, not only live games.
+const WE_SAVED = { at: {}, d: {} };
+async function weSavedTotals() {
+  if (!/^https?:$/.test(location.protocol)) return;
+  const st = ueSt(), now = Date.now(), need = WE.games.filter(g => g.state === 'pre' && g.pre == null);
+  for (const g of need) { const B = WE.preSum[g.id]; if (B?.pc?.total != null) { g.pre = (st.lines[g.id] ||= {}).preAuto = B.pc.total; }
+    if (B?.pc?.spread != null && g.odds?.spread == null) { const P = weSt().pre[weEid(g)] ||= {}; Object.assign(P, { spread: B.pc.spread, mlH: P.mlH ?? B.pc.mlH, mlA: P.mlA ?? B.pc.mlA, t: now }); g.odds = P; } }
+  const left = need.filter(g => g.pre == null); if (!left.length) return;
+  const days = [...new Set([scDay(now), ...left.map(g => scDay(g.start))])];
+  for (const d of days) if (now - (WE_SAVED.at[d] || 0) > 600e3) { WE_SAVED.at[d] = now; WE_SAVED.d[d] = await serverJSON(`/api/data/lines?sport=WCBB&day=${d}`).catch(() => WE_SAVED.d[d] || []); }
+  for (const g of left) {
+    for (const d of days) {
+      const snaps = Array.isArray(WE_SAVED.d[d]) ? WE_SAVED.d[d] : [];
+      for (let i = snaps.length - 1; i >= 0 && g.pre == null; i--) { const ev = ueFindEv(snaps[i].list || [], g); const T = ev && weBookTotals(ev); if (T?.line != null) { g.pre = T.line; (st.lines[g.id] ||= {}).preAuto = T.line; } }
+      if (g.pre != null) break;
+    }
+  }
 }
 
 // ════════ ENGINE 2: live two-way totals ════════
@@ -14647,7 +14667,7 @@ function weFcCard(F) {
 }
 function wePreCard(P) {
   const g = P.g, o = g.odds || {};
-  const line = `${o.spread != null ? `${o.spread < 0 ? g.h : g.a} ${-Math.abs(o.spread)}` : 'No spread'} · O/U ${o.total ?? g.pre ?? '—'}${o.mlH != null ? ` · ML ${fmtOdds(o.mlA)} / ${fmtOdds(o.mlH)}` : ''}`;
+  const line = `${o.spread != null ? `${o.spread < 0 ? g.h : g.a} ${-Math.abs(o.spread)}` : 'No spread yet'} · O/U ${o.total ?? g.pre ?? ueSt().lines[g.id]?.preAuto ?? 'not posted yet'}${o.mlH != null ? ` · ML ${fmtOdds(o.mlA)} / ${fmtOdds(o.mlH)}` : ''}`;
   const rows = (P.plays || []).map(x => `<div class="we-mk ${x.ok ? 'ok' : ''}"><span class="we-mkn">${{ SP: 'Spread', ML: 'Moneyline', TOT: 'Total' }[x.mkt]}</span><b>${esc(x.pick)}</b><span class="mono">${fmtOdds(x.price)}</span>
     <span>model <b>${pct(x.p, 1)}</b></span>${x.mkt === 'ML' ? (rp => rp != null ? `<span class="we-real" title="Model replayed on ${WE.realCal.n} games this season (only earlier games each time): its ${pct(x.p, 0)} picks really won about ${pct(rp, 0)}">real ≈ <b>${pct(rp, 0)}</b></span>` : `<span class="muted" title="Needs ${WE_REAL_MIN}+ replayed games this season">real ≈ —</span>`)(weRealP(x.p)) : ''}<span class="muted">fair ${x.fair != null ? pct(x.fair, 1) : '—'}</span><span class="${x.ev >= 0 ? 'green' : 'rose'}">EV ${signed(x.ev * 100)}%</span>${x.ok ? '<em class="we-ok">PLAY</em>' : ''}<small class="muted">${esc(x.why)}</small></div>`).join('');
   return `<article class="we-card ${String(P.status).toLowerCase()}"><div class="we-top"><span class="we-clk">${esc(weClk(g))}${g.neutral ? ' · neutral' : ''}</span><span class="muted xs">${esc(line)}</span>${weBadge(P.status)}</div>
