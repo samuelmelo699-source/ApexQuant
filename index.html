@@ -8366,11 +8366,11 @@ const HELP = [
     <li>Come back after the games: <b>Daily Recap</b> (More) grades every pick.</li></ol>
     <p class="muted">The model is built from real stats only. It never looks at the betting lines; those are shown next to it so you can compare.</p>`, null],
   ['ncaaw', 'NCAAW Edge', `<p>The <b>W</b> button in the sport row opens women's college basketball on its own page with three separate models. Tap any other sport to go back.</p>
-    <ul><li><b>Live totals</b>: unders and overs while games are on. TAKE NOW = the model gives the side 60%+, a trigger fired and nothing in the game is a trap. WATCH = close; PASS = under 54%.</li>
+    <ul><li><b>Live overs</b>: overs while games are on (women's live unders stay in UnderEdge). TAKE NOW = the model gives the over 60%+, a trigger fired and nothing in the game is a trap. WATCH = close; PASS = under 54%.</li>
     <li><b>Fake comeback</b>: a big favorite that led by 18+ early sees the underdog cut it to 6–12 in the 3rd or early 4th; the model looks at the favorite's live spread.</li>
     <li><b>Pre-game</b>: spreads, totals and moneylines from each team's opponent-adjusted offense, defense and pace. Only plays that clear the bar show unless you tick "Show every game".</li>
     <li><b>Record</b>: every TAKE NOW and PLAY at 1 unit at the price it showed, graded on the final.</li></ul>
-    <p class="muted">The models never use the betting lines as inputs; lines are only the comparison (the live totals model starts from the pre-game total like UnderEdge). No pre-game line = no guess.</p>`, null],
+    <p class="muted">The models never use the betting lines as inputs; lines are only the comparison (the live overs model starts from the pre-game total like UnderEdge). No pre-game line = no guess.</p>`, null],
   ['sim', 'Simulator', `<ul><li><b>Header</b>: both teams' records, last 5 results, rest days and the key player matchup.</li>
     <li><b>Fair spread / total</b> vs <b>Market</b>: where the model would set the line next to where the books have it. A big gap is a possible edge.</li>
     <li><b>The read</b>: the game in two or three sentences.</li>
@@ -14225,7 +14225,7 @@ function weTotals(g) {
   const live = g.liveAuto?.line ?? null, pre = g.pre ?? L.preAuto ?? null;
   const { el, rem, ot } = ueClock(WE_LG, g.period, g.clock, g.state);
   const pts = (g.hs || 0) + (g.as || 0), margin = Math.abs((g.hs || 0) - (g.as || 0)), homeLeads = (g.hs || 0) > (g.as || 0);
-  const out = { g, eng: 'tot', side: 'U', live, pre, el, rem, ot, pts, margin, B, trig: { U: [], O: [] }, traps: { U: [], O: [] }, notes: [] };
+  const out = { g, eng: 'tot', side: 'O', live, pre, el, rem, ot, pts, margin, B, trig: { U: [], O: [] }, traps: { U: [], O: [] }, notes: [] };
   if (g.state !== 'in' || el < 1) { out.status = g.state === 'post' ? 'FINAL' : 'PRE'; return out; }
   if (!pre) { out.status = 'NOPRE'; out.notes.push('No pre-game line: the model does not guess'); return out; }
   const qNow = g.period >= 1 && g.period <= 4 ? g.period : 5, qLeft = g.clock ?? 0;
@@ -14274,8 +14274,8 @@ function weTotals(g) {
     out.p = { U: out.traps.U.length ? Math.min(pU, C.cap) : pU, O: out.traps.O.length ? Math.min(pO, C.cap) : pO };
     const side = k => { const p = out.p[k]; return out.traps[k].length ? 'TRAP' : p >= C.take && out.trig[k].length ? 'TAKE' : p >= C.watch ? 'WATCH' : 'PASS'; };
     out.st = { U: side('U'), O: side('O') };
-    const rank = { TAKE: 3, WATCH: 2, TRAP: 1, PASS: 0 };
-    out.side = rank[out.st.O] > rank[out.st.U] || (rank[out.st.O] === rank[out.st.U] && out.pRaw.O > out.pRaw.U) ? 'O' : 'U';
+    // owner, Dec 16 2026: "take off the same stuff that are in underedge": women's live UNDERS stay in UnderEdge (NCAA W), this page shows overs only
+    out.side = 'O';
     out.status = out.st[out.side];
     out.price = out.side === 'U' ? g.liveAuto?.under ?? -110 : g.liveAuto?.over ?? -110;
     out.book = out.side === 'U' ? g.liveAuto?.ubook : g.liveAuto?.obook;
@@ -14567,7 +14567,7 @@ function weOpen() {
 }
 
 // ════════ UI ════════
-const WE_SUBS = [['live', 'Live totals'], ['fc', 'Fake comeback'], ['pre', 'Pre-game'], ['rec', 'Record'], ['how', 'How it works']];
+const WE_SUBS = [['live', 'Live overs'], ['fc', 'Fake comeback'], ['pre', 'Pre-game'], ['rec', 'Record'], ['how', 'How it works']];
 const WE_BADGE = { TAKE: ['take', 'TAKE NOW'], PLAY: ['take', 'PLAY'], WATCH: ['watch', 'WATCH'], PASS: ['pass', 'PASS'], TRAP: ['trap', 'TRAP'], NOLINE: ['idle', 'NO LIVE LINE'], NOPRE: ['idle', 'NO PRE-GAME LINE'], PRE: ['idle', 'PRE-GAME'], FINAL: ['idle', 'FINAL'], NODATA: ['idle', 'NO DATA'], LOADING: ['idle', 'LOADING'] };
 const weBadge = s => { const [c, t] = WE_BADGE[s] || ['idle', s]; return `<span class="we-bd ${c}">${t}</span>`; };
 function weTeams(g, score = true) {
@@ -14618,15 +14618,15 @@ function weRecHtml() {
     const u = gr.reduce((a, x) => a + (x.y ? payout(x.price ?? -110) : -1), 0); return { w, l, u, n: gr.length, pend: list.filter(x => x.y == null && !x.push).length, push: list.filter(x => x.push).length }; };
   const tile = (lab, S) => `<div class="we-rt"><small>${lab}</small><b>${S.w}-${S.l}</b><span class="${S.u >= 0 ? 'green' : 'rose'}">${S.u >= 0 ? '+' : ''}${S.u.toFixed(2)}u</span>${S.n ? `<em>${pct(S.w / S.n, 0)} · ROI ${signed(S.u / S.n * 100)}%</em>` : '<em>no graded plays</em>'}${S.pend ? `<em>${S.pend} pending</em>` : ''}</div>`;
   const today = scDay(Date.now());
-  return `<div class="we-rec">${tile('All plays', sum(L))}${tile('Today', sum(L.filter(x => scDay(x.at) === today)))}${tile('Live totals', sum(by('tot')))}${tile('Fake comeback', sum(by('fc')))}${tile('Pre-game', sum(by('pre')))}</div>
+  return `<div class="we-rec">${tile('All plays', sum(L))}${tile('Today', sum(L.filter(x => scDay(x.at) === today)))}${tile('Live overs', sum(by('tot')))}${tile('Fake comeback', sum(by('fc')))}${tile('Pre-game', sum(by('pre')))}</div>
     <div class="we-list">${L.slice(0, 60).map(x => `<div class="we-lr"><span class="we-res ${x.push ? 'p' : x.y === 1 ? 'w' : x.y === 0 ? 'l' : 'o'}">${x.push ? 'PUSH' : x.y === 1 ? 'W' : x.y === 0 ? 'L' : 'OPEN'}</span>
-      <span><b>${esc(x.pick || '')}</b> <span class="mono">${fmtOdds(x.price ?? -110)}</span><br><small class="muted">${esc(x.m)} · ${{ tot: 'Live totals', fc: 'Fake comeback', pre: 'Pre-game' }[x.eng] || ''} · ${new Date(x.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small></span>
+      <span><b>${esc(x.pick || '')}</b> <span class="mono">${fmtOdds(x.price ?? -110)}</span><br><small class="muted">${esc(x.m)} · ${{ tot: 'Live overs', fc: 'Fake comeback', pre: 'Pre-game' }[x.eng] || ''} · ${new Date(x.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small></span>
       <span class="mono">${x.p != null ? pct(x.p, 0) : ''}${x.fin ? `<br><small class="muted">${esc(x.fin)}</small>` : ''}</span></div>`).join('') || '<p class="muted">No plays logged yet. Every TAKE NOW and pre-game PLAY is logged here at 1 unit at the price it showed.</p>'}</div>`;
 }
 const WE_HOW = `<div class="we-how">
   <p>Three separate models for women's D-I basketball (four 10-minute quarters, team fouls reset each quarter, the 5th team foul in a quarter means two shots). Every number comes from team stats, the live score and clock, and the pre-game baseline. Book lines are only compared against the model, never fed into it.</p>
   <h4>1 · Pre-game (spreads, totals, moneylines)</h4><ul><li>Opponent-adjusted offense, defense and pace from this season's results: 55% season, 30% last 10, 15% last 5.</li><li>Possessions per team = pace A × pace B ÷ 71.0; points = possessions × (offense + opponent defense − 97.5) ÷ 100.</li><li>Four factors (inside 3 h of tip): ±0.35 pts per 1% turnover-rate gap, ±0.25 per 1% offensive-rebound gap. Home court +3.2 (0 at neutral sites).</li><li>Plays: spreads and moneylines need +3% EV; totals need 4.5+ points of edge and 57%+.</li><li>Auto-pass: spreads of 30.5+, or a 25%-usage ball-handler / main rim protector out or missing the last game.</li></ul>
-  <h4>2 · Live totals (unders and overs)</h4><ul><li>The pre-game total is spread over the quarters 23.5 / 24.5 / 25.0 / 27.0%; live pace counts more as the clock runs. No blowout pace-bleed for women. Late-foul allowance when it's close or both teams are in the bonus early.</li><li>TAKE NOW = 60%+, a trigger, no traps. WATCH = 54–59.9% (or 60%+ with no trigger). PASS = under 54%. Any trap caps the chance at 53.9%.</li><li>Under triggers: live total +8 to +12 over the pre-game total (+12 to +16 lower tier); 2nd-half blowout 18+ home / 20+ road by a major-conference leader, from 4:00 into the 3rd.</li><li>Over triggers: cold streak −8 to −13 after Q1 or at the half with normal shot volume (30+ FGA per quarter) and FG under 32% or 3P under 20%; Q4 bonus fouls — entering the 4th up to 6:00 left, margin 4–10, free-throw rate 35%+.</li><li>Traps: deadlock (within 7 in the 2nd half) and early bonus (both teams 4+ fouls before 4:00 of Q4) for unders; 30+ blowout in Q4 and brick fest for overs; under 5 points of buffer either way; overtime risk for unders.</li></ul>
+  <h4>2 · Live overs</h4><ul><li>Women's live <b>unders</b> are in UnderEdge (NCAA W); this page only looks for overs, so the two never double up.</li><li>The pre-game total is spread over the quarters 23.5 / 24.5 / 25.0 / 27.0%; live pace counts more as the clock runs. Late-foul allowance when it's close or both teams are in the bonus early.</li><li>TAKE NOW = 60%+, a trigger, no traps. WATCH = 54–59.9% (or 60%+ with no trigger). PASS = under 54%. Any trap caps the chance at 53.9%.</li><li>Triggers: cold streak −8 to −13 after Q1 or at the half with normal shot volume (30+ FGA per quarter) and FG under 32% or 3P under 20%; Q4 bonus fouls — entering the 4th up to 6:00 left, margin 4–10, free-throw rate 35%+.</li><li>Traps: 30+ blowout in Q4, brick fest, under 5 points of buffer.</li></ul>
   <h4>3 · Fake comeback (live spreads)</h4><ul><li>A −9.5 or bigger favorite that led by 18+ in the 1st half, and the underdog cuts it to 6–12 between 8:00 of the 3rd and 7:30 of the 4th.</li><li>Play the favorite's live spread at −7.5 to −12.5 with 57%+ or +3% EV; alt −13.5 / −14.5 shown for when the starters come back.</li><li>Traps: the favorite's top scorer or main post in foul trouble (3+ in Q3, 4+ in Q4); the underdog 8+ threes at 45%+ while winning the boards; still only 6–8 up inside 5:30 of the 4th.</li></ul>
   <p class="muted">Pre-game lines: ESPN, then the odds feed, then other devices' saved lines, then Kalshi for small schools. No pre-game line → "NO PRE-GAME LINE" and no guess. Every TAKE NOW / PLAY is logged at 1 unit at the price it showed.</p></div>`;
 function weRender() {
@@ -14640,7 +14640,7 @@ function weRender() {
   let body = '';
   if (sub === 'live') {
     const list = tots.sort((a, b) => (rank[b.status] ?? 0) - (rank[a.status] ?? 0) || (b.p?.[b.side] ?? 0) - (a.p?.[a.side] ?? 0));
-    body = list.length ? `<div class="we-grid">${list.map(weTotCard).join('')}</div>` : `<div class="se-empty">${WE.games.length ? 'No women\'s games live right now. Live totals fill in here at tip-off.' : 'Loading the slate…'}</div>`;
+    body = `<div class="xs muted">Overs only. Women's live unders are in UnderEdge (NCAA W filter).</div>` + (list.length ? `<div class="we-grid">${list.map(weTotCard).join('')}</div>` : `<div class="se-empty">${WE.games.length ? 'No women\'s games live right now. Live overs fill in here at tip-off.' : 'Loading the slate…'}</div>`);
   } else if (sub === 'fc') {
     const list = fcs.sort((a, b) => (rank[b.status] ?? 0) - (rank[a.status] ?? 0));
     body = list.length ? `<div class="we-grid">${list.map(weFcCard).join('')}</div>` : `<div class="se-empty">No fake-comeback setups right now. A setup = a −${WE_CFG.fcFav}+ favorite that led by ${WE_CFG.fcLead}+ in the 1st half, live in the 3rd or early 4th.</div>`;
