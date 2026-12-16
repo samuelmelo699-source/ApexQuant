@@ -14210,22 +14210,42 @@ async function wePreFill() {
   try { UE.games = WE.games; await uePreShare(); } catch {} finally { UE.games = keep; }
   await weSavedTotals().catch(() => {});
 }
+// spreads + moneylines from a saved Odds API event (home perspective, like ESPN): per book the home outcome, then the median line and
+// the median price; matched to our home team by name (the odds event can list the teams in either order)
+function weBookSides(ev, g) {
+  const homeName = weNameSim(ev.home_team, g.hf) >= weNameSim(ev.away_team, g.hf) ? ev.home_team : ev.away_team, isHome = o => o.name === homeName;
+  const sp = [], mH = [], mA = [];
+  for (const bk of ev.bookmakers || []) for (const m of bk.markets || []) {
+    if (m.key === 'spreads') { const h = (m.outcomes || []).find(isHome), a = (m.outcomes || []).find(o => !isHome(o)); if (h?.point != null) sp.push({ pt: h.point, h: h.price, a: a?.price }); }
+    if (m.key === 'h2h') { const h = (m.outcomes || []).find(isHome), a = (m.outcomes || []).find(o => !isHome(o)); if (h?.price != null && a?.price != null) { mH.push(h.price); mA.push(a.price); } }
+  }
+  const med = xs => { const v = xs.filter(x => x != null).sort((x, y) => x - y); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
+  const pts = sp.map(x => x.pt), line = med(pts), at = sp.filter(x => x.pt === line);
+  if (line == null && !mH.length) return null;
+  return { spread: line, spH: med(at.map(x => x.h)) ?? -110, spA: med(at.map(x => x.a)) ?? -110, mlH: med(mH), mlA: med(mA) };
+}
 // owner, Dec 16 2026 ("why every game doesn't have a line"): upcoming games now also use the background job's saved women's totals
 // (lines/WCBB/<ET day of the pull>, totals only, 0 extra credits) and tonight's ESPN summary pickcenter, not only live games.
 const WE_SAVED = { at: {}, d: {} };
 async function weSavedTotals() {
   if (!/^https?:$/.test(location.protocol)) return;
-  const st = ueSt(), now = Date.now(), need = WE.games.filter(g => g.state === 'pre' && g.pre == null);
+  const st = ueSt(), now = Date.now(), need = WE.games.filter(g => g.state === 'pre' && (g.pre == null || g.odds?.spread == null || g.odds?.mlH == null));
   for (const g of need) { const B = WE.preSum[g.id]; if (B?.pc?.total != null) { g.pre = (st.lines[g.id] ||= {}).preAuto = B.pc.total; }
     if (B?.pc?.spread != null && g.odds?.spread == null) { const P = weSt().pre[weEid(g)] ||= {}; Object.assign(P, { spread: B.pc.spread, mlH: P.mlH ?? B.pc.mlH, mlA: P.mlA ?? B.pc.mlA, t: now }); g.odds = P; } }
-  const left = need.filter(g => g.pre == null); if (!left.length) return;
+  const left = need.filter(g => g.pre == null || g.odds?.spread == null || g.odds?.mlH == null); if (!left.length) return;
   const days = [...new Set([scDay(now), ...left.map(g => scDay(g.start))])];
   for (const d of days) if (now - (WE_SAVED.at[d] || 0) > 600e3) { WE_SAVED.at[d] = now; WE_SAVED.d[d] = await serverJSON(`/api/data/lines?sport=WCBB&day=${d}`).catch(() => WE_SAVED.d[d] || []); }
   for (const g of left) {
     for (const d of days) {
       const snaps = Array.isArray(WE_SAVED.d[d]) ? WE_SAVED.d[d] : [];
-      for (let i = snaps.length - 1; i >= 0 && g.pre == null; i--) { const ev = ueFindEv(snaps[i].list || [], g); const T = ev && weBookTotals(ev); if (T?.line != null) { g.pre = T.line; (st.lines[g.id] ||= {}).preAuto = T.line; } }
-      if (g.pre != null) break;
+      for (let i = snaps.length - 1; i >= 0; i--) {
+        const ev = ueFindEv(snaps[i].list || [], g); if (!ev) continue;
+        if (g.pre == null) { const T = weBookTotals(ev); if (T?.line != null) { g.pre = T.line; (st.lines[g.id] ||= {}).preAuto = T.line; } }
+        if (g.odds?.spread == null || g.odds?.mlH == null) { const O = weBookSides(ev, g); if (O) { const P = weSt().pre[weEid(g)] ||= {};
+          for (const [k, v] of Object.entries(O)) if (v != null && P[k] == null) P[k] = v; P.t = now; P.d = scDay(g.start); g.odds = P; } }
+        if (g.pre != null && g.odds?.spread != null && g.odds?.mlH != null) break;
+      }
+      if (g.pre != null && g.odds?.spread != null) break;
     }
   }
 }

@@ -91,7 +91,7 @@ export default async () => {
         state.linesAt[sp] = now; log.push(`${sp} lines: ${list.length} games`);
       } catch (e) { log.push(`${sp} lines failed: ${e.message}`); }
     }
-    // 1a. women's college pre-game totals for UnderEdge (owner, Dec 11 2026: games had no pre-game total, so no model): totals only
+    // 1a. women's college pre-game totals (+ spreads and moneylines since Dec 16 2026, for NCAAW) for UnderEdge (owner, Dec 11 2026: games had no pre-game total, so no model): totals only
     //     (~1 credit per pull), every 3 h with games in the next 36 h, plus one pull when a game starts within 75 min and the last
     //     is 2+ h old. Saved like the other game lines at lines/WCBB/<ET day>; UnderEdge reads it via /api/data/lines?sport=WCBB.
     try {
@@ -99,13 +99,14 @@ export default async () => {
       const soon = events.filter(e => { const t = Date.parse(e.commence_time); return t > now && t - now < 36 * 3600e3; });
       const lastAt = state.linesAt.WCBB || 0, near = soon.some(e => Date.parse(e.commence_time) - now < 75 * 60e3);
       if (soon.length && (now - lastAt >= 3 * 3600e3 || (near && now - lastAt > 115 * 60e3))) {
-        const list = await call(`${wk}/odds`, { bookmakers: BOOKS, markets: 'totals', oddsFormat: 'american' });
+        // owner, Dec 16 2026 ("thats fine do it"): spreads + moneylines too, for NCAAW's pre-game cards (~3 credits a pull instead of 1)
+        const list = await call(`${wk}/odds`, { bookmakers: BOOKS, markets: 'totals,spreads,h2h', oddsFormat: 'american' });
         const k = `lines/WCBB/${etDay}`, cur = await getJSON(st, k, []);
         cur.push({ t: now, list: list.filter(e => Date.parse(e.commence_time) > now) });
         await st.setJSON(k, cur.slice(-12));
-        state.linesAt.WCBB = now; log.push(`WCBB totals: ${list.length} games`);
+        state.linesAt.WCBB = now; log.push(`WCBB lines: ${list.length} games`);
       }
-    } catch (e) { log.push(`WCBB totals failed: ${e.message}`); }
+    } catch (e) { log.push(`WCBB lines failed: ${e.message}`); }
     // 1c. Kalshi college point totals (owner, Dec 11 2026: UnderEdge needs a pre-game total for every game, small schools too): free
     //     public market data, no Odds API credits. Each run saves every open game's implied total at kal/<lg>/<ET day> as
     //     {event ticker: {a, h, r: [[time, total], …last 16]}}; UnderEdge takes the last reading before tip.
