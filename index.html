@@ -2125,6 +2125,10 @@ body.we-on .navwrap,body.we-on #viewNav{display:none!important}
 .we-mk.ok{box-shadow:inset 0 0 0 1px rgba(34,197,94,.4);background:rgba(34,197,94,.06)}.we-mkn{color:var(--muted);font-size:10px;text-transform:uppercase;width:68px}.we-mk small{width:100%}
 .we-ok{font-style:normal;font-weight:800;font-size:10px;color:#22c55e}
 .we-real{color:#c9a861}
+.we-bt{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;padding:7px 10px;border-radius:var(--r-ctl,10px);border:1px solid rgba(201,168,97,.35);background:rgba(201,168,97,.05);margin-bottom:6px}.we-bt b:first-child{width:100%;color:#c9a861}
+.we-why{margin-top:7px;font-size:12px}.we-why>summary{cursor:pointer;color:#c9a861}
+.we-nums{width:100%;border-collapse:collapse;margin-top:6px;font-variant-numeric:tabular-nums}.we-nums th,.we-nums td{padding:4px 6px;border-top:1px solid rgba(255,255,255,.07);text-align:right;white-space:nowrap}.we-nums th:first-child{text-align:left;color:var(--muted);font-weight:600}.we-nums thead th{color:#e8ecf3}
+.we-l5{display:inline-block;width:16px;height:16px;line-height:16px;text-align:center;border-radius:3px;font-size:9px;font-weight:800;margin-left:2px;color:#0b0f17}.we-l5.w{background:#22c55e}.we-l5.l{background:#f43f5e}
 .we-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
 .we-rec{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}.we-rt{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:2px}
 .we-rt small{color:var(--muted);font-size:10px;text-transform:uppercase}.we-rt b{font-size:18px;font-family:var(--mono,monospace)}.we-rt em{font-style:normal;font-size:11px;color:var(--muted)}
@@ -14382,7 +14386,7 @@ async function weSeasonLoad() {
   if (WE.seasonBusy) return; WE.seasonBusy = true;
   try {
     let S = WE.season; if (!S) { try { S = JSON.parse(localStorage.getItem(WE_SEASON_KEY) || 'null'); } catch {} }
-    if (!S || S.v !== 1 || S.start !== weSeasonStart().toISOString().slice(0, 10)) S = { v: 1, start: weSeasonStart().toISOString().slice(0, 10), days: {} };
+    if (!S || S.v !== 2 || S.start !== weSeasonStart().toISOString().slice(0, 10)) S = { v: 2, start: weSeasonStart().toISOString().slice(0, 10), days: {} };
     const today = ueEtDay(0), want = [];
     for (let t = weSeasonStart().getTime(); ; t += 864e5) { const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(t)).replace(/-/g, ''); if (d >= today) break; if (!S.days[d] || (S.days[d].f !== 1 && d >= ueEtDay(-2))) want.push(d); }
     WE.season = S; WE.seasonLeft = want.length;
@@ -14394,7 +14398,7 @@ async function weSeasonLoad() {
           const H = c.competitors?.find(x => x.homeAway === 'home'), A = c.competitors?.find(x => x.homeAway === 'away'); if (!H || !A) continue;
           const st = (X, k) => num((X.statistics || []).find(s => s.name === k)?.displayValue);
           gs.push([ev.id, String(H.team.id), String(A.team.id), num(H.score), num(A.score), c.neutralSite ? 1 : 0, ev.status?.period || 4,
-            st(H, 'fieldGoalsAttempted'), st(H, 'fieldGoalsMade'), st(H, 'freeThrowsAttempted'), st(A, 'fieldGoalsAttempted'), st(A, 'fieldGoalsMade'), st(A, 'freeThrowsAttempted'), Date.parse(c.date || ev.date)]);
+            st(H, 'fieldGoalsAttempted'), st(H, 'fieldGoalsMade'), st(H, 'freeThrowsAttempted'), st(A, 'fieldGoalsAttempted'), st(A, 'fieldGoalsMade'), st(A, 'freeThrowsAttempted'), Date.parse(c.date || ev.date), H.team.abbreviation || '', A.team.abbreviation || '']);
         }
         S.days[d] = { g: gs, f: allDone ? 1 : 0 };
       } catch {} WE.seasonLeft = q.length; } }));
@@ -14467,12 +14471,16 @@ function weRealFit() {
       for (const r of today) {
         const H = R[r[1]], A = R[r[2]]; if (!H || !A || H.n < 4 || A.n < 4) continue;
         const pace = H.pace * A.pace / C.avgPace, m = pace * (H.o + A.d - C.avgRtg) / 100 - pace * (A.o + H.d - C.avgRtg) / 100 + (r[5] ? 0 : C.hca);
-        pts.push([clamp(normCdf(m / C.sdM), 0.01, 0.99), r[3] > r[4] ? 1 : 0]);
+        const tot = pace * (H.o + A.d - C.avgRtg) / 100 + pace * (A.o + H.d - C.avgRtg) / 100;
+        pts.push([clamp(normCdf(m / C.sdM), 0.01, 0.99), r[3] > r[4] ? 1 : 0, Math.abs(m - (r[3] - r[4])), Math.abs(tot - (r[3] + r[4]))]);
       }
     }
     prior = prior.concat(WE.season.days[d].g || []);
   });
   let cal = null;
+  // how the projection actually did (owner, Dec 16 2026: "can we back that up with real data"): winner picked, average miss on margin and total
+  WE.bt = pts.length >= 30 ? { n: pts.length, hit: pts.filter(([p, y]) => (p >= 0.5) === (y === 1)).length / pts.length,
+    mae: pts.reduce((a, x) => a + x[2], 0) / pts.length, tae: pts.reduce((a, x) => a + x[3], 0) / pts.length } : null;
   if (pts.length >= WE_REAL_MIN) {
     let a = 0, k = 1; const lg = p => Math.log(p / (1 - p));
     for (let it = 0; it < 30; it++) {   // Newton steps for the 2-parameter logistic fit
@@ -14487,6 +14495,35 @@ function weRealFit() {
   }
   WE.realCal = cal; WE.realKey = key;
   return cal;
+}
+function weTeamNums(tid) {
+  if (!WE.season) return null;
+  const R = weRatings(), me = R?.[tid]; if (!me) return null;
+  const gs = [];
+  for (const d of Object.values(WE.season.days)) for (const r of d.g || []) {
+    if (r[3] == null || r[4] == null) continue;
+    if (r[1] === tid) gs.push({ t: r[13], pf: r[3], pa: r[4], opp: r[15] || '', home: !r[5] });
+    else if (r[2] === tid) gs.push({ t: r[13], pf: r[4], pa: r[3], opp: r[14] || '', home: false, away: true });
+  }
+  if (!gs.length) return null;
+  gs.sort((a, b) => b.t - a.t);
+  const ok = Object.values(R).filter(x => x.n >= 4), rk = (v, key, hi) => 1 + ok.filter(x => hi ? x[key] > v : x[key] < v).length;
+  const w = gs.filter(x => x.pf > x.pa).length;
+  return { rec: `${w}-${gs.length - w}`, ppg: gs.reduce((a, x) => a + x.pf, 0) / gs.length, opp: gs.reduce((a, x) => a + x.pa, 0) / gs.length,
+    o: me.o, d: me.d, pace: me.pace, oR: rk(me.o, 'o', true), dR: rk(me.d, 'd', false), pR: rk(me.pace, 'pace', true), N: ok.length, last: gs.slice(0, 5) };
+}
+function weNumsHtml(g) {
+  const A = weTeamNums(g.aid), H = weTeamNums(g.hid); if (!A || !H) return '';
+  const row = (lab, f, tip = '') => `<tr title="${esc(tip)}"><th>${lab}</th><td>${f(A)}</td><td>${f(H)}</td></tr>`;
+  const r1 = v => v.toFixed(1), rk = (x, k) => `<small class="muted">#${x[k]} of ${x.N}</small>`;
+  const l5 = x => x.last.map(y => `<span class="we-l5 ${y.pf > y.pa ? 'w' : 'l'}" title="${esc(`${y.away ? '@' : 'vs'} ${y.opp} ${y.pf}-${y.pa}`)}">${y.pf > y.pa ? 'W' : 'L'}</span>`).join('');
+  return `<details class="we-why"><summary>Team numbers behind it ▾</summary><table class="we-nums"><thead><tr><th></th><th>${esc(g.a)}</th><th>${esc(g.h)}</th></tr></thead><tbody>
+    ${row('Record', x => x.rec)}${row('Points / game', x => r1(x.ppg))}${row('Allowed / game', x => r1(x.opp))}
+    ${row('Offense', x => `${r1(x.o)} ${rk(x, 'oR')}`, 'Points per 100 possessions, adjusted for the defenses faced (D-I avg 97.5)')}
+    ${row('Defense', x => `${r1(x.d)} ${rk(x, 'dR')}`, 'Points allowed per 100 possessions, adjusted for the offenses faced; lower is better')}
+    ${row('Pace', x => `${r1(x.pace)} ${rk(x, 'pR')}`, 'Possessions per 40 minutes (D-I avg 71)')}
+    ${row('Last 5', l5, 'Newest first; hover or tap a square for the score')}</tbody></table>
+    <p class="xs muted">From this season's D-I results on ESPN. Ratings weigh the season 55%, last 10 games 30%, last 5 games 15%.</p></details>`;
 }
 function weRealP(p) { const c = weRealFit(); if (!c || p == null) return null; const x = Math.log(clamp(p, 0.01, 0.99) / (1 - clamp(p, 0.01, 0.99))); return 1 / (1 + Math.exp(-(c.a + c.k * x))); }
 // last-5 box scores for a team playing within 3 h (four factors + the injury trap); ESPN team schedule → summaries, cached per game
@@ -14695,6 +14732,7 @@ function wePreCard(P) {
     ${P.ph != null ? `<div class="we-cells"><div class="we-cell"><small>Model score</small><b>${esc(g.a)} ${P.pa.toFixed(1)} – ${P.ph.toFixed(1)} ${esc(g.h)}</b></div><div class="we-cell"><small>Model spread</small><b>${P.margin >= 0 ? esc(g.h) : esc(g.a)} −${Math.abs(P.margin).toFixed(1)}</b></div>
       <div class="we-cell"><small>Model total</small><b>${P.total.toFixed(1)}</b></div><div class="we-cell"><small>Possessions</small><b>${P.pace.toFixed(1)}</b></div></div>` : ''}
     ${rows ? `<div class="we-mks">${rows}</div>` : ''}
+    ${(() => { try { return weNumsHtml(g); } catch { return ''; } })()}
     ${P.traps.length || P.notes.length ? `<div class="we-chips">${P.traps.map(x => `<span class="we-ch trap">${esc(x)}</span>`).join('')}${P.notes.map(x => `<span class="we-ch note">${esc(x)}</span>`).join('')}</div>` : ''}
   </article>`;
 }
@@ -14733,7 +14771,9 @@ function weRender() {
   } else if (sub === 'pre') {
     const list = st.preAll ? pre : pre.filter(x => x.status === 'PLAY' || x.status === 'TRAP');
     const ld = WE.seasonBusy || !WE.season ? `<div class="xs amber">Loading this season's results${WE.seasonLeft ? ` (${WE.seasonLeft} days to go)` : ''}…</div>` : '';
-    body = `<div class="we-bar"><label><input type="checkbox" data-weall ${st.preAll ? 'checked' : ''}> Show every game</label><span class="muted xs">${pre.length} games to come · ${n.pre} plays</span></div>${ld}
+    try { weRealFit(); } catch {}
+    const B = WE.bt, bt = B ? `<div class="we-bt"><b>How the projection has done this season</b><span>${B.n} games replayed, each using only earlier results</span><span>Picked the winner <b>${pct(B.hit, 0)}</b></span><span>Margin off by <b>${B.mae.toFixed(1)}</b> pts on average</span><span>Total off by <b>${B.tae.toFixed(1)}</b> pts on average</span></div>` : '';
+    body = bt + `<div class="we-bar"><label><input type="checkbox" data-weall ${st.preAll ? 'checked' : ''}> Show every game</label><span class="muted xs">${pre.length} games to come · ${n.pre} plays</span></div>${ld}
       ${list.length ? `<div class="we-grid">${list.map(wePreCard).join('')}</div>` : `<div class="se-empty">${pre.length ? 'No pre-game plays clear the gates right now. Tick "Show every game" to see the model on each one.' : 'No upcoming women\'s games on the board.'}</div>`}`;
   } else if (sub === 'rec') body = weRecHtml();
   else body = WE_HOW;
