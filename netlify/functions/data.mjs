@@ -224,11 +224,13 @@ export default async (req) => {
     }
     return json(await getJSON(st, key, {}));
   }
-  if (what === 'ue') {
+  // ueshadow (owner, Dec 16 2026): halftime-blowout plays the men's rule now skips, logged and graded the same way but kept apart from the record
+  if (what === 'ue' || what === 'ueshadow') {
+    const LOGK = what === 'ue' ? 'ue/log' : 'ue/shadow';
     if (req.method === 'POST') {
       if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
       const body = await req.json().catch(() => ({}));
-      const cur = await getJSON(st, 'ue/log', {}), KEYS = ['id', 'lg', 'm', 'line', 'price', 'p', 'trig', 'at', 'score', 'el', 'y', 'fin', 'push', 'mg', 'ld', 'hc', 'ac', 'ap', 'hp', 'sp', 'xs', 'as', 'hs2'];
+      const cur = await getJSON(st, LOGK, {}), KEYS = ['id', 'lg', 'm', 'line', 'price', 'p', 'trig', 'at', 'score', 'el', 'y', 'fin', 'push', 'mg', 'ld', 'hc', 'ac', 'ap', 'hp', 'sp', 'xs', 'as', 'hs2'];
       let n = 0;
       for (const r0 of (Array.isArray(body.log) ? body.log : []).slice(0, 500)) {
         if (!r0 || typeof r0.id !== 'string' || r0.id.length > 80 || !Number.isFinite(r0.at)) continue;
@@ -241,11 +243,11 @@ export default async (req) => {
       }
       if (n) {
         const keep = Object.values(cur).filter(r => Date.now() - r.at < 120 * 864e5).sort((a, b) => b.at - a.at).slice(0, 3000);
-        await st.setJSON('ue/log', Object.fromEntries(keep.map(r => [r.id, r])));
+        await st.setJSON(LOGK, Object.fromEntries(keep.map(r => [r.id, r])));
       }
       return json({ ok: true, merged: n });
     }
-    return json(Object.values(await getJSON(st, 'ue/log', {})));
+    return json(Object.values(await getJSON(st, LOGK, {})));
   }
   // 🏀 NCAAW Edge plays (Dec 16 2026): every TAKE NOW / pre-game PLAY, merged by id, so every device shows the same record
   if (what === 'we') {
