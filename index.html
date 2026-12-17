@@ -22107,9 +22107,9 @@ async function cardShot(el, name, extra = [], ctx = {}) {
     const h2c = await shotLib(), sc = Math.max(2, Math.min(3, window.devicePixelRatio || 2));
     // laid out at phone width (windowWidth 520 → the phone card layout), so the image is compact enough for a post;
     // parts that sit beside the card (an Outlier card's open Why / Books) are drawn the same way and stacked under it
-    const shots = [];
-    for (const e of [el, ...extra].filter(Boolean)) shots.push(await h2c(e, { backgroundColor: null, scale: sc, useCORS: true, logging: false, windowWidth: 520, windowHeight: 1000, ignoreElements: n => n.matches?.(SHOT_SKIP),
-      onclone: d => { d.querySelectorAll('.pf-btns button, .mc-actions button').forEach(b => { b.disabled = false; b.classList.remove('on'); b.removeAttribute('aria-expanded'); });
+    const shots = [], roots = [el, ...extra].filter(Boolean), faces = await shotFaces(roots, sc).catch(() => new Map());
+    for (const e of roots) shots.push(await h2c(e, { backgroundColor: null, scale: sc, useCORS: true, logging: false, windowWidth: 520, windowHeight: 1000, ignoreElements: n => n.matches?.(SHOT_SKIP),
+      onclone: d => { shotFacesSwap(d, faces); d.querySelectorAll('.pf-btns button, .mc-actions button').forEach(b => { b.disabled = false; b.classList.remove('on'); b.removeAttribute('aria-expanded'); });
         // html2canvas draws inset box-shadows as dark smudges (the stat box row came out banded): use a plain border instead
         const st = d.createElement('style'); st.textContent = '.mx-stats,.nx-stats{box-shadow:none!important;border:1px solid rgba(255,255,255,.08)!important}'; d.head.appendChild(st); } }));
     const gap = Math.round(8 * sc), card = document.createElement('canvas');
@@ -22120,9 +22120,47 @@ async function cardShot(el, name, extra = [], ctx = {}) {
     const cv = await shotFrame(style, card, sc, ctx);
     shotModal(cv, String(name).replace(/[^\w-]+/g, '-').slice(0, 60) + '.png');
   } catch (e) { console.warn('card image', e); alert('Could not make the image: ' + (e?.message || e)); }
-  finally { if (btn) btn.disabled = false; }
+  finally { if (btn) btn.disabled = false; document.querySelectorAll('img[data-shotid]').forEach(i => i.removeAttribute('data-shotid')); }
 }
-const shotImg = src => new Promise(res => { if (!src) return res(null); const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+// an image the canvas may read: straight from the source when it allows it (CORS), else ESPN images through our own /api/hs copy
+const SHOT_IMG = new Map();
+const shotImg = src => { if (!src) return Promise.resolve(null); if (SHOT_IMG.has(src)) return SHOT_IMG.get(src);
+  const load = s => new Promise(res => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i.naturalWidth ? i : null); i.onerror = () => res(null); i.src = s; });
+  const p = (/^https:\/\/a\.espncdn\.com\//.test(src) ? load('/api/hs?u=' + encodeURIComponent(src)).then(i => i || load(src)) : load(src));
+  SHOT_IMG.set(src, p); return p; };
+/* 🧑 Headshots in card images (owner, Dec 17 2026: "make sure that in the new sharable images, the headshots of the players are
+   visible properly"). html2canvas can't draw the face the way the page does (photo 150% wide, sitting on the disc's bottom,
+   translateX, object-fit) and can't read ESPN's cross-site photo at all, so the faces came out blank or squashed. Before the
+   capture every face photo in the card is drawn here into a canvas exactly like the CSS (disc size, 150% wide, bottom-aligned,
+   clipped round) from a canvas-safe copy (shotImg), and the clone uses that canvas. A photo that can't load falls back to the
+   initials, like the page. */
+const SHOT_FACE = '.pf-face img, .mc-face img, .gd-face img, .ts-head img, .st-pic img';
+async function shotFaces(roots, sc) {
+  const map = new Map(); let n = 0;
+  for (const root of roots) for (const img of root.querySelectorAll(SHOT_FACE)) {
+    const box = img.parentElement, w = box.clientWidth || 38, h = box.clientHeight || w, id = 'f' + (++n);
+    img.dataset.shotid = id;
+    const im = await shotImg(img.currentSrc || img.src);
+    if (!im) { map.set(id, null); continue; }
+    const cv = document.createElement('canvas'); cv.width = Math.round(w * sc); cv.height = Math.round(h * sc);
+    const C = cv.getContext('2d'), wide = getComputedStyle(img).width.endsWith('%') ? 1.5 : (img.clientWidth / w || 1.5);
+    const dw = w * wide * sc, dh = dw * im.naturalHeight / im.naturalWidth;
+    C.save(); C.beginPath(); C.ellipse(cv.width / 2, cv.height / 2, cv.width / 2, cv.height / 2, 0, 0, Math.PI * 2); C.clip();
+    C.drawImage(im, (cv.width - dw) / 2, cv.height + sc - dh, dw, dh); C.restore();
+    map.set(id, cv);
+  }
+  return map;
+}
+function shotFacesSwap(doc, map) {
+  for (const img of doc.querySelectorAll('img[data-shotid]')) {
+    const cv = map.get(img.dataset.shotid), box = img.parentElement;
+    if (!cv) { img.remove(); continue; }   // no photo: the initials show, as on the page
+    const c = doc.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0);
+    c.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block';
+    for (const ch of box.children) if (ch !== img) ch.style.visibility = 'hidden';
+    box.style.color = 'transparent'; img.replaceWith(c);
+  }
+}
 async function shotFrame(style, shot, sc, ctx) {
   const crest = await shotImg('img/icon-512.png'), day = new Date().toLocaleDateString([], { month: 'short', day: 'numeric' }).toUpperCase();
   const F = (w, s, f = 'Inter, system-ui, sans-serif') => `${w} ${Math.round(s * sc)}px ${f}`, MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
