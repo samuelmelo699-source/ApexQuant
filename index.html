@@ -12690,7 +12690,8 @@ function bindOutliers() {
     if (om) { OL.why = null; OL.more ||= new Set(); const id = om.dataset.olmore; OL.more.has(id) ? OL.more.delete(id) : OL.more.add(id); renderOutliers(true);
       Array.from($('olBody').querySelectorAll('[data-olmore]')).find(x=>x.dataset.olmore===id)?.focus({preventScroll:true}); return; }
     const osh = e.target.closest('[data-olshot]');
-    if (osh) { const card = osh.closest('.mc-card'); if (card) cardShot(card, `outlier-${osh.dataset.olshot}`); return; }
+    if (osh) { const card = osh.closest('.mc-card'); if (!card) return; const r = OL.rows.find(x => x.id === osh.dataset.olshot), o = r && olSimRow(r);
+      cardShot(card, `outlier-${osh.dataset.olshot}`, [], { ev: o?.sim.ev, team: o?.m.team, stat: r?.mLabel }); return; }
     const oa = e.target.closest('[data-oladd]');
     if (oa) { const r = OL.rows.find(x => x.id === oa.dataset.oladd); if (!r) return;
       pbAddLeg({ sport: r.sport, mm: r.mm, name: r.player, label: r.mLabel, ou: r.side === 'Yes' ? 'y' : r.side === 'U' || /^under$/i.test(r.side) ? 'u' : 'o', line: r.side === 'Yes' ? null : r.line, price: r.price, book: r.book }, oa); return; }
@@ -22002,7 +22003,7 @@ async function rpImage(rows, day) {
    currently we're just screenshotting and cropping"). Replaces ＋ Parlay on Prop Finder and Outlier cards. html2canvas
    (cdnjs, loaded on first tap) draws the card as it is on screen, minus its buttons, Why panel and line editor; the image
    gets a black margin and a small ModelCitizens footer. Save / Copy / Share (phones get the share sheet). 0 credits. */
-const SHOT = { lib: null };
+const SHOT = { lib: null, last: null };
 function shotLib() {
   if (window.html2canvas) return Promise.resolve(window.html2canvas);
   return SHOT.lib ||= new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
@@ -22010,33 +22011,89 @@ function shotLib() {
 }
 // owner, Dec 17 2026: the card's buttons stay in the image (it should look like the app); an open Why panel and the line editor stay out
 const SHOT_SKIP = '.pf-whybox, .pf-edit, .pf-loadmore, .nx-why';
-async function cardShot(el, name, extra = []) {
+/* Branded frames for the card image (owner, Dec 17 2026: "have it randomly alternate between the 3 whenever sharing"):
+   cit = Citizens (black + gold), team = the player's team colors (needs his game), pb = Playbook (chalkboard).
+   Each share picks one at random, never the same one twice in a row (SHOT.last). ctx = {ev, team, stat, rank}. */
+const SHOT_STYLES = ['cit', 'team', 'pb'];
+async function cardShot(el, name, extra = [], ctx = {}) {
   const btn = el.querySelector('[data-pfshot], [data-olshot]'); if (btn) btn.disabled = true;
   try {
     const h2c = await shotLib(), sc = Math.max(2, Math.min(3, window.devicePixelRatio || 2));
     // laid out at phone width (windowWidth 520 → the phone card layout), so the image is compact enough for a post;
     // parts that sit beside the card (an Outlier card's open Why / Books) are drawn the same way and stacked under it
     const shots = [];
-    for (const e of [el, ...extra].filter(Boolean)) shots.push(await h2c(e, { backgroundColor: '#000', scale: sc, useCORS: true, logging: false, windowWidth: 520, windowHeight: 1000, ignoreElements: n => n.matches?.(SHOT_SKIP),
+    for (const e of [el, ...extra].filter(Boolean)) shots.push(await h2c(e, { backgroundColor: null, scale: sc, useCORS: true, logging: false, windowWidth: 520, windowHeight: 1000, ignoreElements: n => n.matches?.(SHOT_SKIP),
       onclone: d => { d.querySelectorAll('.pf-btns button, .mc-actions button').forEach(b => { b.disabled = false; b.classList.remove('on'); b.removeAttribute('aria-expanded'); });
         // html2canvas draws inset box-shadows as dark smudges (the stat box row came out banded): use a plain border instead
         const st = d.createElement('style'); st.textContent = '.mx-stats,.nx-stats{box-shadow:none!important;border:1px solid rgba(255,255,255,.08)!important}'; d.head.appendChild(st); } }));
-    const gap = Math.round(8 * sc), cw = Math.max(...shots.map(c => c.width)), ch = shots.reduce((a, c) => a + c.height, 0) + gap * (shots.length - 1);
-    const card = { width: cw, height: ch };
-    const pad = Math.round(22 * sc), foot = Math.round(34 * sc), cv = document.createElement('canvas');
-    cv.width = card.width + pad * 2; cv.height = card.height + pad * 2 + foot;
-    const X = cv.getContext('2d'); X.fillStyle = '#000'; X.fillRect(0, 0, cv.width, cv.height);
-    { let y = pad; for (const c of shots) { X.drawImage(c, pad, y); y += c.height + gap; } }
-    const logo = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = 'img/logo-192.png'; });
-    const fy = pad + card.height + Math.round(foot * 0.55), ls = Math.round(18 * sc);
-    let x = pad; if (logo) { X.drawImage(logo, x, fy - ls / 2 - ls * 0.1, ls, ls); x += ls + Math.round(7 * sc); }
-    X.textBaseline = 'middle'; X.font = `800 ${Math.round(13 * sc)}px Inter, system-ui, sans-serif`;
-    X.fillStyle = '#fff'; X.fillText('Model', x, fy); x += X.measureText('Model').width; X.fillStyle = '#c9a861'; X.fillText('Citizens', x, fy);
-    X.font = `600 ${Math.round(11 * sc)}px Inter, system-ui, sans-serif`; X.fillStyle = 'rgba(255,255,255,.55)'; X.textAlign = 'right';
-    X.fillText(new Date().toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }), cv.width - pad, fy);
+    const gap = Math.round(8 * sc), card = document.createElement('canvas');
+    card.width = Math.max(...shots.map(c => c.width)); card.height = shots.reduce((a, c) => a + c.height, 0) + gap * (shots.length - 1);
+    { const C = card.getContext('2d'); let y = 0; for (const c of shots) { C.drawImage(c, 0, y); y += c.height + gap; } }
+    const pool = SHOT_STYLES.filter(k => k !== SHOT.last && (k !== 'team' || (ctx.ev && ctx.team)));
+    const style = pool[Math.floor(Math.random() * pool.length)] || 'cit'; SHOT.last = style;
+    const cv = await shotFrame(style, card, sc, ctx);
     shotModal(cv, String(name).replace(/[^\w-]+/g, '-').slice(0, 60) + '.png');
   } catch (e) { console.warn('card image', e); alert('Could not make the image: ' + (e?.message || e)); }
   finally { if (btn) btn.disabled = false; }
+}
+const shotImg = src => new Promise(res => { if (!src) return res(null); const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+async function shotFrame(style, shot, sc, ctx) {
+  const crest = await shotImg('img/icon-512.png'), day = new Date().toLocaleDateString([], { month: 'short', day: 'numeric' }).toUpperCase();
+  const F = (w, s, f = 'Inter, system-ui, sans-serif') => `${w} ${Math.round(s * sc)}px ${f}`, MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+  const head = (style === 'team' ? 54 : style === 'pb' ? 48 : 46) * sc, foot = 38 * sc, pad = 22 * sc, cv = document.createElement('canvas');
+  cv.width = shot.width + pad * 2; cv.height = shot.height + pad * 2 + head + foot;
+  const X = cv.getContext('2d'), W = cv.width, H = cv.height, fy = pad + head + shot.height + foot * .6;
+  const rr = (x, y, w, h, r) => { X.beginPath(); X.roundRect(x, y, w, h, r); };
+  X.textBaseline = 'middle';
+  if (style === 'team') {
+    const ev = ctx.ev, home = ev.homeAbbr === ctx.team, P = teamPal(ev), T = home ? P.h : P.a;
+    const opp = home ? ev.awayAbbr : ev.homeAbbr, nick = (home ? ev.homeNick : ev.awayNick) || ctx.team;
+    const [tlogo, ologo] = await Promise.all([shotImg(T.logo), shotImg(home ? P.a.logo : P.h.logo)]);
+    const g = X.createLinearGradient(0, 0, W * .6, H); g.addColorStop(0, T.raw); g.addColorStop(.45, T.d); g.addColorStop(1, '#000'); X.fillStyle = g; X.fillRect(0, 0, W, H);
+    X.save(); X.globalAlpha = .18; X.fillStyle = T.raw2; X.beginPath(); X.moveTo(W * .55, 0); X.lineTo(W * .72, 0); X.lineTo(W * .22, H); X.lineTo(W * .05, H); X.fill(); X.restore();
+    if (tlogo) { X.globalAlpha = .14; const s = W * .62; X.drawImage(tlogo, W - s * .78, -s * .18, s, s); X.globalAlpha = 1; }
+    const cy = pad + 16 * sc, ls = 30 * sc; if (tlogo) X.drawImage(tlogo, pad - 2 * sc, cy - ls / 2, ls, ls);
+    X.fillStyle = inkOn(T.raw) === '#000' ? '#0b0b0b' : '#fff';
+    X.font = F(900, 20); X.fillText(String(nick).toUpperCase(), pad + ls + 8 * sc, cy - 2 * sc);
+    X.font = F(700, 10.5, MONO); X.globalAlpha = .85; X.fillText(`TONIGHT vs ${opp} · ${day}`, pad + ls + 8 * sc, cy + 15 * sc); X.globalAlpha = 1;
+    if (ologo) X.drawImage(ologo, W - pad - 26 * sc, cy - 13 * sc, 26 * sc, 26 * sc);
+    X.save(); X.shadowColor = 'rgba(0,0,0,.55)'; X.shadowBlur = 24 * sc; X.shadowOffsetY = 6 * sc; X.fillStyle = '#000'; rr(pad, pad + head, shot.width, shot.height, 14 * sc); X.fill(); X.restore();
+    X.drawImage(shot, pad, pad + head);
+    X.fillStyle = T.raw; X.fillRect(pad, pad + head + 6 * sc, 3 * sc, shot.height - 12 * sc);
+    const cs = 18 * sc; if (crest) X.drawImage(crest, pad, fy - cs / 2, cs, cs);
+    X.font = F(800, 13); let x = pad + cs + 7 * sc; X.fillStyle = '#fff'; X.fillText('Model', x, fy); x += X.measureText('Model').width; X.fillStyle = '#c9a861'; X.fillText('Citizens', x, fy);
+    const stat = String(ctx.stat || '').toUpperCase(), tag = `${ctx.rank ? `#${ctx.rank} ` : ''}${stat ? stat + ' ' : ''}PLAY TONIGHT`;
+    X.textAlign = 'right'; X.font = F(700, 10.5, MONO); X.fillStyle = 'rgba(255,255,255,.75)'; X.fillText(tag, W - pad, fy); X.textAlign = 'left';
+  } else if (style === 'pb') {
+    X.fillStyle = '#08182c'; X.fillRect(0, 0, W, H);
+    X.strokeStyle = 'rgba(140,195,255,.07)'; X.lineWidth = 1; for (let i = 0; i < W; i += 22 * sc) { X.beginPath(); X.moveTo(i, 0); X.lineTo(i, H); X.stroke(); } for (let j = 0; j < H; j += 22 * sc) { X.beginPath(); X.moveTo(0, j); X.lineTo(W, j); X.stroke(); }
+    X.strokeStyle = X.fillStyle = 'rgba(230,240,255,.13)'; X.lineWidth = 2 * sc; X.font = F(800, 22);
+    [[.12, .2, 'X'], [.3, .12, 'O'], [.82, .82, 'X'], [.62, .9, 'O'], [.9, .55, 'O']].forEach(([a, b, t]) => X.fillText(t, W * a, H * b));
+    X.setLineDash([6 * sc, 6 * sc]); X.beginPath(); X.moveTo(W * .14, H * .26); X.quadraticCurveTo(W * .4, H * .45, W * .28, H * .7); X.stroke();
+    X.beginPath(); X.moveTo(W * .84, H * .78); X.quadraticCurveTo(W * .95, H * .4, W * .7, H * .3); X.stroke(); X.setLineDash([]);
+    X.beginPath(); X.moveTo(W * .7, H * .3); X.lineTo(W * .735, H * .275); X.moveTo(W * .7, H * .3); X.lineTo(W * .72, H * .335); X.stroke();
+    X.strokeStyle = 'rgba(140,195,255,.38)'; X.lineWidth = 1.2 * sc; X.strokeRect(8 * sc, 8 * sc, W - 16 * sc, H - 16 * sc);
+    const cy = pad + 10 * sc, ls = 24 * sc; if (crest) X.drawImage(crest, pad, cy - ls / 2, ls, ls);
+    X.font = F(800, 13, MONO); X.fillStyle = '#e6f0ff'; X.fillText('[ MODEL CITIZENS ]', pad + ls + 8 * sc, cy);
+    X.font = F(700, 10, MONO); X.fillStyle = '#34d399'; X.textAlign = 'right'; X.fillText(`// WAR ROOM · ${day}`, W - pad, cy); X.textAlign = 'left';
+    X.drawImage(shot, pad, pad + head);
+    X.font = F(600, 10, MONO); X.fillStyle = 'rgba(140,195,255,.7)'; X.fillText('RUN THE PLAYS · 10,000 SIMS', pad, fy);
+    X.textAlign = 'right'; X.fillStyle = '#e6f0ff'; X.fillText('modelcitizensapp.com', W - pad, fy); X.textAlign = 'left';
+  } else {
+    X.fillStyle = '#000'; X.fillRect(0, 0, W, H);
+    const g = X.createRadialGradient(W * .85, H * .15, 0, W * .85, H * .15, W * .9); g.addColorStop(0, 'rgba(201,168,97,.16)'); g.addColorStop(1, 'rgba(201,168,97,0)'); X.fillStyle = g; X.fillRect(0, 0, W, H);
+    if (crest) { X.globalAlpha = .07; const s = W * .75; X.drawImage(crest, W - s * .62, H - s * .7, s, s); X.globalAlpha = 1; }
+    X.strokeStyle = 'rgba(201,168,97,.55)'; X.lineWidth = 1.5 * sc; rr(8 * sc, 8 * sc, W - 16 * sc, H - 16 * sc, 16 * sc); X.stroke();
+    const ls = 24 * sc, cy = pad + ls / 2 - 4 * sc; if (crest) X.drawImage(crest, pad, cy - ls / 2, ls, ls);
+    X.font = F(800, 15); let x = pad + ls + 8 * sc; X.fillStyle = '#fff'; X.fillText('MODEL', x, cy); x += X.measureText('MODEL ').width; X.fillStyle = '#c9a861'; X.fillText('CITIZENS', x, cy);
+    X.textAlign = 'right'; X.font = F(700, 10.5, MONO); X.fillStyle = 'rgba(201,168,97,.85)'; X.fillText(`PROP CARD · ${day}`, W - pad, cy); X.textAlign = 'left';
+    X.fillStyle = 'rgba(201,168,97,.35)'; X.fillRect(pad, pad + head - 12 * sc, W - pad * 2, sc);
+    X.drawImage(shot, pad, pad + head);
+    X.fillStyle = 'rgba(201,168,97,.35)'; X.fillRect(pad, fy - foot * .45, W - pad * 2, sc);
+    X.font = F(600, 10.5, MONO); X.fillStyle = 'rgba(255,255,255,.6)'; X.fillText('CITIZENS OF THE DATA', pad, fy);
+    X.textAlign = 'right'; X.fillStyle = '#c9a861'; X.fillText('modelcitizensapp.com', W - pad, fy); X.textAlign = 'left';
+  }
+  return cv;
 }
 function shotModal(cv, name) {
   document.getElementById('shotModal')?.remove();
@@ -22765,7 +22822,9 @@ function bind() {
     const lb = e.target.closest('[data-pflab]');
     if (lb) { const r = propFinderRows().find(x => x.id === lb.dataset.pflab); if (r) pfOpenLab(r); return; }
     const sh = e.target.closest('[data-pfshot]');
-    if (sh) { const row = sh.closest('[data-pfrow]'); if (row) cardShot(row, `prop-${row.dataset.pfrow}`); return; }
+    if (sh) { const row = sh.closest('[data-pfrow]'); if (!row) return; const r = propFinderRows().find(x => x.id === row.dataset.pfrow);
+      const ev = r && (APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev || REG.events.get(`${APP.sport}:${r.eventId}`)), rk = /#(\d+)/.exec(row.querySelector('.pf-rank')?.textContent || '');
+      cardShot(row, `prop-${row.dataset.pfrow}`, [], { ev, team: r?.team, stat: String(r?.label || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, ''), rank: rk ? +rk[1] : null }); return; }
     const ad = e.target.closest('[data-pfadd]');
     if (ad) { const r = propFinderRows().find(x => x.id === ad.dataset.pfadd); if (!r) return; const L = PF_HL?.lean.get(r.id) || { side: 'O' }, x = r.binary ? null : propEval(r), bk = STORE.propBook[r.id];
       pbAddLeg({ sport: APP.sport, mm: r.market, name: r.name, label: r.label, ou: r.binary ? 'y' : L.side === 'O' ? 'o' : 'u', line: r.binary ? null : x.line,
