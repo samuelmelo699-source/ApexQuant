@@ -17,12 +17,20 @@ import { paywallOn, plans, PRO_VIEWS, sha, sign, unsign, whoIs, getMember, putMe
 import { verifyWithProvider, whopNameForKey } from './_billing.mjs';
 import { ip, count, peek, sameSecret } from './_guard.mjs';
 const SESSION_DAYS = 30;
+// Third failed charge (owner, Dec 17 2026): the key is revoked for good. `blocked` stops Whop's own "still past due / active" answer from
+// switching it back on at the next sign-in or re-check; only the admin page's "+ time" (action 'add') clears it.
+function cutOff(m, v) {
+  m.status = 'revoked'; m.blocked = { at: new Date().toISOString(), reason: 'payment_failed', fails: v.fails || 0 };
+  delete m.sid; m.sids = []; m.checked = new Date().toISOString();
+}
 // re-check a Whop member's license key (kept server-side, encrypted-at-rest by Netlify Blobs) and update the member
 async function recheck(req, w) {
   const tok = req.headers.get('x-access') || cookieTok(req); let p = null; try { p = await unsign(tok); } catch {}
   const m = p?.m && await getMember(p.m); if (!m || m.source !== 'whop' || !m.lk) return w;
+  if (m.blocked) return w;   // revoked after failed payments: stays off until an admin adds time
   const v = await verifyWithProvider(m.lk).catch(() => null); if (!v) return w;   // Whop unreachable: keep what we had
-  Object.assign(m, { status: v.active ? 'active' : 'inactive', plan: v.plan || m.plan, expires: v.expires || null, checked: new Date().toISOString() });
+  if (v.cut) { cutOff(m, v); await putMember(p.m, m); return whoIs(req); }
+  Object.assign(m, { status: v.active ? 'active' : 'inactive', plan: v.plan || m.plan, expires: v.expires || null, checked: new Date().toISOString(), pastDue: !!v.pastDue, fails: v.fails || 0 });
   if (!m.nameSet && v.name) m.name = v.name;   // Whop name, unless an admin set one by hand
   await putMember(p.m, m);
   return whoIs(req);
@@ -41,9 +49,11 @@ export default async (req) => {
     if (!key || String(key).trim().length < 6) return json({ error: 'missing_key' }, 400);
     const id = await sha(key);
     let m = await getMember(id);
+    if (m?.blocked) return json({ error: 'inactive' }, 401);   // revoked after failed payments
     if (!activeNow(m)) {   // not in our list (or lapsed): ask the payment provider, if one is connected
       const v = await verifyWithProvider(String(key).trim()).catch(() => null);
-      if (v?.active) { m = { ...(m || {}), plan: v.plan || 'monthly', status: 'active', expires: v.expires || null, source: v.source, name: m?.nameSet ? m.name : (v.name || m?.name || ''), lk: v.source === 'whop' ? String(key).trim() : undefined, checked: new Date().toISOString() }; }
+      if (v?.cut && m) { cutOff(m, v); await putMember(id, m); return json({ error: 'inactive' }, 401); }
+      if (v?.active) { m = { ...(m || {}), plan: v.plan || 'monthly', status: 'active', expires: v.expires || null, source: v.source, name: m?.nameSet ? m.name : (v.name || m?.name || ''), lk: v.source === 'whop' ? String(key).trim() : undefined, checked: new Date().toISOString(), pastDue: !!v.pastDue, fails: v.fails || 0 }; }
     }
     if (!activeNow(m)) return json({ error: m ? 'inactive' : 'unknown_key' }, 401);
     if (!m.ek && !m.lk) { try { m.ek = await sealKey(key); } catch {} }   // older keys become revealable on their next sign-in
@@ -55,8 +65,8 @@ export default async (req) => {
   if (what === 'me') {
     if (!paywallOn()) return json({ ok: true, plan: 'free_for_all' });
     let w = await whoIs(req);
-    // Whop members: ask Whop again every 12 h, and right away once the paid period ran out (renewal / cancel / refund)
-    if (!w.ok && w.reason === 'inactive' || w.ok && w.member.source === 'whop' && Date.now() - Date.parse(w.member.checked || 0) > 12 * 3600e3) w = await recheck(req, w);
+    // Whop members: ask Whop again every 12 h (every hour while a renewal is past due), and right away once the paid period ran out (renewal / cancel / refund)
+    if (!w.ok && w.reason === 'inactive' || w.ok && w.member.source === 'whop' && Date.now() - Date.parse(w.member.checked || 0) > (w.member.pastDue ? 3600e3 : 12 * 3600e3)) w = await recheck(req, w);
     // keep the cookie in step with the token the page holds (it's what unlocks /api/pro.js); drop a stale one
     const tok = req.headers.get('x-access') || cookieTok(req);
     return w.ok ? json({ ok: true, plan: w.member.plan, expires: w.member.expires || null, name: w.member.name || '', editor: isEditor(w.member), admin: isAdmin(w.member) }, 200, { 'set-cookie': setCookie(tok, SESSION_DAYS) })
@@ -102,7 +112,7 @@ export default async (req) => {
         await putMember(mid, m).catch(() => {});
       }));
       for (const [mid, m] of raw) out.push({ id: mid, name: m.name || '', nameSet: !!m.nameSet, plan: m.plan || '', status: m.status || '', source: m.source || '', expires: m.expires || null,
-        active: activeNow(m), devices: memberSids(m).length, lastLogin: m.lastLogin || null, logins: m.logins || 0, editor: isEditor(m), admin: isAdmin(m), hint: m.hint || '', made: m.made || null, has: !!(m.ek || m.lk) });
+        active: activeNow(m), devices: memberSids(m).length, lastLogin: m.lastLogin || null, logins: m.logins || 0, editor: isEditor(m), admin: isAdmin(m), hint: m.hint || '', made: m.made || null, blocked: m.blocked?.reason || '', fails: m.blocked?.fails ?? m.fails ?? 0, has: !!(m.ek || m.lk) });
       out.sort((a, b) => String(b.made || b.lastLogin || '').localeCompare(String(a.made || a.lastLogin || '')));
       return json({ members: out });
     }
@@ -127,6 +137,7 @@ export default async (req) => {
     }
     if (b.action === 'add') {
       const base = m?.expires && Date.parse(m.expires) > Date.now() ? Date.parse(m.expires) : Date.now();
+      if (m?.blocked) { m = { ...m }; delete m.blocked; delete m.fails; delete m.pastDue; }   // an admin adding time lifts a payment-failure revoke
       m = { ...(m || {}), plan: b.plan || m?.plan || 'comp', status: 'active', name: b.name || m?.name || '', nameSet: b.name ? true : m?.nameSet, source: m?.source || 'admin',
             made: m?.made || new Date().toISOString(), hint: m?.hint || (b.key ? String(b.key).trim().slice(-4) : ''), ek: m?.ek || (b.key ? await sealKey(b.key).catch(() => undefined) : undefined),
             expires: b.days ? new Date(base + b.days * 864e5).toISOString() : (b.plan === 'comp' ? null : m?.expires || null) };
