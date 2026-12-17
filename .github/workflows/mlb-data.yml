@@ -1,0 +1,27 @@
+name: mlb-data
+# MLB data job (pybaseball → Baseball Savant): daily during the season, Mondays in the offseason. Uploads to the site's
+# /api/mlb-upload. Needs the repo secret SCHEME_UPLOAD_TOKEN (same value as the Netlify env var). Free.
+on:
+  workflow_dispatch: { inputs: { season: { description: 'Season (blank = latest)', required: false } } }
+  schedule: [{ cron: '23 11 * * *' }]
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Skip offseason days except Monday
+        id: gate
+        run: |
+          m=$(date -u +%-m); d=$(date -u +%u)
+          if [ "${{ github.event_name }}" = "schedule" ] && { [ $m -lt 3 ] || [ $m -gt 10 ]; } && [ $d -ne 1 ]; then echo "run=no" >> $GITHUB_OUTPUT; else echo "run=yes" >> $GITHUB_OUTPUT; fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'yes'
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'yes'
+        with: { python-version: '3.12' }
+      - if: steps.gate.outputs.run == 'yes'
+        run: pip install -q pybaseball
+      - if: steps.gate.outputs.run == 'yes'
+        env: { UPLOAD_TOKEN: '${{ secrets.SCHEME_UPLOAD_TOKEN }}', SITE_URL: 'https://modelcitizensapp.com' }
+        run: python tools/mlb/build_mlb.py ${{ inputs.season }}

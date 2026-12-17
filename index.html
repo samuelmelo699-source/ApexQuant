@@ -2085,6 +2085,10 @@ body.tp.hy.bk #sportPills>button[data-sport].pill-on{box-shadow:inset 0 -2px #ea
 /* the initials behind a photo stay hidden while the photo is there (they come back if it fails to load) */
 .pf-face:has(img) > b, .ts-head:has(img) > span, .st-pic:has(> img) > span{display:none!important}.mc-face:has(img), .gd-face:has(img){color:transparent!important;font-size:0!important}
 :where(:not(.hr-ld)) > .pf-face img, .mc-face img, .gd-face img, .ts-head img{position:absolute!important;inset:auto!important;left:50%!important;bottom:-1px!important;width:150%!important;height:auto!important;max-width:none!important;transform:translateX(-50%)!important;object-fit:contain!important;background:none!important}
+.nbx-row{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.nbx-k{display:inline-flex;flex-direction:column;padding:4px 8px;border:1px solid rgba(255,255,255,.08);border-radius:8px;background:rgba(255,255,255,.02);min-width:64px}.nbx-k i{font-style:normal;font-size:var(--fs-6);color:var(--muted);text-transform:uppercase;letter-spacing:.03em}.nbx-k b{font-size:var(--fs-4)}
+.nbx-zones{display:flex;flex-direction:column;gap:3px;margin-top:4px}.nbx-z{display:grid;grid-template-columns:92px 1fr 40px 58px 70px;align-items:center;gap:6px;font-size:12px}.nbx-z i{display:block;height:6px;border-radius:3px;background:linear-gradient(90deg,#38bdf8,#34d399)}.nbx-z em{font-style:normal;font-size:11px}
+.nbx-mu{margin:4px 0 0;padding-left:16px}.nbx-mu li{margin:2px 0}.nbx-tn{font-size:10px;font-weight:800;color:#fbbf24;border:1px solid #fbbf24;border-radius:999px;padding:0 5px}
+@media (max-width:700px){.nbx-z{grid-template-columns:78px 1fr 36px 50px}.nbx-z em:last-child{display:none}}
 .pf-dvp{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;letter-spacing:.02em;padding:1px 6px;border-radius:999px;border:1px solid currentColor;margin-left:2px;white-space:nowrap;background:transparent}
 .pf-dvp b{font-weight:800}.pf-dvp.g{color:#22c55e}.pf-dvp.l{color:#a3e635}.pf-dvp.n{color:#94a3b8}.pf-dvp.o{color:#f59e0b}.pf-dvp.r{color:#f43f5e}
 .ms-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
@@ -2771,6 +2775,7 @@ table.def-t tr.def-lg td{background:rgba(255,255,255,.03);border-top:1px solid r
     </div>
       <div class="card stack" id="ttCard"><h2 class="sm xb">Totals check (NBA · NFL)</h2><div id="ttBody" class="stack"></div></div>
       <div class="card stack" id="skcCard"><h2 class="sm xb">Skew check: old curve vs new curve on graded props</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="skcRun">▶ Run the skew check</button><span class="xs muted">Replays every graded NBA/NFL points, rebounds, assists, combos and yards prop with the new skewed curve. 0 credits.</span></div><div id="skcOut"></div></div>
+      <div class="card stack" id="sbtCard"><h2 class="sm xb">Soccer backtest: Dixon-Coles vs the closing line</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="sbtRun">▶ Run the soccer backtest</button><span class="xs muted">Big 5 leagues, last 3 seasons + this one, refit every week on earlier games only (football-data.co.uk, free). 0 Odds API credits. Takes about a minute.</span></div><div id="sbtOut"></div></div>
       <div class="card stack" id="spcCard"><h2 class="sm xb">Splits check: which Player Lab splits actually predict</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="spcRun">▶ Run the splits check</button><span class="xs muted">NBA · replays every graded prop on the server with only the games before that night. Loads free ESPN game logs (a minute or two the first time). 0 credits.</span></div><div id="spcOut"></div></div>
       <div class="card stack" id="ocCard"><h2 class="sm xb">Props check: where overs and unders miss</h2><div id="ocBody" class="stack"><div class="row" style="gap:.5rem;align-items:center"><select id="ocSport"><option>NBA</option><option>NFL</option></select><button type="button" id="ocRun">▶ Run the check</button><span class="xs muted">Reads every graded prop on the server (all days). Free: no odds requests.</span></div><div id="ocOut"></div></div></div>
   </section>
@@ -3091,7 +3096,13 @@ const SPORTS = {
   NBA: { sport: 'basketball', league: 'nba',              calibTotal: 228, hfa: 2.3, marginSD: 12.5, totalSD: 18.0, ptsPerRating: 0.25, shrinkG: 15,  kind: 'normal',  otWin: 12, otLose: 9, otK: 0.015, props: true, maxSpread: 25 },
   CBB: { sport: 'basketball', league: 'mens-college-basketball', calibTotal: 145, hfa: 3.0, marginSD: 11.0, totalSD: 16.0, ptsPerRating: 0.5, shrinkG: 5, kind: 'normal', otWin: 9, otLose: 7, otK: 0.015, props: false, maxSpread: 45 },
 };
-const SOCCER_LEAGUES = [];
+// ⚽ owner, Dec 17 2026: soccer comes back with the Big 5 + Champions League + Europa League. Flip SOC_ON to true to list them.
+const SOC_ON = false;
+const SOC_PLANNED = [
+  ['EPL', 'eng.1', 'soccer_epl', 'Premier League'], ['LALIGA', 'esp.1', 'soccer_spain_la_liga', 'La Liga'], ['SERIEA', 'ita.1', 'soccer_italy_serie_a', 'Serie A'],
+  ['BUNDES', 'ger.1', 'soccer_germany_bundesliga', 'Bundesliga'], ['LIGUE1', 'fra.1', 'soccer_france_ligue_one', 'Ligue 1'],
+  ['UCL', 'uefa.champions', 'soccer_uefa_champs_league', 'Champions League'], ['UEL', 'uefa.europa', 'soccer_uefa_europa_league', 'Europa League']];
+const SOCCER_LEAGUES = SOC_ON ? SOC_PLANNED : [];
 const SOC_KEYS = SOCCER_LEAGUES.map(x => x[0]);
 const SOC_CUPS = new Set(['UCL', 'UEL', 'UECL']);
 // Cup games: each club's domestic rating is shifted by its league's strength (goal difference per game vs an
@@ -4247,7 +4258,93 @@ async function fetchSeasonRatings(sport) {
 }
 // Soccer: league table goals for/against (blended with last season). Cups: the cup table blended with each
 // club's domestic rating shifted by LEAGUE_STR. Day-by-day result downloads would be ~100 requests per league.
+/* ---------- ⚽ Dixon-Coles soccer model (owner, Dec 17 2026: "add all of them … I will be re adding soccer to the site soon";
+   the approach of the penaltyblog library). Per league: every team's attack and defence + home advantage from this season's
+   final scores (ESPN, free), each game weighted by how recent it is (exp(−DXC_XI × days): 107 days old counts half),
+   shrunk toward average by DXC_K pseudo-games; then Dixon & Coles' low-score correction ρ (0-0, 1-0, 0-1, 1-1 are
+   more / less common than two independent Poissons say). Goals = exp(μ + home + attack + opponent's defence). Cup games
+   (UCL / UEL) use each club's domestic fit shifted by its league's strength (LEAGUE_STR). The sims draw scores from the exact
+   Dixon-Coles score grid (pr.rho). Never uses betting lines. ---------- */
+const DXC_LEAGUES = ['EPL', 'LALIGA', 'SERIEA', 'BUNDES', 'LIGUE1'];
+const DXC_XI = 0.0065, DXC_K = 3, DXC_MIN = 30;   // weight exp(−ξ·days): a game 107 days old counts half; 30+ finals before trusting the fit
+const DXC = { fit: {}, at: {}, busy: {} };
+try { const c = JSON.parse(localStorage.getItem('apexquant.dc1') || '{}'); DXC.fit = c.fit || {}; DXC.at = c.at || {}; } catch {}
+const dxcSave = () => { try { localStorage.setItem('apexquant.dc1', JSON.stringify({ fit: DXC.fit, at: DXC.at })); } catch {} };
+// this season's finals in monthly chunks (ESPN soccer boards take a date range: one request per month, finished months kept)
+async function socResults(sport) {
+  const cache = resultsCache(), now = new Date(), y0 = now.getMonth() < 6 ? now.getFullYear() - 1 : now.getFullYear(), out = [];
+  for (let d = new Date(y0, 6, 1); d <= now; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+    const end = new Date(d.getFullYear(), d.getMonth() + 1, 0), k = `${sport}:m:${ymd(d).slice(0, 6)}`, past = end < new Date(now.getTime() - 864e5);
+    if (cache[k] && past) { out.push(...cache[k]); continue; }
+    try { const b = await fetchJson(`${urlFor(sport, 'scoreboard')}?dates=${ymd(d)}-${ymd(end)}&limit=500`, 15000, 0);
+      const evs = (b.events || []).map(slimEvent).filter(e => e.status.type.completed); cache[k] = evs; out.push(...evs);
+    } catch { if (cache[k]) out.push(...cache[k]); }
+  }
+  saveResultsCache(); return out;
+}
+function dxcMatches(evs) {
+  const seen = new Set(), M = [];
+  for (const e of evs) { if (seen.has(e.id)) continue; seen.add(e.id);
+    const c = e.competitions?.[0], h = c?.competitors?.find(x => x.homeAway === 'home'), a = c?.competitors?.find(x => x.homeAway === 'away');
+    const hg = num(h?.score), ag = num(a?.score); if (!h || !a || hg == null || ag == null) continue;
+    M.push({ t: new Date(e.date).getTime(), h: String(h.team.id), a: String(a.team.id), hg, ag, n: !!c.neutralSite, hn: h.team.displayName, an: a.team.displayName }); }
+  return M;
+}
+const dxcTau = (x, y, l, m, r) => x === 0 && y === 0 ? 1 - l * m * r : x === 0 && y === 1 ? 1 + l * r : x === 1 && y === 0 ? 1 + m * r : x === 1 && y === 1 ? 1 - r : 1;
+function dxcFit(M, now = Date.now()) {
+  if (M.length < DXC_MIN) return null;
+  const T = {}, w = M.map(g => Math.exp(-DXC_XI * Math.max(0, now - g.t) / 864e5));
+  for (const g of M) { T[g.h] ||= { a: 0, d: 0, n: 0, name: g.hn }; T[g.a] ||= { a: 0, d: 0, n: 0, name: g.an }; T[g.h].n++; T[g.a].n++; }
+  const ids = Object.keys(T); let W = 0, G = 0; M.forEach((g, i) => { W += 2 * w[i]; G += w[i] * (g.hg + g.ag); });
+  let mu = Math.log(Math.max(0.3, G / W)), hf = Math.log(1.2);
+  for (let it = 0; it < 80; it++) {
+    const num0 = {}, den0 = {}, numD = {}, denD = {}; for (const id of ids) { num0[id] = den0[id] = numD[id] = denD[id] = 0; }
+    M.forEach((g, i) => { const H = g.n ? 0 : hf, lh = Math.exp(mu + H + T[g.h].a + T[g.a].d), la = Math.exp(mu + T[g.a].a + T[g.h].d);
+      num0[g.h] += w[i] * g.hg; den0[g.h] += w[i] * lh / Math.exp(T[g.h].a); num0[g.a] += w[i] * g.ag; den0[g.a] += w[i] * la / Math.exp(T[g.a].a);
+      numD[g.a] += w[i] * g.hg; denD[g.a] += w[i] * lh / Math.exp(T[g.a].d); numD[g.h] += w[i] * g.ag; denD[g.h] += w[i] * la / Math.exp(T[g.h].d); });
+    const base = Math.exp(mu);
+    for (const id of ids) { T[id].a = Math.log((num0[id] + DXC_K * base) / (den0[id] + DXC_K * base)); T[id].d = Math.log((numD[id] + DXC_K * base) / (denD[id] + DXC_K * base)); }
+    const ma = ids.reduce((s, id) => s + T[id].a, 0) / ids.length, md = ids.reduce((s, id) => s + T[id].d, 0) / ids.length; for (const id of ids) { T[id].a -= ma; T[id].d -= md; }
+    let sg = 0, se = 0, hg = 0, he = 0;
+    M.forEach((g, i) => { const H = g.n ? 0 : hf, eh = Math.exp(T[g.h].a + T[g.a].d), ea = Math.exp(T[g.a].a + T[g.h].d);
+      sg += w[i] * (g.hg + g.ag); se += w[i] * (eh * Math.exp(H) + ea); if (!g.n) { hg += w[i] * g.hg; he += w[i] * Math.exp(mu) * eh; } });
+    mu = Math.log(sg / se); if (he > 0) hf = clamp(Math.log(hg / he), 0, 0.6);
+  }
+  let rho = 0, best = -Infinity;
+  for (let r = -0.25; r <= 0.101; r += 0.005) { let ll = 0, ok = true;
+    M.forEach((g, i) => { if (g.hg > 1 || g.ag > 1) return; const lh = Math.exp(mu + (g.n ? 0 : hf) + T[g.h].a + T[g.a].d), la = Math.exp(mu + T[g.a].a + T[g.h].d), t = dxcTau(g.hg, g.ag, lh, la, r);
+      if (t <= 0) ok = false; else ll += w[i] * Math.log(t); });
+    if (ok && ll > best) { best = ll; rho = Math.round(r * 1000) / 1000; } }
+  const t = {}; for (const id of ids) t[id] = { a: +T[id].a.toFixed(4), d: +T[id].d.toFixed(4), n: T[id].n, name: T[id].name };
+  return { t, mu: +mu.toFixed(4), hf: +hf.toFixed(4), rho, n: M.length, at: now };
+}
+async function dxcEnsure(sport) {
+  if (!DXC_LEAGUES.includes(sport) || DXC.busy[sport] || Date.now() - (DXC.at[sport] || 0) < 3 * 3600e3) return DXC.fit[sport] || null;
+  DXC.busy[sport] = true;
+  try { const f = dxcFit(dxcMatches(await socResults(sport)));
+    DXC.at[sport] = Date.now(); if (f) { DXC.fit[sport] = f; dxcSave(); logReq(`${sport} Dixon-Coles`, 'ok', `${f.n} games · home ×${Math.exp(f.hf).toFixed(2)} · ρ ${f.rho}`); APP.simCache.clear(); }
+    return f; } catch (e) { console.warn('dc', e); return null; } finally { DXC.busy[sport] = false; }
+}
+// a club's attack / defence in its own league + that league's strength (for cup games)
+function dxcTeam(id, sport) {
+  if (DXC.fit[sport]?.t?.[id]) return { ...DXC.fit[sport].t[id], lg: sport, f: DXC.fit[sport] };
+  if (!SOC_CUPS.has(sport)) return null;
+  for (const L of DXC_LEAGUES) { const T = DXC.fit[L]?.t?.[id]; if (T) { const s = Math.log(1 + (LEAGUE_STR[L] || 0) / 2 / 1.35); return { a: T.a + s, d: T.d - s, n: T.n, name: T.name, lg: L, f: DXC.fit[L] }; } }
+  return null;
+}
+function dxcPredict(ev) {
+  const H = dxcTeam(String(ev.homeTeamId), ev.sport), A = dxcTeam(String(ev.awayTeamId), ev.sport); if (!H || !A) return null;
+  const mu = (H.f.mu + A.f.mu) / 2, hf = ev.neutral ? 0 : (H.f.hf + A.f.hf) / 2 * (SOC_CUPS.has(ev.sport) ? 0.85 : 1), rho = (H.f.rho + A.f.rho) / 2;
+  return { lh: Math.exp(mu + hf + H.a + A.d), la: Math.exp(mu + A.a + H.d), rho, n: Math.min(H.n, A.n), lgs: H.lg === A.lg ? H.lg : `${H.lg} vs ${A.lg}` };
+}
+// exact Dixon-Coles score grid (0–10 goals each), normalised: [h][a] probabilities
+function dxcGrid(lh, la, rho, K = 10) {
+  const ph = [Math.exp(-lh)], pa = [Math.exp(-la)]; for (let k = 1; k <= K; k++) { ph[k] = ph[k - 1] * lh / k; pa[k] = pa[k - 1] * la / k; }
+  const g = []; let s = 0; for (let h = 0; h <= K; h++) { g[h] = []; for (let a = 0; a <= K; a++) { const v = Math.max(0, ph[h] * pa[a] * dxcTau(h, a, lh, la, rho)); g[h][a] = v; s += v; } }
+  for (let h = 0; h <= K; h++) for (let a = 0; a <= K; a++) g[h][a] /= s; return g;
+}
 async function soccerRatings(sport) {
+  for (const L of SOC_CUPS.has(sport) ? DXC_LEAGUES : [sport]) dxcEnsure(L);   // Dixon-Coles fits load in the background (free ESPN)
   if (!SOC_CUPS.has(sport)) return fetchStandingsRatings(sport);
   const doms = SOC_KEYS.filter(k => LEAGUE_STR[k] !== undefined);
   await ensureDailyRatings(doms);
@@ -4586,7 +4683,7 @@ function projection(ev, P) {
   // Count sports (NHL): the ±1.5 line says nothing about the average margin, so anchor to the moneyline.
   // Football/basketball: anchor to the spread; if only a moneyline exists, convert it to a margin.
   const market = L.total !== null && (countSport ? Boolean(nv) : (L.spread !== null || Boolean(nv)));
-  let muMargin, muTotal, basis;
+  let muMargin, muTotal, basis, dcRho = null;
   if (false && P.anchor && market) {     // market anchoring is switched off for good: the model's % must not contain the betting lines
     let T = L.total;
     let m0;
@@ -4611,6 +4708,13 @@ function projection(ev, P) {
       const hf = ev.neutral ? 0 : P.hfa / 2; gH += hf; gA -= hf;
       muTotal = Math.max(1, gA + gH); muMargin = gH - gA; basis = 'shots × save %';
     }
+    const D = isSoc(ev.sport) ? dxcPredict(ev) : null;
+    if (D) {   // ⚽ Dixon-Coles attack / defence; injuries move goals the same way as for the ratings
+      let gA = D.la, gH = D.lh;
+      if (injA && injH) { gA += -injA.off + injH.def; gH += -injH.off + injA.def; }
+      gA = Math.max(0.15, gA); gH = Math.max(0.15, gH);
+      muTotal = gA + gH; muMargin = gH - gA; basis = `Dixon-Coles (${D.lgs}, ρ ${D.rho})`; dcRho = D.rho;
+    }
   }
   const totCal = TOTCAL_ON[ev.sport] && TOTCAL[ev.sport]?.n ? TOTCAL[ev.sport].adj : 0;
   muTotal += totCal;
@@ -4618,7 +4722,7 @@ function projection(ev, P) {
   let wxF = 1; if (['NFL', 'CFB'].includes(ev.sport)) { const W = weatherEffect(ev); if (W && W.pass < 1) { wxF = Math.max(0.92, 1 - 0.55 * (1 - W.pass)); muTotal *= wxF; } }
   muTotal = Math.max(countSport ? cfg.calibTotal * 0.3 : cfg.calibTotal * 0.5, muTotal);
   muMargin = clamp(muMargin, -muTotal * 0.9, muTotal * 0.9);
-  return { totCal, wxF, muMargin, muTotal, muHome: (muTotal + muMargin) / 2, muAway: (muTotal - muMargin) / 2, edgesAway: ea, edgesHome: eh, paceMult, basis, injA, injH, xg: ev.sport === 'NHL' && basis === 'shots × save %' ? nhlShotModel(ev, P) : null };
+  return { rho: dcRho, totCal, wxF, muMargin, muTotal, muHome: (muTotal + muMargin) / 2, muAway: (muTotal - muMargin) / 2, edgesAway: ea, edgesHome: eh, paceMult, basis, injA, injH, xg: ev.sport === 'NHL' && basis === 'shots × save %' ? nhlShotModel(ev, P) : null };
 }
 
 function mcScoreKernel(seed, cfg, pr, P) {
@@ -4628,11 +4732,23 @@ function mcScoreKernel(seed, cfg, pr, P) {
   const pHomeOT = clamp(0.5 + pr.muMargin * cfg.otK, 0.25, 0.75);
   const lamA = Math.max(0.3, pr.muAway), lamH = Math.max(0.3, pr.muHome);
   let sA = 0, sH = 0, homeW = 0, awayW = 0, hCov = 0, aCov = 0, over = 0, under = 0;
+  // ⚽ Dixon-Coles: draw each score from the exact score grid (cumulative over 0–10 × 0–10)
+  let dcC = null;
+  if (cfg.kind === 'poisson' && pr.rho != null) {
+    const K = 10, ph = [Math.exp(-lamH)], pa = [Math.exp(-lamA)]; for (let k = 1; k <= K; k++) { ph[k] = ph[k - 1] * lamH / k; pa[k] = pa[k - 1] * lamA / k; }
+    const r = pr.rho, tau = (x, y) => x === 0 && y === 0 ? 1 - lamH * lamA * r : x === 0 && y === 1 ? 1 + lamH * r : x === 1 && y === 0 ? 1 + lamA * r : x === 1 && y === 1 ? 1 - r : 1;
+    dcC = new Float64Array((K + 1) * (K + 1)); let s = 0;
+    for (let h = 0; h <= K; h++) for (let a = 0; a <= K; a++) { s += Math.max(0, ph[h] * pa[a] * tau(h, a)); dcC[h * (K + 1) + a] = s; }
+    for (let i = 0; i < dcC.length; i++) dcC[i] /= s;
+  }
   const totals = new Float64Array(n), simA = new Int16Array(n), simH = new Int16Array(n);   // every sim's final score (Sim Breakdown)
 
   for (let i = 0; i < n; i++) {
     let a, h;
-    if (cfg.kind === 'poisson') {
+    if (dcC) {
+      const u = rng(); let lo = 0, hi = dcC.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (dcC[m] < u) lo = m + 1; else hi = m; }
+      h = Math.floor(lo / 11); a = lo % 11;
+    } else if (cfg.kind === 'poisson') {
       if (cfg.corr) {   // soccer: bivariate Poisson (shared component) — same expected goals, realistic draw rate
         const c3 = Math.min(cfg.corr, lamA * 0.5, lamH * 0.5), sh = poissonSample(c3, rng);
         a = poissonSample(lamA - c3, rng) + sh; h = poissonSample(lamH - c3, rng) + sh;
@@ -4675,9 +4791,9 @@ function mcStopWorker() {
 }
 async function mcAsyncScores(seed, cfg, pr, P) {
   const {kind,corr,marginSD,totalSD,otK,otWin,otLose,draws} = cfg;
-  const {muMargin,muTotal,muAway,muHome,totCal} = pr;
+  const {muMargin,muTotal,muAway,muHome,totCal,rho} = pr;
   const args = [seed,{kind,corr,marginSD,totalSD,otK,otWin,otLose,draws},
-    {muMargin,muTotal,muAway,muHome,totCal},{simCount:P.simCount,lines:{spread:P.lines.spread,total:P.lines.total}}];
+    {muMargin,muTotal,muAway,muHome,totCal,rho},{simCount:P.simCount,lines:{spread:P.lines.spread,total:P.lines.total}}];
   if (!mcDisabled && typeof Worker !== 'undefined') {
     try {
       if (!mcPool) {
@@ -16854,6 +16970,54 @@ function tsStyle(P, sp, teamAbbr, curG) {
   if ((s36 || 0) + (b36 || 0) >= 2.8) tags.push('Defensive event-maker');
   return { tags: [...new Set(tags)].slice(0, 4), pts: pts.slice(0, 4), r3, rFt, a36, r36 };
 }
+/* ---------- 🔬 NBA.com extra stats (owner, Dec 17 2026: the nba_api endpoints) — uploaded daily by the owner's PC
+   (tools/windows/nba-extra.ps1 → /api/nba-extra-upload → Blobs nba/extra, served by /api/nbaextra). Player Lab's profile shows
+   it (`nbaxCard`): advanced box (season + last 10), tracking, hustle, shot diet vs what tonight's defense allows by zone, and
+   the defenders who guarded him most (tonight's opponents tagged). Players matched by name (nbpNorm). Display only: nothing
+   here feeds the model yet. 0 Odds API credits. ---------- */
+const NBAX = { d: null, t: 0, busy: false, ix: null, ver: 0 };
+function nbaxLoad() {
+  if (NBAX.busy || Date.now() - NBAX.t < 3 * 3600e3) return; NBAX.busy = true; NBAX.t = Date.now();
+  fetch('/api/nbaextra').then(r => r.ok ? r.json() : null).then(d => { if (!d?.at) return; NBAX.d = d; NBAX.ix = null; NBAX.ver++; try { if (APP.view === 'testing') renderTesting(); } catch {} })
+    .catch(() => {}).finally(() => { NBAX.busy = false; });
+}
+function nbaxIndex() {
+  if (NBAX.ix || !NBAX.d) return NBAX.ix; const D = NBAX.d, ix = {}, byId = {};
+  const rowsOf = (k, fn) => { const T = D[k]; if (!T?.h) return; const h = T.h; for (const r of T.r) { const o = {}; h.forEach((c, i) => { o[c] = r[i]; }); fn(o); } };
+  rowsOf('adv', o => { const k = nbpNorm(o.PLAYER_NAME); ix[k] = byId[o.PLAYER_ID] = { id: o.PLAYER_ID, name: o.PLAYER_NAME, tm: o.TEAM_ABBREVIATION, adv: o }; });
+  rowsOf('adv10', o => { const x = byId[o.PLAYER_ID]; if (x) x.adv10 = o; });
+  for (const k of Object.keys(D).filter(k => /^trk_|^hustle$/.test(k))) rowsOf(k, o => { const x = byId[o.PLAYER_ID]; if (x) Object.assign(x.trk ||= {}, o); });
+  for (const r of D.zones?.r || []) { const x = byId[r[0]]; if (x) x.zones = r.slice(2); }
+  if (D.matchups?.h) { const h = D.matchups.h, at = c => h.indexOf(c);
+    for (const r of D.matchups.r) { const x = byId[r[at('OFF_PLAYER_ID')]]; if (!x) continue;
+      (x.mu ||= []).push({ name: r[at('DEF_PLAYER_NAME')], poss: +r[at('PARTIAL_POSS')] || 0, pts: +r[at('PLAYER_PTS')] || 0, fgm: +r[at('MATCHUP_FGM')] || 0, fga: +r[at('MATCHUP_FGA')] || 0 }); } }
+  return NBAX.ix = ix;
+}
+const nbaxFor = name => { nbaxLoad(); return nbaxIndex()?.[nbpNorm(name)] || null; };
+function nbaxCard(X) {
+  const x = nbaxFor(X.P.playerName); if (!x) return '';
+  const pc = v => v == null ? '—' : Math.round(+v * (v <= 1.5 ? 100 : 1)) + '%', f1 = v => v == null || v === '' ? '—' : (+v).toFixed(1), A = x.adv || {}, A10 = x.adv10 || {}, T = x.trk || {};
+  const usg = A.USG_PCT, usg10 = A10.USG_PCT, up = usg10 != null && usg != null ? usg10 - usg : 0;
+  const line = (lab, v) => v == null || v === '—' ? '' : `<span class="nbx-k"><i>${lab}</i><b class="mono">${v}</b></span>`;
+  // shot diet vs tonight's defense (what it allows by zone vs the league)
+  let diet = '';
+  if (x.zones) { const tot = x.zones.reduce((s, z) => s + (z?.[1] || 0), 0), Z = ['Rim', 'Paint', 'Mid', 'L corner 3', 'R corner 3', 'Above-break 3'];
+    const opp = (NBAX.d.zonesOpp?.r || []), oppName = X.ev ? (X.home ? X.ev.awayName : X.ev.homeName) : '', oRow = opp.find(r => oppName && normName(r[1] || '') === normName(oppName)) || opp.find(r => oppName && String(r[1] || '').toLowerCase().includes(String(oppName).split(' ').pop().toLowerCase()));
+    const lg = Z.map((_, k) => { let m = 0, a = 0; for (const r of opp) { const z = r[2 + k]; if (z) { m += +z[0] || 0; a += +z[1] || 0; } } return a ? m / a : null; });
+    diet = `<div class="nbx-zones">${x.zones.map((z, k) => { if (!z || !tot || !(z[1] > 0)) return ''; const sh = z[1] / tot, oz = oRow?.[2 + k], oPct = oz && oz[1] ? oz[0] / oz[1] : null, dv = oPct != null && lg[k] != null ? oPct - lg[k] : null;
+      return `<div class="nbx-z"><span>${Z[k]}</span><i style="width:${Math.round(sh * 100)}%"></i><b class="mono">${Math.round(sh * 100)}%</b><em class="mono">${pc(z[0] / z[1])} FG</em>${dv != null ? `<em class="mono ${dv > 0.015 ? 'green' : dv < -0.015 ? 'rose' : 'muted'}" title="${esc(X.oppAbbr || '')} allows ${pc(oPct)} here (league ${pc(lg[k])})">${esc(X.oppAbbr || 'opp')} ${dv > 0 ? '+' : ''}${(dv * 100).toFixed(1)}</em>` : ''}</div>`; }).join('')}</div>`; }
+  // defenders who guarded him most; tonight's opponents tagged
+  let mu = '';
+  if (x.mu?.length) { const oppNames = new Set(teamRoster('NBA', X.oppId).map(r => nbpNorm(r.playerName)));
+    const L = x.mu.slice().sort((a, b) => b.poss - a.poss), tn = L.filter(m => oppNames.has(nbpNorm(m.name))).slice(0, 3), top = L.slice(0, 3);
+    const li = m => `<li><b>${esc(m.name)}</b>${oppNames.has(nbpNorm(m.name)) ? ' <span class="nbx-tn">TONIGHT</span>' : ''} <span class="mono xs">${Math.round(m.poss)} poss · ${(m.pts / Math.max(1, m.poss) * 100).toFixed(0)} pts/100 · ${m.fgm}/${m.fga} FG</span></li>`;
+    mu = `<div class="xs" style="margin-top:6px"><b>Guarded most by</b><ul class="nbx-mu">${[...new Map([...tn, ...top].map(m => [m.name, m])).values()].slice(0, 5).map(li).join('')}</ul></div>`; }
+  return `<div class="tsp-c"><div class="tsp-h">🔬 NBA.com tracking <span class="xs muted">· ${esc(NBAX.d.season || '')}</span></div>
+    <div class="nbx-row">${line('Usage', usg != null ? `${pc(usg)}${usg10 != null ? ` <span class="${up >= 0.02 ? 'green' : up <= -0.02 ? 'rose' : 'muted'}">L10 ${pc(usg10)}</span>` : ''}` : null)}${line('TS%', A.TS_PCT != null ? pc(A.TS_PCT) : null)}${line('Pace', A.PACE != null ? f1(A.PACE) : null)}${line('PIE', A.PIE != null ? pc(A.PIE) : null)}${line('Net', A.NET_RATING != null ? f1(A.NET_RATING) : null)}</div>
+    <div class="nbx-row">${line('Touches', T.TOUCHES != null ? f1(T.TOUCHES) : null)}${line('Sec / touch', T.AVG_SEC_PER_TOUCH != null ? f1(T.AVG_SEC_PER_TOUCH) : null)}${line('Drives', T.DRIVES != null ? f1(T.DRIVES) : null)}${line('Drive pts', T.DRIVE_PTS != null ? f1(T.DRIVE_PTS) : null)}${line('Potential ast', T.POTENTIAL_AST != null ? f1(T.POTENTIAL_AST) : null)}${line('C&S 3PA', T.CATCH_SHOOT_FG3A != null ? `${f1(T.CATCH_SHOOT_FG3A)} · ${pc(T.CATCH_SHOOT_FG3_PCT)}` : null)}${line('Pull-up 3PA', T.PULL_UP_FG3A != null ? f1(T.PULL_UP_FG3A) : null)}${line('Reb chances', T.REB_CHANCES != null ? `${f1(T.REB_CHANCES)} · ${pc(T.REB_CHANCE_PCT)}` : null)}</div>
+    <div class="nbx-row">${line('Deflections', T.DEFLECTIONS != null ? f1(T.DEFLECTIONS) : null)}${line('Contests', T.CONTESTED_SHOTS != null ? f1(T.CONTESTED_SHOTS) : null)}${line('Box-outs', T.BOX_OUTS != null ? f1(T.BOX_OUTS) : null)}${line('Screen ast', T.SCREEN_ASSISTS != null ? f1(T.SCREEN_ASSISTS) : null)}</div>
+    ${diet ? `<div class="xs" style="margin-top:6px"><b>Shot diet</b> <span class="muted">· share of his shots · his FG% · what ${esc(X.oppAbbr || 'tonight\'s defense')} allows there vs league</span></div>${diet}` : ''}${mu}</div>`;
+}
 function tsProfileHtml(X, G, sp) {
   const P = X.P, cur = tsCurSeason(), curG = G.filter(g => g.season === cur), avg = xs => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
   const pc = v => v == null ? '—' : Math.round(v * 100) + '%', f1 = v => v == null ? '—' : v.toFixed(1), d = s => new Date(s).toLocaleDateString([], { month: 'short', day: 'numeric' });
@@ -16873,7 +17037,9 @@ function tsProfileHtml(X, G, sp) {
   const projMin = sp === 'NBA' ? rowAny?.mx?.min ?? null : null, last5 = curG.slice(0, 5), wk = tsWk();
   const mins = card(sp === 'NBA' ? '⏱️ Minutes' : '📦 Workload', `${projMin != null ? `<div>Tonight's projection: <b class="mono">${f1(projMin)} min</b>${rowAny?.mx?.minSeason ? ` <span class="xs muted">(season ${f1(rowAny.mx.minSeason)})</span>` : ''}</div>` : sp === 'NBA' ? '<div class="xs muted">No projection yet (open the game in the Simulator or Prop Finder).</div>' : ''}
     ${last5.length ? `<div class="xs">Last ${last5.length}: <span class="mono">${last5.map(g => Math.round(g.wk)).join(' · ')}</span> ${esc(wk.lab)} <span class="muted">(avg ${f1(avg(last5.map(g => g.wk)))}; season ${f1(avg(curG.map(g => g.wk)))})</span></div>` : ''}
-    ${projMin != null && last5.length ? (() => { const dlt = projMin - avg(last5.map(g => g.wk)); return Math.abs(dlt) >= 2 ? `<div class="xs ${dlt > 0 ? 'green' : 'rose'}">${dlt > 0 ? '▲' : '▼'} ${f1(Math.abs(dlt))} min vs his last 5</div>` : ''; })() : ''}`);
+    ${projMin != null && last5.length ? (() => { const dlt = projMin - avg(last5.map(g => g.wk)); return Math.abs(dlt) >= 2 ? `<div class="xs ${dlt > 0 ? 'green' : 'rose'}">${dlt > 0 ? '▲' : '▼'} ${f1(Math.abs(dlt))} min vs his last 5</div>` : ''; })() : ''}
+    ${sp === 'NFL' ? (() => { const q = schemeGet('NFL')?.cur?.players?.[String(P.playerId)]; if (!q?.sn) return ''; const [lw, l3, ss] = q.sn, dl = l3 - ss;   // nflverse snap counts (Dec 17 2026)
+      return `<div class="xs">Snap share: <b class="mono">${Math.round(lw * 100)}%</b> last week · <span class="mono">${Math.round(l3 * 100)}%</span> last 3 · <span class="mono">${Math.round(ss * 100)}%</span> season${Math.abs(dl) >= 0.08 ? ` <span class="${dl > 0 ? 'green' : 'rose'}">${dl > 0 ? '▲' : '▼'} role ${dl > 0 ? 'growing' : 'shrinking'}</span>` : ''}</div>`; })() : ''}`);
   // usage & style
   const U = tsUsage(P.playerId, sp), S = tsStyle(P, sp, X.teamAbbr, curG);
   const style = sp === 'NBA' ? card('🎯 Usage &amp; style', `${U ? `<div>Usage <b class="mono">${pc(U.usg)}</b> <span class="xs muted">season · last 5 <b class="${U.usg5 - U.usg >= 0.02 ? 'green' : U.usg - U.usg5 >= 0.02 ? 'rose' : ''}">${pc(U.usg5)}</b> · ${pc(U.fgaSh)} of team shots</span></div>` : '<div class="xs muted">Usage % fills in once this season\'s box scores load (Player Lab loads them in the background).</div>'}
@@ -16889,7 +17055,7 @@ function tsProfileHtml(X, G, sp) {
     ${list.length ? `<div class="table-wrap"><table class="xs ts-tbl tsp-t"><thead><tr><th>Date</th>${showAll ? '<th>Stat</th>' : ''}<th>Proj</th><th>Line</th><th>Lean</th><th>Final</th><th></th></tr></thead><tbody>${list.map(r => {
       const side = r.p >= 0.5 ? 'O' : 'U', ps = side === 'O' ? r.p : 1 - r.p, done = r.y === 0 || r.y === 1, ok = done ? hitOf(r) === 1 : null, act = typeof r.act === 'number' ? r.act : null;
       return `<tr><td>${r.start ? d(r.start) : '—'}</td>${showAll ? `<td>${esc(String(r.lab || '').replace(/^\w+ /, ''))}</td>` : ''}<td class="mono">${r.mu != null ? fmtN(r.mu) : '—'}</td><td class="mono">${r.line ?? '—'}</td><td class="mono">${side === 'O' ? 'Over' : 'Under'} ${Math.round(ps * 100)}%</td><td class="mono ${act == null ? 'muted' : act > r.line ? 'green' : act < r.line ? 'rose' : ''}">${act ?? (done ? '' : 'pending')}${act != null && r.line != null ? ` <span class="muted tsp-ow">${act > r.line ? 'over' : act < r.line ? 'under' : 'push'}</span>` : ''}</td><td>${ok === null ? '' : ok ? '✅' : '❌'}</td></tr>`; }).join('')}</tbody></table></div>` : ''}`);
-  return `<div class="ts-panel"><div class="ts-h" style="margin-bottom:.5rem">Player profile</div><div class="tsp-grid">${news}${mins}${style}${track}</div></div>`;
+  return `<div class="ts-panel"><div class="ts-h" style="margin-bottom:.5rem">Player profile</div><div class="tsp-grid">${news}${mins}${style}${sp === 'NBA' ? nbaxCard(X) : ''}${track}</div></div>`;
 }
 function renderTesting() {
   const S = tsF(), box = $('tsBody'); if (!box) return;
@@ -21542,6 +21708,76 @@ async function spcRun() {
 // same mean and spread (the spread is recovered from each record's own logged chance, projection and line). Shows, by line
 // size and side, what the model said before → after vs what actually hit, Brier before/after, and how many leans flip side.
 const SKC = { busy: false, out: null, msg: '' };
+/* ---------- ⚽ Soccer backtest vs closing odds (owner, Dec 17 2026; the sports-betting library's idea): the Dixon-Coles
+   model replayed week by week on the Big 5 leagues' last seasons (football-data.co.uk scores + closing odds via
+   /api/soccerhist, free). Each week the model is fitted only on games played BEFORE it (no peeking), then priced against
+   the closing no-vig market: Brier / log loss vs the market, the market blend that fits best (how much the model adds),
+   and 1u bets at the closing price when the model's edge clears 2 / 4 / 6 / 8 pts (1X2 and over/under 2.5). Runs on
+   the button only, in this browser. Never feeds the live model. ---------- */
+const SBT = { busy: false, out: null, msg: '' };
+const sbtSeasons = () => { const d = new Date(), y = (d.getMonth() < 6 ? d.getFullYear() - 1 : d.getFullYear()) % 100, c = k => `${String(y - k).padStart(2, '0')}${String(y - k + 1).padStart(2, '0')}`; return [c(3), c(2), c(1), c(0)]; };
+function sbtNv(h, d, a) { if (!(h > 1 && d > 1 && a > 1)) return null; const s = 1 / h + 1 / d + 1 / a; return [1 / h / s, 1 / d / s, 1 / a / s]; }
+async function sbtRun() {
+  if (SBT.busy) return; SBT.busy = true; SBT.out = null;
+  const seasons = sbtSeasons(), res = { leagues: {}, all: null };
+  const blank = () => ({ n: 0, bM: 0, bK: 0, lM: 0, lK: 0, blend: new Float64Array(11), bets: {}, ou: {}, cal: Array.from({ length: 10 }, () => [0, 0, 0]) });
+  const add = (S, x) => { S.n++; S.bM += x.bM; S.bK += x.bK; S.lM += x.lM; S.lK += x.lK; for (let i = 0; i <= 10; i++) S.blend[i] += x.blend[i];
+    for (const [k, v] of Object.entries(x.bets)) { const b = S.bets[k] ||= [0, 0, 0]; b[0] += v[0]; b[1] += v[1]; b[2] += v[2]; }
+    for (const [k, v] of Object.entries(x.ou)) { const b = S.ou[k] ||= [0, 0, 0]; b[0] += v[0]; b[1] += v[1]; b[2] += v[2]; }
+    const c = S.cal[Math.min(9, Math.floor(x.pH * 10))]; c[0]++; c[1] += x.pH; c[2] += x.yH; };
+  const ALL = blank();
+  try {
+    for (const lg of DXC_LEAGUES) {
+      SBT.msg = `Loading ${lg}…`; sbtPaint();
+      const rows = [];
+      for (const s of seasons) { try { const r = await fetch(`/api/soccerhist?lg=${lg}&season=${s}`); if (r.ok) { const j = await r.json(); for (const x of j.rows || []) rows.push({ s, x }); } } catch {} }
+      if (!rows.length) continue;
+      const M = rows.map(({ s, x }) => ({ s, t: Date.parse(x[0] + 'T15:00:00Z'), h: x[1], a: x[2], hg: x[3], ag: x[4], n: false, hn: x[1], an: x[2], c: [x[5], x[6], x[7]], ou: [x[8], x[9]] })).sort((p, q) => p.t - q.t);
+      const L = blank(), wk = t => Math.floor((t / 864e5 + 3) / 7);
+      let i = 0;
+      while (i < M.length) {
+        const w = wk(M[i].t); let j = i; while (j < M.length && wk(M[j].t) === w) j++;
+        const start = M[i].t, train = M.slice(0, i).filter(g => start - g.t < 420 * 864e5);
+        if (M[i].s !== seasons[0] && train.length >= 150) {
+          const f = dxcFit(train, start);
+          if (f) for (let k = i; k < j; k++) {
+            const g = M[k], H = f.t[g.h], A = f.t[g.a], mk = sbtNv(...g.c); if (!H || !A || !mk) continue;
+            const lh = Math.exp(f.mu + f.hf + H.a + A.d), la = Math.exp(f.mu + A.a + H.d), G = dxcGrid(lh, la, f.rho);
+            let pH = 0, pD = 0, pO = 0; G.forEach((row, x) => row.forEach((v, y) => { if (x > y) pH += v; else if (x === y) pD += v; if (x + y > 2.5) pO += v; }));
+            const pm = [pH, pD, 1 - pH - pD], y = g.hg > g.ag ? 0 : g.hg === g.ag ? 1 : 2, oh = [0, 0, 0]; oh[y] = 1;
+            const br = p => p.reduce((s, v, q) => s + (v - oh[q]) ** 2, 0), ll = p => -Math.log(Math.max(1e-9, p[y]));
+            const x = { bM: br(pm), bK: br(mk), lM: ll(pm), lK: ll(mk), blend: new Float64Array(11), bets: {}, ou: {}, pH, yH: y === 0 ? 1 : 0 };
+            for (let b = 0; b <= 10; b++) x.blend[b] = ll(pm.map((v, q) => b / 10 * v + (1 - b / 10) * mk[q]));
+            let best = -1, e = 0; for (let q = 0; q < 3; q++) if (pm[q] - mk[q] > e) { e = pm[q] - mk[q]; best = q; }
+            for (const th of [0.02, 0.04, 0.06, 0.08]) if (best >= 0 && e >= th) x.bets[th] = [1, best === y ? 1 : 0, best === y ? g.c[best] - 1 : -1];
+            if (g.ou[0] > 1 && g.ou[1] > 1) { const s2 = 1 / g.ou[0] + 1 / g.ou[1], mo = 1 / g.ou[0] / s2, over = g.hg + g.ag > 2.5;
+              const eo = pO - mo, eu = (1 - pO) - (1 - mo), side = eo >= eu ? 'o' : 'u', ed = Math.max(eo, eu);
+              for (const th of [0.02, 0.04, 0.06, 0.08]) if (ed >= th) { const won = side === 'o' ? over : !over; x.ou[th] = [1, won ? 1 : 0, won ? (side === 'o' ? g.ou[0] : g.ou[1]) - 1 : -1]; } }
+            add(L, x); add(ALL, x);
+          }
+        }
+        i = j;
+        if ((i & 31) === 0) await new Promise(r => setTimeout(r, 0));
+      }
+      res.leagues[lg] = L; SBT.msg = `${lg} done`; sbtPaint();
+    }
+    res.all = ALL; SBT.out = { at: Date.now(), seasons: seasons.slice(1), ...res }; SBT.msg = '';
+  } catch (e) { SBT.msg = 'Backtest failed: ' + (e?.message || e); }
+  finally { SBT.busy = false; sbtPaint(); }
+}
+function sbtPaint() {
+  const el = $('sbtOut'); if (!el) return;
+  const O = SBT.out; if (!O) { el.innerHTML = SBT.msg ? `<div class="xs muted">${esc(SBT.msg)}</div>` : ''; return; }
+  const f2 = v => v.toFixed(4), roi = b => b ? `${b[1]}-${b[0] - b[1]} · ${(b[2] >= 0 ? '+' : '') + b[2].toFixed(1)}u · ${(b[2] / b[0] * 100).toFixed(1)}%` : '—';
+  const bestW = S => { let k = 0; for (let i = 1; i <= 10; i++) if (S.blend[i] < S.blend[k]) k = i; return k * 10; };
+  const row = (name, S) => S?.n ? `<tr><td><b>${esc(name)}</b></td><td class="mono">${S.n}</td><td class="mono ${S.bM < S.bK ? 'green' : 'rose'}">${f2(S.bM / S.n)} / ${f2(S.bK / S.n)}</td><td class="mono">${f2(S.lM / S.n)} / ${f2(S.lK / S.n)}</td><td class="mono">${bestW(S)}%</td>
+    ${[0.02, 0.04, 0.06, 0.08].map(t => `<td class="mono xs ${S.bets[t]?.[2] > 0 ? 'green' : 'rose'}">${roi(S.bets[t])}</td>`).join('')}<td class="mono xs ${S.ou[0.04]?.[2] > 0 ? 'green' : 'rose'}">${roi(S.ou[0.04])}</td></tr>` : '';
+  const A = O.all, cal = A.cal.filter(c => c[0] >= 20).map(c => `<span class="chip xs">${Math.round(c[1] / c[0] * 100)}% → ${Math.round(c[2] / c[0] * 100)}% <span class="muted">(${c[0]})</span></span>`).join(' ');
+  el.innerHTML = `<div class="xs muted">Seasons ${O.seasons.join(', ')} (20${O.seasons[0].slice(0, 2)}–now) · fitted each week on earlier games only · priced at the closing line. Brier / log loss: model / market (lower is better). Blend = the share of the model in a model + market mix that fits results best (0% = the model adds nothing over the closing line).</div>
+    <div class="table-wrap"><table class="xs"><thead><tr><th>League</th><th>Games</th><th>Brier</th><th>Log loss</th><th>Blend</th><th>1X2 edge 2+</th><th>4+</th><th>6+</th><th>8+</th><th>O/U 2.5 edge 4+</th></tr></thead><tbody>
+    ${row('All Big 5', A)}${Object.entries(O.leagues).map(([k, S]) => row(SPORTS[k]?.name || k, S)).join('')}</tbody></table></div>
+    <div class="xs" style="margin-top:6px"><b>Home win calibration</b> (model says → happened): ${cal || '—'}</div>`;
+}
 async function skcRun() {
   if (SKC.busy) return; SKC.busy = true; SKC.msg = 'Loading graded props…'; skcPaint();
   try {
@@ -22790,6 +23026,7 @@ function bind() {
   $('ocRun')?.addEventListener('click', () => ocRun($('ocSport')?.value || 'NBA'));
   $('spcRun')?.addEventListener('click', () => spcRun());
   $('skcRun')?.addEventListener('click', () => skcRun());
+  $('sbtRun')?.addEventListener('click', () => sbtRun());
   $('viewSelect').addEventListener('change', e => document.querySelector(`#viewNav [data-view="${e.target.value}"]`)?.click());
   $('tabSelect').addEventListener('change', e => document.querySelector(`#simTabs [data-tab="${e.target.value}"]`)?.click());
   $('simTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { APP.tab = b.dataset.tab; renderChrome(); if (b.dataset.tab === 'dvp') mdvRepaint(); if (APP.tab === 'td') { refreshPlayerViews(); autoFillSoon(); } } });

@@ -5,7 +5,7 @@
 $ErrorActionPreference = 'Stop'
 $Dir = Join-Path $env:USERPROFILE 'ModelCitizen'
 $Log = Join-Path $Dir 'nba-playtypes.log'
-$Site = 'https://modelcitizenapp.netlify.app'
+$Site = 'https://modelcitizensapp.com'
 function Log($m) { $line = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $m"; Write-Host $line; Add-Content -Path $Log -Value $line -Encoding UTF8 }
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 

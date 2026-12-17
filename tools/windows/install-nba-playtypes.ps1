@@ -24,9 +24,20 @@ $Action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfil
 $Daily = New-ScheduledTaskTrigger -Daily -At '10:07 AM'
 $Logon = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"; $Logon.Delay = 'PT10M'
 $Set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RunOnlyIfNetworkAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 20)
-Register-ScheduledTask -TaskName $Name -Action $Action -Trigger @($Daily, $Logon) -Settings $Set -Description 'Pulls NBA.com play-type stats and sends them to modelcitizenapp.netlify.app (free, no betting data).' -Force | Out-Null
+Register-ScheduledTask -TaskName $Name -Action $Action -Trigger @($Daily, $Logon) -Settings $Set -Description 'Pulls NBA.com play-type stats and sends them to modelcitizensapp.com (free, no betting data).' -Force | Out-Null
 Write-Host "Scheduled '$Name' (daily 10:07 AM + 10 min after sign-in)."
 
+# second job (owner, Dec 17 2026): NBA.com extra stats (advanced box, tracking, hustle, shot zones, matchups), daily 10:27 AM
+$Src2 = Join-Path $PSScriptRoot 'nba-extra.ps1'; $Dst2 = Join-Path $Dir 'nba-extra.ps1'
+if (Test-Path $Src2) {
+  Copy-Item $Src2 $Dst2 -Force
+  $Action2 = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$Dst2`""
+  $Daily2 = New-ScheduledTaskTrigger -Daily -At '10:27 AM'; $Logon2 = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"; $Logon2.Delay = 'PT25M'
+  $Set2 = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -RunOnlyIfNetworkAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+  Register-ScheduledTask -TaskName 'ModelCitizen NBA extra stats' -Action $Action2 -Trigger @($Daily2, $Logon2) -Settings $Set2 -Description 'Pulls NBA.com advanced, tracking, hustle, shot-zone and matchup stats and sends them to modelcitizensapp.com (free).' -Force | Out-Null
+  Write-Host "Scheduled 'ModelCitizen NBA extra stats' (daily 10:27 AM + 25 min after sign-in)."
+}
 Write-Host 'Running it once now (takes about 2 minutes)...'
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Dst
-Write-Host "Done. Log: $(Join-Path $Dir 'nba-playtypes.log')"
+if (Test-Path $Dst2) { Write-Host 'Running the extra stats pull once now (about 4 minutes)...'; & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Dst2 }
+Write-Host "Done. Logs: $(Join-Path $Dir 'nba-playtypes.log') and nba-extra.log"

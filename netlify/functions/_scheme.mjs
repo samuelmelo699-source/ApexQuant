@@ -50,6 +50,18 @@ async function espnIds() {
   return m;
 }
 const num = v => v === '' || v === 'NA' || v == null ? null : +v;
+// 🏈 snap counts (owner, Dec 17 2026: more nflverse data): each player's share of his team's offensive snaps, by ESPN id:
+// sn = [last week, last 3 weeks avg, season avg] (offense_pct, 0–1), wk = last week played. From nflverse's snap_counts release.
+async function snapShares(season) {
+  const [rows, pl] = await Promise.all([nflCsv('snap_counts', `snap_counts_${season}`, ['pfr_player_id', 'player', 'week', 'game_type', 'offense_snaps', 'offense_pct']), nflCsv('players', 'players', ['pfr_id', 'espn_id', 'display_name'])]);
+  if (!rows || !pl) return null;
+  const pfr = new Map(); for (const r of pl) if (r.pfr_id && r.pfr_id !== 'NA' && r.espn_id && r.espn_id !== 'NA') pfr.set(r.pfr_id, r.espn_id);
+  const by = {}; for (const r of rows) { if (!['REG', 'POST'].includes(r.game_type) || !(+r.offense_snaps > 0)) continue; const id = pfr.get(r.pfr_player_id); if (!id) continue; (by[id] ||= { n: r.player, w: [] }).w.push([+r.week, +r.offense_pct]); }
+  const out = {}; for (const [id, o] of Object.entries(by)) { const w = o.w.sort((a, b) => a[0] - b[0]), last3 = w.slice(-3), avg = xs => xs.reduce((a, x) => a + x[1], 0) / xs.length;
+    out[id] = { n: o.n, sn: [r3(w[w.length - 1][1]), r3(avg(last3)), r3(avg(w))], wk: w[w.length - 1][0], g: w.length }; }
+  return out;
+}
+
 const yes = v => v === 'TRUE' || v === '1' || v === 'true';
 const has = v => v && v !== 'NA';
 
@@ -85,7 +97,8 @@ export async function buildNflSeason(season = nflSeasonNow()) {
     if (q.db >= 40) Object.assign(o, { db: q.db, ydb: r1(q.dy / q.db), dbB: q.dbB, ydbB: q.dbB >= 10 ? r1(q.dyB / q.dbB) : null, ydbNB: q.db - q.dbB >= 10 ? r1((q.dy - q.dyB) / (q.db - q.dbB)) : null });
     if (Object.keys(o).length > 1) players[id] = o;
   }
-  return { built: new Date().toISOString(), season, source: 'nflverse FTN charting + play-by-play', league: team(L), teams: Object.fromEntries(Object.entries(teams).map(([k, v]) => [k, team(v)])), players,
+  try { const sn = await snapShares(season); if (sn) for (const [id, v] of Object.entries(sn)) { const o = (players[id] ||= { n: v.n }); o.sn = v.sn; o.snw = v.wk; o.sng = v.g; } } catch {}
+  return { built: new Date().toISOString(), season, source: 'nflverse FTN charting + play-by-play + snap counts', league: team(L), teams: Object.fromEntries(Object.entries(teams).map(([k, v]) => [k, team(v)])), players,
     // offensive tendencies (Dec 16 2026): how each offense plays, from the same charted plays
     offLeague: offT(OL), offense: Object.fromEntries(Object.entries(offs).map(([k, v]) => [k, offT(v)])) };
 }
