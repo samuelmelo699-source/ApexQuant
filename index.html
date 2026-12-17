@@ -2075,6 +2075,18 @@ body.tp.hy.bk #sportPills>button[data-sport].pill-on{box-shadow:inset 0 -2px #ea
 .dq-rk{font-size:10px;font-weight:800;text-align:center;padding:1px 4px;border-radius:5px;color:#0b0f17}
 .dq-d{font-size:11px;text-align:right}.dq-d.up{color:#22c55e}.dq-d.dn{color:#f43f5e}
 .dq-foot{font-size:10.5px;color:var(--muted);margin-top:6px}
+.pf-dvp{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;letter-spacing:.02em;padding:1px 6px;border-radius:999px;border:1px solid currentColor;margin-left:2px;white-space:nowrap;background:transparent}
+.pf-dvp b{font-weight:800}.pf-dvp.g{color:#22c55e}.pf-dvp.l{color:#a3e635}.pf-dvp.n{color:#94a3b8}.pf-dvp.o{color:#f59e0b}.pf-dvp.r{color:#f43f5e}
+.ms-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.ms-dvp,.ms-def{border:1px solid rgba(255,255,255,.09);border-radius:var(--r-ctl);padding:9px 11px;background:rgba(255,255,255,.02)}
+.ms-h{font-size:var(--fs-4)}.ms-h b{color:#fde68a}
+.ms-cov{font-size:12px;margin:6px 0 2px;padding:5px 8px;border-left:2px solid #c9a861;background:rgba(201,168,97,.06);border-radius:4px}.ms-cov .ds-scheme{margin:0}
+.ms-tags{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}.ms-tags span{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.03)}
+.ms-me{font-size:12px;margin:4px 0}
+.ds-fold>summary{cursor:pointer;list-style:none}.ds-fold>summary::before{content:'▸ ';color:#c9a861}.ds-fold[open]>summary::before{content:'▾ '}
+.ms-fit{list-style:none;margin:6px 0;padding:0;font-size:12px;display:grid;gap:4px}.ms-fit li{padding:4px 8px;border-radius:6px;border-left:2px solid}
+.ms-fit li.g{border-color:#22c55e;background:rgba(34,197,94,.06)}.ms-fit li.b{border-color:#f43f5e;background:rgba(244,63,94,.06)}
+@media(max-width:760px){.ms-grid{grid-template-columns:1fr}}
 .nx-reasons{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px}.nx-reasons ul{margin:3px 0 0;padding-left:16px}.nx-reasons li{margin:2px 0}
 .nx-bottom{font-size:12px;margin-top:8px;padding:6px 8px;border-radius:var(--r-ctl);background:rgba(255,255,255,.03)}
 .nx-more{margin-top:9px;font-size:12px}.nx-more summary{cursor:pointer;color:#c9a861}
@@ -7681,9 +7693,23 @@ function altLinesHtml(r, sim, opt = {}) {
   }
   if (!rows.length) return '';
   const bestEv = rows.reduce((a, b) => b.ev > a.ev ? b : a);
+  // trim (Prop Finder Why, owner Dec 17 2026: "not show the offered odds of under -1000 … when it stops being +EV cut those lines"):
+  // prices worse than −1000 go; per side, walk out from the main line in both directions and stop at the first line that isn't +EV.
+  let cut = 0;
+  if (opt.trim) {
+    const keep = new Set(), lns = [...new Set(rows.map(x => x.ln))].sort((a, b) => a - b), mi = lns.indexOf(main);
+    for (const ou of ['o', 'u']) {
+      const at = ln => rows.find(x => x.ln === ln && x.ou === ou);
+      const m = at(main); if (m) keep.add(m);
+      for (const dir of [-1, 1]) for (let i = (mi < 0 ? (dir < 0 ? lns.length : -1) : mi) + dir; i >= 0 && i < lns.length; i += dir) {
+        const x = at(lns[i]); if (!x) continue; if (x.price < -1000) continue; if (!(x.ev > 0)) break; keep.add(x);
+      }
+    }
+    const kept = rows.filter(x => keep.has(x) && (x.main || x.price >= -1000)); cut = rows.length - kept.length; rows.splice(0, rows.length, ...kept);
+  }
   const only = opt.plusOnly, shown = (only ? rows.filter(x => x.ev > 0) : rows).slice(0, opt.max || 40);
   const nPlus = rows.filter(x => x.ev > 0).length;
-  return `<div class="why-sec"><div class="why-h">Lines on offer: model vs books <span class="muted">${rows.length} prices · ${nPlus} +EV${G ? '' : ' · main line only (load book lines for the alternates)'}</span></div>
+  return `<div class="why-sec"><div class="why-h">Lines on offer: model vs books <span class="muted">${rows.length} prices · ${nPlus} +EV${cut ? ` · ${cut} hidden (worse than −1000 or past the last +EV line)` : ''}${G ? '' : ' · main line only (load book lines for the alternates)'}</span></div>
     <div class="table-wrap"><table class="alt-tbl"><thead><tr><th>Line</th><th title="model % × payout − 1 at the offered price">EV</th><th title="the model's own chance, and the odds that chance is worth">Model · fair</th><th title="best price on offer; below it the book's implied % (vig included)">Offered · implied</th><th title="the market's no-vig chance (≈ estimated when only one side is posted)">No-vig</th></tr></thead><tbody>
     ${shown.map(x => `<tr class="${x.main ? 'cur' : ''} ${x.ev > 0 ? 'pos' : ''}"><td class="mono"><b>${x.ou === 'o' ? 'O' : 'U'} ${x.ln}</b>${x === bestEv && x.ev > 0 ? ' ⭐' : ''}${x.main ? '<div><span class="pill-mini">main</span></div>' : ''}</td>
       <td class="mono ${x.ev > 0 ? 'green' : 'rose'}"><b>${x.ev > 0 ? '+' : ''}${(x.ev * 100).toFixed(1)}%</b></td>
@@ -7699,7 +7725,11 @@ function whyHtml(id, offer, match) {
   const r = x.r, hit = match || findPropRow(id), ev = hit?.sim?.ev, oppAbbr = ev ? (r.team === ev.awayAbbr ? ev.homeAbbr : ev.awayAbbr) : '';
   const [Y, N] = x.yesNo, leanY = x.lean === Y, pLean = x.lean ? (leanY ? x.pOver : 1 - x.pOver) : Math.max(x.pOver, 1 - x.pOver);
   const list = (l, cls) => l.length ? `<ul class="why-list">${[...l].sort((a, b) => b.w - a.w).map(i => `<li class="${cls}"><span class="why-w" title="how much this matters">${'●'.repeat(i.w)}${'○'.repeat(Math.max(0, 3 - i.w))}</span>${i.t}</li>`).join('')}</ul>` : '<div class="xs muted">Nothing in the data points this way.</div>';
-  const tiles = x.facts.length ? `<div class="mu-grid">${x.facts.map(f => `<div class="mu-tile ${f.lean === 'over' ? 'mu-over' : f.lean === 'under' ? 'mu-under' : ''}">
+  // with the Matchup snapshot shown, drop tiles it (or Recent form / key numbers) already covers
+  let snap = ''; try { snap = offer ? '' : pfMatchupSnap(x.r, (match || findPropRow(id))?.sim?.ev); } catch {}
+  const SNAP_DUP = /^(His season|Last 5 · last 10|Home \/ away|Minutes|Book price|vs .+ this season$)|\bvs (guards|forwards|centers)$| allowed$/;
+  const facts = snap ? x.facts.filter(f => !SNAP_DUP.test(String(f.label).replace(/<[^>]+>/g, ''))) : x.facts;
+  const tiles = facts.length ? `<div class="mu-grid">${facts.map(f => `<div class="mu-tile ${f.lean === 'over' ? 'mu-over' : f.lean === 'under' ? 'mu-under' : ''}">
       <div class="mu-lab">${f.label}${f.lean ? ` <span class="mu-tag">${f.lean === 'over' ? (Y === 'YES' ? '↑ yes' : '↑ over') : (N === 'NO' ? '↓ no' : '↓ under')}</span>` : ''}</div>
       <div class="mu-val">${f.value}</div>${f.sub ? `<div class="mu-sub">${f.sub}</div>` : ''}</div>`).join('')}</div>` : '';
   // ---- key numbers (model first; the books are shown beside it for comparison only)
@@ -7716,7 +7746,7 @@ function whyHtml(id, offer, match) {
   const keyHtml = `<div class="why-keys">${kp.map(([l, v, s]) => `<div class="why-k"><div class="why-kl">${l}</div><div class="why-kv">${v}</div>${s ? `<div class="why-ks">${s}</div>` : ''}</div>`).join('')}</div>`;
   // ---- every line the books offer (main + alternates): model chance vs offered price vs the books' own %
   let ladder = '';
-  if (!r.binary && line != null) { try { ladder = altLinesHtml(r, hit?.sim); } catch (e) { console.warn(e); } }
+  if (!r.binary && line != null) { try { ladder = altLinesHtml(r, hit?.sim, { trim: true }); } catch (e) { console.warn(e); } }
   // ---- recent form from his game logs
   let form = '', splits = '';
   try {
@@ -7740,8 +7770,9 @@ function whyHtml(id, offer, match) {
     <div class="why-top"><div><div class="why-name">${esc(r.name)} <span class="muted">· ${esc(r.team)}${oppAbbr ? ` vs ${esc(oppAbbr)}` : ''}</span></div><div class="xs muted">${esc(r.label)} · ${esc(x.lineTxt)}</div></div>
       <div class="why-verdict ${r.market === 'anytime_td' ? (x.pOver >= 0.35 ? 'y' : '') : x.lean ? (leanY ? 'y' : 'n') : ''}">${r.market === 'anytime_td' ? `Model: <b>${pct(x.pOver, 0)}</b> to score (fair ${fmtOdds(toAmerican(x.pOver))})` : x.lean ? `Model leans <b>${x.lean}</b> ${pct(pLean, 0)}` : 'No strong lean'}</div></div>
     ${keyHtml}
+    ${snap}
     ${form}${splits}${ladder}
-    ${(() => { try { return defStyleHtml(r, ev); } catch { return ''; } })()}
+    ${(() => { try { return defStyleHtml(r, ev, snap ? 'tiles' : false); } catch { return ''; } })()}
     ${tiles ? `<div class="why-sec"><div class="why-h">Matchup breakdown</div>${tiles}</div>` : ''}
     <div class="why-sec"><div class="why-h">Reasons <span class="muted">${Y.toLowerCase()} ${x.so} pts vs ${N.toLowerCase()} ${x.su} pts</span></div>
       <div class="why-tug"><i style="width:${(x.so / tot * 100).toFixed(0)}%"></i><i style="width:${(x.su / tot * 100).toFixed(0)}%"></i></div>
@@ -7959,8 +7990,8 @@ function ptPlayer(PT, name, teamAb) {
   const alt = last ? Object.values(PT.players).filter(p => p.t === teamAb && normName(p.n).endsWith(' ' + last)) : [];
   return alt.length === 1 && normName(alt[0].n)[0] === f0?.[0] ? alt[0] : null;
 }
-function defStyleHtml(r, ev) {
-  if (!ev) return '';
+function defStyleHtml(r, ev, sum) {
+  if (!ev) return sum ? null : '';
   const sport = ev.sport, isAway = r.team === ev.awayAbbr, oppId = isAway ? ev.homeTeamId : ev.awayTeamId, oppAb = isAway ? ev.homeAbbr : ev.awayAbbr, opp = esc(oppAb);
   const pc = x => `${(x * 100).toFixed(0)}%`, sg = d => `${d >= 0 ? '+' : ''}${(d * 100).toFixed(0)}%`, f1 = x => (+x).toFixed(1), pp = d => `${d >= 0 ? '+' : ''}${(d * 100).toFixed(0)} pts`;
   const good = [], bad = [], tags = [], groups = [], me = [], src = [];
@@ -8172,6 +8203,11 @@ function defStyleHtml(r, ev) {
   }
   return '';
   function wrap(span, roles) {
+    if (sum === 'tiles') return `<details class="why-sec ds-fold"><summary class="why-h">All defense numbers <span class="muted">${opp}, ${span} · ${groups.filter(x => x.t.length).length} groups</span></summary>
+      ${groups.filter(x => x.t.length).map(x => `${x.lab ? `<div class="ds-glab">${esc(x.lab)}</div>` : ''}<div class="ds-grid">${x.t.join('')}</div>`).join('')}
+      ${me.length ? `<div class="ds-me"><span class="muted">${me.join(' · ')}</span></div>` : ''}
+      <div class="xs muted" style="margin-top:.35rem">From ${src.join('; ')}, against league averages. Green tiles help offenses, red ones hurt them; grey is a style choice, not good or bad.</div></details>`;
+    if (sum) return { opp, span, head, expl, scheme, tags, good, bad, roles, me };
     const li = l => l.map(t => `<li>${t}</li>`).join('');
     return `<div class="why-sec"><div class="why-h">Defense he's facing <span class="muted">${opp}, ${span}</span></div>
       <div class="ds-head"><b>${opp} play a ${esc(head)}</b><span>: ${esc(expl)}.</span></div>${scheme}
@@ -11065,9 +11101,50 @@ function pfPosLab(r) {
     const p = tid != null ? REG.players.get(playerKey('NBA', tid, r.playerId)) : null; if (p) pos = nbaPosOf(p, ev) || ''; } catch {}
   return { pos: pos || slot, bn: /^B\d/.test(slot) };
 }
+// ---- Defense vs Position on Prop Finder (owner, Dec 17 2026: "a small dvp badge on the prop finder card … the why section
+// highlighting coverages, defense vs position"). Same numbers as the Outlier cards (olDvp → mdvRank): tonight's opponent,
+// his position (NBA PG–C, NFL depth slot), per-game allowed + league rank for every stat (#1 = allows the most). Display only.
+function pfDvpRow(r) {
+  const ev = REG.events.get(`${APP.sport}:${r.eventId}`) || APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev;
+  return ev ? { sport: APP.sport, pid: r.playerId, start: ev.start, mm: r.market, player: r.name } : null;
+}
+const PFDVP = { m: new Map(), at: 0 };
+function pfDvp(r) {
+  if (!['NBA', 'NFL'].includes(APP.sport) || r.binary) return null;
+  const k = `${r.id}|${DVP.win[APP.sport]}|${MS.revision}`;
+  if (Date.now() - PFDVP.at > 30e3) { PFDVP.m.clear(); PFDVP.at = Date.now(); }
+  if (PFDVP.m.has(k)) return PFDVP.m.get(k);
+  let D = null; try { const x = pfDvpRow(r); D = x ? olDvp(x) : null; } catch (e) { logReq('Prop Finder DvP', 'error', String(e)); }
+  if (!D?.loading) PFDVP.m.set(k, D);
+  return D;
+}
+function pfDvpBadge(r) {
+  const D = pfDvp(r), me = D?.rows?.find(x => x.hl) || D?.rows?.find(x => x.fp);
+  if (!me) return '';
+  const cls = olRkCls(me.rank, me.n), q = (me.rank - 1) / Math.max(1, me.n - 1), word = q < .2 ? 'soft' : q < .4 ? 'soft-ish' : q < .6 ? 'average' : q < .8 ? 'tough-ish' : 'tough';
+  const d = me.avg > 0 ? (me.v / me.avg - 1) * 100 : 0;
+  return `<span class="pf-dvp ${cls}" title="${esc(D.oppAbbr)} allow ${me.v.toFixed(mdvDec(me.k))} ${esc(me.lab)} per game to ${esc(D.pos)} (${d >= 0 ? '+' : ''}${d.toFixed(0)}% vs league), #${me.rank} of ${me.n}: ${word} matchup. #1 = allows the most.">DvP <b>#${me.rank}</b></span>`;
+}
+// the Why panel's top block: DvP bars on the left, scheme / coverage highlights + how his game fits on the right
+function pfMatchupSnap(r, ev) {
+  if (!['NBA', 'NFL'].includes(APP.sport) || r.binary) return '';
+  let graph = ''; try { const x = pfDvpRow(r); graph = x ? olDvpGraph(x, 'pfdvpwin') : ''; } catch {}
+  let S = null; try { S = defStyleHtml(r, ev, true); } catch {}
+  const li = (l, c) => l.slice(0, 5).map(t => `<li class="${c}">${t}</li>`).join('');
+  const side = S ? `<div class="ms-def">
+      <div class="ms-h">${S.opp} play a <b>${esc(S.head)}</b></div><div class="xs muted">${esc(S.expl)}.</div>
+      ${S.scheme ? `<div class="ms-cov">${S.scheme}</div>` : ''}
+      ${S.tags.length ? `<div class="ms-tags">${S.tags.map(t => `<span>${t}</span>`).join('')}</div>` : ''}
+      ${S.roles.length || S.me.length ? `<div class="ms-me"><b>His game:</b> ${S.roles.map(x => `<span class="ds-role">${x}</span>`).join('')}${S.me.length ? ` <span class="muted">${S.me.slice(0, 1).join('')}</span>` : ''}</div>` : ''}
+      ${S.good.length || S.bad.length ? `<ul class="ms-fit">${li(S.good, 'g')}${li(S.bad, 'b')}</ul>` : '<div class="xs muted">Nothing in their scheme plays into or takes away what he does.</div>'}
+      <div class="xs muted">${esc(S.span)} · every number under "All defense numbers" below</div></div>`
+    : `<div class="ms-def xs muted">Scheme data for this defense isn't loaded yet.</div>`;
+  return `<div class="why-sec ms-snap"><div class="why-h">Matchup snapshot <span class="muted">defense vs his position · scheme &amp; coverage</span></div>
+    <div class="ms-grid"><div class="ms-dvp">${graph || '<p class="muted xs">No verified position matchup for this game yet.</p>'}</div>${side}</div></div>`;
+}
 function pfMeta(r, stat) {
   const P = pfPosLab(r), gt = pfGameTag(r);
-  return `<div class="pf-meta">${pfMatchup(r)}${P.pos ? `<span class="pf-pos" title="${esc(r.slot ? 'lineup slot ' + r.slot : '')}">${esc(P.pos)}</span>` : ''}${P.bn ? '<span class="pf-pos bn">Bench</span>' : ''}<span class="pf-st">${esc(stat)}</span>${gt ? ' ' + gt : ''}</div>`;
+  return `<div class="pf-meta">${pfMatchup(r)}${P.pos ? `<span class="pf-pos" title="${esc(r.slot ? 'lineup slot ' + r.slot : '')}">${esc(P.pos)}</span>` : ''}${P.bn ? '<span class="pf-pos bn">Bench</span>' : ''}<span class="pf-st">${esc(stat)}</span>${(() => { try { return pfDvpBadge(r); } catch { return ''; } })()}${gt ? ' ' + gt : ''}</div>`;
 }
 function pfCard(r) {
   if (r.binary) return pfCardTd(r);
@@ -12233,11 +12310,11 @@ function olDvpLine(r) {
     <b class="dq-rk ${grade}">#${fp.rank}/${fp.n}</b><b>${esc(D.oppAbbr)} vs ${esc(D.pos)}</b><b class="mono">${fp.v.toFixed(1)} FPTS/G</b>
     <span class="muted">${esc(label)} · ${fp.games} GP · ${diff}${me ? ` · ${esc(me.lab)} #${me.rank}` : ''} · #1 most allowed${msFlag(r.sport)}</span></div>`;
 }
-function olDvpGraph(r) {
+function olDvpGraph(r, attr = 'mcwin') {
   let D = null; try { D = olDvp(r); } catch (e) { logReq('Outliers DvP', 'error', String(e)); }
   if (!D) return '<p class="muted xs">No verified position matchup for this game.</p>';
   if (D.loading) return `<p class="muted xs">Loading this season's box scores for ${esc(D.oppAbbr)}'s defense…</p>`;
-  const wins = MDV_WIN[r.sport].map(([k, l]) => `<button type="button" data-mcwin="${k}" class="${k === D.W ? 'on' : ''}">${esc(l)}</button>`).join('');
+  const wins = MDV_WIN[r.sport].map(([k, l]) => `<button type="button" data-${attr}="${k}" class="${k === D.W ? 'on' : ''}">${esc(l)}</button>`).join('');
   const dec = k => mdvDec(k);
   const rows = D.rows.map(x => {
     const span = Math.max(1e-9, x.hi - x.lo), w = 6 + 94 * (x.v - x.lo) / span, t = 6 + 94 * (x.avg - x.lo) / span, d = x.avg > 0 ? (x.v / x.avg - 1) * 100 : 0;
@@ -22621,6 +22698,8 @@ function bind() {
     if (ad) { const r = propFinderRows().find(x => x.id === ad.dataset.pfadd); if (!r) return; const L = PF_HL?.lean.get(r.id) || { side: 'O' }, x = r.binary ? null : propEval(r), bk = STORE.propBook[r.id];
       pbAddLeg({ sport: APP.sport, mm: r.market, name: r.name, label: r.label, ou: r.binary ? 'y' : L.side === 'O' ? 'o' : 'u', line: r.binary ? null : x.line,
         price: r.binary ? STORE.tdBook[r.id] ?? null : (L.side === 'O' ? bk?.over : bk?.under) ?? null, book: r.binary ? null : (L.side === 'O' ? bk?.overBook : bk?.underBook) ?? null }, ad); return; }
+    const dw = e.target.closest('[data-pfdvpwin]');
+    if (dw) { if (MDV_WIN[APP.sport]?.some(w => w[0] === dw.dataset.pfdvpwin)) { DVP.win[APP.sport] = dw.dataset.pfdvpwin; PFDVP.m.clear(); } const row = dw.closest('[data-pfrow]'), r = row && propFinderRows().find(x => x.id === row.dataset.pfrow); if (row && r) row.outerHTML = pfCard(r); return; }
     // tapping an open card (anywhere but its controls or the Why box) folds the Why back up
     const card = e.target.closest('[data-pfrow]');
     if (card && !e.target.closest('button, input, select, a, label, .pf-whybox, .pf-edit') && APP.whyOpen.has(card.dataset.pfrow)) {
