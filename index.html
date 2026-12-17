@@ -8904,14 +8904,35 @@ function gtHistory(sp,upcoming,archive,local,cache) {
       const line=Number.isFinite(g.tot?.[0])?g.tot[0]:null;
       const price=g.ml?.[side],oppPrice=g.ml?.[other];
       const fav=spread!=null?Math.sign(-spread):gtValidOdds(price)&&gtValidOdds(oppPrice)?Math.sign(oppPrice-price):null;
-      const x={id:g.id,t,date,home:g.neutral?null:!!i,opp:ab[1-i],pf:scores[i],pa:scores[1-i],fav,spread,line,
+      const x={id:g.id,t,date,team:ab[i],home:g.neutral?null:!!i,opp:ab[1-i],pf:scores[i],pa:scores[1-i],fav,spread,line,
         results:{ml:[margin,price,oppPrice],sp:[spread==null?null:margin+spread,g.sp?.[side],g.sp?.[other]],tot:[line==null?null:total-line,g.tot?.[1],g.tot?.[2]]}};
       if(!teams.has(team))teams.set(team,[]);
       teams.get(team).push(x);
     }
   }
   for(const list of teams.values())list.sort((a,b)=>a.t-b.t);
+  // League-wide situations (owner, Dec 17 2026), flagged on each past game from that team's own schedule:
+  //   road3 = its 3 games before this one were all on the road; both3 = both teams in the game were (home dog trend)
+  //   off30 = its previous game was a 30+ point loss. Games more than `gap` days apart don't count as consecutive (missing days).
+  const gap=(sp==='NFL'?17:10)*864e5, byGame=new Map();
+  for(const list of teams.values())list.forEach((x,i)=>{
+    const prev=k=>list[i-k], near=k=>i>=k&&[...Array(k).keys()].every(j=>list[i-j].t-list[i-j-1].t<=gap);
+    x.road3=near(3)&&[1,2,3].every(k=>prev(k).home===false);
+    const p=prev(1);
+    x.off30=!!p&&near(1)&&p.pf-p.pa<=-30;
+    if(!byGame.has(x.id))byGame.set(x.id,[]);
+    byGame.get(x.id).push(x);
+  });
+  for(const pair of byGame.values())if(pair.length===2)pair[0].both3=pair[1].both3=pair[0].road3&&pair[1].road3;
   return teams;
+}
+const GT_SIT_MIN=3, GT_SIT_SPORTS=['NBA'];
+// Where a team stands tonight for those situations (list = its games before tonight).
+function gtNow(list,start,sp){
+  const gap=(sp==='NFL'?17:10)*864e5, n=list.length, [a,b,c]=[list[n-1],list[n-2],list[n-3]];
+  if(!a||start-a.t>gap)return {road3:false,off30:null};
+  return {road3:!!(b&&c&&a.home===false&&b.home===false&&c.home===false&&a.t-b.t<=gap&&b.t-c.t<=gap),
+    off30:a.pf-a.pa<=-30?a.pf-a.pa:null};
 }
 function gtRules(game,last,prev,sp){
   const rules=['Recent form'];
@@ -8931,8 +8952,16 @@ function gtRules(game,last,prev,sp){
   if(role&&out)rules.push(role+' · '+r+' · '+out.toLowerCase());
   return rules;
 }
+const GT_SITS={road3:'Home dog · both on 3 straight road games',off30:'Off a 30+ point loss'};
+let GT_POOL={road3:[],off30:[]};
 function gtFind(events,teams,sp,limit,min){
   const cards=[];
+  GT_POOL={road3:[],off30:[]};
+  for(const list of teams.values())for(const x of list){
+    if(x.home===true&&x.fav===-1&&x.both3)GT_POOL.road3.push(x);   // the home underdog's own game, graded against its spread
+    if(x.off30)GT_POOL.off30.push(x);
+  }
+  for(const k in GT_POOL)GT_POOL[k].sort((a,b)=>a.t-b.t);
   for(const ev of events){
     const rows=[],o=ev.odds||{}, start=Date.parse(ev.start);
     for(const home of [false,true]){
@@ -8964,6 +8993,25 @@ function gtFind(events,teams,sp,limit,min){
         });
         // Shrink tiny records toward 50% for sorting only.
         rows.push({rule,team,home,pos,m,samples,pick,price,win,n,push,rank:(win+3)/(n+6),roi:priced===n?net/n:null});
+      }
+    }
+    if(GT_SIT_SPORTS.includes(sp)&&!ev.neutral){
+      // League-wide situations: the sample is every past game in the situation (any team), not one team's own history.
+      const sit=(rule,team,home,spr,pool,info)=>{
+        const hist=pool.filter(g=>g.t<start&&Number.isFinite(g.results.sp[0])).slice(-limit);
+        const w=hist.filter(g=>g.results.sp[0]>0).length,l=hist.filter(g=>g.results.sp[0]<0).length,n=w+l;
+        if(n<GT_SIT_MIN||w<=l)return;   // shown only while the situation has actually covered more often than not
+        let net=0,priced=0;
+        const samples=hist.map(g=>{const a=g.results.sp,value=a[0],odds=a[1];if(value!==0&&gtValidOdds(odds)){priced++;net+=value>0?payout(odds):-1;}return {g,odds,value};});
+        rows.push({rule,league:true,info,team,home,pos:true,m:'sp',samples,pick:team+' '+signed(spr),
+          price:o.assumed?null:home?o.homeSpreadOdds:o.awaySpreadOdds,win:w,n,push:hist.length-n,rank:(w+3)/(n+6),roi:priced===n?net/n:null});
+      };
+      const upTo=id=>(teams.get(String(id))||[]).filter(g=>g.t<start&&g.id!==String(ev.eventId));
+      const nowH=gtNow(upTo(ev.homeTeamId),start,sp), nowA=gtNow(upTo(ev.awayTeamId),start,sp);
+      if(Number.isFinite(o.spread)){
+        if(o.spread>0&&nowH.road3&&nowA.road3)sit(GT_SITS.road3,ev.homeAbbr,true,o.spread,GT_POOL.road3,{});
+        if(nowH.off30!=null)sit(GT_SITS.off30,ev.homeAbbr,true,o.spread,GT_POOL.off30,{by:-nowH.off30});
+        if(nowA.off30!=null)sit(GT_SITS.off30,ev.awayAbbr,false,-o.spread,GT_POOL.off30,{by:-nowA.off30});
       }
     }
     if(rows.length){
@@ -9037,6 +9085,11 @@ function gtWhen(rule) {
   return String(rule).split(' · ').map(x => x in map ? map[x] : /^(\d+) days? rest$/i.test(x) ? 'on ' + x.replace(/ rest$/i, '') + ' of rest' : x.toLowerCase()).filter(Boolean).join(', ');
 }
 function gtSentence(ev, r) {
+  if (r.league) {   // league-wide situations: the record is every matching game, not this team's own
+    const lr = `<b>${r.win} of the last ${r.n}</b>`, nm = esc(gtTeamName(ev, r.team));
+    return r.rule === GT_SITS.road3 ? `Home underdogs have covered ${lr} when both teams came in off 3 straight road games. ${esc(gtTeamName(ev, ev.homeAbbr))} and ${esc(gtTeamName(ev, ev.awayAbbr))} both did.`
+      : `Teams have covered ${lr} in the game after a 30+ point loss. ${nm} lost by ${r.info?.by ?? '30+'} last time out.`;
+  }
   const nm = esc(gtTeamName(ev, r.team)), rec = `<b>${r.win} of its last ${r.n}</b>`;   // r.win = the side that happened (wins, or losses when pos is false)
   const verb = r.m === 'ml' ? (r.pos ? 'has won' : 'has lost') : r.m === 'sp' ? (r.pos ? 'has covered' : 'has failed to cover') : null;
   const when = gtWhen(r.rule), tail = when ? ' ' + esc(when) : '';
@@ -9045,8 +9098,8 @@ function gtSentence(ev, r) {
 function gtHist(ev, r) {
   return `<table><thead><tr><th>Date</th><th>Opp</th><th>Final</th><th>Line</th><th>Price</th><th>Result</th></tr></thead><tbody>${r.samples.slice().reverse().map(({ g, value, odds }) => {
     const line = r.m === 'tot' ? g.line : r.m === 'sp' ? signed(r.pos ? g.spread : -g.spread) : 'ML';
-    return `<tr><td>${esc(g.date.slice(5))}</td><td>${g.home === null ? 'N' : g.home ? 'vs' : '@'} ${esc(g.opp)}</td><td>${g.pf}–${g.pa}</td><td>${line}</td><td>${gtValidOdds(odds) ? fmtOdds(odds) : '—'}</td><td class="${value > 0 ? 'green' : value < 0 ? 'rose' : 'muted'}">${value > 0 ? 'W' : value < 0 ? 'L' : 'P'}</td></tr>`; }).join('')}</tbody></table>
-    <p class="muted xs">Scores from ${esc(r.team)}'s side; each game graded at its own saved line.${r.also?.length ? ' Same games also match: ' + esc(r.also.join(' · ')) + '.' : ''}</p>`;
+    return `<tr><td>${esc(g.date.slice(5))}</td><td>${r.league ? esc(g.team) + ' ' : ''}${g.home === null ? 'N' : g.home ? 'vs' : '@'} ${esc(g.opp)}</td><td>${g.pf}–${g.pa}</td><td>${line}</td><td>${gtValidOdds(odds) ? fmtOdds(odds) : '—'}</td><td class="${value > 0 ? 'green' : value < 0 ? 'rose' : 'muted'}">${value > 0 ? 'W' : value < 0 ? 'L' : 'P'}</td></tr>`; }).join('')}</tbody></table>
+    <p class="muted xs">${r.league ? 'One row per past game in this situation (the team in it is listed first), graded at its own saved line. Only games the app has saved lines for count, so the sample is small.' : `Scores from ${esc(r.team)}'s side; each game graded at its own saved line.`}${r.also?.length ? ' Same games also match: ' + esc(r.also.join(' · ')) + '.' : ''}</p>`;
 }
 const gtCol = sc => sc == null ? 'muted' : sc >= GT_GREEN ? 'g' : sc >= GT_CUT ? 'y' : 'r';
 function gtHero(ev, r) {
@@ -9095,7 +9148,7 @@ function gtPaint(){
     <select aria-label="Trend sample" data-gt="window">${options([5,10,20,90].map(n=>[n,n===90?'All · 90 days':'Last '+n]),GT.window)}</select>
     <select aria-label="Minimum games" data-gt="min">${options([5,10,15].filter(n=>n<=GT.window).map(n=>[n,'Min '+n+' games']),GT.min)}</select>
     <label class="gt-all"><input type="checkbox" data-gtall ${GT.all?'checked':''}> Show all</label></div></div>
-    <div class="xs muted">Teams that hit 70%+ in matching games over the last 90 days, scored against tonight's model. <b>50</b> = a coin flip against the price; <span class="green">${GT_GREEN}+</span> strong, <span class="amber">${GT_CUT}–${GT_GREEN-1}</span> worth a look; under ${GT_CUT} is hidden unless you tick Show all. A good record with the model against it never scores above 49.</div>
+    <div class="xs muted">Teams that hit 70%+ in matching games over the last 90 days, scored against tonight's model. <b>50</b> = a coin flip against the price; <span class="green">${GT_GREEN}+</span> strong, <span class="amber">${GT_CUT}–${GT_GREEN-1}</span> worth a look; under ${GT_CUT} is hidden unless you tick Show all. A good record with the model against it never scores above 49.${GT_SIT_SPORTS.includes(sp)?' NBA also checks two league-wide situations (home underdogs when both teams are on 3 straight road games; teams off a 30+ point loss) and shows them once at least 3 past games in the situation exist and more covered than not.':''}</div>
     ${notice?`<div class="xs amber" role="status">${notice} ${GT.error?'<button type="button" data-gtretry>Retry</button>':''}</div>`:''}
     <div class="gt-grid">${list.map(({ev,rows,hidden})=>`<article class="gt-card" style="${tm(ev)}"><div class="gt-head">${logo(ev.awayLogo)}<b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b>${logo(ev.homeLogo)}<span class="gt-t">${new Date(ev.start).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}${Number.isFinite(ev.odds?.spread)?' · '+esc(ev.homeAbbr)+' '+signed(ev.odds.spread):''}${Number.isFinite(ev.odds?.total)?' · O/U '+ev.odds.total:''}</span></div>
       ${gtHero(ev,rows[0])}
