@@ -3660,7 +3660,7 @@ async function fetchRoster(ev, side) {
   if (usage) {
     for (const [id, u] of usage.use) {
       const r = byId.get(id) || byName.get(normName(u.name)); if (!r) continue;
-      r.useScore = u.score;
+      r.useScore = u.score; r.useMin = u.min / u.games; r.useSt = u.pw ? u.sw / u.pw : 0;   // usual minutes + share of recent starts (lineup engine)
       // per-game box averages (points, rebounds…) — a backup when the player's ESPN game log doesn't load
       if (u.stat) REG.boxStats[`${sport}:${r.playerId}`] = Object.fromEntries(Object.entries(u.stat).map(([m, v]) => [m, { n: u.statN[m], mean: v / u.statN[m] }]));
     }
@@ -3674,7 +3674,7 @@ async function fetchRoster(ev, side) {
         const mins = (REG.logs[`NBA:${r.playerId}`]?.games || []).map(g => statFrom(g.names, g.stats, ['minutes'])).filter(m => m > 0).slice(0, 3);
         if (mins.length < 3) return;
         const avg = mins.reduce((x, y) => x + y, 0) / mins.length; if (avg < 12) return;
-        r.useScore = (avg >= 26 ? 3000 : 0) + avg * 0.9; r.backFromOut = true;
+        r.useScore = (avg >= 26 ? 3000 : 0) + avg * 0.9; r.useMin = avg * 0.9; r.useSt = avg >= 26 ? 1 : 0; r.backFromOut = true;
       } catch {} }));
     }
     if (recs.filter(r => r.useScore !== null).length >= 5) {
@@ -3823,6 +3823,85 @@ const teamRoster = (sport, teamId) => [...REG.players.values()].filter(r => r.sp
 // same few teams. While refreshAllSimsNow runs (one synchronous pass, nothing can change a lineup mid-way) each team's slots are
 // built once and every caller gets its own copy.
 let SLOT_MEMO = null;
+/* ---------- 🔁 NBA lineup engine (owner, Dec 17 2026: "update based on historical data of who would be starting at each position
+   as well as any bench players that would now be in the main 10") ----------
+   Usual starters = his recent starts (useSt ≥ ½ of his last 3 appearances). When one is out (injury feed or a status set in the
+   lineup panel), his starting spot goes to:
+   1) HISTORY: the player who started most often in this season's games he missed (saved ESPN box scores, games after his first
+      appearance for this team), needs 1 of 1 or 2+ and 40%+ of those games;
+   2) POSITION: else the bench player closest to his position (same PG/SG/SF/PF/C +8, same ESPN G/F/C +6, one spot away +2,
+      ever started at that spot on NBA.com +6) plus his usual minutes; never 2+ spots away (a backup C doesn't start at PF just
+      because he plays the most bench minutes).
+   The bench (B1–B5) is ranked by minutes in the games the absent starters missed (blended with usual minutes, n/(n+3)), so a player
+   who only plays when they sit moves into the 10. The starter keeps the absent player's position label (s.forPos). Free ESPN data;
+   never uses lines. Manual / site picks and NBA.com confirmed fives still come first. */
+const LUH = { memo: new Map(), ver: -1, asked: {} };
+function nbaTeamHist(teamId) {
+  const tid = String(teamId);
+  if (LUH.ver !== BOX.ver) { LUH.memo.clear(); LUH.ver = BOX.ver; }
+  if (LUH.memo.has(tid)) return LUH.memo.get(tid);
+  const c = boxCache(), mo = new Date().getMonth() + 1, y = new Date().getFullYear(), since = `${mo >= 8 ? y : y - 1}-10-01`, G = [];
+  for (const [k, b] of Object.entries(c)) {
+    if (!k.startsWith('NBA:') || !Array.isArray(b?.pl) || !(b.date >= since)) continue;
+    const mine = b.pl.filter(p => p[2] === tid); if (mine.length < 5) continue;
+    G.push({ id: k, date: b.date, st: new Set(mine.filter(p => p[11]).map(p => p[0])), min: new Map(mine.map(p => [p[0], +p[4] || 0])) });
+  }
+  G.sort((a, b) => a.date < b.date ? -1 : 1);
+  LUH.memo.set(tid, G); return G;
+}
+// games this season that this player missed while on the team (after his first game for it)
+function nbaGamesWithout(G, pid) { const i = G.findIndex(g => g.min.has(pid)); return i < 0 ? [] : G.slice(i + 1).filter(g => !g.min.has(pid)); }
+// load the team's whole season of box scores once (free ESPN), then rebuild the lineups
+function nbaHistEnsure(teamId) {
+  const tid = String(teamId), have = nbaTeamHist(tid).length, need = teamGames('NBA', tid).length;
+  if (!need || have >= need - 1 || Date.now() - (LUH.asked[tid] || 0) < 120000) return;
+  LUH.asked[tid] = Date.now();
+  setTimeout(() => ensureBoxes([{ sport: 'NBA', awayTeamId: tid, homeTeamId: tid }], 82).then(n => { if (n) { LINEUP_VER++; APP.simCache.clear(); if (APP.view === 'sim') runSelected(); } }).catch(() => {}), 0);
+}
+const luMin = r => r.useMin ?? (r.useScore == null ? 0 : r.useScore >= 3000 ? r.useScore - 3000 : r.useScore >= 1500 ? 26 : r.useScore);
+const luStarter = r => (r.useSt ?? ((r.useScore ?? 0) >= 1500 ? 1 : 0)) >= 0.5;
+function nbaFillLineup(out, roster, playable, used, teamId, useOf, ev) {
+  const free = out.filter(s => /^S\d/.test(s.slot) && !s.player); if (!free.length) return;
+  const usual = roster.filter(r => (r.useScore ?? 0) > 0 && luStarter(r)).sort((a, b) => (b.useScore ?? 0) - (a.useScore ?? 0)).slice(0, 5);
+  const isPlay = r => playable.includes(r), usualIds = new Set(usual.map(r => r.playerId));
+  // healthy usual starters keep their spots
+  for (const r of usual) { if (!isPlay(r) || used.has(r.playerId)) continue; const s = free.shift(); if (!s) return; s.player = r; s.source = 'usual'; used.add(r.playerId); }
+  const missing = usual.filter(r => !isPlay(r)); if (!missing.length) return;
+  const G = nbaTeamHist(teamId); nbaHistEnsure(teamId);
+  const posOf = r => { try { return nbaPosOf(r, ev); } catch { return r.group || ''; } };
+  const without = new Map(missing.map(x => [x.playerId, nbaGamesWithout(G, x.playerId)]));
+  for (const x of missing) {
+    const s = free.shift(); if (!s) break;
+    const gw = without.get(x.playerId), pool = playable.filter(r => !used.has(r.playerId) && !usualIds.has(r.playerId));
+    let pick = null, why = '';
+    if (gw.length) {   // 1) who started in his place
+      const cnt = new Map();
+      for (const g of gw) for (const id of g.st) if (!usualIds.has(id)) cnt.set(id, (cnt.get(id) || 0) + 1);
+      const best = pool.map(r => ({ r, n: cnt.get(r.playerId) || 0 })).filter(o => o.n).sort((a, b) => b.n - a.n || luMin(b.r) - luMin(a.r))[0];
+      if (best && (gw.length === 1 || (best.n >= 2 && best.n / gw.length >= 0.4))) { pick = best.r; why = `started ${best.n} of ${gw.length} game${gw.length === 1 ? '' : 's'} ${x.playerName} missed`;
+        const ms = gw.filter(g => g.st.has(pick.playerId)).map(g => g.min.get(pick.playerId) || 0); s.histMin = ms.reduce((a, b) => a + b, 0) / ms.length; }
+    }
+    if (!pick) {   // 2) closest position
+      const xp = posOf(x), xi = LU_IDX[xp], nbp = typeof NBP !== 'undefined' ? NBP : null;
+      const sc = pool.map(r => { const rp = posOf(r), ri = LU_IDX[rp], d = xi == null || ri == null ? 2 : Math.abs(xi - ri);
+        let started = 0; try { started = (nbp?.m?.[nbpNorm(r.playerName)]?.c?.[xp]) || 0; } catch {}
+        return { r, d, v: luMin(r) + (rp === xp ? 8 : 0) + (r.group && r.group === x.group ? 6 : 0) + (d <= 1 ? 2 : 0) + (started ? 6 : 0) }; })
+        .filter(o => o.d < 2 && luMin(o.r) > 0).sort((a, b) => b.v - a.v);
+      if (sc[0]) { pick = sc[0].r; why = `closest position to ${x.playerName}${gw.length ? ` (no clear fill-in in the ${gw.length} game${gw.length === 1 ? '' : 's'} he missed)` : ''}`; }
+    }
+    if (!pick) { free.unshift(s); continue; }
+    s.player = pick; s.source = 'fill'; s.forName = x.playerName; s.forPos = posOf(x); s.why = why; used.add(pick.playerId);
+  }
+  // bench: minutes in the games the absent starters missed, blended with his usual minutes
+  const gw = [...new Set(missing.flatMap(x => without.get(x.playerId)))];
+  const bench = out.filter(s => /^B\d/.test(s.slot) && !s.player); if (!bench.length) return;
+  const n = gw.length, val = r => { if (!n) return luMin(r);
+    const mins = gw.filter(g => G.indexOf(g) >= G.findIndex(h => h.min.has(r.playerId))).map(g => g.min.get(r.playerId) || 0);
+    const m = mins.length ? mins.reduce((a, b) => a + b, 0) / mins.length : luMin(r), k = mins.length / (mins.length + 3);
+    return k * m + (1 - k) * luMin(r); };
+  const rest = playable.filter(r => !used.has(r.playerId) && (useOf(r) > 0 || (n && gw.some(g => g.min.get(r.playerId) > 0)))).map(r => ({ r, v: val(r) })).sort((a, b) => b.v - a.v);
+  for (const s of bench) { const o = rest.shift(); if (!o) break; s.player = o.r; s.source = n ? 'histb' : 'depth'; used.add(o.r.playerId); }
+}
 function buildSlots(sport, teamId, ev = null) {
   if (SLOT_MEMO) { const k = `${sport}|${teamId}|${ev?.eventId || ''}`; let v = SLOT_MEMO.get(k); if (!v) { v = buildSlots0(sport, teamId, ev); SLOT_MEMO.set(k, v); } return v.map(x => ({ ...x })); }
   return buildSlots0(sport, teamId, ev);
@@ -3861,6 +3940,9 @@ function buildSlots0(sport, teamId, ev = null) {
       s.player = p; s.source = 'official'; used.add(p.playerId);
     }
   }
+  // NBA: a usual starter who's out is replaced by who actually started when he missed games, else the closest-position backup;
+  // the bench follows the minutes the team played without him (owner, Dec 17 2026: PJ Washington out ≠ backup center at PF)
+  if (sport === 'NBA') try { nbaFillLineup(out, roster, playable, used, teamId, useOf, ev); } catch (e) { console.warn('lineup engine', e); }
   // 2) Everything else from the depth chart (injured starters are skipped, so backups move up).
   for (const s of out) {
     if (s.player) continue;
@@ -5483,6 +5565,10 @@ function nbaMinutesPlan(ev, teamId, sim) {
       for (const [id, v] of ws) { const x = plan.get(id); const gain = f.min * 0.9 * v / W; x.add += gain; if (gain >= 0.8) x.notes.push(f.rest ? `+${gain.toFixed(1)} in case ${f.name} rests (${Math.round(f.rest * 100)}%)` : `+${gain.toFixed(1)} with ${f.name}${f.q ? ' (Q)' : ''} out`); }
     }
   }
+  // 🔁 a fill-in starter picked from history (lineup engine) gets at least 90% of the minutes he played on the nights he started in that spot
+  for (const s of buildSlots('NBA', teamId, ev)) { if (s.source !== 'fill' || !(s.histMin > 0) || !s.player) continue;
+    const x = plan.get(s.player.playerId), fl = 0.9 * s.histMin; if (!x || x.base + x.add >= fl) continue;
+    x.notes.push(`+${(fl - x.base - x.add).toFixed(1)} min: starts for ${s.forName} (${s.histMin.toFixed(0)} min on those nights)`); x.add = fl - x.base; }
   // back-to-back & blowout
   const start = new Date(ev.start).getTime(), last = teamGames('NBA', teamId).find(g => new Date(g.date).getTime() < start - 3 * 3600e3);
   const b2b = last && (start - new Date(last.date).getTime()) / 864e5 < 1.4;
@@ -6247,7 +6333,7 @@ function nbaAutoPos(r,ev) {
 }
 function nbaPosOf(r,ev) { return nbaOverride(r,ev) || nbaAutoPos(r,ev); }
 function nbaLineupView(slots,ev) {
-  const list=re=>slots.filter(s=>re.test(s.slot)).map(s=>({s,pos:s.player?nbaPosOf(s.player,ev):''}));
+  const list=re=>slots.filter(s=>re.test(s.slot)).map(s=>({s,pos:s.player?((s.source==='fill'&&s.forPos&&!nbaOverride(s.player,ev))?s.forPos:nbaPosOf(s.player,ev)):''}));
   return {st:list(/^S/).sort((a,b)=>(LU_IDX[a.pos]??5)-(LU_IDX[b.pos]??5)),bn:list(/^B/)};
 }
 function nbaSource(ev,tid,slots) {
@@ -6370,7 +6456,7 @@ document.addEventListener('change',e=>{if (e.target.dataset?.splitfile) nbaUpdat
 document.addEventListener('click',e=>{if (e.target.dataset?.splitclear) nbaUpdateSplits(e.target,true);});
 const LU_HURT = new Set(['out', 'inactive', 'doubtful']);
 // only manual / official sources get a line under the row; auto picks are explained once in the header (owner asked what 'ranked' meant)
-function luSrc(s) { return s.source === 'official' ? 'Official starter' : s.source === 'pick' ? 'Your pick' : s.source === 'site' ? 'Site-wide pick' : ''; }
+function luSrc(s) { return s.source === 'official' ? 'Official starter' : s.source === 'pick' ? 'Your pick' : s.source === 'site' ? 'Site-wide pick' : s.source === 'fill' ? `In for ${s.forName}: ${s.why}` : ''; }
 function luStatusSel(ev, teamId, r) {
   const st = effStatus(r), v = PLAYABLE.has(st) ? (st === 'questionable' ? 'questionable' : 'verified') : 'out';
   return `<select class="lu-st ${v}" data-status="${esc(playerKey(ev.sport, teamId, r.playerId))}" aria-label="${esc(r.playerName)} status">${[['verified', 'Active'], ['questionable', 'Questionable'], ['out', 'Out']].map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
