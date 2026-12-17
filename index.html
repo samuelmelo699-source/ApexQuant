@@ -2077,6 +2077,12 @@ body.tp.hy.bk #sportPills>button[data-sport].pill-on{box-shadow:inset 0 -2px #ea
 .dq-foot{font-size:10.5px;color:var(--muted);margin-top:6px}
 .clip-in.shot-in{max-width:min(760px,94vw);width:100%}.clip-in canvas.shot-cv{width:100%;height:auto;max-height:70vh;object-fit:contain;aspect-ratio:auto;border-radius:10px;border:1px solid rgba(255,255,255,.1)}
 .pf-shot{display:inline-flex;align-items:center;gap:5px}.pf-ib.pf-shot .ni,.pf-shot .ni{width:14px;height:14px;margin:0;opacity:1}
+/* 🧑 Headshots (owner, Dec 17 2026: "they look very tightly shown … all across the board except for the simulator").
+   ESPN's headshots are wide transparent PNGs (head + shoulders). They were cropped into the circle (object-fit: cover),
+   so the face filled it edge to edge. Now: a dark disc with a thin ring, the photo 150% of the disc wide and sitting on its
+   bottom edge, so head and shoulders show like a trading card. The Simulator's header faces keep their own look. */
+:where(:not(.hr-ld)) > .pf-face, .pf-face:has(img):not(.hr-ld > .pf-face), .mc-face, .gd-face, .ts-head{position:relative;overflow:hidden;background:radial-gradient(circle at 50% 32%,#2d3748,#0b1019 74%)!important;border:1px solid rgba(255,255,255,.15)!important;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+:where(:not(.hr-ld)) > .pf-face img, .mc-face img, .gd-face img, .ts-head img{position:absolute!important;inset:auto!important;left:50%!important;bottom:-1px!important;width:150%!important;height:auto!important;max-width:none!important;transform:translateX(-50%)!important;object-fit:contain!important;background:none!important}
 .pf-dvp{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;letter-spacing:.02em;padding:1px 6px;border-radius:999px;border:1px solid currentColor;margin-left:2px;white-space:nowrap;background:transparent}
 .pf-dvp b{font-weight:800}.pf-dvp.g{color:#22c55e}.pf-dvp.l{color:#a3e635}.pf-dvp.n{color:#94a3b8}.pf-dvp.o{color:#f59e0b}.pf-dvp.r{color:#f43f5e}
 .ms-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
@@ -11060,7 +11066,7 @@ function pfGrade(r, side, p) {
   } catch { return null; }
 }
 const pfGradeChip = (G) => G ? `<span class="pf-grade ${G.k}" title="${esc(G.tip)}">${G.g}</span>` : '';
-function pfFace(r, size = 30) {
+function pfFace(r, size = 38) {
   const lg = APP.sport === 'NFL' ? 'nfl' : APP.sport === 'NHL' ? 'nhl' : APP.sport === 'NCAAB' ? 'mens-college-basketball' : 'nba';
   const ini = String(r.name || '').split(/\s+/).map(w => w[0] || '').slice(0, 2).join('');
   return `<span class="pf-face" style="width:${size}px;height:${size}px"><b>${esc(ini)}</b><img src="https://a.espncdn.com/i/headshots/${lg}/players/full/${esc(r.playerId)}.png" alt="" loading="lazy" onerror="this.remove()"></span>`;
@@ -22010,7 +22016,9 @@ async function cardShot(el, name, extra = []) {
     // parts that sit beside the card (an Outlier card's open Why / Books) are drawn the same way and stacked under it
     const shots = [];
     for (const e of [el, ...extra].filter(Boolean)) shots.push(await h2c(e, { backgroundColor: '#000', scale: sc, useCORS: true, logging: false, windowWidth: 520, windowHeight: 1000, ignoreElements: n => n.matches?.(SHOT_SKIP),
-      onclone: d => d.querySelectorAll('.pf-btns button, .mc-actions button').forEach(b => { b.disabled = false; b.classList.remove('on'); b.removeAttribute('aria-expanded'); }) }));
+      onclone: d => { d.querySelectorAll('.pf-btns button, .mc-actions button').forEach(b => { b.disabled = false; b.classList.remove('on'); b.removeAttribute('aria-expanded'); });
+        // html2canvas draws inset box-shadows as dark smudges (the stat box row came out banded): use a plain border instead
+        const st = d.createElement('style'); st.textContent = '.mx-stats,.nx-stats{box-shadow:none!important;border:1px solid rgba(255,255,255,.08)!important}'; d.head.appendChild(st); } }));
     const gap = Math.round(8 * sc), cw = Math.max(...shots.map(c => c.width)), ch = shots.reduce((a, c) => a + c.height, 0) + gap * (shots.length - 1);
     const card = { width: cw, height: ch };
     const pad = Math.round(22 * sc), foot = Math.round(34 * sc), cv = document.createElement('canvas');
