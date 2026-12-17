@@ -2075,6 +2075,8 @@ body.tp.hy.bk #sportPills>button[data-sport].pill-on{box-shadow:inset 0 -2px #ea
 .dq-rk{font-size:10px;font-weight:800;text-align:center;padding:1px 4px;border-radius:5px;color:#0b0f17}
 .dq-d{font-size:11px;text-align:right}.dq-d.up{color:#22c55e}.dq-d.dn{color:#f43f5e}
 .dq-foot{font-size:10.5px;color:var(--muted);margin-top:6px}
+.clip-in.shot-in{max-width:min(760px,94vw);width:100%}.clip-in canvas.shot-cv{width:100%;height:auto;max-height:70vh;object-fit:contain;aspect-ratio:auto;border-radius:10px;border:1px solid rgba(255,255,255,.1)}
+.pf-shot{display:inline-flex;align-items:center;gap:5px}.pf-ib.pf-shot .ni,.pf-shot .ni{width:14px;height:14px;margin:0;opacity:1}
 .pf-dvp{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;letter-spacing:.02em;padding:1px 6px;border-radius:999px;border:1px solid currentColor;margin-left:2px;white-space:nowrap;background:transparent}
 .pf-dvp b{font-weight:800}.pf-dvp.g{color:#22c55e}.pf-dvp.l{color:#a3e635}.pf-dvp.n{color:#94a3b8}.pf-dvp.o{color:#f59e0b}.pf-dvp.r{color:#f43f5e}
 .ms-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
@@ -8560,7 +8562,7 @@ const HELP = [
     <li>The boxes along the bottom: <b>Model</b> % · <b>Implied</b> (the price's own %, vig included) · <b>No-vig</b> (the books' fair %) · <b>Projection</b> · <b>Last 10</b> at this line. Phones show Model, No-vig and Last 10.</li>
     <li>On each card: projection vs the line, best price + book, EV, the model %, <b>real ≈ %</b> (how often picks like this have actually hit) and the last 10 games as squares.</li>
     <li><b>Headshot + letter grade</b> on each pick: the grade blends the model %, his last 10, his season and tonight's defense. <b>Blowout risk</b> tag: the model has a lopsided game, so starters may sit the fourth quarter. A <b>greyed card with ⚠</b> means the model may be missing data on that player (no recent games, or a big under on thin numbers): don't trust that one.</li>
-    <li>Tap a card for the <b>Why</b> panel: minutes, defense, injuries, splits and every line the books offer. <b>＋ Parlay</b> adds it to your slip; the flask opens Player Lab.</li></ul>
+    <li>Tap a card for the <b>Why</b> panel: minutes, defense, injuries, splits and every line the books offer. The flask opens Player Lab, <b>✎</b> sets your own line, and the <b>share</b> button makes a clean image of the card to save, copy or post on X.</li></ul>
     <p class="muted">Tabs inside Prop Finder: <b>Spotlight</b> (projection far past the line) · <b>Overload</b> (players over on 3+ stats) · <b>Heat Check</b> (hot / cold shooters) · <b>Parlay Pieces</b> (safe legs) · <b>Outliers</b> (best prices across books) · <b>Player Lab</b> (one player, every line) · <b>Defense vs Position</b> (Grid, Matchup edges, By position and Fantasy ranks). Open Gameday → Locked In for pregame lines and live totals.</p>
     <p><b>Defense vs Position</b> opens on a <b>grid</b>: one row per defense, one column per position (NBA PG–C, NFL QB / RB1–2 / WR1–3 / TE1). Each cell is what that defense allows per game, with its league rank under it: <span style="color:#34d399">green = soft</span> (allows the most), <span style="color:#fb7185">red = tough</span>. Pick a <b>market</b> (fantasy points allowed — NBA DraftKings, NFL PPR — or points, rebounds, yards…), <b>Tonight</b> or all teams, and tap a column to sort. Best and worst matchups compare positions against the opposing defense. #1 allows the most per game. FPTS totals cover everyone at the position. ⬇ CSV downloads the table.</p>`, 'props'],
   ['sb', 'Sim Breakdown', `<p>Open the <b>Sim Breakdown</b> tab. It shows how the model's 10,000 games for one matchup actually played out.</p>
@@ -11170,7 +11172,7 @@ function pfCard(r) {
     <div class="pf-price">${price ? `<b class="mono">${fmtOdds(price)}</b><span>${esc(book || 'book')}</span>` : '<span class="muted">no price yet</span>'}</div>
     <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span></div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>L10 ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
-    <div class="pf-btns"><button type="button" class="pf-ib" data-pflab="${esc(r.id)}" title="Open him in the Player Lab (game log, hit rates, usage, minutes, injury news, model history)"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-11V2"/><path d="M7 15h10"/></svg></button><button type="button" class="pf-ib" data-pfadd="${esc(r.id)}" title="Add this leg to the parlay in the Bankroll Coach (More menu)">＋ Parlay</button><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own line / prices">✎</button></div>
+    <div class="pf-btns"><button type="button" class="pf-ib" data-pflab="${esc(r.id)}" title="Open him in the Player Lab (game log, hit rates, usage, minutes, injury news, model history)"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-11V2"/><path d="M7 15h10"/></svg></button><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own line / prices">✎</button><button type="button" class="pf-ib pf-shot" data-pfshot="${esc(r.id)}" title="Save or share an image of this card (for X)"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7"/><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/></svg></button></div>
     <div class="mx-stats"><div><small>Model</small><b>${pct(L.p, 0)}</b></div><div><small>Implied</small><b>${price ? pct(1 / (1 + payout(price)), 0) : '—'}</b></div><div class="mx-fair" title="the odds the model's chance is worth: a price longer than this is +EV"><small>Fair odds</small><b>${fmtOdds(toAmerican(L.p))}</b></div><div class="mx-x"><small>No-vig</small><b>${nvSide != null ? pct(nvSide, 0) : '—'}</b></div><div class="mx-x"><small>Last 10</small><b>${hit || '—'}</b></div></div>
 
     ${edit ? `<div class="pf-edit"><label>Line<input type="number" step="0.5" class="mono" data-pb="${esc(r.id)}" data-f="line" value="${bk?.line ?? ''}" placeholder="${r.fair.toFixed(1)}"></label><label>Over<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="over" value="${bk?.over ?? ''}" placeholder="−110"></label><label>Under<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="under" value="${bk?.under ?? ''}" placeholder="−110"></label><span class="xs muted">Model fair line ${r.fair.toFixed(1)} · fair odds O ${fmtOdds(toAmerican(x.p.over / Math.max(1e-9, x.p.over + x.p.under)))} / U ${fmtOdds(toAmerican(x.p.under / Math.max(1e-9, x.p.over + x.p.under)))}</span></div>` : ''}
@@ -11193,7 +11195,7 @@ function pfCardTd(r) {
     <div class="pf-price">${o ? `<b class="mono">${fmtOdds(o)}</b><span>${esc(x.bk.book || 'your price')}${x.bk.nBooks ? ` · best of ${x.bk.nBooks}` : ''}</span>` : '<span class="muted">no price yet</span>'}${pB != null ? `<span>Books ${pct(pB, 0)}</span>` : ''}</div>
     <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span></div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>TD in ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
-    <div class="pf-btns"><button type="button" class="pf-ib" data-pflab="${esc(r.id)}" title="Open him in the Player Lab (game log, hit rates, usage, minutes, injury news, model history)"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-11V2"/><path d="M7 15h10"/></svg></button><button type="button" class="pf-ib" data-pfadd="${esc(r.id)}" title="Add this leg to the parlay in the Bankroll Coach (More menu)">＋ Parlay</button><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own price">✎</button></div>
+    <div class="pf-btns"><button type="button" class="pf-ib" data-pflab="${esc(r.id)}" title="Open him in the Player Lab (game log, hit rates, usage, minutes, injury news, model history)"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-11V2"/><path d="M7 15h10"/></svg></button><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own price">✎</button><button type="button" class="pf-ib pf-shot" data-pfshot="${esc(r.id)}" title="Save or share an image of this card (for X)"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7"/><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/></svg></button></div>
     ${edit ? `<div class="pf-edit"><label>Yes price<input type="number" step="5" class="mono" data-td="${esc(r.id)}" value="${o ?? ''}" placeholder="+150"></label><span class="xs muted">Model fair price ${fmtOdds(toAmerican(r.prob))}${o ? ` · edge ${((r.prob - implied(o)) * 100).toFixed(1)} pts` : ''}</span></div>` : ''}
     ${open ? `<div class="pf-whybox">${whyHtml(r.id)}</div>` : ''}
   </div>`;
@@ -12351,7 +12353,7 @@ function mcCard(r,model,details) {
     ${olDvpLine(r)}
     <div class="mc-actions">${mcWhyButton(r)}<button type="button" data-olmore="${id}" aria-expanded="${open}">${open?'Less':'Books'}</button>
     ${r.mm && (!binary||r.mm==='nba_dd')?`<button type="button" data-olchart="${id}" aria-expanded="${OL.chart===r.id}">Game log</button>`:''}
-    ${r.mm?`<button type="button" data-oladd="${id}" aria-label="Add ${esc(r.player)} to parlay">+ Parlay</button>`:''}</div>
+    <button type="button" class="pf-shot" data-olshot="${id}" title="Save or share an image of this card (for X)" aria-label="Share an image of ${esc(r.player)}'s card"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7"/><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/></svg> Share</button></div>
   </article>${mcWhyPanel(r,model)}${open?`<div class="mc-detail nx-books">${details}</div>`:''}`;
 }
 // compact Books panel for cards: every book's price (best first), one fair-price line, nearby lines folded
@@ -12679,6 +12681,8 @@ function bindOutliers() {
     const om = e.target.closest('[data-olmore]');
     if (om) { OL.why = null; OL.more ||= new Set(); const id = om.dataset.olmore; OL.more.has(id) ? OL.more.delete(id) : OL.more.add(id); renderOutliers(true);
       Array.from($('olBody').querySelectorAll('[data-olmore]')).find(x=>x.dataset.olmore===id)?.focus({preventScroll:true}); return; }
+    const osh = e.target.closest('[data-olshot]');
+    if (osh) { const card = osh.closest('.mc-card'); if (card) cardShot(card, `outlier-${osh.dataset.olshot}`); return; }
     const oa = e.target.closest('[data-oladd]');
     if (oa) { const r = OL.rows.find(x => x.id === oa.dataset.oladd); if (!r) return;
       pbAddLeg({ sport: r.sport, mm: r.mm, name: r.player, label: r.mLabel, ou: r.side === 'Yes' ? 'y' : r.side === 'U' || /^under$/i.test(r.side) ? 'u' : 'o', line: r.side === 'Yes' ? null : r.line, price: r.price, book: r.book }, oa); return; }
@@ -15284,7 +15288,7 @@ function renderCoach() {
     <div class="card stack">
       <div class="row between"><h2 class="sm xb">Build your parlay</h2><button type="button" class="xs" data-ckclear>Clear</button></div>
       ${pbMy().length ? `<div class="ck-slip"><span><b>${pbMy().length} leg${pbMy().length === 1 ? '' : 's'}</b> in your slip (from Prop Finder / Prop Outliers)</span><button type="button" class="btn-soft xs" data-ckslip>Use them</button></div>` : ''}
-      <p class="xs muted" style="margin:0">Tap <b>＋ Parlay</b> on any play in Prop Finder (Props, Spotlight, Parlay Pieces) or <b>＋</b> in Prop Outliers, or <b>＋</b> on the 🌏 page, and it lands here with the odds and win % filled in. Or type a leg yourself.</p>
+      <p class="xs muted" style="margin:0">Tap <b>＋ Parlay</b> on a play in Parlay Pieces, or <b>＋</b> in the Prop Outliers table, or <b>＋</b> on the 🌏 page, and it lands here with the odds and win % filled in. Or type a leg yourself.</p>
       <div class="ck-lh xs muted"><span>Bet</span><span>Odds</span><span title="careful win %: halfway between the model and the book">Win %</span><span></span></div>
       <div class="ck-legs">${legsHtml}</div>
       <div class="row between" style="gap:.4rem"><button type="button" data-ckadd ${C.legs.length >= 10 ? 'disabled' : ''}>＋ Add leg</button>
@@ -21985,6 +21989,55 @@ async function rpImage(rows, day) {
   txt('10,000 simulations per game · picks logged before tip-off · analytics, not betting advice', W / 2, H - 30, 22, 600, '#64748b', 'center');
   return cv;
 }
+
+/* ---------- 📸 Card image for X (owner, Dec 17 2026: "a twitter or share logo that would basically screen grab the card,
+   currently we're just screenshotting and cropping"). Replaces ＋ Parlay on Prop Finder and Outlier cards. html2canvas
+   (cdnjs, loaded on first tap) draws the card as it is on screen, minus its buttons, Why panel and line editor; the image
+   gets a black margin and a small ModelCitizens footer. Save / Copy / Share (phones get the share sheet). 0 credits. */
+const SHOT = { lib: null };
+function shotLib() {
+  if (window.html2canvas) return Promise.resolve(window.html2canvas);
+  return SHOT.lib ||= new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+    s.onload = () => res(window.html2canvas); s.onerror = () => { SHOT.lib = null; rej(new Error('image tool failed to load')); }; document.head.appendChild(s); });
+}
+const SHOT_SKIP = '.pf-btns, .mc-actions, .pf-edit, .pf-whybox, .pf-loadmore, .nx-why, .ol-c-a';
+async function cardShot(el, name) {
+  const btn = el.querySelector('[data-pfshot], [data-olshot]'); if (btn) btn.disabled = true;
+  try {
+    const h2c = await shotLib(), sc = Math.max(2, Math.min(3, window.devicePixelRatio || 2));
+    // laid out at phone width (windowWidth 520 → the phone card layout), so the image is compact enough for a post
+    const card = await h2c(el, { backgroundColor: '#000', scale: sc, useCORS: true, logging: false, windowWidth: 520, windowHeight: 1000, ignoreElements: n => n.matches?.(SHOT_SKIP) });
+    const pad = Math.round(22 * sc), foot = Math.round(34 * sc), cv = document.createElement('canvas');
+    cv.width = card.width + pad * 2; cv.height = card.height + pad * 2 + foot;
+    const X = cv.getContext('2d'); X.fillStyle = '#000'; X.fillRect(0, 0, cv.width, cv.height); X.drawImage(card, pad, pad);
+    const logo = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = 'img/logo-192.png'; });
+    const fy = pad + card.height + Math.round(foot * 0.55), ls = Math.round(18 * sc);
+    let x = pad; if (logo) { X.drawImage(logo, x, fy - ls / 2 - ls * 0.1, ls, ls); x += ls + Math.round(7 * sc); }
+    X.textBaseline = 'middle'; X.font = `800 ${Math.round(13 * sc)}px Inter, system-ui, sans-serif`;
+    X.fillStyle = '#fff'; X.fillText('Model', x, fy); x += X.measureText('Model').width; X.fillStyle = '#c9a861'; X.fillText('Citizens', x, fy);
+    X.font = `600 ${Math.round(11 * sc)}px Inter, system-ui, sans-serif`; X.fillStyle = 'rgba(255,255,255,.55)'; X.textAlign = 'right';
+    X.fillText(new Date().toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }), cv.width - pad, fy);
+    shotModal(cv, String(name).replace(/[^\w-]+/g, '-').slice(0, 60) + '.png');
+  } catch (e) { console.warn('card image', e); alert('Could not make the image: ' + (e?.message || e)); }
+  finally { if (btn) btn.disabled = false; }
+}
+function shotModal(cv, name) {
+  document.getElementById('shotModal')?.remove();
+  const box = document.createElement('div'); box.className = 'clip-modal'; box.id = 'shotModal';
+  box.innerHTML = `<div class="clip-in stack shot-in"><div class="row between"><b>Card image</b><button type="button" class="btn-ghost" data-shotclose>✕</button></div></div>`;
+  cv.className = 'shot-cv'; box.firstElementChild.appendChild(cv);
+  const canCopy = !!(navigator.clipboard && window.ClipboardItem), canShare = !!navigator.canShare;
+  const act = document.createElement('div'); act.className = 'clip-act';
+  act.innerHTML = `<button type="button" class="btn-go" data-shotsave>⬇ Save image</button>${canCopy ? '<button type="button" class="btn-ghost" data-shotcopy>Copy</button>' : ''}${canShare ? '<button type="button" class="btn-ghost" data-shotshare>Share</button>' : ''}<span class="xs muted" data-shotmsg></span>`;
+  box.firstElementChild.appendChild(act); document.body.appendChild(box);
+  const blob = () => new Promise(res => cv.toBlob(res, 'image/png')), msg = t => { const m = box.querySelector('[data-shotmsg]'); if (m) m.textContent = t; };
+  box.addEventListener('click', async e => {
+    if (e.target === box || e.target.closest('[data-shotclose]')) box.remove();
+    else if (e.target.closest('[data-shotsave]')) { const a = document.createElement('a'); a.href = URL.createObjectURL(await blob()); a.download = name; a.click(); msg('Saved'); }
+    else if (e.target.closest('[data-shotcopy]')) { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob() })]); msg('Copied: paste it into your post'); } catch { msg('Copy not allowed here: use Save'); } }
+    else if (e.target.closest('[data-shotshare]')) { const f = new File([await blob()], name, { type: 'image/png' }); try { if (navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); else msg('Sharing images not supported here: use Save'); } catch {} }
+  });
+}
 async function rpOpen(rows, day) {
   const cv = await rpImage(rows, day), box = document.createElement('div'); box.className = 'clip-modal'; box.id = 'rpModal';
   box.innerHTML = `<div class="clip-in stack"><div class="row between"><b>Model plays · image for X</b><button type="button" class="btn-ghost" data-rpclose>✕</button></div></div>`;
@@ -22694,6 +22747,8 @@ function bind() {
     if (pa) { const x = PP.list[+pa.dataset.ppadd]; if (!x) return; pbAddLeg({ sport: APP.sport, mm: x.r.market, name: x.r.name, label: x.r.label, ou: x.ou, line: x.line, price: x.price, book: x.book, bk: ppOpts().book && ppOpts().book !== 'best' ? ppOpts().book : undefined }, pa); return; }
     const lb = e.target.closest('[data-pflab]');
     if (lb) { const r = propFinderRows().find(x => x.id === lb.dataset.pflab); if (r) pfOpenLab(r); return; }
+    const sh = e.target.closest('[data-pfshot]');
+    if (sh) { const row = sh.closest('[data-pfrow]'); if (row) cardShot(row, `prop-${row.dataset.pfrow}`); return; }
     const ad = e.target.closest('[data-pfadd]');
     if (ad) { const r = propFinderRows().find(x => x.id === ad.dataset.pfadd); if (!r) return; const L = PF_HL?.lean.get(r.id) || { side: 'O' }, x = r.binary ? null : propEval(r), bk = STORE.propBook[r.id];
       pbAddLeg({ sport: APP.sport, mm: r.market, name: r.name, label: r.label, ou: r.binary ? 'y' : L.side === 'O' ? 'o' : 'u', line: r.binary ? null : x.line,
