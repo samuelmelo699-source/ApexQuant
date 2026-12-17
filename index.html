@@ -12682,7 +12682,7 @@ function bindOutliers() {
     if (om) { OL.why = null; OL.more ||= new Set(); const id = om.dataset.olmore; OL.more.has(id) ? OL.more.delete(id) : OL.more.add(id); renderOutliers(true);
       Array.from($('olBody').querySelectorAll('[data-olmore]')).find(x=>x.dataset.olmore===id)?.focus({preventScroll:true}); return; }
     const osh = e.target.closest('[data-olshot]');
-    if (osh) { const card = osh.closest('.mc-card'); if (card) { const ex = []; let n = card.nextElementSibling; while (n && n.matches('.nx-why, .mc-detail')) { ex.push(n); n = n.nextElementSibling; } cardShot(card, `outlier-${osh.dataset.olshot}`, ex); } return; }
+    if (osh) { const card = osh.closest('.mc-card'); if (card) cardShot(card, `outlier-${osh.dataset.olshot}`); return; }
     const oa = e.target.closest('[data-oladd]');
     if (oa) { const r = OL.rows.find(x => x.id === oa.dataset.oladd); if (!r) return;
       pbAddLeg({ sport: r.sport, mm: r.mm, name: r.player, label: r.mLabel, ou: r.side === 'Yes' ? 'y' : r.side === 'U' || /^under$/i.test(r.side) ? 'u' : 'o', line: r.side === 'Yes' ? null : r.line, price: r.price, book: r.book }, oa); return; }
@@ -22000,8 +22000,8 @@ function shotLib() {
   return SHOT.lib ||= new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
     s.onload = () => res(window.html2canvas); s.onerror = () => { SHOT.lib = null; rej(new Error('image tool failed to load')); }; document.head.appendChild(s); });
 }
-// owner, Dec 17 2026: an open Why panel and the line editor go in the image too; only the buttons are left out
-const SHOT_SKIP = '.pf-btns, .mc-actions, .pf-loadmore, .ol-c-a, .nx-top .nx-x2';
+// owner, Dec 17 2026: the card's buttons stay in the image (it should look like the app); an open Why panel and the line editor stay out
+const SHOT_SKIP = '.pf-whybox, .pf-edit, .pf-loadmore, .nx-why';
 async function cardShot(el, name, extra = []) {
   const btn = el.querySelector('[data-pfshot], [data-olshot]'); if (btn) btn.disabled = true;
   try {
@@ -22009,7 +22009,8 @@ async function cardShot(el, name, extra = []) {
     // laid out at phone width (windowWidth 520 → the phone card layout), so the image is compact enough for a post;
     // parts that sit beside the card (an Outlier card's open Why / Books) are drawn the same way and stacked under it
     const shots = [];
-    for (const e of [el, ...extra].filter(Boolean)) shots.push(await h2c(e, { backgroundColor: '#000', scale: sc, useCORS: true, logging: false, windowWidth: 520, windowHeight: 1000, ignoreElements: n => n.matches?.(SHOT_SKIP) }));
+    for (const e of [el, ...extra].filter(Boolean)) shots.push(await h2c(e, { backgroundColor: '#000', scale: sc, useCORS: true, logging: false, windowWidth: 520, windowHeight: 1000, ignoreElements: n => n.matches?.(SHOT_SKIP),
+      onclone: d => d.querySelectorAll('.pf-btns button, .mc-actions button').forEach(b => { b.disabled = false; b.classList.remove('on'); b.removeAttribute('aria-expanded'); }) }));
     const gap = Math.round(8 * sc), cw = Math.max(...shots.map(c => c.width)), ch = shots.reduce((a, c) => a + c.height, 0) + gap * (shots.length - 1);
     const card = { width: cw, height: ch };
     const pad = Math.round(22 * sc), foot = Math.round(34 * sc), cv = document.createElement('canvas');
