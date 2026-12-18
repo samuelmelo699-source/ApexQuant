@@ -2089,7 +2089,8 @@ body.tp.hy.bk #sportPills>button[data-sport].pill-on{box-shadow:inset 0 -2px #ea
 .nbx-zones{display:flex;flex-direction:column;gap:3px;margin-top:4px}.nbx-z{display:grid;grid-template-columns:92px 1fr 40px 58px 70px;align-items:center;gap:6px;font-size:12px}.nbx-z i{display:block;height:6px;border-radius:3px;background:linear-gradient(90deg,#38bdf8,#34d399)}.nbx-z em{font-style:normal;font-size:11px}
 .nbx-mu{margin:4px 0 0;padding-left:16px}.nbx-mu li{margin:2px 0}.nbx-tn{font-size:10px;font-weight:800;color:#fbbf24;border:1px solid #fbbf24;border-radius:999px;padding:0 5px}
 @media (max-width:700px){.nbx-z{grid-template-columns:78px 1fr 36px 50px}.nbx-z em:last-child{display:none}}
-.ml-gap{color:#c9a861}.sw-sign{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:4px;background:rgba(168,85,247,.16);border:1px solid #a855f7;color:#c084fc;font:700 8px/1 system-ui;vertical-align:1px;cursor:help}.ml-sign{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:50%;border:1px solid #e0b04a;color:#e0b04a;font:700 10px/1 system-ui;vertical-align:1px;cursor:help}
+.ml-gap{color:#c9a861}.ue-pill{display:inline-flex;align-items:center;gap:.3rem;padding-right:.55rem!important}.ue-pill svg{display:block}.ue-pill-t{font-size:var(--fs-5);font-weight:800;color:#fca5a5;letter-spacing:.01em}@media(max-width:700px){.ue-pill-t{display:none}.ue-pill{padding-right:0!important}}
+.sw-sign{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:4px;background:rgba(168,85,247,.16);border:1px solid #a855f7;color:#c084fc;font:700 8px/1 system-ui;vertical-align:1px;cursor:help}.ml-sign{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:50%;border:1px solid #e0b04a;color:#e0b04a;font:700 10px/1 system-ui;vertical-align:1px;cursor:help}
 .pf-dvp{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;letter-spacing:.02em;padding:1px 6px;border-radius:999px;border:1px solid currentColor;margin-left:2px;white-space:nowrap;background:transparent}
 .pf-dvp b{font-weight:800}.pf-dvp.g{color:#22c55e}.pf-dvp.l{color:#a3e635}.pf-dvp.n{color:#94a3b8}.pf-dvp.o{color:#f59e0b}.pf-dvp.r{color:#f43f5e}
 .ms-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
@@ -2256,6 +2257,7 @@ table.def-t tr.def-lg td{background:rgba(255,255,255,.03);border-top:1px solid r
           <button type="button" data-sport="NFL" title="NFL" aria-label="NFL" aria-pressed="false"><img src="https://upload.wikimedia.org/wikipedia/en/a/a2/National_Football_League_logo.svg" alt="" width="34" height="32" referrerpolicy="no-referrer" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false"><span hidden>NFL</span></button>
           <button type="button" data-sport="NBA" title="NBA" aria-label="NBA" aria-pressed="false"><img src="https://a.espncdn.com/i/teamlogos/leagues/500/nba.png" alt="" width="34" height="32" referrerpolicy="no-referrer" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false"><span hidden>NBA</span></button>
           <button type="button" data-sport="CBB" title="NCAA · College basketball" aria-label="NCAAB" aria-pressed="false"><img src="https://upload.wikimedia.org/wikipedia/commons/d/dd/NCAA_logo.svg" alt="" width="34" height="32" referrerpolicy="no-referrer" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false"><span hidden>NCAAB</span></button>
+          <button type="button" id="uePill" class="ue-pill" title="UnderEdge · live unders (NCAA)" aria-label="UnderEdge" aria-pressed="false"><svg viewBox="0 0 34 32" width="34" height="32" aria-hidden="true"><circle cx="17" cy="16" r="13.5" fill="#1a0a0c" stroke="#ef4444" stroke-width="2"/><path d="M9 10.5l6 6 3.5-3.5 6.5 6.5" fill="none" stroke="#fca5a5" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.5 20h5.5v-5.5" fill="none" stroke="#ef4444" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ue-pill-t">UnderEdge</span></button>
           <select id="socLeague" aria-label="Soccer league" class="hidden"></select>
           <button type="button" id="syncMini" class="sync-mini" title="Refresh schedule &amp; rosters" aria-label="Refresh schedule and rosters">↻</button>
         </div>
@@ -6238,7 +6240,13 @@ async function sportOrderLoad() {
   } catch {}
 }
 
-const UE_SPORTS = ['NBA', 'CBB'];   // sports whose tab bar shows UnderEdge (live basketball unders)
+const UE_SPORTS = ['CBB'];   // sports whose tab bar shows UnderEdge (owner, Dec 18 2026: NCAA only; was NBA + CBB)
+// UnderEdge button on the sport bar (owner, Dec 18 2026: "a mini logo and tab for it on the top bar with the rest of the sports"):
+// switches to NCAAB when needed, then opens the UnderEdge tab like a tap on it
+function ueGo(then) {
+  const open = () => { document.querySelector('#viewNav [data-view="ue"]')?.click(); if (then) setTimeout(then, 400); };
+  if (!UE_SPORTS.includes(APP.sport)) { document.querySelector('#sportPills [data-sport="CBB"]')?.click(); setTimeout(open, 350); } else open();
+}
 /* ◀ Floating back button (owner, Dec 16 2026: "when we click on something … that brings us to a different screen we have a way
    to go back to the previous page"). Every change of page (tab, sport, or the game open in the Simulator) puts the page we left on
    NAV.stack with its sub-tab (Prop Finder / Slate & Edges / Defense) and scroll position; the button (and the phone / browser
@@ -6303,11 +6311,12 @@ function renderChrome() {
   // remember where this device was (owner, Dec 11 2026: "when a device is last on a sport, it loads back to their latest point
   // instead of defaulting to NFL and simulator"); restored at start by lastPlaceRestore
   if (STORE.last?.sport !== APP.sport || STORE.last?.view !== APP.view) { STORE.last = { sport: APP.sport, view: APP.view }; save(); }
-  document.querySelectorAll('#sportPills [data-sport]').forEach(b => {const on=b.dataset.sport===APP.sport; b.classList.toggle('pill-on',on);b.setAttribute('aria-pressed',String(on));});
+  document.querySelectorAll('#sportPills [data-sport]').forEach(b => {const on=b.dataset.sport===APP.sport && APP.view !== 'ue'; b.classList.toggle('pill-on',on);b.setAttribute('aria-pressed',String(on));});
+  { const up = $('uePill'); if (up) { const on = APP.view === 'ue'; up.classList.toggle('pill-on', on); up.setAttribute('aria-pressed', String(on)); } }
   { const dt = $('defTabBtn'); if (dt) dt.classList.toggle('hidden', APP.sport !== 'NFL');   // Defense vs Position: own tab for NFL, inside Prop Finder for NBA
     document.querySelectorAll('[data-pfsub="dvp"]').forEach(b => b.classList.toggle('hidden', APP.sport === 'NFL'));
     if (APP.sport === 'NFL' && ['dvp', 'fpa'].includes(STORE.pf?.sub)) STORE.pf.sub = 'props'; }
-  { const ut = $('ueTabBtn'); if (ut) ut.classList.toggle('hidden', !UE_SPORTS.includes(APP.sport)); }   // UnderEdge: basketball only (owner, Dec 16 2026)
+  { const ut = $('ueTabBtn'); if (ut) ut.classList.toggle('hidden', !UE_SPORTS.includes(APP.sport)); }   // UnderEdge: NCAAB only (owner, Dec 18 2026; was basketball)
   { const fb = $('fbTabBtn'); if (fb) fb.classList.toggle('hidden', APP.sport !== 'NBA'); }   // First Basket: NBA only (owner, Dec 16 2026)
   { const wt = $('weTabBtn'); if (wt) wt.classList.toggle('hidden', APP.sport !== 'CBB'); }   // NCAAW tab: only under the NCAA sport
   $('socLeague').classList.toggle('hidden', !isSoc(APP.sport)); if (isSoc(APP.sport)) $('socLeague').value = APP.sport;
@@ -8856,7 +8865,7 @@ const HELP = [
     <li><b>Edges</b>: today's game lines ranked by EV. Tap a row to open the game.</li>
     <li><b>Totals zone</b>: totals where the model sits in its best range. <b>Traps</b>: lines that look easy but aren't (rest, travel, blowouts).</li>
     <li><b>Injuries</b> (who benefits when a starter sits), <b>Line moves</b>, <b>Schedule &amp; rest</b> (NBA) and <b>Weather</b> (football).</li></ul>`, 'slate'],
-  ['ue', 'UnderEdge', `<ul><li>Live college and NBA games, looking for unders once the score runs ahead of the game's real pace.</li>
+  ['ue', 'UnderEdge', `<ul><li>Open it with the red <b>UnderEdge</b> button at the end of the sport row (it switches to NCAAB), or the UnderEdge tab under NCAAB.</li><li>Live college and NBA games, looking for unders once the score runs ahead of the game's real pace.</li>
     <li><b>TAKE NOW</b> = model 57%+ for men's college (60% for the NBA and women's college; NBA tops out at 75%) with a reason (blowout, scoring flurry) and no trap. <b>WATCH</b> = close. <b>PASS / TRAP</b> = stay away.</li>
     <li><b>College blowouts wait</b> until 4:00 into the 2nd half (men) or the 3rd quarter (women): halftime blowout plays won about half the time while the model said ~75%. The ones skipped are graded quietly as <b>Shadow</b> plays in the Model Report.</li>
     <li><b>Wait for</b> = the live total you'd need. Use the <b>alerts button at the top of the tab</b> to get a phone ping on every TAKE NOW, with an optional minimum % per phone.</li>
@@ -8956,7 +8965,8 @@ function alrInit() {
   // a tapped alert opens /?view=slate&sport=NBA
   const q = new URLSearchParams(location.search), qv = q.get('view'), qs = q.get('sport');
   if (qs && SPORTS[qs] && qs !== APP.sport) setTimeout(() => document.querySelector(`#sportPills [data-sport="${qs}"]`)?.click(), 1200);
-  if (qv === 'alerts') setTimeout(() => { document.querySelector('#viewNav [data-view="ue"]')?.click(); setTimeout(() => ueAlrToggle(true), 400); }, 1500);
+  if (qv === 'alerts') setTimeout(() => ueGo(() => ueAlrToggle(true)), 1500);
+  else if (qv === 'ue') setTimeout(() => ueGo(), 1500);
   else if (qv) setTimeout(() => document.querySelector(`#viewNav [data-view="${qv}"]`)?.click(), 1500);
 }
 // Start where this device left off: its last sport (before the first sync, so the right slate loads straight away) and its last
@@ -23015,6 +23025,7 @@ function bind() {
   setTimeout(() => sportOrderLoad(), 2500);   // order sports by use (clicks, else credit log)
   gsWire();
   $('sportPills').addEventListener('click', e => {
+    if (e.target.closest('#uePill')) { ueGo(); return; }
     const b = e.target.closest('[data-sport]'); if (!b) return;
     if (APP.view === 'wedge' && b.dataset.sport !== 'CBB') APP.view = 'sim';
     if (APP.view === 'first' && b.dataset.sport !== 'NBA') APP.view = 'sim';
