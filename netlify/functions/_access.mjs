@@ -57,10 +57,12 @@ export async function putMember(id, m) { await (await members()).setJSON(memberK
 export const activeNow = m => !!m && m.status === 'active' && (!m.expires || Date.parse(m.expires) > Date.now());
 // up to MAX_DEVICES signed-in devices per key (owner, Dec 2 2026: 3); a new sign-in past that signs out the oldest one
 export const MAX_DEVICES = () => Math.max(1, +(process.env.MAX_DEVICES || 3) || 3);
+// admin keys have no device limit (owner, Dec 18 2026); ADMIN_DEVICES is only a safety cap so the record can't grow forever
+export const ADMIN_DEVICES = 100;
 export const memberSids = m => Array.isArray(m?.sids) ? m.sids.map(x => x.s) : m?.sid ? [m.sid] : [];
 export function addSid(m, s) {
   const list = Array.isArray(m.sids) ? m.sids : m.sid ? [{ s: m.sid, at: m.lastLogin || null }] : [];
-  list.push({ s, at: new Date().toISOString() }); m.sids = list.slice(-MAX_DEVICES()); delete m.sid;
+  list.push({ s, at: new Date().toISOString() }); m.sids = list.slice(-(isAdmin(m) ? ADMIN_DEVICES : MAX_DEVICES())); delete m.sid;
 }
 export function dropSid(m, s) { m.sids = (Array.isArray(m.sids) ? m.sids : m.sid ? [{ s: m.sid }] : []).filter(x => x.s !== s); delete m.sid; }
 export const newSid = () => b64u(crypto.getRandomValues(new Uint8Array(12)));
