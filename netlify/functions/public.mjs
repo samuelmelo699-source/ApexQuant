@@ -13,7 +13,7 @@ const DISCORD_CHANNEL = process.env.DISCORD_RECAP_CHANNEL || '156667208854956050
 // public invite for the "Join the Discord" buttons (not a secret); DISCORD_INVITE in Netlify overrides it
 const DISCORD_INVITE = process.env.DISCORD_INVITE || 'https://discord.gg/P65cUJyX5';
 const RP_CARD = { sp: 3, ml: 3, prop: 4 };
-const RP_RULE = { sp: { eLo: .03, eHi: .10, minPrice: -200 }, ml: { eLo: .03, eHi: 1, minPrice: -250 }, prop: { eLo: .03, eHi: .12, pLo: .58, pHi: .70 } };
+const RP_RULE = { sp: { eLo: .03, eHi: .10, minPrice: -200 }, ml: { eLo: .03, eHi: .06, minPrice: -250 }, prop: { eLo: .03, eHi: .12, pLo: .58, pHi: .70 } };
 const etDay = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t);
 const amImp = o => o == null ? null : o < 0 ? -o / (-o + 100) : 100 / (o + 100);
 const signed = x => (x > 0 ? '+' : '') + x;

@@ -2089,6 +2089,7 @@ body.tp.hy.bk #sportPills>button[data-sport].pill-on{box-shadow:inset 0 -2px #ea
 .nbx-zones{display:flex;flex-direction:column;gap:3px;margin-top:4px}.nbx-z{display:grid;grid-template-columns:92px 1fr 40px 58px 70px;align-items:center;gap:6px;font-size:12px}.nbx-z i{display:block;height:6px;border-radius:3px;background:linear-gradient(90deg,#38bdf8,#34d399)}.nbx-z em{font-style:normal;font-size:11px}
 .nbx-mu{margin:4px 0 0;padding-left:16px}.nbx-mu li{margin:2px 0}.nbx-tn{font-size:10px;font-weight:800;color:#fbbf24;border:1px solid #fbbf24;border-radius:999px;padding:0 5px}
 @media (max-width:700px){.nbx-z{grid-template-columns:78px 1fr 36px 50px}.nbx-z em:last-child{display:none}}
+.ml-gap{color:#c9a861}.ml-sign{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:50%;border:1px solid #e0b04a;color:#e0b04a;font:700 10px/1 system-ui;vertical-align:1px;cursor:help}
 .pf-dvp{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;letter-spacing:.02em;padding:1px 6px;border-radius:999px;border:1px solid currentColor;margin-left:2px;white-space:nowrap;background:transparent}
 .pf-dvp b{font-weight:800}.pf-dvp.g{color:#22c55e}.pf-dvp.l{color:#a3e635}.pf-dvp.n{color:#94a3b8}.pf-dvp.o{color:#f59e0b}.pf-dvp.r{color:#f43f5e}
 .ms-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
@@ -4544,7 +4545,53 @@ function backWantPrev(pid, back = 1) {
     .then(d => { store[k] = parseGamelog(d); }).catch(() => { store[k] = []; })
     .then(() => { LINEUP_VER++; APP.simCache.clear(); try { runSelected(); } catch {} });
 }
+// 🩹 college basketball injuries (owner, Dec 18 2026: "why doesn't the ML change with the injury report"): CBB has no player
+// props, so the injury step used to be skipped entirely. Now each pre-game's ESPN summary (free) gives the injury list,
+// each listed player's own ESPN game log (free) gives his points / rebounds this season, and he costs his team like an
+// NBA player (0.2 × ppg off, 0.1 × rpg def), times the chance he sits and the share of games he's been playing.
+const CBBI = { inj: {}, at: {}, busy: false, ver: 0 }, CBBI_TTL = 20 * 60e3, CBBI_MIN_PTS = 4;
+const cbbSeasonStart = () => { const d = new Date(), y = d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1; return `${y}-10-01`; };
+async function cbbInjEnsure(force = false) {
+  if (CBBI.busy) return; CBBI.busy = true; let changed = false;
+  try {
+    const now = Date.now(), evs = [...REG.events.values()].filter(e => e.sport === 'CBB' && e.state === 'pre' && new Date(e.start).getTime() - now < 18 * 3600e3);
+    const due = evs.filter(e => force || !CBBI.at[e.eventId] || now - CBBI.at[e.eventId] > CBBI_TTL).slice(0, 40), logs = [];
+    const q = [...due];
+    await Promise.all(Array.from({ length: 4 }, async () => { while (q.length) { const ev = q.shift();
+      try { const d = await fetchJson(urlFor('CBB', `summary?event=${ev.eventId}`), 12000, 0); CBBI.at[ev.eventId] = Date.now();
+        for (const T of d.injuries || []) { const tid = String(T.team?.id || ''); if (!tid) continue;
+          const list = (T.injuries || []).map(x => ({ id: String(x.athlete?.id || ''), n: x.athlete?.displayName || '', s: String(x.status || x.type?.description || '') })).filter(x => x.id);
+          const sig = JSON.stringify(list.map(x => x.id + x.s)); if (JSON.stringify((CBBI.inj[tid] || []).map(x => x.id + x.s)) !== sig) changed = true;
+          CBBI.inj[tid] = list; for (const x of list) { const L = REG.logs[`CBB:${x.id}`]; if (!L || now - L.t > 12 * 3600e3) logs.push(x.id); } }
+        for (const tid of [ev.awayTeamId, ev.homeTeamId]) if (!(d.injuries || []).some(T => String(T.team?.id) === String(tid)) && CBBI.inj[tid]?.length) { CBBI.inj[tid] = []; changed = true; }
+      } catch {} } }));
+    const lq = [...new Set(logs)].slice(0, 30);
+    await Promise.all(Array.from({ length: 4 }, async () => { while (lq.length) { const id = lq.shift(); try { await fetchGamelog('CBB', id); changed = true; } catch {} } }));
+  } finally { CBBI.busy = false; }
+  if (changed) { CBBI.ver++; APP.simCache.clear(); }
+}
+function cbbInjImpact(teamId) {
+  const res = { off: 0, def: 0, list: [] }, from = cbbSeasonStart();
+  const tg = teamGames('CBB', teamId).filter(g => String(g.date).slice(0, 10) >= from);
+  for (const x of CBBI.inj[String(teamId)] || []) {
+    const st = x.s.toLowerCase(), share = /out|suspend|doubt|inactive/.test(st) ? 1 : /question|day-to-day|game.?time/.test(st) ? Q_SIT_FEED : 0;
+    if (!share) continue;
+    const L = REG.logs[`CBB:${x.id}`]; if (!L?.games?.length) continue;
+    const gs = L.games.filter(g => String(g.date).slice(0, 10) >= from); if (gs.length < 3) continue;
+    const vals = k => gs.map(g => statFrom(g.names, g.stats, LOG_STATS[k])).filter(v => v != null), mean = a => a.length ? a.reduce((p, v) => p + v, 0) / a.length : 0;
+    const pts = mean(vals('nba_pts')), reb = mean(vals('nba_reb')); if (pts < CBBI_MIN_PTS) continue;
+    // games already missed are in the ratings: count him by how much he's been playing (season ½, last 5 team games ½)
+    const played = new Set(gs.map(g => String(g.date).slice(0, 10))), seasonSh = tg.length ? Math.min(1, gs.length / tg.length) : 1;
+    const last5 = tg.slice(0, 5), recentSh = last5.length ? last5.filter(g => played.has(String(g.date).slice(0, 10))).length / last5.length : seasonSh;
+    const pr = 0.5 * seasonSh + 0.5 * recentSh;
+    const off = 0.2 * pts * share * pr, def = 0.1 * reb * share * pr;
+    if (off + def >= 0.05) res.list.push({ name: x.n, pos: '', status: share === 1 ? 'out' : 'questionable', off, def });
+  }
+  res.off = Math.min(10, res.list.reduce((a, x) => a + x.off, 0)); res.def = Math.min(10, res.list.reduce((a, x) => a + x.def, 0));
+  return res;
+}
 function teamInjuryImpact(sport, teamId) {
+  if (sport === 'CBB') return cbbInjImpact(teamId);
   const res = { off: 0, def: 0, list: [] };
   if (!SPORTS[sport]?.props) return res;
   const roster = teamRoster(sport, teamId);
@@ -6700,6 +6747,7 @@ function renderSetup() {
 /* =====================================================================
    RENDER: results
    ===================================================================== */
+const ML_GAP = 0.06;
 function gameMarketRows(sim) {
   const ev = sim.ev, L = sim.P.lines;
   const [spName, totName] = MARKET_NAMES[ev.sport];
@@ -6739,6 +6787,9 @@ function gameMarketRows(sim) {
     if (!SPORTS[ev.sport].draws && r.pNoPush < 0.5 && r.ev > 0) { r.evOff = r.ev; r.ev = 0; }
     const be = r.odds ? implied(r.odds) : null;
     r.edge = r.nv !== undefined && r.nv !== null ? r.pNoPush - r.nv : be !== null ? r.pNoPush - be : null; // vs no-vig when we have both MLs, else vs break-even
+    // ⚠ moneyline 6+ pts over the books' no-vig (owner, Dec 18 2026): those won 53% when the model said 70% (598 graded,
+    // −11% ROI): the model is usually missing news the books have, so they're flagged instead of shown as plays
+    if (r.mkt === 'Moneyline' && r.nv != null && r.edge != null && r.edge >= ML_GAP && r.ev > 0) { r.gapOff = r.ev; r.ev = 0; }
   }
   return rows;
 }
@@ -7151,12 +7202,12 @@ function renderSummary(sim) {
     <div class="table-wrap"><table>
       <thead><tr><th>Market</th><th>Pick</th>${sortHd('mkts', 'model', 'Model')}<th>Push</th><th>Fair odds</th>${sortHd('mkts', 'price', 'Book')}${sortHd('mkts', 'edge', 'Edge %')}</tr></thead>
       <tbody>${sortRows('mkts', rows, { model: r => r.pNoPush, price: r => r.odds == null ? null : payout(r.odds), edge: r => r.edge }).map(r => `<tr>
-        <td>${r.mkt}</td><td><b>${esc(r.pick)}</b></td>
+        <td>${r.mkt}</td><td><b>${esc(r.pick)}</b>${r.gapOff ? ` <span class="ml-sign" tabindex="0" title="Model is ${Math.round(r.edge * 100)} pts above the books here, so it's not counted as a play. Picks like this won 53% when the model said 70% (Nov–Dec): usually the books know something the model doesn't yet.">!</span>` : ''}</td>
         <td class="mono">${pct(r.pNoPush)} <span class="muted">±${(sim.se(r.pNoPush) * 100).toFixed(1)}</span></td>
         <td class="mono muted">${r.push > 0.0005 ? pct(r.push) : '—'}</td>
         <td class="mono">${fmtOdds(toAmerican(r.pNoPush))}</td>
         <td class="mono">${fmtOdds(r.odds)}${r.book ? `<div class="xs muted" style="font-family:inherit">${esc(r.book)}</div>` : ''}</td>
-        <td class="mono ${r.edge > 0 ? 'pos' : 'neg'}">${r.edge === null ? '—' : signed(r.edge * 100) + '%'}</td>
+        <td class="mono ${r.gapOff ? 'ml-gap' : r.edge > 0 ? 'pos' : 'neg'}">${r.edge === null ? '—' : signed(r.edge * 100) + '%'}</td>
         </tr>`).join('')}</tbody>
     </table></div>
     <p class="note" style="margin:0">Model % excludes pushes. Edge is measured against the no-vig market price (the 10-book consensus when game lines come from The Odds API), otherwise against the break-even price. The Book column shows the best price and where it is. "±" is Monte Carlo error. Edges smaller than that are noise.</p>`;
@@ -11482,6 +11533,7 @@ async function loadRosters(ev, force) {
 function rfEnsureSched() { if (SC.data || RF.schedTry) return; RF.schedTry = true; scLoad().then(() => { RF.memo.clear(); RF.ver++; if (APP.sport === 'NBA') { LINEUP_VER++; APP.simCache.clear(); runSelected(); } }).catch(() => {}); }
 async function preloadSlate(force = false) {
   const sport = APP.sport;
+  if (sport === 'CBB') { cbbInjEnsure(force).catch(() => {}); return; }
   if (!SPORTS[sport].props) return;
   if (sport === 'NBA') rfEnsureSched();
   if (sport === 'NFL' || sport === 'CFB') wxRefresh();
@@ -22218,7 +22270,7 @@ const pickMark = ok => ok === null ? '' : ok ? '<span class="rc-mark rc-ok" titl
    Checked on Nov 20–30 graded picks (all sports): spreads 21–12, moneylines 21–12, props 28–16 (≈64%); picked on those
    same days, so expect a bit less going forward. Pushes / voids don't count. 0 credits. */
 const RP_CARD = { sp: 3, ml: 3, prop: 4 };
-const RP_RULE = { sp: { eLo: .03, eHi: .10, minPrice: -200 }, ml: { eLo: .03, eHi: 1, minPrice: -250 }, prop: { eLo: .03, eHi: .12, pLo: .58, pHi: .70 } };
+const RP_RULE = { sp: { eLo: .03, eHi: .10, minPrice: -200 }, ml: { eLo: .03, eHi: .06, minPrice: -250 }, prop: { eLo: .03, eHi: .12, pLo: .58, pHi: .70 } };
 // 🏅 Proven spots for the card (owner, Dec 14 2026): the server works out each day's proven stat × side × line-size spots from
 // the 30 days BEFORE it (public.mjs pvFor) and sends them with /api/public/home; from PV.from on, the card's props come from
 // those spots first (model 55–80% on that side, price not worse than no-vig, one per player), filled with the old rule.
