@@ -3869,7 +3869,7 @@ function nbaGamesWithout(G, pid) { const i = G.findIndex(g => g.min.has(pid)); r
 // load the team's whole season of box scores once (free ESPN), then rebuild the lineups
 function nbaHistEnsure(teamId) {
   const tid = String(teamId), have = nbaTeamHist(tid).length, need = teamGames('NBA', tid).length;
-  if (!need || have >= need - 1 || Date.now() - (LUH.asked[tid] || 0) < 120000) return;
+  if (!need || have >= need - 1 || Date.now() - (LUH.asked[tid] || 0) < 6 * 3600e3) return;   // once per team per 6 h: the 700-box cap can evict history, so it never reads as complete (was every 2 min)
   LUH.asked[tid] = Date.now(); (LUH.q ||= []).includes(tid) || LUH.q.push(tid); nbaHistRun();
 }
 // Teams are loaded one at a time while the page is visible and idle, and the slate is rebuilt ONCE after the queue is done
@@ -6245,6 +6245,15 @@ function mySportOrder(siteOrder) {
   const base = siteOrder?.length ? siteOrder : keys, bi = k => { const i = base.indexOf(k); return i < 0 ? 99 + keys.indexOf(k) : i; };
   if (tot < MY_SPORT_MIN) return siteOrder || null;
   return keys.slice().sort((a, b) => ((sc[b] || 0) - (sc[a] || 0)) || bi(a) - bi(b));
+}
+// Saved book lines (STORE.propBook) were never cleared, so each day's ~1,000 lines piled up in the settings that every tap re-saves,
+// until the phone's storage filled and settings silently stopped saving (owner, Dec 18 2026 stability audit). Keeps 3 days.
+function storePrune() {
+  try {
+    const cut = Date.now() - 3 * 864e5, pb = STORE.propBook || {}; let n = 0;
+    for (const [k, v] of Object.entries(pb)) { const t = typeof v?.t === 'number' ? v.t : Date.parse(v?.t || ''); if (Number.isFinite(t) && t < cut) { delete pb[k]; n++; } }
+    if (n) save();
+  } catch {}
 }
 function sportOrderStart() {   // once, at start-up: this device's order (else the cached site-wide one)
   let site = null; try { site = JSON.parse(localStorage.getItem('apexquant.sportord') || 'null')?.order || null; } catch {}
@@ -21517,10 +21526,20 @@ function saveFinals() {
   if (RESTORING) return;
   try { const cut = Date.now() - 21 * 864e5; localStorage.setItem(FINALS_KEY, JSON.stringify(Object.fromEntries(Object.entries(GR.finals).filter(([, f]) => (f.t || 0) > cut)))); } catch {}
 }
+// Saves the log to this device; when the phone's storage is full, keeps the newest records (halving until it fits) instead of
+// failing silently and saving nothing. The full log stays in memory and on the server (owner, Dec 18 2026 stability audit).
+function predStore() {
+  let list = PRED.list;
+  if (PRED.fit && list.length > PRED.fit) list = list.slice().sort((a, b) => new Date(b.start) - new Date(a.start)).slice(0, PRED.fit);
+  for (let i = 0; i < 5; i++) {
+    try { localStorage.setItem(PRED_KEY, JSON.stringify(list)); PRED.fit = list.length < PRED.list.length ? list.length : 0; return; }
+    catch { list = (i ? list : list.slice().sort((a, b) => new Date(b.start) - new Date(a.start))).slice(0, Math.floor(list.length / 2)); }
+  }
+}
 function savePreds() {
   if (!PRED.dirty || RESTORING) return; PRED.dirty = false;
   if (PRED.list.length > 15000) { PRED.list.sort((a, b) => new Date(b.start) - new Date(a.start)); PRED.list.length = 15000; PRED.byK = new Map(PRED.list.map(r => [r.k, r])); }
-  try { localStorage.setItem(PRED_KEY, JSON.stringify(PRED.list)); } catch { /* storage full: keep in memory */ }
+  predStore();
   if (SERVER?.on) { clearTimeout(PSYNC.timer); PSYNC.timer = setTimeout(predsPush, 3000); }   // share with your other devices
 }
 
@@ -21543,7 +21562,7 @@ async function predsPush() {
       PRED.dirty = true;
     }
   } catch {} finally { PSYNC.busy = false; }
-  if (PRED.dirty) { PRED.dirty = false; try { localStorage.setItem(PRED_KEY, JSON.stringify(PRED.list)); } catch {} }
+  if (PRED.dirty) { PRED.dirty = false; predStore(); }
 }
 function mergePredLocal(r) {
   if(!keepRecord(r))return false;
@@ -21731,13 +21750,23 @@ async function espnIdForBet(b) {
 }
 
 /* ---------- prediction log (what the model said, at the latest moment before the game) ---------- */
+// Only a real change counts (owner, Dec 18 2026, speed/stability audit): before, every record got t = now each minute, so the
+// whole log (up to 15,000 records) was re-saved to the phone's storage and every pre-game pick re-sent to the server every 60 s.
+function predSame(a, b) {
+  for (const k in b) { if (k === 't') continue; const x = a[k], y = b[k];
+    if (x === y || (x == null && y == null)) continue;
+    if (typeof y === 'number' && typeof x === 'number' && Math.abs(x - y) < 5e-4) continue;
+    if (typeof y === 'object' && y && JSON.stringify(x) === JSON.stringify(y)) continue;
+    return false; }
+  return true;
+}
 function logPredictions(sims = APP.simCache.values()) {
   const now = Date.now();
   for (const sim of sims) {
     const ev = sim.ev;
     if (ev.state !== 'pre' || new Date(ev.start).getTime() <= now) continue;
     const base = { sport: ev.sport, eid: ev.eventId, start: ev.start, game: `${ev.awayAbbr} @ ${ev.homeAbbr}` };
-    const up = r => { if(r.kind==='game'){r.neutral=!!ev.neutral;r.aid=ev.awayTeamId;r.hid=ev.homeTeamId;} const old = PRED.byK.get(r.k); if (old && old.y !== undefined) return; const rec = { ...base, ...r, t: now }; if (old) Object.assign(old, rec); else { PRED.list.push(rec); PRED.byK.set(rec.k, rec); } PRED.dirty = true; };
+    const up = r => { if(r.kind==='game'){r.neutral=!!ev.neutral;r.aid=ev.awayTeamId;r.hid=ev.homeTeamId;} const old = PRED.byK.get(r.k); if (old && old.y !== undefined) return; const rec = { ...base, ...r, t: now }; if (old && predSame(old, rec)) return; if (old) Object.assign(old, rec); else { PRED.list.push(rec); PRED.byK.set(rec.k, rec); } PRED.dirty = true; };
     const rows = gameMarketRows(sim), L = sim.P.lines;
     const byKey = (mkt, side) => rows.find(r => r.sideKey === side && (mkt === 'ml' ? r.mkt === 'Moneyline' : mkt === 'tot' ? r.line === L.total && /over|under/.test(r.sideKey) : r.mkt !== 'Moneyline' && /home|away/.test(r.sideKey)));
     const mlH = byKey('ml', 'home'), mlA = byKey('ml', 'away');
@@ -23072,6 +23101,7 @@ function bind() {
   $('socLeague').addEventListener('change', e => switchSport(e.target.value));
   $('olSocLeague').addEventListener('change', e => { if (OL.busy || true) return; STORE.ol.tab = STORE.ol.socLeague = e.target.value; OL.errors = []; $('olMarket').value = ''; save(); renderOutliers(); });
   $('gloSocLeague').addEventListener('change', e => { if (GLO.busy || true) return; STORE.glo.tab = STORE.glo.socLeague = e.target.value; GLO.err = ''; save(); renderGLO(); });
+  storePrune();   // drop saved prop lines older than 3 days (they were kept forever)
   sportOrderStart();   // this device's most-used sports first (set once, never mid-visit)
   setTimeout(() => sportOrderLoad(), 2500);   // refresh the site-wide order for the next visit
   gsWire();
