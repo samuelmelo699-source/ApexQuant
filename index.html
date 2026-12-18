@@ -6208,19 +6208,43 @@ function clkFlush() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) clkFlush(); });
 document.addEventListener('click', e => {
-  const sp = e.target.closest('#sportPills [data-sport]'); if (sp) return clkAdd('s', sp.dataset.sport);
+  const sp = e.target.closest('#sportPills [data-sport]'); if (sp) { if (e.isTrusted) mySportAdd(sp.dataset.sport); return clkAdd('s', sp.dataset.sport); }
   const v = e.target.closest('#viewNav [data-view], #navMenu [data-view]'); if (v) return clkAdd('v', v.dataset.view);
   const pf = e.target.closest('[data-pfsub]'); if (pf) return clkAdd('v', 'pf-' + pf.dataset.pfsub);
   const se = e.target.closest('[data-sesub]'); if (se) return clkAdd('v', 'se-' + se.dataset.sesub);
 }, true);
+// Per-device order (owner, Dec 18 2026: "Most-used first, reordered the next time you open the site … only for the sports pills"):
+// each sport-pill tap adds to this browser's own tally (apexquant.mysport = {sport: {n, t}}, half-life MY_SPORT_HALF 14 days so
+// the order follows what he uses now). The order is set once at start-up (sportOrderStart) and never moves during a visit: his
+// own taps first once he has MY_SPORT_MIN 5, ties and untapped sports by the site-wide order; UnderEdge stays last.
+const MY_SPORT_MIN = 5, MY_SPORT_HALF = 14 * 864e5;
+function mySportRead() { try { return JSON.parse(localStorage.getItem('apexquant.mysport') || '{}') || {}; } catch { return {}; } }
+function mySportNow(c, now = Date.now()) { return c ? c.n * Math.pow(0.5, (now - c.t) / MY_SPORT_HALF) : 0; }
+function mySportAdd(k) {
+  if (!k) return; const m = mySportRead(), now = Date.now();
+  m[k] = { n: mySportNow(m[k], now) + 1, t: now };
+  try { localStorage.setItem('apexquant.mysport', JSON.stringify(m)); } catch {}
+}
+function mySportOrder(siteOrder) {
+  const m = mySportRead(), sc = {}; let tot = 0;
+  for (const [k, c] of Object.entries(m)) { sc[k] = mySportNow(c); tot += sc[k]; }
+  const keys = [...document.querySelectorAll('#sportPills > [data-sport]')].map(b => b.dataset.sport);
+  const base = siteOrder?.length ? siteOrder : keys, bi = k => { const i = base.indexOf(k); return i < 0 ? 99 + keys.indexOf(k) : i; };
+  if (tot < MY_SPORT_MIN) return siteOrder || null;
+  return keys.slice().sort((a, b) => ((sc[b] || 0) - (sc[a] || 0)) || bi(a) - bi(b));
+}
+function sportOrderStart() {   // once, at start-up: this device's order (else the cached site-wide one)
+  let site = null; try { site = JSON.parse(localStorage.getItem('apexquant.sportord') || 'null')?.order || null; } catch {}
+  sportOrderApply(mySportOrder(site));
+}
 function sportOrderApply(order) {
   const box = $('sportPills'); if (!box || !order?.length) return;
-  const btns = [...box.querySelectorAll(':scope > [data-sport]')], tail = box.querySelector('#socLeague');
+  const btns = [...box.querySelectorAll(':scope > [data-sport]')], tail = box.querySelector('#uePill') || box.querySelector('#socLeague');
   const rank = k => { const i = order.indexOf(k); return i < 0 ? 99 + btns.findIndex(b => b.dataset.sport === k) : i; };
   btns.sort((a, b) => rank(a.dataset.sport) - rank(b.dataset.sport)).forEach(b => box.insertBefore(b, tail));
 }
 async function sportOrderLoad() {
-  try { const c = JSON.parse(localStorage.getItem('apexquant.sportord') || 'null'); if (c?.order) sportOrderApply(c.order); if (c && Date.now() - c.at < 6 * 3600e3) return; } catch {}
+  try { const c = JSON.parse(localStorage.getItem('apexquant.sportord') || 'null'); if (c && Date.now() - c.at < 6 * 3600e3) return; } catch {}
   try {
     const keys = [...document.querySelectorAll('#sportPills > [data-sport]')].map(b => b.dataset.sport);
     let score = {}, src = 'clicks';
@@ -6236,8 +6260,7 @@ async function sportOrderLoad() {
     }
     if (!Object.values(score).some(x => x > 0)) return;
     const order = keys.slice().sort((a, b) => (score[b] || 0) - (score[a] || 0));
-    localStorage.setItem('apexquant.sportord', JSON.stringify({ at: Date.now(), order, src, score }));
-    sportOrderApply(order);
+    localStorage.setItem('apexquant.sportord', JSON.stringify({ at: Date.now(), order, src, score }));   // used at the next start
   } catch {}
 }
 
@@ -23025,7 +23048,8 @@ function bind() {
   $('socLeague').addEventListener('change', e => switchSport(e.target.value));
   $('olSocLeague').addEventListener('change', e => { if (OL.busy || true) return; STORE.ol.tab = STORE.ol.socLeague = e.target.value; OL.errors = []; $('olMarket').value = ''; save(); renderOutliers(); });
   $('gloSocLeague').addEventListener('change', e => { if (GLO.busy || true) return; STORE.glo.tab = STORE.glo.socLeague = e.target.value; GLO.err = ''; save(); renderGLO(); });
-  setTimeout(() => sportOrderLoad(), 2500);   // order sports by use (clicks, else credit log)
+  sportOrderStart();   // this device's most-used sports first (set once, never mid-visit)
+  setTimeout(() => sportOrderLoad(), 2500);   // refresh the site-wide order for the next visit
   gsWire();
   $('sportPills').addEventListener('click', e => {
     if (e.target.closest('#uePill')) { ueGo(); return; }
