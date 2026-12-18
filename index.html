@@ -3870,8 +3870,21 @@ function nbaGamesWithout(G, pid) { const i = G.findIndex(g => g.min.has(pid)); r
 function nbaHistEnsure(teamId) {
   const tid = String(teamId), have = nbaTeamHist(tid).length, need = teamGames('NBA', tid).length;
   if (!need || have >= need - 1 || Date.now() - (LUH.asked[tid] || 0) < 120000) return;
-  LUH.asked[tid] = Date.now();
-  setTimeout(() => ensureBoxes([{ sport: 'NBA', awayTeamId: tid, homeTeamId: tid }], 82).then(n => { if (n) { LINEUP_VER++; APP.simCache.clear(); if (APP.view === 'sim') runSelected(); } }).catch(() => {}), 0);
+  LUH.asked[tid] = Date.now(); (LUH.q ||= []).includes(tid) || LUH.q.push(tid); nbaHistRun();
+}
+// Teams are loaded one at a time while the page is visible and idle, and the slate is rebuilt ONCE after the queue is done
+// (owner, Dec 18 2026: NBA slow on phones; before, every team's season of box scores triggered its own full rebuild).
+async function nbaHistRun() {
+  if (LUH.busy) return; LUH.busy = true; let got = 0;
+  try {
+    while (LUH.q?.length) {
+      if (document.hidden) { await new Promise(r => setTimeout(r, 5000)); continue; }
+      await new Promise(r => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 2000 }) : setTimeout(r, 300)));
+      const tid = LUH.q.shift();
+      try { got += (await ensureBoxes([{ sport: 'NBA', awayTeamId: tid, homeTeamId: tid }], 82)) || 0; } catch {}
+    }
+  } finally { LUH.busy = false; }
+  if (got) { LINEUP_VER++; APP.simCache.clear(); if (APP.view === 'sim') runSelected(); }
 }
 const luMin = r => r.useMin ?? (r.useScore == null ? 0 : r.useScore >= 3000 ? r.useScore - 3000 : r.useScore >= 1500 ? 26 : r.useScore);
 const luStarter = r => (r.useSt ?? ((r.useScore ?? 0) >= 1500 ? 1 : 0)) >= 0.5;
@@ -11432,10 +11445,10 @@ const PFDVP = { m: new Map(), at: 0 };
 function pfDvp(r) {
   if (!['NBA', 'NFL'].includes(APP.sport) || r.binary) return null;
   const k = `${r.id}|${DVP.win[APP.sport]}|${MS.revision}`;
-  if (Date.now() - PFDVP.at > 30e3) { PFDVP.m.clear(); PFDVP.at = Date.now(); }
-  if (PFDVP.m.has(k)) return PFDVP.m.get(k);
+  if (Date.now() - PFDVP.at > 600e3) { PFDVP.m.clear(); PFDVP.at = Date.now(); }
+  const c = PFDVP.m.get(k); if (c && (!c.D?.loading || Date.now() - c.t < 5000)) return c.D;
   let D = null; try { const x = pfDvpRow(r); D = x ? olDvp(x) : null; } catch (e) { logReq('Prop Finder DvP', 'error', String(e)); }
-  if (!D?.loading) PFDVP.m.set(k, D);
+  PFDVP.m.set(k, { D, t: Date.now() });
   return D;
 }
 function pfDvpBadge(r) {
@@ -12574,11 +12587,14 @@ function mcRealChance(r,model) {
 // ---- Compact Outlier card + tabbed Why (owner, Dec 15 2026: "it feels like a lot … more compact/cleaner"; "the defense
 // vs position quick graph that applies to the player and fpts allowed"). Display only, 0 credits, never a model input.
 const OLW = { tab: 'm' };   // The grid and cards share the per-sport DVP window.
+const OLSR = new WeakMap();   // sim → Map(playerId|market → row)
 function olSimRow(r) {
   if (!r.pid) return null;
   for (const sim of APP.simCache.values()) {
     if (sim.ev.sport !== r.sport || Math.abs(Date.parse(sim.ev.start) - Date.parse(r.start)) > 6 * 3600e3) continue;
-    const m = [...(sim.players || []), ...(sim.players?.derived || [])].find(x => String(x.playerId) === String(r.pid) && x.market === r.mm);
+    let ix = OLSR.get(sim);
+    if (!ix) { ix = new Map(); for (const x of [...(sim.players || []), ...(sim.players?.derived || [])]) { const k = `${x.playerId}|${x.market}`; if (!ix.has(k)) ix.set(k, x); } OLSR.set(sim, ix); }
+    const m = ix.get(`${r.pid}|${r.mm}`);
     if (m) return { sim, m };
   }
   return null;
