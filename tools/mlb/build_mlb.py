@@ -63,7 +63,9 @@ def main():
     if '--dry' in sys.argv or not out:
         return 0 if out else 1
     url, tok = os.environ.get('SITE_URL', 'https://modelcitizensapp.com').rstrip('/') + '/api/mlb-upload', os.environ.get('UPLOAD_TOKEN', '')
+    tok = tok.strip()
     if len(tok) < 16: print('UPLOAD_TOKEN secret missing'); return 1
+    if not tok.isascii(): print('The SCHEME_UPLOAD_TOKEN secret has non-plain characters (masked dots copied from Netlify?). Paste the real value.'); return 1
     req = urllib.request.Request(url, data=body, method='POST', headers={'content-type': 'application/json', 'x-upload-token': tok, 'user-agent': 'ModelCitizens MLB job'})
     with urllib.request.urlopen(req, timeout=60) as r: print(r.status, r.read()[:300].decode())
     return 0
