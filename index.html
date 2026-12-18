@@ -4555,21 +4555,21 @@ function backWantPrev(pid, back = 1) {
 const CBBI = { inj: {}, at: {}, busy: false, ver: 0 }, CBBI_TTL = 20 * 60e3, CBBI_MIN_PTS = 4;
 const cbbSeasonStart = () => { const d = new Date(), y = d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1; return `${y}-10-01`; };
 async function cbbInjEnsure(force = false) {
-  if (CBBI.busy) return; CBBI.busy = true; let changed = false;
+  if (CBBI.busy || document.hidden || APP.sport !== 'CBB') return; CBBI.busy = true; let changed = false;
   try {
     const now = Date.now(), evs = [...REG.events.values()].filter(e => e.sport === 'CBB' && e.state === 'pre' && new Date(e.start).getTime() - now < 18 * 3600e3);
-    const due = evs.filter(e => force || !CBBI.at[e.eventId] || now - CBBI.at[e.eventId] > CBBI_TTL).slice(0, 40), logs = [];
+    const due = evs.filter(e => force || !CBBI.at[e.eventId] || now - CBBI.at[e.eventId] > CBBI_TTL).slice(0, 16), logs = [];
     const q = [...due];
     await Promise.all(Array.from({ length: 4 }, async () => { while (q.length) { const ev = q.shift();
       try { const d = await fetchJson(urlFor('CBB', `summary?event=${ev.eventId}`), 12000, 0); CBBI.at[ev.eventId] = Date.now();
         for (const T of d.injuries || []) { const tid = String(T.team?.id || ''); if (!tid) continue;
           const list = (T.injuries || []).map(x => ({ id: String(x.athlete?.id || ''), n: x.athlete?.displayName || '', s: String(x.status || x.type?.description || '') })).filter(x => x.id);
           const sig = JSON.stringify(list.map(x => x.id + x.s)); if (JSON.stringify((CBBI.inj[tid] || []).map(x => x.id + x.s)) !== sig) changed = true;
-          CBBI.inj[tid] = list; for (const x of list) { const L = REG.logs[`CBB:${x.id}`]; if (!L || now - L.t > 12 * 3600e3) logs.push(x.id); } }
+          CBBI.inj[tid] = list; for (const x of list) { if (!/out|suspend|doubt|inactive|question|day-to-day|game.?time/i.test(x.s)) continue; const L = REG.logs[`CBB:${x.id}`]; if (!L || now - L.t > 12 * 3600e3) logs.push(x.id); } }
         for (const tid of [ev.awayTeamId, ev.homeTeamId]) if (!(d.injuries || []).some(T => String(T.team?.id) === String(tid)) && CBBI.inj[tid]?.length) { CBBI.inj[tid] = []; changed = true; }
       } catch {} } }));
-    const lq = [...new Set(logs)].slice(0, 30);
-    await Promise.all(Array.from({ length: 4 }, async () => { while (lq.length) { const id = lq.shift(); try { await fetchGamelog('CBB', id); changed = true; } catch {} } }));
+    const lq = [...new Set(logs)].slice(0, 12);
+    await Promise.all(Array.from({ length: 3 }, async () => { while (lq.length) { const id = lq.shift(); try { await fetchGamelog('CBB', id); changed = true; } catch {} } }));
   } finally { CBBI.busy = false; }
   if (changed) { CBBI.ver++; APP.simCache.clear(); }
 }
@@ -10668,14 +10668,22 @@ const GS = { sel: 0, items: [] };
 function gsNextGame(sp, tid) {
   return [...REG.events.values()].filter(e => e.sport === sp && e.state === 'pre' && (String(e.awayTeamId) === String(tid) || String(e.homeTeamId) === String(tid))).sort((a, b) => new Date(a.start) - new Date(b.start))[0] || null;
 }
+const GSW = new Map();   // name → normalized words, kept between keystrokes
+function gsWords(nm) { let w = GSW.get(nm); if (!w) { w = normName(nm).split(' '); if (GSW.size > 30000) GSW.clear(); GSW.set(nm, w); } return w; }
+function gsNextIndex() {   // sport|team → next upcoming game, built once per search (was a full scan per matching player)
+  const m = new Map();
+  for (const e of REG.events.values()) { if (e.state !== 'pre') continue; const t = new Date(e.start).getTime();
+    for (const tid of [e.awayTeamId, e.homeTeamId]) { const k = `${e.sport}|${tid}`, c = m.get(k); if (!c || t < c.t) m.set(k, { t, e }); } }
+  return m;
+}
 function gsSearch(raw) {
   const P = gsParse(raw), toks = P.name.split(' ').filter(Boolean); if (!toks.length || P.name.length < 2) return [];
-  const out = [], seen = new Set();
+  const out = [], seen = new Set(), NX = gsNextIndex();
   const ini = nm => String(nm || '').toLowerCase().split(/[\s.-]+/).filter(w => w && !/^(jr|sr|ii|iii|iv)$/.test(w)).map(w => w[0]).join('');
-  const nameHit = nm => { if (toks.length === 1 && toks[0].length >= 2 && toks[0].length <= 4 && ini(nm) === toks[0]) return 4; const ws = normName(nm).split(' '); let sc = 0; for (const t of toks) { const i = ws.findIndex(w => w.startsWith(t)); if (i < 0) return 0; sc += ws[i] === t ? 3 : 1; if (i === ws.length - 1) sc += 1; } return sc; };
+  const nameHit = nm => { if (toks.length === 1 && toks[0].length >= 2 && toks[0].length <= 4) { const w = gsWords(nm); w.ini ??= ini(nm); if (w.ini === toks[0]) return 4; } const ws = gsWords(nm); let sc = 0; for (const t of toks) { const i = ws.findIndex(w => w.startsWith(t)); if (i < 0) return 0; sc += ws[i] === t ? 3 : 1; if (i === ws.length - 1) sc += 1; } return sc; };
   for (const p of REG.players.values()) {
     const sc = nameHit(p.playerName); if (!sc) continue; const k = `${p.sport}|${p.playerId}`; if (seen.has(k)) continue; seen.add(k);
-    const ev = gsNextGame(p.sport, p.teamId), lab = MDV_POS[p.sport] ? 'lab' : SPORTS[p.sport]?.props ? 'pf' : null;
+    const ev = NX.get(`${p.sport}|${p.teamId}`)?.e || null, lab = MDV_POS[p.sport] ? 'lab' : SPORTS[p.sport]?.props ? 'pf' : null;
     out.push({ t: 'p', p, ev, sc: sc + (p.sport === APP.sport ? 2 : 0) + (ev ? 2 : 0) + (p.useScore ? Math.min(2, p.useScore / 15) : 0), lab, P });
   }
   const teams = new Map();
