@@ -2089,7 +2089,7 @@ body.tp.hy.bk #sportPills>button[data-sport].pill-on{box-shadow:inset 0 -2px #ea
 .nbx-zones{display:flex;flex-direction:column;gap:3px;margin-top:4px}.nbx-z{display:grid;grid-template-columns:92px 1fr 40px 58px 70px;align-items:center;gap:6px;font-size:12px}.nbx-z i{display:block;height:6px;border-radius:3px;background:linear-gradient(90deg,#38bdf8,#34d399)}.nbx-z em{font-style:normal;font-size:11px}
 .nbx-mu{margin:4px 0 0;padding-left:16px}.nbx-mu li{margin:2px 0}.nbx-tn{font-size:10px;font-weight:800;color:#fbbf24;border:1px solid #fbbf24;border-radius:999px;padding:0 5px}
 @media (max-width:700px){.nbx-z{grid-template-columns:78px 1fr 36px 50px}.nbx-z em:last-child{display:none}}
-.ml-gap{color:#c9a861}.ml-sign{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:50%;border:1px solid #e0b04a;color:#e0b04a;font:700 10px/1 system-ui;vertical-align:1px;cursor:help}
+.ml-gap{color:#c9a861}.sw-sign{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:4px;background:rgba(168,85,247,.16);border:1px solid #a855f7;color:#c084fc;font:700 8px/1 system-ui;vertical-align:1px;cursor:help}.ml-sign{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:50%;border:1px solid #e0b04a;color:#e0b04a;font:700 10px/1 system-ui;vertical-align:1px;cursor:help}
 .pf-dvp{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;letter-spacing:.02em;padding:1px 6px;border-radius:999px;border:1px solid currentColor;margin-left:2px;white-space:nowrap;background:transparent}
 .pf-dvp b{font-weight:800}.pf-dvp.g{color:#22c55e}.pf-dvp.l{color:#a3e635}.pf-dvp.n{color:#94a3b8}.pf-dvp.o{color:#f59e0b}.pf-dvp.r{color:#f43f5e}
 .ms-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
@@ -6748,6 +6748,12 @@ function renderSetup() {
    RENDER: results
    ===================================================================== */
 const ML_GAP = 0.06;
+// ◆ sweet spot (owner, Dec 18 2026): the model's own side 3–6 pts over the books' no-vig %, the range its picks did best in
+// (moneylines at −250 or better: 57%). A small purple diamond; display only, the model % never uses the lines.
+const SWEET_LO = 0.03, SWEET_HI = 0.06;
+const propNvSide = (bk, side) => { const o = bk?.fairO ?? (bk?.over && bk?.under ? devig(bk.over, bk.under) : null); return o == null ? null : side === 'O' ? o : 1 - o; };
+const isSweet = (p, nv, yes) => p != null && nv != null && (yes || p >= 0.5) && p - nv >= SWEET_LO && p - nv < SWEET_HI;   // yes = yes/no props (no 50% floor)
+const sweetSign = (p, nv, yes) => isSweet(p, nv, yes) ? ` <span class="sw-sign" tabindex="0" title="Sweet spot: the model is ${((p - nv) * 100).toFixed(1)} pts above the books' fair % (${Math.round(nv * 100)}% → ${Math.round(p * 100)}%). Gaps of 3–6 pts are where the model's picks have done best; bigger gaps usually mean the model is missing news.">◆</span>` : '';
 function gameMarketRows(sim) {
   const ev = sim.ev, L = sim.P.lines;
   const [spName, totName] = MARKET_NAMES[ev.sport];
@@ -7150,7 +7156,7 @@ function tbHtml(g) {
       const r = x.st[3] && rows ? rows.get(`${x.who.pid}|${x.st[3]}`) : null;
       let prop = `<b data-gdp="${esc(x.who.name)}">${esc(x.who.name)}</b>`, hit = '';
       if (r) { const e = propEval(r), bl = e.bk?.line, d0 = Math.max(1e-9, e.p.over + e.p.under), p = (sideK === 'O' ? e.p.over : e.p.under) / d0;
-        if (bl != null) { prop += ` ${sideK === 'O' ? 'Over' : 'Under'} ${bl} ${x.st[1]} <span class="tb-m ${p >= 0.55 ? 'ok' : p < 0.5 ? 'no' : ''}" title="the model's own chance on this side at the book line">model ${pct(p, 0)}</span>`;
+        if (bl != null) { prop += ` ${sideK === 'O' ? 'Over' : 'Under'} ${bl} ${x.st[1]} <span class="tb-m ${p >= 0.55 ? 'ok' : p < 0.5 ? 'no' : ''}" title="the model's own chance on this side at the book line">model ${pct(p, 0)}</span>${sweetSign(p, propNvSide(e.bk, sideK))}`;
           const hs = pfHit(r, 'S', sideK), hl = pfHit(r, 'L10', sideK);
           hit = hs || hl ? `<div class="tb-hit">Hits this line: ${hs ? `season ${hs.hits} of ${hs.n}` : ''}${hs && hl ? ' · ' : ''}${hl ? `L10 ${hl.hits} of ${hl.n}` : ''} · proj ${r.mean.toFixed(1)}</div>` : `<div class="tb-hit">proj ${r.mean.toFixed(1)}</div>`; }
         else prop += ` <span class="muted">· no ${x.st[1]} line posted · proj ${r.mean.toFixed(1)}</span>`; }
@@ -7202,7 +7208,7 @@ function renderSummary(sim) {
     <div class="table-wrap"><table>
       <thead><tr><th>Market</th><th>Pick</th>${sortHd('mkts', 'model', 'Model')}<th>Push</th><th>Fair odds</th>${sortHd('mkts', 'price', 'Book')}${sortHd('mkts', 'edge', 'Edge %')}</tr></thead>
       <tbody>${sortRows('mkts', rows, { model: r => r.pNoPush, price: r => r.odds == null ? null : payout(r.odds), edge: r => r.edge }).map(r => `<tr>
-        <td>${r.mkt}</td><td><b>${esc(r.pick)}</b>${r.gapOff ? ` <span class="ml-sign" tabindex="0" title="Model is ${Math.round(r.edge * 100)} pts above the books here, so it's not counted as a play. Picks like this won 53% when the model said 70% (Nov–Dec): usually the books know something the model doesn't yet.">!</span>` : ''}</td>
+        <td>${r.mkt}</td><td><b>${esc(r.pick)}</b>${sweetSign(r.pNoPush, r.nv)}${r.gapOff ? ` <span class="ml-sign" tabindex="0" title="Model is ${Math.round(r.edge * 100)} pts above the books here, so it's not counted as a play. Picks like this won 53% when the model said 70% (Nov–Dec): usually the books know something the model doesn't yet.">!</span>` : ''}</td>
         <td class="mono">${pct(r.pNoPush)} <span class="muted">±${(sim.se(r.pNoPush) * 100).toFixed(1)}</span></td>
         <td class="mono muted">${r.push > 0.0005 ? pct(r.push) : '—'}</td>
         <td class="mono">${fmtOdds(toAmerican(r.pNoPush))}</td>
@@ -10194,7 +10200,7 @@ async function renderSlateGames(active) {
       if (!active()) return;
     }
     const rows = gameMarketRows(sim).filter(r => r.ev !== null);
-    for (const r of rows) picks.push({ game: `${ev.awayAbbr} @ ${ev.homeAbbr}`, ev, mkt: r.mkt, pick: r.pick, p: r.pNoPush, odds: r.odds, book: r.book || null, edge: r.edge, evd: r.ev, se: sim.se(r.pNoPush) });
+    for (const r of rows) picks.push({ game: `${ev.awayAbbr} @ ${ev.homeAbbr}`, ev, mkt: r.mkt, pick: r.pick, p: r.pNoPush, nv: r.nv, odds: r.odds, book: r.book || null, edge: r.edge, evd: r.ev, se: sim.se(r.pNoPush) });
     const rated = !isNeutral(sim.P.ratings.away) || !isNeutral(sim.P.ratings.home);
     games.push({ev,sim,rated});
   }
@@ -10210,7 +10216,7 @@ async function renderSlateGames(active) {
   const Z = totalsZone(games.map(g => g.sim)), zTrust = (() => { const L = PRED.list.filter(r => r.sport === APP.sport && r.mkt === 'tot' && (r.y === 0 || r.y === 1) && Math.abs(r.p - 0.5) >= 0.1); return L.length ? { n: L.length, hit: L.filter(r => (r.p >= 0.5) === (r.y === 1)).length / L.length } : null; })();
   const zoneHtml = `<div class="zone-card"><div class="row between"><b>Totals in the betting zone</b><span class="xs muted">${Z.length ? `⬆ ${Z.filter(z => /^over/i.test(z.pick)).length} over · ⬇ ${Z.filter(z => /^under/i.test(z.pick)).length} under` : 'none right now'}</span></div>
     ${Z.length ? Z.map(z => `<button type="button" class="zone-row" data-open="${esc(z.ev.eventId)}"><span><span class="zone-tag ${/^over/i.test(z.pick) ? 'ov' : 'un'}">${/^over/i.test(z.pick) ? '⬆ OVER' : '⬇ UNDER'}</span><b>${esc(z.pick)}</b> ${fmtOdds(z.odds)}${z.book ? ` <i class="muted">${esc(z.book)}</i>` : ''}<em>${esc(z.ev.awayAbbr)} @ ${esc(z.ev.homeAbbr)} · ${when(z.ev)}</em></span>
-      <span class="zone-n"><span>model ${z.mt.toFixed(1)} vs ${z.line}</span><b class="green">${pct(z.p, 0)} · +${(z.edge * 100).toFixed(1)}%</b></span></button>`).join('')
+      <span class="zone-n"><span>model ${z.mt.toFixed(1)} vs ${z.line}</span><b class="green">${pct(z.p, 0)} · +${(z.edge * 100).toFixed(1)}%${sweetSign(z.p, z.fair)}</b></span></button>`).join('')
       : '<div class="xs muted">No total where the model and the book disagree by the right amount. That\'s normal: most nights the book is right.</div>'}
     <div class="xs muted" style="margin-top:.35rem">Zone = model ${Math.round(ZONE.pLo * 100)}–${Math.round(ZONE.pHi * 100)}% on one side, at least +${ZONE.edge * 100}% over the book, and a gap big enough to beat the juice but not so big the model is likely missing news.${zTrust ? ` Track record: the model's strong total leans hit <b class="${zTrust.hit >= 0.55 ? 'green' : zTrust.hit < 0.5 ? 'rose' : ''}">${pct(zTrust.hit, 0)}</b> (${zTrust.n} graded${zTrust.n < 30 ? ', still a small sample' : ''}).` : ''} Size these at 1 unit or less.</div></div>`;
   zoneBadge();
@@ -10233,7 +10239,7 @@ async function renderSlateGames(active) {
           return `<button type="button" class="se-row" data-open="${esc(p.ev.eventId)}" title="Open this game in the Simulator">
             <span class="se-i mono">${i + 1}</span>
             <span class="se-g"><b>${esc(p.game)}</b><em>${when(p.ev)}</em></span>
-            <span class="se-b"><b>${esc(p.pick)}</b><em>${esc(p.mkt)}</em></span>
+            <span class="se-b"><b>${esc(p.pick)}${sweetSign(p.p, p.nv)}</b><em>${esc(p.mkt)}</em></span>
             <span class="se-n" data-l="Model">${pct(p.p)}</span>
             <span class="se-n" data-l="Price">${fmtOdds(p.odds)}${p.book ? `<em>${esc(p.book)}</em>` : ''}</span>
             <span class="se-n se-up" data-l="Edge">${p.edge === null ? '—' : signed(p.edge * 100) + '%'}${noise ? '<em title="Within 2× Monte Carlo error">~noise</em>' : ''}</span>
@@ -10351,7 +10357,7 @@ function stHtml(rows) {
     const x = propEval(r), ln = x.bk?.line; if (ln == null) continue;
     const d = x.p.over + x.p.under, p = d > 0 ? x.p.over / d : 0; if (p < minP) continue;
     const k = `${r.playerId}|${r.eventId}`, o = by.get(k) || { r, legs: [] };
-    o.legs.push({ r, ln, p, price: x.bk.over ?? null, gap: ln > 0 ? (r.mean - ln) / ln : null }); by.set(k, o);
+    o.legs.push({ r, ln, p, nv: propNvSide(x.bk, 'O'), price: x.bk.over ?? null, gap: ln > 0 ? (r.mean - ln) / ln : null }); by.set(k, o);
   }
   const list = [...by.values()].filter(o => o.legs.length >= minN).map(o => ({ ...o, avg: o.legs.reduce((a, l) => a + l.p, 0) / o.legs.length }))
     .sort((a, b) => b.legs.length - a.legs.length || b.avg - a.avg);
@@ -10369,7 +10375,7 @@ function stHtml(rows) {
         <span class="st-ct"><b>${legs.length}</b><em>overs</em></span></header>
       <div class="st-legs">${legs.map(l => `<button type="button" class="st-leg ${tone(l.p)}" data-lbfind="${esc(r.name)}" title="Show ${esc(r.name)} in Prop Finder">
         <span class="st-stat">${esc(l.r.label)}</span><span class="st-line">o${l.ln}${l.price != null ? ` <i>${fmtOdds(l.price)}</i>` : ''}</span>
-        <span class="st-p">${pct(l.p, 0)}</span><span class="st-bar"><i style="width:${Math.round(Math.min(1, (l.p - 0.5) / 0.35) * 100)}%"></i></span>
+        <span class="st-p">${pct(l.p, 0)}${sweetSign(l.p, l.nv)}</span><span class="st-bar"><i style="width:${Math.round(Math.min(1, (l.p - 0.5) / 0.35) * 100)}%"></i></span>
         <span class="st-proj">proj ${l.r.mean.toFixed(1)}</span></button>`).join('')}</div>
       <footer>avg model <b>${pct(o.avg, 0)}</b> on the over</footer></section>`; }).join('')}</div>`;
 }
@@ -11267,7 +11273,7 @@ function ppPieces(ids) {
       if (!(l.p >= 0.5) || cush * 100 < o.minCush - 1e-9) continue;
       const hit = ppHit(l.r, l.line, l.ou); if (o.minHit && (!hit || hit.rate * 100 < o.minHit - 1e-9)) continue;
       const careful = cons + 0.5 * (l.p - cons);
-      const x = { ...l, imp, careful, cush, hit, edge: careful - imp, game: l.r.game, ev: sim.ev }, k = `${l.r.id}`;
+      const x = { ...l, imp, cons, careful, cush, hit, edge: careful - imp, game: l.r.game, ev: sim.ev }, k = `${l.r.id}`;
       if (!best.has(k) || x.cush > best.get(k).cush) best.set(k, x);   // one piece per player + stat: the line with the most cushion
     }
   }
@@ -11291,7 +11297,7 @@ function ppHtml(ids) {
       return `<div class="pp-r"><div class="pp-who"><b>${esc(r.name)}</b> ${tag(x)}<div class="xs muted">${esc(r.team)} · ${esc(x.game)}${x.alt ? ' · alt line' : ''}</div></div>
         <div class="pp-pick"><b>${side} ${x.line} ${esc(r.label)}</b><div class="xs muted">proj <b class="mono">${r.mean.toFixed(1)}</b>${x.hit ? ` · L10 <b class="${x.hit.rate >= 0.8 ? 'green' : x.hit.rate >= 0.6 ? '' : 'amber'}">${x.hit.hits}/${x.hit.n}</b>` : ''}</div></div>
         <div class="pp-px"><b class="mono">${fmtOdds(x.price)}</b><div class="xs muted">${esc(x.book || '')} · ${pct(x.imp)} implied</div></div>
-        <div class="pp-p"><b class="green mono">${pct(x.p)}</b><div class="xs muted">model · fair ${fmtOdds(toAmerican(x.p))}<br>careful ${pct(x.careful)}</div></div>
+        <div class="pp-p"><b class="green mono">${pct(x.p)}</b>${sweetSign(x.p, x.cons)}<div class="xs muted">model · fair ${fmtOdds(toAmerican(x.p))}<br>careful ${pct(x.careful)}</div></div>
         <button type="button" class="pf-ib" data-ppadd="${i}" title="Add this leg to the parlay in the Bankroll Coach (More menu)">＋ Parlay</button></div>`; }).join('')}
     <div class="xs muted" style="padding:.4rem .2rem">Model % = the model's chance at that exact line (never uses the price). Careful % = halfway between the model and the books' no-vig %, the number the Parlay Builder ranks on. Heavy favorites still lose: a 4-leg stack of 80% legs cashes about 41% of the time.</div></div>`;
 }
@@ -11436,7 +11442,7 @@ function pfCard(r) {
       ${pfMeta(r, r.label)}${(t => t ? `<div class="pf-blowrow">${t}</div>` : '')(pfBlowTag(r))}</div>
     <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>${spl != null ? `<div class="pf-typ" title="Split signal: his average (${r.mean.toFixed(1)}) is ${r.mean > line ? 'above' : 'below'} the line, but his typical night (median ${spl.toFixed(1)}) is ${spl > line ? 'above' : 'below'} it — a few big games pull the average up. The % follows the typical night.">typical night ${spl.toFixed(1)}</div>` : ''}
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
-    <div class="pf-pick"><span class="pf-pill ${tier.k} sd-${L.side}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2">${tier.t.replace(/^\S+ /, '')}</span>${pfTrueHtml(r, L, price)}</div>
+    <div class="pf-pick"><span class="pf-pill ${tier.k} sd-${L.side}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2">${tier.t.replace(/^\S+ /, '')}</span>${sweetSign(L.p, nvSide)}${pfTrueHtml(r, L, price)}</div>
     <div class="pf-price">${price ? `<b class="mono">${fmtOdds(price)}</b><span>${esc(book || 'book')}</span>` : '<span class="muted">no price yet</span>'}</div>
     <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span></div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>L10 ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
@@ -11459,7 +11465,7 @@ function pfCardTd(r) {
       ${pfMeta(r, 'Anytime TD')}</div>
     <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${pct(r.prob, 0)}</span><span class="pf-vs">to score</span><span class="pf-mtag">fair ${fmtOdds(toAmerican(r.prob))}</span></div>
       <div class="pf-gauge pf-tdbar"><span class="pf-tdfill" style="width:${w.toFixed(0)}%"></span>${pB != null ? `<span class="pf-gl" style="left:${Math.min(99, pB * 100).toFixed(0)}%" title="books ${pct(pB, 0)}"></span>` : ''}</div></div>
-    <div class="pf-pick"><span class="pf-pill ${tier.k}">YES ${pct(r.prob, 0)}</span><span class="pf-tier2">${tier.t}</span></div>
+    <div class="pf-pick"><span class="pf-pill ${tier.k}">YES ${pct(r.prob, 0)}</span><span class="pf-tier2">${tier.t}</span>${sweetSign(r.prob, pB, true)}</div>
     <div class="pf-price">${o ? `<b class="mono">${fmtOdds(o)}</b><span>${esc(x.bk.book || 'your price')}${x.bk.nBooks ? ` · best of ${x.bk.nBooks}` : ''}</span>` : '<span class="muted">no price yet</span>'}${pB != null ? `<span>Books ${pct(pB, 0)}</span>` : ''}</div>
     <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span></div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>TD in ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
@@ -12611,7 +12617,7 @@ function mcCard(r,model,details) {
   return `<article class="mc-card nx${tier?' mx-'+tier.k:''}">
     <div class="mc-head"><span class="mc-face">${esc(initials)}${shot}</span><div><strong>${esc(r.player)}</strong><small>${esc(r.label)}</small></div>
     <div class="mc-ev"><small>EV</small><b class="${warning?'amber':r.ev<0?'rose':'green'}">${mcPercent(r.ev)}</b></div></div>
-    <div class="nx-line">${tier?`<span class="pf-pill ${tier.k}">${binary?'YES':r.side==='O'?'OVER '+r.line:'UNDER '+r.line}</span>`:`<b>${line}</b>`}<span class="muted">${esc(r.mLabel)}${r.alt?' · Alt':''}</span>
+    <div class="nx-line">${tier?`<span class="pf-pill ${tier.k}">${binary?'YES':r.side==='O'?'OVER '+r.line:'UNDER '+r.line}</span>`:`<b>${line}</b>`}<span class="muted">${esc(r.mLabel)}${r.alt?' · Alt':''}</span>${sweetSign(r.modelP,fairP,binary)}
       <span class="nx-px"><b class="mono">${fmtOdds(r.price)}</b> <small>${esc(r.book)}</small></span></div>
     ${warning?`<div class="amber xs">⚠ ${warning}</div>`:''}
     <div class="nx-stats"><div title="the model's own chance on this side"><small>Model</small><b>${r.modelP==null?'—':pct(r.modelP,0)}</b>${real!=null?`<em title="Estimate from graded main-line picks">real ≈ ${pct(real,0)}</em>`:''}</div>
@@ -12697,7 +12703,7 @@ function renderOutliers(fast = false) {
       </div>` : '';
     if (cards) return mcCard(r,index.get(r.pid+'|'+r.mm)?.find(x => Math.abs(x.start-Date.parse(r.start)) < 6*3600e3)?.row,open ? olBooksCompact(r) : '') + (r.id===AN.open?anBox:'') + (r.id===OL.chart?chartBox:'');
     return `<div class="ol-tr ${open ? 'open' : ''}">
-      <span class="ol-c-p"><b>${esc(r.player)}</b>${warn}<em>${r.side === 'Yes' ? 'Yes · ' : `${r.side === 'U' ? 'Under' : 'Over'} ${r.line} · `}${esc(r.mLabel)}${r.alt ? ' · alt' : ''}<i class="ol-when"> · ${spIcon(r.sport)} ${when}</i></em></span>
+      <span class="ol-c-p"><b>${esc(r.player)}</b>${warn}${sweetSign(r.modelP, r.pWin + r.pLose > 0 ? r.pWin / (r.pWin + r.pLose) : null, r.side === 'Yes')}<em>${r.side === 'Yes' ? 'Yes · ' : `${r.side === 'U' ? 'Under' : 'Over'} ${r.line} · `}${esc(r.mLabel)}${r.alt ? ' · alt' : ''}<i class="ol-when"> · ${spIcon(r.sport)} ${when}</i></em></span>
       <span class="ol-c-o"><b class="mono green">${fmtOdds(r.price)}</b><em>${esc(r.book)} · ${pct(1 / (1 + payout(r.price)), 0)}</em></span>
       <span class="ol-c-e"><b class="mono ${sus ? 'amber' : r.ev < 0 ? 'rose' : 'green'}">${r.ev >= 0 ? '+' : ''}${(r.ev * 100).toFixed(1)}%</b><em><span class="ol-fair">fair ${fmtOdds(r.fairOdds)}</span></em></span>
       <span class="ol-c-m">${r.modelP !== null ? `<b class="mono sky">${pct(r.modelP)} <span class="muted" style="font-weight:500;font-size:.72rem" title="the odds the model's chance is worth">${fmtOdds(toAmerican(r.modelP))}</span></b><em class="mono" title="EV at this price if the model's % is right">model EV <span class="${r.modelP * (1 + payout(r.price)) - 1 > 0 ? 'green' : 'rose'}">${r.modelP * (1 + payout(r.price)) - 1 > 0 ? '+' : ''}${((r.modelP * (1 + payout(r.price)) - 1) * 100).toFixed(0)}%</span></em>` : '<span class="muted">—</span>'}${projV}</span>
@@ -15350,7 +15356,7 @@ function wePreCard(P) {
   const book = `<div class="wc-line"><span>Books</span><b>${o.spread != null ? `${esc(o.spread < 0 ? g.h : g.a)} ${-Math.abs(o.spread)}` : 'No spread yet'}</b><b>O/U ${tl ?? '—'}</b>${o.mlH != null ? `<b>ML ${fmtOdds(o.mlA)} / ${fmtOdds(o.mlH)}</b>` : ''}</div>`;
   const mk = x => { const rp = x.mkt === 'ML' ? weRealP(x.p) : null;
     return `<div class="wc-mk ${x.ok ? 'ok' : ''}"><span class="wc-mkn">${{ SP: 'Spread', ML: 'Moneyline', TOT: 'Total' }[x.mkt]}</span>
-      <span class="wc-mkp"><b>${esc(x.pick)}</b> <span class="mono muted">${fmtOdds(x.price)}</span></span>
+      <span class="wc-mkp"><b>${esc(x.pick)}</b>${sweetSign(x.p, x.fair)} <span class="mono muted">${fmtOdds(x.price)}</span></span>
       <span class="wc-mkm">${pct(x.p, 0)}${rp != null ? ` <span class="we-real" title="How often the model's picks at this % really won this season">real ${pct(rp, 0)}</span>` : ''}</span>
       <span class="wc-mke ${x.ev >= 0 ? 'green' : 'rose'}">${signed(x.ev * 100, 1)}%</span>${x.ok ? '<em class="we-ok">PLAY</em>' : '<em></em>'}
       <small class="wc-why">${esc(x.why)}${x.fair != null ? ` · books' fair ${pct(x.fair, 0)}` : ''}</small></div>`; };
@@ -17210,7 +17216,7 @@ function renderTesting() {
     const modelP = L => { if (!(X.row?.mean > 0)) return null; try { const p = probAtLine(X.row, L), d = Math.max(1e-9, p.over + p.under); return side === 'U' ? p.under / d : p.over / d; } catch { return null; } };
     return `<div class="ts-panel"><div class="ts-h" style="margin-bottom:.4rem">Line ladder <span class="muted">· ${side === 'U' ? 'Under' : 'Over'} at each line — tap a row to use it</span></div>
       <div class="table-wrap"><table class="xs ts-tbl ts-ladder"><thead><tr><th>Line</th><th>L5</th><th>L10</th><th>L20</th><th>${seasons.length > 1 ? 'All' : 'Season'}</th>${nActive ? '<th>Filtered</th>' : ''}<th>Model</th></tr></thead><tbody>
-      ${lad.lines.map(L => { const mp = modelP(L); return `<tr class="${L === line ? 'on' : ''}" data-tsladder="${L}"><td class="mono"><b>${fmtN(L)}</b>${L === bookLine ? ' <span class="sb-vtag">BOOK</span>' : ''}</td>${cell(base.slice(0, 5), L)}${cell(base.slice(0, 10), L)}${cell(base.slice(0, 20), L)}${cell(base, L)}${nActive ? cell(gs, L) : ''}<td class="mono ${mp == null ? 'muted' : mp >= 0.55 ? 'green' : mp <= 0.45 ? 'rose' : ''}">${mp == null ? '—' : Math.round(mp * 100) + '%'}</td></tr>`; }).join('')}
+      ${lad.lines.map(L => { const mp = modelP(L); return `<tr class="${L === line ? 'on' : ''}" data-tsladder="${L}"><td class="mono"><b>${fmtN(L)}</b>${L === bookLine ? ' <span class="sb-vtag">BOOK</span>' : ''}</td>${cell(base.slice(0, 5), L)}${cell(base.slice(0, 10), L)}${cell(base.slice(0, 20), L)}${cell(base, L)}${nActive ? cell(gs, L) : ''}<td class="mono ${mp == null ? 'muted' : mp >= 0.55 ? 'green' : mp <= 0.45 ? 'rose' : ''}">${mp == null ? '—' : Math.round(mp * 100) + '%'}${L === bookLine ? sweetSign(mp, propNvSide(X.book, side)) : ''}</td></tr>`; }).join('')}
       </tbody></table></div></div>`; })();
   // quick hit-rate strip (same seasons, before the other filters)
   const strip = [['L5', base.slice(0, 5)], ['L10', base.slice(0, 10)], ['L20', base.slice(0, 20)], [seasons.length > 1 ? 'All' : 'Season', base], ['H2H 3 yrs', G.filter(g => g.oppId === X.oppId)]].map(([lab, xs]) => {
@@ -20480,7 +20486,7 @@ function dveChip(r) {
   if (r.binary) return `<span class="dve-c" title="${esc(r.name)} · ${esc(r.label)}"><span class="dve-st">${lab}</span><span class="pf-pill ${r.prob >= 0.5 ? 'strong' : r.prob >= 0.35 ? 'lean' : 'pass'}">YES ${pct(r.prob, 0)}</span></span>`;
   const x = propEval(r), d0 = Math.max(1e-9, x.p.over + x.p.under), pO = x.p.over / d0, side = pO >= 0.5 ? 'O' : 'U', p = Math.max(pO, 1 - pO), line = x.line, hasBk = x.bk?.line != null;
   const ev = side === 'O' ? x.evO : x.evU, tier = pfSplit(r, side, line) != null ? PF_SPLIT_T : pfTier(p, ev);
-  return `<span class="dve-c" title="${esc(r.name)} · ${esc(r.label)}: projection ${r.mean.toFixed(1)} vs ${hasBk ? 'book line' : "the model's own fair line"} ${line}"><span class="dve-st">${lab}</span><span class="mono">${r.mean.toFixed(1)}</span><span class="dve-vs">${hasBk ? 'vs ' + line : 'no line'}</span>${dTxt}${hasBk ? `<span class="pf-pill ${tier.k} sd-${side}">${side} ${pct(p, 0)}</span>` : ''}</span>`;
+  return `<span class="dve-c" title="${esc(r.name)} · ${esc(r.label)}: projection ${r.mean.toFixed(1)} vs ${hasBk ? 'book line' : "the model's own fair line"} ${line}"><span class="dve-st">${lab}</span><span class="mono">${r.mean.toFixed(1)}</span><span class="dve-vs">${hasBk ? 'vs ' + line : 'no line'}</span>${dTxt}${hasBk ? `<span class="pf-pill ${tier.k} sd-${side}">${side} ${pct(p, 0)}</span>${sweetSign(p, propNvSide(x.bk, side))}` : ''}</span>`;
 }
 function dvpEdgesHtml(sp, evs, win, teams) {
   const E = DVP_EDGE[sp], N = DVP.top || 10, memo = {};
