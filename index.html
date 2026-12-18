@@ -4609,6 +4609,7 @@ const injSummary0 = (inj, sport) => !inj.list.length ? 'none listed'
    Applied to the game total in projection(); player props are unaffected (playerMarkets takes it back out). ---------- */
 const TOTCAL_ON = { NBA: true }, TOTCAL_SINCE = { NBA: Date.parse('2026-11-18T00:00:00-05:00') }, TOTCAL_K = 15, TOTCAL_CAP = 8, TOTCAL_DAYS = 30;
 const TOTCAL = {};
+const TOT_SHRINK = { CBB: 0.63 };
 function calcTotCal() {
   for (const sp of Object.keys(TOTCAL_ON)) {
     const cfg = SPORTS[sp], cut = Math.max(TOTCAL_SINCE[sp] || 0, Date.now() - TOTCAL_DAYS * 864e5);
@@ -4718,11 +4719,17 @@ function projection(ev, P) {
   }
   const totCal = TOTCAL_ON[ev.sport] && TOTCAL[ev.sport]?.n ? TOTCAL[ev.sport].adj : 0;
   muTotal += totCal;
+  // 📏 totals too spread out (owner, Dec 18 2026: "fix that so it isn't such a big gap … be accurate"): from the graded log,
+  // real college totals moved only ~63% as far from the league average as the model's (slope 0.62 on Nov games, 0.64 on all
+  // 1,098). Pulled toward the league's real scoring average by that much: out of sample, miss 13.9 → 13.4 pts per game,
+  // average gap to the books 5.3 → 3.5, "big gap" games 161 → 79. Results only, never the lines. NBA / NFL tested worse, left alone.
+  let totShrink = null;
+  if (TOT_SHRINK[ev.sport] && !countSport) { const Lg = REG.leagueTotal[ev.sport] ?? cfg.calibTotal; totShrink = TOT_SHRINK[ev.sport]; muTotal = Lg + totShrink * (muTotal - Lg); }
   // outdoor football weather (wind / rain / snow / cold) lowers scoring: about 55% of the passing cut, at most −8%
   let wxF = 1; if (['NFL', 'CFB'].includes(ev.sport)) { const W = weatherEffect(ev); if (W && W.pass < 1) { wxF = Math.max(0.92, 1 - 0.55 * (1 - W.pass)); muTotal *= wxF; } }
   muTotal = Math.max(countSport ? cfg.calibTotal * 0.3 : cfg.calibTotal * 0.5, muTotal);
   muMargin = clamp(muMargin, -muTotal * 0.9, muTotal * 0.9);
-  return { rho: dcRho, totCal, wxF, muMargin, muTotal, muHome: (muTotal + muMargin) / 2, muAway: (muTotal - muMargin) / 2, edgesAway: ea, edgesHome: eh, paceMult, basis, injA, injH, xg: ev.sport === 'NHL' && basis === 'shots × save %' ? nhlShotModel(ev, P) : null };
+  return { rho: dcRho, totCal, totShrink, wxF, muMargin, muTotal, muHome: (muTotal + muMargin) / 2, muAway: (muTotal - muMargin) / 2, edgesAway: ea, edgesHome: eh, paceMult, basis, injA, injH, xg: ev.sport === 'NHL' && basis === 'shots × save %' ? nhlShotModel(ev, P) : null };
 }
 
 function mcScoreKernel(seed, cfg, pr, P) {
@@ -11706,7 +11713,7 @@ function renderRatings() {
       ${!SPORTS[sp].props ? '' : (() => { const a = teamInjuryImpact(sp, ev.awayTeamId), h = teamInjuryImpact(sp, ev.homeTeamId);
         const loaded = teamRoster(sp, ev.awayTeamId).length && teamRoster(sp, ev.homeTeamId).length;
         return `<div class="xs ${a.list.length || h.list.length ? 'amber' : 'muted'}" style="margin-top:.4rem">${!loaded ? 'Injury report loading…' : `Injuries: <b>${esc(ev.awayAbbr)}</b> ${esc(injSummary(a, sp))} · <b>${esc(ev.homeAbbr)}</b> ${esc(injSummary(h, sp))}`}${STORE.autoInj === false ? ' (auto-apply off)' : ''}</div>`; })()}
-      <div class="xs" style="margin-top:.4rem">Stats model: <b class="mono">${esc(ev.awayAbbr)} ${pr.muAway.toFixed(dp)} – ${esc(ev.homeAbbr)} ${pr.muHome.toFixed(dp)}</b> · <span class="sky mono">${esc(ev.homeAbbr)} ${signed(-pr.muMargin, dp)}, total ${pr.muTotal.toFixed(dp)}</span>${pr.totCal ? ` <span class="xs muted" title="Model totals have run ${pr.totCal > 0 ? 'low' : 'high'} vs real final scores lately (${TOTCAL[ev.sport]?.n} graded games); never uses the lines">(totals calibration ${signed(pr.totCal)})</span>` : ''}</div>
+      <div class="xs" style="margin-top:.4rem">Stats model: <b class="mono">${esc(ev.awayAbbr)} ${pr.muAway.toFixed(dp)} – ${esc(ev.homeAbbr)} ${pr.muHome.toFixed(dp)}</b> · <span class="sky mono">${esc(ev.homeAbbr)} ${signed(-pr.muMargin, dp)}, total ${pr.muTotal.toFixed(dp)}</span>${pr.totCal ? ` <span class="xs muted" title="Model totals have run ${pr.totCal > 0 ? 'low' : 'high'} vs real final scores lately (${TOTCAL[ev.sport]?.n} graded games); never uses the lines">(totals calibration ${signed(pr.totCal)})</span>` : ''}${pr.totShrink ? ` <span class="xs muted" title="Real college totals have moved only about ${Math.round(pr.totShrink * 100)}% as far from the league average as the model's raw totals, so the total is pulled toward the league's real scoring average by that much (from graded results; never uses the lines)">(total tightened to ${Math.round(pr.totShrink * 100)}%)</span>` : ''}</div>
       <div class="xs muted">Market: ${L.spread === null ? '—' : `${esc(ev.homeAbbr)} ${signed(L.spread)}`} · total ${L.total ?? '—'}</div>
     </div>`;
   }).join('')}</div>`;
