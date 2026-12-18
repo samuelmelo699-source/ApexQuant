@@ -21,7 +21,7 @@ $Utf8 = New-Object System.Text.UTF8Encoding $false
 # every filter NBA.com's league endpoints may ask for, empty unless set (it ignores the ones an endpoint doesn't use)
 $Base = "LeagueID=00&Season=$Season&SeasonType=Regular%20Season&PerMode=PerGame&College=&Conference=&Country=&DateFrom=&DateTo=&Division=&DraftPick=&DraftYear=&GameScope=&GameSegment=&Height=&LastNGames=0&Location=&Month=0&OpponentTeamID=0&Outcome=&PORound=0&PaceAdjust=N&Period=0&PlayerExperience=&PlayerPosition=&PlusMinus=N&Rank=N&SeasonSegment=&ShotClockRange=&StarterBench=&TeamID=0&TwoWay=0&VsConference=&VsDivision=&Weight="
 function Get-NBA($path, $query, $file) {
-  $url = "https://stats.nba.com/stats/$path?$query"
+  $url = "https://stats.nba.com/stats/${path}?$query"   # braces: PowerShell would read "$path?" as one variable name
   for ($try = 1; $try -le 3; $try++) {
     & curl.exe -s --compressed --max-time 60 -o $file -A $UA -H 'Accept: application/json, text/plain, */*' -H 'Accept-Language: en-US,en;q=0.9' -H 'Origin: https://www.nba.com' -H 'Referer: https://www.nba.com/' -H 'Connection: keep-alive' -H 'Sec-Fetch-Site: same-site' -H 'Sec-Fetch-Mode: cors' -H 'Sec-Fetch-Dest: empty' $url
     if ($LASTEXITCODE -eq 0 -and (Test-Path $file) -and ((Get-Item $file).Length -gt 200)) {
