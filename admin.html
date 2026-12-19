@@ -35,6 +35,7 @@
   .newkey code { font-size:1.2rem; font-weight:800; letter-spacing:.04em; color:#fff; word-break:break-all; }
   .newkey .row { align-items:center; margin-top:8px; }
   .tools { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+  .tools.purge { font-size:.8rem; padding-top:2px; }
   .tools input { flex:1 1 200px; }
   .seg { display:inline-flex; border:1px solid var(--line); border-radius:10px; padding:2px; }
   .seg button { border:0; background:transparent; padding:.35rem .7rem; font-size:.8rem; color:var(--muted); }
@@ -119,6 +120,9 @@
         </div>
         <button class="xs" id="reload" type="button">↻ Refresh</button>
       </div>
+      <div class="tools purge"><span class="muted">Clean up: delete every key that's been off (expired or revoked) with no sign-in for</span>
+        <select class="xs" id="purgeDays"><option value="14">14 days</option><option value="30" selected>30 days</option><option value="60">60 days</option><option value="90">90 days</option></select>
+        <button class="xs bad" id="purgeBtn" type="button">Delete inactive keys</button></div>
       <div class="msg" id="listMsg"></div>
       <div id="list"></div>
     </div>
@@ -183,9 +187,20 @@
         <button class="xs" data-act="reset" title="Sign this key out of every device">Sign out devices</button>
         <button class="xs" data-act="admin" title="Admin on/off: opens this page with no password, sees Admin in the menu, and its lineup changes apply to the whole site">${m.admin ? 'Remove admin' : 'Make admin'}</button>
         ${m.status === 'revoked' ? '' : '<button class="xs bad" data-act="revoke">Revoke</button>'}
+        ${m.admin ? '' : '<button class="xs bad" data-act="del" title="Remove this key from the list for good">Delete</button>'}
       </div>${S.shown[m.id] ? `<div class="kv"><code>${esc(S.shown[m.id])}</code><button class="xs" data-act="copy">Copy</button><button class="xs" data-act="hide">Hide</button></div>` : ''}</div>`).join('') : '<p class="muted">No members match.</p>';
   }
   $('q').oninput = paint;
+  // bulk clean-up (owner, Dec 19 2026): count first, confirm, then delete
+  $('purgeBtn').onclick = async () => {
+    const days = +$('purgeDays').value, b = $('purgeBtn'); b.disabled = true;
+    try {
+      const d = await api({ action: 'purge', days, dry: true });
+      if (!d.n) { setMsg($('listMsg'), `No keys have been off for ${days}+ days.`, true); return; }
+      if (!confirm(`Delete ${d.n} inactive key${d.n === 1 ? '' : 's'} (off, no sign-in for ${days}+ days)?\n\n${d.names.join(', ')}${d.n > d.names.length ? ', …' : ''}\n\nAdmin and active keys are never touched. This can't be undone.`)) return;
+      const r = await api({ action: 'purge', days }); await load(); setMsg($('listMsg'), `Deleted ${r.n} inactive key${r.n === 1 ? '' : 's'}.`, true);
+    } catch (er) { setMsg($('listMsg'), er.message); } finally { b.disabled = false; }
+  };
   $('seg').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; S.f = b.dataset.f; [...$('seg').children].forEach(x => x.classList.toggle('on', x === b)); paint(); };
   $('reload').onclick = () => load().then(() => setMsg($('listMsg'), 'Refreshed.', true)).catch(e => setMsg($('listMsg'), e.message));
 
@@ -197,6 +212,13 @@
     if (act === 'nedit') { S.edit = id; paint(); const i = $('list').querySelector('[data-namein]'); if (i) { i.focus(); i.select(); } return; }
     if (act === 'ncancel') { S.edit = null; paint(); return; }
     if (act === 'copy') { try { await navigator.clipboard.writeText(S.shown[id]); setMsg($('listMsg'), `${m.name || 'Key'} copied.`, true); } catch { setMsg($('listMsg'), 'Copy failed: select the key and copy it by hand.'); } return; }
+    if (act === 'del') {
+      const on = m.active, msg = on ? `${m.name || 'This key'} is still ACTIVE. Delete it anyway? They lose access right away and the key stops working for good${m.source !== 'admin' ? ' (a Whop buyer who is still paying can sign in again and come back as a new row)' : ''}.` : `Delete ${m.name || 'this key'} for good? This can't be undone.`;
+      if (!confirm(msg)) return; b.disabled = true;
+      try { await api({ action: 'delete', id, force: on }); S.list = S.list.filter(x => x.id !== id); delete S.shown[id]; paint(); setMsg($('listMsg'), `${m.name || 'Key'} deleted.`, true); }
+      catch (er) { setMsg($('listMsg'), er.message === 'is_admin' ? 'Admin keys can\'t be deleted: remove admin first.' : er.message === 'own_key' ? 'That\'s the key you\'re signed in with.' : er.message); b.disabled = false; }
+      return;
+    }
     if (act === 'revoke' && !confirm(`Revoke ${m.name || 'this key'}? They lose access right away (you can add time later to turn it back on).`)) return;
     b.disabled = true;
     try {

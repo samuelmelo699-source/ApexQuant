@@ -9,11 +9,13 @@
 //      { action: 'list' } every member (hash id, name, plan, status, expiry, devices, last login, key's last 4); revoke/reset/get/editor/add also take { id } in place of key
 //      { action: 'rename', id, name }   set a member's name exactly as typed (empty = clear, Whop's name comes back); never overwritten by Whop
 //      { action: 'reveal', id } the key itself (kept encrypted, ek; Whop keys from lk); keys made before Dec 14 2026 show up after their next sign-in
+//      { action: 'delete', id, force? }   remove a member record for good (never an admin key or your own; an active key needs force)
+//      { action: 'purge', days = 30, dry? }   delete every non-admin key that's been off (expired / revoked) with no sign-in for `days` days; dry = just count
 //      { action: 'trace', code }   who a leaked copy of the PRO code belongs to (code = the watermark found in it)
 // Brakes: sign-in 10 tries / 10 min per IP; admin 5 wrong passwords / 15 min per IP (and 30 site-wide per hour)
 // lock the admin endpoint for everyone. ACCESS_ADMIN_TOKEN must be 24+ characters or the admin endpoint stays shut.
 import { json, sameSite } from './_shared.mjs';
-import { paywallOn, plans, PRO_VIEWS, sha, sign, unsign, whoIs, getMember, putMember, activeNow, newSid, setCookie, cookieTok, members, addSid, dropSid, memberSids, isEditor, isAdmin, sealKey, openKey } from './_access.mjs';
+import { paywallOn, plans, PRO_VIEWS, sha, sign, unsign, whoIs, getMember, putMember, activeNow, newSid, setCookie, cookieTok, members, memberKey, addSid, dropSid, memberSids, isEditor, isAdmin, sealKey, openKey } from './_access.mjs';
 import { verifyWithProvider, whopNameForKey } from './_billing.mjs';
 import { ip, count, peek, sameSecret } from './_guard.mjs';
 const SESSION_DAYS = 30;
@@ -116,11 +118,30 @@ export default async (req) => {
       out.sort((a, b) => String(b.made || b.lastLogin || '').localeCompare(String(a.made || a.lastLogin || '')));
       return json({ members: out });
     }
+    // delete keys to keep the list short (owner, Dec 19 2026: "delete keys off the site … so inactive users are not taking up a lot of the space").
+    // Admin keys are never deleted (remove admin first), and a Whop buyer who is still paying can sign in again with his key (a new record).
+    const lastSeen = m => Math.max(...[m.lastLogin, m.expires, m.made, m.blocked?.at, m.checked].map(x => Date.parse(x || '') || 0));
+    if (b.action === 'purge') {
+      const days = Math.max(7, Math.min(365, Number(b.days) || 30)), cut = Date.now() - days * 864e5;
+      const st = await members(), { blobs = [] } = await st.list({ prefix: 'members/' }), del = [];
+      for (let i = 0; i < blobs.length && i < 4000; i += 25)
+        for (const [k, m] of await Promise.all(blobs.slice(i, i + 25).map(async x => [x.key, await st.get(x.key, { type: 'json' }).catch(() => null)])))
+          if (m && !activeNow(m) && !isAdmin(m) && lastSeen(m) < cut && k.slice(8) !== sess?.id) del.push([k, m.name || '']);
+      if (!b.dry) for (let i = 0; i < del.length; i += 25) await Promise.all(del.slice(i, i + 25).map(([k]) => st.delete(k).catch(() => {})));
+      return json({ ok: true, dry: !!b.dry, days, n: del.length, names: del.slice(0, 40).map(x => x[1] || '(no name)') });
+    }
     if (!b.key && !b.id) return json({ error: 'missing_key' }, 400);
     const id = b.key ? await sha(b.key) : String(b.id).replace(/[^\w-]/g, '').slice(0, 40); let m = await getMember(id);
     if (!b.key && !m) return json({ error: 'no_member' }, 404);
     if (b.action === 'get') return json({ member: m ? { ...m, sid: undefined, sids: undefined, ek: undefined, devices: memberSids(m).length, lk: m.lk ? 'set' : undefined } : null });
     if (b.action === 'reveal') { const k = m?.lk || (m?.ek && await openKey(m.ek)); return k ? json({ key: k }) : json({ error: 'not_saved' }, 404); }
+    if (b.action === 'delete') {
+      if (!m) return json({ ok: true, gone: true });
+      if (isAdmin(m)) return json({ error: 'is_admin' }, 409);
+      if (sess?.id === id) return json({ error: 'own_key' }, 409);
+      if (activeNow(m) && !b.force) return json({ error: 'active' }, 409);
+      await (await members()).delete(memberKey(id)); return json({ ok: true });
+    }
     if (b.action === 'revoke') { if (m) { m.status = 'revoked'; delete m.sid; m.sids = []; await putMember(id, m); } return json({ ok: true }); }
     if (b.action === 'reset') { if (m) { delete m.sid; m.sids = []; await putMember(id, m); } return json({ ok: true }); }
     // lineup editor (owner, Dec 7 2026): this key's manual lineup picks / status changes apply to the whole site
