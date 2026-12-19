@@ -546,7 +546,7 @@ Cloud sandboxes usually can't reach ESPN or Netlify, so test with Playwright and
 
 ## 🧮 Fewer server calls + faster rebuilds (owner, Dec 19 2026: "Netlify usage from all the polling" + "cache player game-log stats inside each rebuild")
 - **Polling cut** (every open copy of the site):
-  - **Site lineup** (`lineupPullTick`, `LPULL`): every 2 min only while a game of the open sport is live or tips within 90 min, every 10 min when one is later today (12 h), else every 30 min. Was every 2 min always, plus every time the page became visible (now only when that window has passed).
+  - **Site lineup** (`lineupPullTick`, `LPULL`): every 2 min only while a game of the open sport is live or tips within 90 min, every 10 min when one is later today (12 h), else every 30 min. Was every 2 min always, plus every time the page became visible (now only when that window has passed). Tapping a sport pill (or the UnderEdge button) pulls it right away, at most once a minute.
   - **Membership check** (`accCheck`): every 15 min (was 5), and on becoming visible at most once per 2 min.
   - **Click counts** (`clkFlush`): sent every 5 min (was 60 s) and when the page hides.
   - **OverEdge checkpoints** (`ueSync`): pushed at most every 2 min (was 30 s).

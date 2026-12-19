@@ -4204,6 +4204,10 @@ function lineupPullTick() {
   if (now - LPULL.at < (soon ? 120e3 : later ? 600e3 : 1800e3)) return;
   LPULL.at = now; lineupPull();
 }
+// switching sport pulls the site lineup right away (at most once a minute), so a lineup an admin changed while you sat on
+// another sport with no games today is there as soon as you switch
+document.addEventListener('click', e => { const b = e.target.closest('#sportPills [data-sport], #uePill'); if (!b) return;
+  setTimeout(() => { if (Date.now() - LPULL.at > 60e3) { LPULL.at = Date.now(); lineupPull(); } }, 400); });
 async function lineupPull() {
   if (document.visibilityState !== 'visible') return;
   try { const j = await serverJSON('/api/data/lineup'); if (lineupApply(j)) { LINEUP_VER++; try { refreshAllSims(); runSelected(); renderSetup(); } catch {} if (APP.view === 'props') renderPropFinder(false); } } catch {}
