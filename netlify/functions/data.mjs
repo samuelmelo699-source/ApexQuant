@@ -249,6 +249,29 @@ export default async (req) => {
     }
     return json(Object.values(await getJSON(st, LOGK, {})));
   }
+  // 📊 uecheck (owner, Dec 19 2026: data for a possible OverEdge): every live game's state at halftime / 10:00 left / 4:00 left with
+  // the live total, graded at the final (y = 1 went over the live line). Merged by id (<game id>|<checkpoint>), 60 days / 8,000 rows.
+  if (what === 'uecheck') {
+    if (req.method === 'POST') {
+      if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
+      const body = await req.json().catch(() => ({}));
+      const cur = await getJSON(st, 'ue/check', {}), KEYS = ['id', 'lg', 'm', 'cp', 'at', 'el', 'as', 'hs', 'mg', 'line', 'un', 'pre', 'mt', 'pu', 'hc', 'ac', 'fin', 'y', 'push'];
+      let n = 0;
+      for (const r0 of (Array.isArray(body.log) ? body.log : []).slice(0, 800)) {
+        if (!r0 || typeof r0.id !== 'string' || r0.id.length > 90 || !/\|(ht|10|4)$/.test(r0.id) || !Number.isFinite(r0.at)) continue;
+        const r = Object.fromEntries(KEYS.filter(k => r0[k] !== undefined).map(k => [k, typeof r0[k] === 'string' ? r0[k].slice(0, 120) : r0[k]]));
+        const o = cur[r.id];
+        if (!o) { cur[r.id] = r; n++; continue; }
+        if (o.y == null && r.y != null) { o.y = r.y; o.fin = r.fin; if (r.push) o.push = true; n++; }
+      }
+      if (n) {
+        const keep = Object.values(cur).filter(r => Date.now() - r.at < 60 * 864e5).sort((a, b) => b.at - a.at).slice(0, 8000);
+        await st.setJSON('ue/check', Object.fromEntries(keep.map(r => [r.id, r])));
+      }
+      return json({ ok: true, merged: n });
+    }
+    return json(Object.values(await getJSON(st, 'ue/check', {})));
+  }
   // 🏀 NCAAW Edge plays (Dec 16 2026): every TAKE NOW / pre-game PLAY, merged by id, so every device shows the same record
   if (what === 'we') {
     if (req.method === 'POST') {

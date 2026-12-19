@@ -14694,6 +14694,7 @@ function ueAfterData(quiet = false) {
       if (s0.status === 'TAKE') { st.shadow.push({ id: e.g.id, lg: e.g.lg, m: `${e.g.a} @ ${e.g.h}`, line: s0.live, price: s0.price, p: +s0.p.toFixed(3), trig: s0.trig.map(x => x.k).join('+'), at: now, score: s0.pts, el: +s0.el.toFixed(1), y: null, mg: s0.margin, ld: (e.g.hs || 0) > (e.g.as || 0) ? 'h' : 'a', hc: e.g.hc ?? null, ac: e.g.ac ?? null });
         if (st.shadow.length > 600) st.shadow.splice(0, st.shadow.length - 600); UE.shDirty = true; }
     }
+    ueCheckStep(e, st, now);
     if (e.g.state === 'post') for (const L of [st.log, st.shadow || []]) for (const x of L) if (x.id === e.g.id && x.y == null && !x.push && e.pts > 0) { x.fin = e.pts; x.y = e.pts < x.line ? 1 : e.pts > x.line ? 0 : null; if (e.pts === x.line) x.push = true; if (L === st.log) UE.dirty = true; else UE.shDirty = true; }
   }
   if (chime && st.sound && !quiet) ueChime();
@@ -14727,6 +14728,10 @@ async function ueSync(pull = false) {
     if (UE.dirty && now - (UE.pushAt || 0) > 20e3) {
       UE.dirty = false; UE.pushAt = now;
       await serverJSON('/api/data/ue', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ log: st.log.filter(x => now - x.at < 14 * 864e5) }) }).catch(() => { UE.dirty = true; });
+    }
+    if (UE.ckDirty && now - (UE.ckPushAt || 0) > 30e3) {   // live-state checkpoints (Dec 19 2026), merged on the server under ue/check
+      UE.ckDirty = false; UE.ckPushAt = now;
+      await serverJSON('/api/data/uecheck', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ log: (st.ck || []).filter(x => now - x.at < 4 * 864e5) }) }).catch(() => { UE.ckDirty = true; });
     }
     if (UE.shDirty && now - (UE.shPushAt || 0) > 20e3) {   // shadow log (Dec 16 2026), same merge on the server under ue/shadow
       UE.shDirty = false; UE.shPushAt = now;
@@ -14903,7 +14908,7 @@ function ueRecordHtml(log, mode = 'all') {   // 'today' on the UnderEdge tab (ow
     </div>
     <div class="uer-tiles${TD ? ' td' : ''}">${TD ? '' : tile('Today', td)}${lgs.map(([lab, r, pn]) => tile(esc(lab), r, TD ? pn : 0)).join('')}</div>
     
-    ${TD ? ueTodayPlays(todayL) : ueDayHtml(L) + ueConfHtml(gr, sum, uTxt, cls) + ueShadowHtml(sum, uTxt, cls)}
+    ${TD ? ueTodayPlays(todayL) : ueDayHtml(L) + ueConfHtml(gr, sum, uTxt, cls) + ueShadowHtml(sum, uTxt, cls) + ueCheckHtml()}
     ${!TD && recent.length ? `<details class="uer-list"><summary>Recent plays</summary>${recent.map(x => `<div class="uer-r"><span class="uer-res ${x.y === 1 ? 'w' : 'l'}">${x.y === 1 ? 'W' : 'L'}</span><span class="uer-m">${esc(x.m)}</span><span class="mono">u${x.line}${x.price ? ` (${x.price > 0 ? '+' : ''}${x.price})` : ''}</span><span class="mono muted">final ${x.fin ?? '?'}</span><span class="muted">${esc(UE_CFG[x.lg]?.label || x.lg)} · ${new Date(x.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span></div>`).join('')}</details>` : ''}
   </section>`;
 }
@@ -14928,6 +14933,55 @@ function ueDayHtml(L) {
 }
 // Shadow plays (owner, Dec 16 2026): halftime blowouts the wait rule skips (men's + women's), graded quietly so we can see
 // each week whether skipping them saved or cost money. Never shown as TAKE NOW, never pushed, not in the record above.
+// 📊 Live-state checkpoints (owner, Dec 19 2026: "the opposite of UnderEdge … close games expected to go over … what's the % of overs"):
+// every live game (any status, not just plays) is saved once at halftime, 10:00 left and 4:00 left with the score, margin, the books'
+// live total (median of each book's closest-to-even total), the model's total and its under %, then graded at the final against THAT
+// live line. Live mode only, never Simulator. Kept 4 days on the device, 60 days on the server. Display + log only, 0 credits.
+const UE_CK = [['ht', .5], ['10', -10], ['4', -4]];
+function ueCheckStep(e, st, now) {
+  const g = e.g; if (!g || g.sim || st.mode === 'sim') return;
+  const C = UE_CFG[g.lg]; if (!C || g.lg === 'FIBA') return;
+  const L = st.ck ||= [];
+  if (g.state === 'post') {
+    const fin = (g.as || 0) + (g.hs || 0); if (!(fin > 0)) return;
+    for (const x of L) if (x.id.startsWith(g.id + '|') && x.y == null && !x.push) { x.fin = fin; x.y = fin > x.line ? 1 : fin < x.line ? 0 : null; if (fin === x.line) x.push = true; UE.ckDirty = true; }
+    return;
+  }
+  const line = g.liveAuto?.line; if (g.state !== 'in' || !Number.isFinite(line) || !Number.isFinite(e.el)) return;
+  if (e.el > C.min + 0.01) return;   // overtime: skip
+  for (let i = 0; i < UE_CK.length; i++) {
+    const cpT = v => v > 0 && v < 1 ? C.min * v : C.min + v, [cp, v] = UE_CK[i], t = cpT(v), nextT = UE_CK[i + 1] ? cpT(UE_CK[i + 1][1]) : C.min;
+    if (e.el < t || e.el >= nextT) continue;
+    const id = `${g.id}|${cp}`; if (L.some(x => x.id === id)) continue;
+    L.push({ id, lg: g.lg, m: `${g.a} @ ${g.h}`, cp, at: now, el: +e.el.toFixed(1), as: g.as || 0, hs: g.hs || 0, mg: Math.abs((g.hs || 0) - (g.as || 0)),
+      line, un: g.liveAuto?.under ?? null, pre: e.pre ?? null, mt: Number.isFinite(e.proj) ? +e.proj.toFixed(1) : null, pu: Number.isFinite(e.p) ? +e.p.toFixed(3) : null, hc: g.hc ?? null, ac: g.ac ?? null, y: null });
+    UE.ckDirty = true;
+  }
+  if (L.length > 3000) { const cut = now - 4 * 864e5; st.ck = L.filter(x => x.at > cut || x.y == null).slice(-3000); }
+}
+function ueCheckHtml() {
+  const R = (UE.ckAll || ueSt().ck || []).filter(x => x.y === 0 || x.y === 1); if (R.length < 20) return `<details class="uer-recent admin-only"><summary>OverEdge shadow log · ${R.length} graded so far</summary><div class="xs muted" style="padding:6px 2px">Every live game is saved at halftime, 10:00 left and 4:00 left with the books' live total, then graded at the final. Results show here once 20+ are graded.</div><button type="button" class="btn ghost xs" data-ueckcsv>⬇ Download</button></details>`;
+  const B = [[0, 5, '0–5'], [6, 10, '6–10'], [11, 17, '11–17'], [18, 99, '18+']], CP = [['ht', 'Halftime'], ['10', '10:00 left'], ['4', '4:00 left']];
+  const cell = rs => { if (!rs.length) return '<td class="muted">–</td>'; const o = rs.filter(x => x.y === 1).length, pct = o / rs.length, d = rs.reduce((s, x) => s + (x.fin - x.line), 0) / rs.length;
+    return `<td title="${o}-${rs.length - o} over · final vs live line ${d >= 0 ? '+' : ''}${d.toFixed(1)}"><b class="${pct >= .55 ? 'green' : pct <= .45 ? 'red' : ''}">${Math.round(pct * 100)}%</b> <span class="xs muted">${rs.length}</span></td>`; };
+  const rows = CP.map(([k, lab]) => `<tr><td>${lab}</td>${B.map(([lo, hi]) => cell(R.filter(x => x.cp === k && x.mg >= lo && x.mg <= hi))).join('')}${cell(R.filter(x => x.cp === k))}</tr>`).join('');
+  return `<details class="uer-recent admin-only"><summary>OverEdge shadow log · ${R.length} graded</summary>
+    <div style="padding:6px 2px 0"><button type="button" class="btn ghost xs" data-ueckcsv>⬇ Download all (${(UE.ckAll || ueSt().ck || []).length})</button></div>
+    <div class="xs muted" style="padding:6px 2px">% of games that finished OVER the books' live total at that moment, by the lead then (small number = games). Green 55%+, red 45% or less. Tap a cell for the W-L and the average final vs the line.</div>
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>When</th>${B.map(b => `<th>Lead ${b[2]}</th>`).join('')}<th>All</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
+}
+function ueCheckCsv() {   // every saved checkpoint (graded or not) as one CSV; share sheet on phones, download elsewhere
+  const L = (UE.ckAll || ueSt().ck || []).slice().sort((a, b) => a.at - b.at);
+  const head = ['date_et', 'time_et', 'league', 'matchup', 'checkpoint', 'min_played', 'away_pts', 'home_pts', 'lead', 'live_total', 'under_price', 'pregame_total', 'model_total', 'model_under_p', 'final', 'result_vs_live', 'final_minus_live', 'home_conf', 'away_conf'];
+  const CPN = { ht: 'halftime', 10: '10:00 left', 4: '4:00 left' };
+  const rows = L.map(x => { const d = new Date(x.at); return [d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), d.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }),
+    x.lg, x.m, CPN[x.cp] || x.cp, x.el ?? '', x.as ?? '', x.hs ?? '', x.mg ?? '', x.line ?? '', x.un ?? '', x.pre ?? '', x.mt ?? '', x.pu ?? '', x.fin ?? '', x.push ? 'push' : x.y === 1 ? 'OVER' : x.y === 0 ? 'UNDER' : 'pending', x.fin != null && x.line != null ? +(x.fin - x.line).toFixed(1) : '', x.hc ?? '', x.ac ?? '']; });
+  const csv = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n'), name = `overedge_shadow_${scDay(new Date())}.csv`;
+  const file = new File([csv], name, { type: 'text/csv' });
+  if (navigator.canShare?.({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-ueckcsv]')) { e.preventDefault(); ueCheckCsv(); } });
 function ueShadowHtml(sum, uTxt, cls) {
   const S = (ueSt().shadow || []).filter(x => x.lg !== 'FIBA'), gr = S.filter(x => x.y === 0 || x.y === 1), pend = S.filter(x => x.y == null && !x.push).length;
   const s = sum(gr), mp = gr.length ? gr.reduce((a, x) => a + (x.p || 0), 0) / gr.length : null;
@@ -22561,7 +22615,7 @@ function renderReport() {
   if (!$('rcBody')) return;
   try { $('honWkCard').innerHTML = honWkHtml(); } catch (e) { $('honWkCard').innerHTML = ''; }
   // 📉 UnderEdge all-time record (owner, Dec 6 2026: "the all time record leave it for the report card"); the server copy is pulled once
-  try { $('ueRecCard').innerHTML = ueRecordHtml(ueSt().log, 'all'); if (!UE.repPulled) { UE.repPulled = true; ueSync(true).then(() => { if ($('ueRecCard')) $('ueRecCard').innerHTML = ueRecordHtml(ueSt().log, 'all'); }).catch(() => {}); } } catch (e) { $('ueRecCard').innerHTML = ''; }
+  try { $('ueRecCard').innerHTML = ueRecordHtml(ueSt().log, 'all'); if (!UE.repPulled) { UE.repPulled = true; serverJSON('/api/data/uecheck').then(list => { if (Array.isArray(list)) { UE.ckAll = list; if ($('ueRecCard')) $('ueRecCard').innerHTML = ueRecordHtml(ueSt().log, 'all'); } }).catch(() => {}); ueSync(true).then(() => { if ($('ueRecCard')) $('ueRecCard').innerHTML = ueRecordHtml(ueSt().log, 'all'); }).catch(() => {}); } } catch (e) { $('ueRecCard').innerHTML = ''; }
   const o = STORE.rc;
   $('rcSport').value = o.sport; $('rcDays').value = String(o.days); $('rcEdge').value = o.edge;
   $('rcGradeBtn').disabled = GR.busy;
