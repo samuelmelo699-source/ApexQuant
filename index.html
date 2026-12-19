@@ -3225,8 +3225,8 @@ async function accInit() {
   if (!accOn()) return true;   // free for everyone (or the server couldn't say: paid data stays locked server-side anyway)
   await accCheck();
   accPaint();
-  setInterval(() => { if (ACC.me && document.visibilityState === 'visible') accCheck(); }, 5 * 60e3);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ACC.me) accCheck(); });
+  setInterval(() => { if (ACC.me && document.visibilityState === 'visible') accCheck(); }, 15 * 60e3);
+  let accVisAt = Date.now(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ACC.me && Date.now() - accVisAt > 120e3) { accVisAt = Date.now(); accCheck(); } });
   if (ACC.me) return true;
   accOpen(true);
   return false;
@@ -4192,6 +4192,17 @@ function lineupApply(j) {
   const sig = JSON.stringify([j.statusOv || {}, j.picks || {}]); if (sig === LSRV.sig) return false;
   Object.assign(LSRV, { day: j.day, statusOv: j.statusOv || {}, picks: j.picks || {}, at: j.at || 0, by: j.by || '', sig });
   return true;
+}
+// 🧮 fewer server calls (owner, Dec 19 2026: Netlify usage from polling): the site lineup is pulled every 2 min only while a game of
+// the open sport is live or tips within 90 min, every 10 min when one is later today, else every 30 min (was every 2 min always)
+const LPULL = { at: 0 };
+function lineupPullTick() {
+  if (document.visibilityState !== 'visible') return;
+  const now = Date.now(); let ev = []; try { ev = eventsForSport() || []; } catch {}
+  const soon = ev.some(e => e.state === 'in' || (e.state === 'pre' && Date.parse(e.start) - now < 90 * 60e3));
+  const later = ev.some(e => e.state === 'pre' && Date.parse(e.start) - now < 12 * 3600e3);
+  if (now - LPULL.at < (soon ? 120e3 : later ? 600e3 : 1800e3)) return;
+  LPULL.at = now; lineupPull();
 }
 async function lineupPull() {
   if (document.visibilityState !== 'visible') return;
@@ -5351,7 +5362,18 @@ const LOG_STATS = {
 };
 const LOG_SUMS = { nba_sb: ['nba_stl', 'nba_blk'], nba_pra: ['nba_pts', 'nba_reb', 'nba_ast'], nba_pr: ['nba_pts', 'nba_reb'], nba_pa: ['nba_pts', 'nba_ast'], nba_ra: ['nba_reb', 'nba_ast'], rush_rec_yds: ['rush_yds', 'rec_yds'] };
 const ENV_ALPHA = { pass_int: 0, rec: 0.3, rush_att: 0.3, pass_att: 0.3, nba_reb: 0.3 };
+// ⚡ (Dec 19 2026, phone speed on full NBA slates): a full rebuild read the same box-score cells ~1.6M times, each time searching the
+// column names and splitting strings. Each game's stats array is never changed after it's parsed (a re-fetch makes a new one), so the
+// answer per (game, wanted stat) is kept in a WeakMap on that array and dropped with it.
+const SF_MEMO = new WeakMap();
 function statFrom(names, stats, wants) {
+  if (!stats || typeof stats !== 'object' || !Array.isArray(wants)) return statFrom0(names, stats, wants);
+  let m = SF_MEMO.get(stats); if (!m) SF_MEMO.set(stats, m = new Map());
+  const k = wants.length === 1 ? wants[0] : wants.join('|');
+  let v = m.get(k); if (v === undefined) { v = statFrom0(names, stats, wants); m.set(k, v); }
+  return v;
+}
+function statFrom0(names, stats, wants) {
   for (const w of wants) {
     const i = names.indexOf(w);
     if (i >= 0) { const v = num(String(stats[i] ?? '').split(/[-\/]/)[0]); if (v !== null) return v; }
@@ -5393,7 +5415,16 @@ function logVal(sport, g, market) {
     : market === 'anytime_td' ? (v => v === null ? null : (v > 0 ? 1 : 0))(['rushingTouchdowns', 'receivingTouchdowns'].reduce((a, k) => { const v = statFrom(g.names, g.stats, [k]); return v === null ? a : (a ?? 0) + v; }, null))
     : LOG_STATS[market] ? statFrom(g.names, g.stats, LOG_STATS[market]) : null;
 }
-function logSeries(sport, pid, market, opt = null) {   // opt: { skip: Set of game dates to leave out, decay: recency weight (default 0.85) }
+// ⚡ (Dec 19 2026): during one rebuild (refreshAllSimsNow, synchronous: logs can't change mid-way) each player × stat × options is
+// worked out once; every caller gets its own copy
+let LOGSER_MEMO = null;
+function logSeries(sport, pid, market, opt = null) {
+  if (!LOGSER_MEMO) return logSeries0(sport, pid, market, opt);
+  const k = `${sport}|${pid}|${market}|${opt?.decay ?? ''}|${opt?.skip ? [...opt.skip].sort().join(',') : ''}`;
+  let v = LOGSER_MEMO.get(k); if (v === undefined) { v = logSeries0(sport, pid, market, opt); LOGSER_MEMO.set(k, v); }
+  return v && { ...v };
+}
+function logSeries0(sport, pid, market, opt = null) {   // opt: { skip: Set of game dates to leave out, decay: recency weight (default 0.85) }
   const lg = REG.logs[`${sport}:${pid}`];
   if (!lg?.games?.length) {
     const b = REG.boxStats[`${sport}:${pid}`];
@@ -6578,7 +6609,7 @@ function bgArtPaint() {
 // 14 days of sport clicks once there are CLK_MIN of them; until then by the credit log (which sports people load lines/props
 // for, /api/odds/usage, background job left out). Order cached 6 h (apexquant.sportord). Free, no Odds API credits.
 const CLK = { q: { s: {}, v: {} }, n: 0, t: null }, CLK_MIN = 60;
-function clkAdd(g, k) { if (!k) return; CLK.q[g][k] = (CLK.q[g][k] || 0) + 1; CLK.n++; if (!CLK.t) CLK.t = setTimeout(clkFlush, 60e3); }
+function clkAdd(g, k) { if (!k) return; CLK.q[g][k] = (CLK.q[g][k] || 0) + 1; CLK.n++; if (!CLK.t) CLK.t = setTimeout(clkFlush, 300e3); }
 function clkFlush() {
   clearTimeout(CLK.t); CLK.t = null; if (!CLK.n) return;
   const body = JSON.stringify(CLK.q); CLK.q = { s: {}, v: {} }; CLK.n = 0;
@@ -12061,14 +12092,14 @@ function refreshAllSims() {
 function refreshAllSimsNow() {
   ++mcRevision;
   clearTimeout(RB.t); RB.t = null; RB.first = 0;
-  SLOT_MEMO = new Map();
+  SLOT_MEMO = new Map(); LOGSER_MEMO = new Map();
   try {
     for (const ev of eventsForSport()) {
       if (!simUpFront(ev)) continue;
       if (ev.eventId === APP.eventId && APP.simCache.has(`${ev.sport}:${ev.eventId}`)) continue;
       APP.simCache.set(`${ev.sport}:${ev.eventId}`, simulate(ev, paramsFor(ev, 10000)));
     }
-  } finally { SLOT_MEMO = null; }
+  } finally { SLOT_MEMO = null; LOGSER_MEMO = null; }
 }
 
 async function selectEvent(id, force = false) {
@@ -12435,7 +12466,7 @@ async function serverInit() {
   logReq('server', 'ok', SERVER.proxy ? 'background job + server key active' : 'functions deployed, ODDS_API_KEY not set yet');
   await serverRefresh();
   syncSport(false, true);                      // re-price game lines (from the server snapshot when fresh: no credits)
-  setInterval(() => { if (!document.hidden) serverRefresh(); }, 10 * 60e3);
+  setInterval(() => { if (!document.hidden) serverRefresh(); }, 15 * 60e3);
 }
 async function serverRefresh() {
   if (!SERVER.on) return;
@@ -14744,7 +14775,7 @@ async function ueSync(pull = false) {
       UE.dirty = false; UE.pushAt = now;
       await serverJSON('/api/data/ue', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ log: st.log.filter(x => now - x.at < 14 * 864e5) }) }).catch(() => { UE.dirty = true; });
     }
-    if (UE.ckDirty && now - (UE.ckPushAt || 0) > 30e3) {   // live-state checkpoints (Dec 19 2026), merged on the server under ue/check
+    if (UE.ckDirty && now - (UE.ckPushAt || 0) > 120e3) {   // live-state checkpoints (Dec 19 2026), merged on the server under ue/check
       UE.ckDirty = false; UE.ckPushAt = now;
       await serverJSON('/api/data/uecheck', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ log: (st.ck || []).filter(x => now - x.at < 4 * 864e5) }) }).catch(() => { UE.ckDirty = true; });
     }
@@ -22048,7 +22079,9 @@ async function predsSyncRecent() {
   if (!SERVER.on) return;
   try { PSYNC.index = await serverJSON('/api/data/predsindex') || {}; } catch {}
   const today = etDayOf(Date.now()), yday = etDayOf(Date.now() - 864e5);
-  PSYNC.loaded.delete(today); PSYNC.loaded.delete(yday);        // today/yesterday can still change on other devices: refresh them
+  // today/yesterday can still change on other devices: re-download them only when the server says they changed (preds/upd stamps)
+  let upd = null; try { upd = await serverJSON('/api/data/predsupd'); } catch {}
+  for (const d of [today, yday]) { const u = upd?.[d]; if (!upd || u == null || u !== PSYNC.seen?.[d]) { PSYNC.loaded.delete(d); if (u != null) (PSYNC.seen ||= {})[d] = u; } }
   const n = await predsPull([etDayOf(Date.now() - 2 * 864e5), yday, today]);
   predsPush();
   if (APP.view === 'recap') renderRecap();
@@ -23921,8 +23954,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   try { const t = sessionStorage.getItem('apexquant.accToast'); if (t) { sessionStorage.removeItem('apexquant.accToast'); setTimeout(() => accToast(t), 600); } } catch {}
   $('accChip')?.addEventListener('click', () => accOpen());
   if (!(await accInit())) return;   // paywall on and not a member: the sign-up screen is up, the app doesn't start
-  lineupPull(); setInterval(lineupPull, 120e3);
-  setInterval(()=>{ if (APP.view==='sim' && !document.hidden) nbaRefresh(currentEvent()); },60000); document.addEventListener('visibilitychange', lineupPull);
+  lineupPull(); LPULL.at = Date.now(); setInterval(lineupPullTick, 60e3);
+  setInterval(()=>{ if (APP.view==='sim' && !document.hidden) nbaRefresh(currentEvent()); },60000); document.addEventListener('visibilitychange', () => lineupPullTick());
   loadRatings();
   bind();
   bindOutliers();

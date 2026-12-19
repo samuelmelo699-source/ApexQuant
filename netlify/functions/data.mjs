@@ -73,14 +73,18 @@ export default async (req) => {
       const day = etDay(Date.parse(r.start)); if (!day) continue;
       if (!byDay.has(day)) byDay.set(day, []); byDay.get(day).push(r);
     }
-    const index = await getJSON(st, 'preds/index', {});
+    const index = await getJSON(st, 'preds/index', {}), upd = await getJSON(st, 'preds/upd', {});
     let n = 0;
     for (const [day, recs] of byDay) {
-      const cur = await getJSON(st, `preds/${day}`, {});
-      for (const r of recs) { const old = cur[r.k]; const m = mergePred(old, r); if (m !== old) { cur[r.k] = m; n++; } }
-      await st.setJSON(`preds/${day}`, cur);
-      index[day] = Object.keys(cur).length;
+      const cur = await getJSON(st, `preds/${day}`, {}); let nd = 0;
+      for (const r of recs) { const old = cur[r.k]; const m = mergePred(old, r); if (m !== old) { cur[r.k] = m; nd++; } }
+      if (!nd) continue;   // nothing new for that day: no write, no new stamp
+      n += nd; await st.setJSON(`preds/${day}`, cur);
+      index[day] = Object.keys(cur).length; upd[day] = Date.now();
     }
+    if (!n) return json({ ok: true, merged: 0 });
+    // per-day "last changed" stamps (Dec 19 2026): devices re-download a day's file only when it changed (was every 10 min per device)
+    await st.setJSON('preds/upd', Object.fromEntries(Object.keys(upd).sort().slice(-60).map(d => [d, upd[d]])));
     const keep = Object.keys(index).sort().slice(-400); const idx = Object.fromEntries(keep.map(d => [d, index[d]]));
     await st.setJSON('preds/index', idx);
     return json({ ok: true, merged: n });
@@ -136,6 +140,7 @@ export default async (req) => {
     return json(data);
   }
   if (what === 'predsindex') return json(await getJSON(st, 'preds/index', {}));
+  if (what === 'predsupd') return json(await getJSON(st, 'preds/upd', {}));
   if (what === 'preds') {
     const days = String(url.searchParams.get('days') || '').split(',').filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 10);
     const out = [];
