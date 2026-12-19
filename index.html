@@ -14938,6 +14938,25 @@ function ueDayHtml(L) {
 // live total (median of each book's closest-to-even total), the model's total and its under %, then graded at the final against THAT
 // live line. Live mode only, never Simulator. Kept 4 days on the device, 60 days on the server. Display + log only, 0 credits.
 const UE_CK = [['ht', .5], ['10', -10], ['4', -4]];
+// OverEdge formula (owner, Dec 19 2026: "is there no formula or model you can think of that would detect a game going over"):
+// first guess, tested by the shadow log, never shown to customers. Over chance = the projection's own (untrapped) over % with
+// overtime added (P(tied at the end) from the margin's spread over the minutes left; an OT game almost always goes over), plus
+// three signals: close late (trailing team fouls / plays fast), cold start (live total 6+ under the opener in a game within 12:
+// slow shooting the books may over-correct) and OT chance 6%+. Pick = over chance 55%+, one signal, no blowout.
+function oeEval(e, C) {
+  if (!Number.isFinite(e.pRaw) || !Number.isFinite(e.rem)) return null;
+  const m = e.margin, rem = e.rem, FD = C.foul ?? C.dead, g = e.g, homeLeads = (g.hs || 0) > (g.as || 0);
+  const sdm = Math.max(1.5, C.sdK * 1.1 * Math.sqrt(Math.max(rem, 0.5)));
+  const pot = rem > 0 ? Math.min(0.25, Math.exp(-0.5 * (m / sdm) ** 2) / (sdm * Math.sqrt(2 * Math.PI))) : 0;
+  const po = (1 - e.pRaw) * (1 - pot) + pot * 0.95;
+  const blowThr = g.lg === 'NBA' ? (e.enter4 ? C.blow4 : C.blowHT) : homeLeads ? C.blowHome : C.blowRoad;
+  const sg = [];
+  if (e.secondHalf && rem <= 12 && m <= FD + 3) sg.push('close');
+  if (e.delta != null && e.delta <= -6 && m <= 12) sg.push('cold');
+  if (pot >= 0.06) sg.push('ot');
+  const blow = m >= blowThr;
+  return { po, pot, sg, blow, pick: po >= 0.55 && !blow && sg.length > 0 };
+}
 function ueCheckStep(e, st, now) {
   const g = e.g; if (!g || g.sim || st.mode === 'sim') return;
   const C = UE_CFG[g.lg]; if (!C || g.lg === 'FIBA') return;
@@ -14954,7 +14973,8 @@ function ueCheckStep(e, st, now) {
     if (e.el < t || e.el >= nextT) continue;
     const id = `${g.id}|${cp}`; if (L.some(x => x.id === id)) continue;
     L.push({ id, lg: g.lg, m: `${g.a} @ ${g.h}`, cp, at: now, el: +e.el.toFixed(1), as: g.as || 0, hs: g.hs || 0, mg: Math.abs((g.hs || 0) - (g.as || 0)),
-      line, un: g.liveAuto?.under ?? null, pre: e.pre ?? null, mt: Number.isFinite(e.proj) ? +e.proj.toFixed(1) : null, pu: Number.isFinite(e.p) ? +e.p.toFixed(3) : null, hc: g.hc ?? null, ac: g.ac ?? null, y: null });
+      line, un: g.liveAuto?.under ?? null, pre: e.pre ?? null, mt: Number.isFinite(e.proj) ? +e.proj.toFixed(1) : null, pu: Number.isFinite(e.p) ? +e.p.toFixed(3) : null, hc: g.hc ?? null, ac: g.ac ?? null, y: null,
+      ...(O => O ? { pr: +e.pRaw.toFixed(3), po: +O.po.toFixed(3), pot: +O.pot.toFixed(3), dl: e.delta != null ? +e.delta.toFixed(1) : null, sg: O.sg.join(' '), bl: O.blow ? 1 : 0, oe: O.pick ? 1 : 0 } : {})(oeEval(e, C)) });
     UE.ckDirty = true;
   }
   if (L.length > 3000) { const cut = now - 4 * 864e5; st.ck = L.filter(x => x.at > cut || x.y == null).slice(-3000); }
@@ -14968,14 +14988,21 @@ function ueCheckHtml() {
   return `<details class="uer-recent admin-only"><summary>OverEdge shadow log · ${R.length} graded</summary>
     <div style="padding:6px 2px 0"><button type="button" class="btn ghost xs" data-ueckcsv>⬇ Download all (${(UE.ckAll || ueSt().ck || []).length})</button></div>
     <div class="xs muted" style="padding:6px 2px">% of games that finished OVER the books' live total at that moment, by the lead then (small number = games). Green 55%+, red 45% or less. Tap a cell for the W-L and the average final vs the line.</div>
-    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>When</th>${B.map(b => `<th>Lead ${b[2]}</th>`).join('')}<th>All</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
+    <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>When</th>${B.map(b => `<th>Lead ${b[2]}</th>`).join('')}<th>All</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${(() => { const F = R.filter(x => x.po != null); if (!F.length) return '';
+      const sgs = (x, k) => (' ' + (x.sg || '') + ' ').includes(' ' + k + ' ');
+      const tests = [['OverEdge pick', x => x.oe === 1], ['Over chance 55%+', x => x.po >= .55], ['Over chance 60%+', x => x.po >= .60], ['Close late', x => sgs(x, 'close')], ['Cold start (line 6+ under opener)', x => sgs(x, 'cold')], ['OT chance 6%+', x => sgs(x, 'ot')], ['Blowout (no pick)', x => x.bl === 1], ['All games', () => true]];
+      const fr = tests.map(([lab, f]) => `<tr><td>${lab}</td>${CP.map(([k]) => cell(F.filter(x => x.cp === k && f(x)))).join('')}${cell(F.filter(f))}</tr>`).join('');
+      const mp = F.filter(x => x.oe === 1), avg = mp.length ? mp.reduce((a, x) => a + x.po, 0) / mp.length : null;
+      return `<div class="xs muted" style="padding:10px 2px 6px"><b>Over formula</b> · the model's over chance (with overtime) plus three signals. Pick = 55%+ over, a signal, no blowout.${avg != null ? ` Picks averaged ${Math.round(avg * 100)}% over chance.` : ''} Needs ~100 picks before it means much.</div>
+      <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Group</th>${CP.map(c => `<th>${c[1]}</th>`).join('')}<th>All</th></tr></thead><tbody>${fr}</tbody></table></div>`; })()}</details>`;
 }
 function ueCheckCsv() {   // every saved checkpoint (graded or not) as one CSV; share sheet on phones, download elsewhere
   const L = (UE.ckAll || ueSt().ck || []).slice().sort((a, b) => a.at - b.at);
-  const head = ['date_et', 'time_et', 'league', 'matchup', 'checkpoint', 'min_played', 'away_pts', 'home_pts', 'lead', 'live_total', 'under_price', 'pregame_total', 'model_total', 'model_under_p', 'final', 'result_vs_live', 'final_minus_live', 'home_conf', 'away_conf'];
+  const head = ['date_et', 'time_et', 'league', 'matchup', 'checkpoint', 'min_played', 'away_pts', 'home_pts', 'lead', 'live_total', 'under_price', 'pregame_total', 'model_total', 'model_under_p', 'final', 'result_vs_live', 'final_minus_live', 'home_conf', 'away_conf', 'model_under_p_raw', 'over_chance', 'ot_chance', 'live_minus_pre', 'signals', 'blowout', 'overedge_pick'];
   const CPN = { ht: 'halftime', 10: '10:00 left', 4: '4:00 left' };
   const rows = L.map(x => { const d = new Date(x.at); return [d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), d.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }),
-    x.lg, x.m, CPN[x.cp] || x.cp, x.el ?? '', x.as ?? '', x.hs ?? '', x.mg ?? '', x.line ?? '', x.un ?? '', x.pre ?? '', x.mt ?? '', x.pu ?? '', x.fin ?? '', x.push ? 'push' : x.y === 1 ? 'OVER' : x.y === 0 ? 'UNDER' : 'pending', x.fin != null && x.line != null ? +(x.fin - x.line).toFixed(1) : '', x.hc ?? '', x.ac ?? '']; });
+    x.lg, x.m, CPN[x.cp] || x.cp, x.el ?? '', x.as ?? '', x.hs ?? '', x.mg ?? '', x.line ?? '', x.un ?? '', x.pre ?? '', x.mt ?? '', x.pu ?? '', x.fin ?? '', x.push ? 'push' : x.y === 1 ? 'OVER' : x.y === 0 ? 'UNDER' : 'pending', x.fin != null && x.line != null ? +(x.fin - x.line).toFixed(1) : '', x.hc ?? '', x.ac ?? '', x.pr ?? '', x.po ?? '', x.pot ?? '', x.dl ?? '', x.sg ?? '', x.bl ?? '', x.oe ?? '']; });
   const csv = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n'), name = `overedge_shadow_${scDay(new Date())}.csv`;
   const file = new File([csv], name, { type: 'text/csv' });
   if (navigator.canShare?.({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return; }
