@@ -14198,7 +14198,7 @@ function renderTrap() {
 const UE_CFG = {
   FIBA: { label: 'EuroLeague', icon: '🇪🇺', min: 40, per: 4, plen: 10, ot: 5, inf: [7, 11], blowHome: 18, blowRoad: 20, dead: 4, deadQ4: false, buf: 5.0, sdK: 2.9, K: 20, last: 10 },
   // men's blowout trigger waits too (owner, Dec 16 2026): halftime blowout plays went 12-12 (model said 73%), later ones 32-10
-  NCAA: { label: 'NCAA', icon: '🎓', blowMinEl: 24, min: 40, per: 2, plen: 20, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 3.0, K: 24, last: 8 },
+  NCAA: { label: 'NCAA', icon: '🎓', blowMinEl: 30, min: 40, per: 2, plen: 20, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 3.0, K: 24, last: 8 },
   // women's college (owner, Dec 3 2026): 4 × 10-min quarters; same college rules as the men (tier rule, home/road blowout, deadlock)
   WNCAA: { label: 'NCAA W', icon: '🎓', take: 0.60, blowMinEl: 24, noBleed: true, min: 40, per: 4, plen: 10, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 2.9, K: 24, last: 10 },
   // NBA retune (owner, Dec 14 2026): TAKE at 60%, inflation +14…+20, blowout 25+ at the half / 22+ entering the 4th, deadlock ≤12 in
@@ -14284,7 +14284,7 @@ function ueEval(g, opt) {   // opt.noWait: ignore blowMinEl (the shadow log's "w
   const blowEarly = !opt?.noWait && !!C.blowMinEl && el < C.blowMinEl;
   out.blowWait = tier1 && secondHalf && margin >= blowThr && blowEarly;
   const blow = tier1 && secondHalf && margin >= blowThr && !blowEarly;
-  if (tier1 && secondHalf && margin >= blowThr && blowEarly) out.notes.push(`Blowout +${margin}: waits until 4:00 into the ${g.lg === 'WNCAA' ? '3rd' : '2nd half'} (2nd halves run hot)`);
+  if (tier1 && secondHalf && margin >= blowThr && blowEarly) out.notes.push(`Blowout +${margin}: waits until ${g.lg === 'WNCAA' ? '4:00 into the 3rd (2nd halves run hot)' : '10:00 left (blowouts alone did best late)'}`);
   if (blow) out.trig.push({ k: 'blow', t: `${enter4 ? 'Entering 4Q' : 'Halftime'} Blowout +${margin}${g.lg === 'NBA' ? '' : homeLeads ? ' (home)' : ' (road)'}` });
   if (!tier1) out.notes.push('Lower-tier: blowout rule off, needs a +12 spike');
   else if (g.lg !== 'NBA' && secondHalf && !homeLeads && margin >= C.blowHome && margin < C.blowRoad) out.notes.push(`Road lead +${margin}: needs 20+`);
