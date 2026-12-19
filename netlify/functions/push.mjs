@@ -22,6 +22,31 @@ async function keys(st) {
   webpush.setVapidDetails('https://modelcitizensapp.com', k.publicKey, k.privateKey);
   return k;
 }
+// 💬 UnderEdge TAKE NOW → Discord (owner, Dec 18 2026: "discord can auto post underedge plays in the underedge section once
+// the play has been TAKE NOW"). Env DISCORD_UE_WEBHOOK = the channel's webhook URL (secret, Netlify only). One post per game per
+// Eastern day (sent.dc), whichever open copy of the site sends it first. No mentions are ever allowed. 0 Odds API credits.
+const clip = (v, n) => String(v ?? '').replace(/@(everyone|here)/gi, '@\u200b$1').slice(0, n);
+async function discordUe(x) {
+  const hook = process.env.DISCORD_UE_WEBHOOK; if (!hook || !/^https:\/\/(?:\w+\.)?discord(?:app)?\.com\/api\/webhooks\//.test(hook)) return false;
+  const d = x.d && typeof x.d === 'object' ? x.d : {};
+  const pct = Number.isFinite(+x.p) ? `${Math.round(+x.p * 100)}%` : '';
+  const fields = [
+    d.bet && { name: 'Bet', value: clip(d.bet, 100), inline: true },
+    pct && { name: 'Model', value: pct, inline: true },
+    d.proj && { name: 'Model total', value: clip(d.proj, 20), inline: true },
+    d.score && { name: 'Score', value: clip(d.score, 60), inline: true },
+    d.clock && { name: 'Clock', value: clip(d.clock, 40), inline: true },
+    d.trig && { name: 'Trigger', value: clip(d.trig, 200), inline: false },
+  ].filter(Boolean);
+  const embed = { title: clip(d.game || x.title, 200), description: d.game ? clip(`${d.lg || x.sport || ''} · TAKE NOW`, 200) : clip(x.body, 1000),
+    color: 0x22c55e, fields, url: 'https://modelcitizensapp.com/?view=ue', footer: { text: 'ModelCitizens · UnderEdge' }, timestamp: new Date().toISOString() };
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 5000);
+    const r = await fetch(hook, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: ctl.signal,
+      body: JSON.stringify({ username: 'UnderEdge', content: clip(`🟢 **TAKE NOW** · ${d.bet || x.title}`, 300), embeds: [embed], allowed_mentions: { parse: [] } }) });
+    clearTimeout(t); return r.ok;
+  } catch { return false; }
+}
 async function send(sub, payload) {
   try { await webpush.sendNotification(sub, JSON.stringify(payload), { TTL: 3 * 3600 }); return 'ok'; }
   catch (e) { return e.statusCode === 404 || e.statusCode === 410 ? 'gone' : 'err'; }
@@ -54,9 +79,10 @@ export default async (req) => {
     const items = (Array.isArray(body.items) ? body.items : []).slice(0, MAX_ITEMS).filter(x => x && x.id && x.title);
     const sent = await getJSON(st, `push/sent/${day}`, { ids: {}, per: {} }); sent.ue ||= {};
     const fresh = items.filter(x => !sent.ids[x.id]);
-    let n = 0, gone = 0;
+    let n = 0, gone = 0; sent.dc ||= {};
     for (const x of fresh) {
       sent.ids[x.id] = now;
+      if (x.kind === 'ue') { const gk = String(x.g || x.id).slice(0, 80); if (!sent.dc[gk]) { sent.dc[gk] = now; await discordUe(x); } }
       for (const [ep, s] of Object.entries(subs)) {
         const p = s.prefs || {};
         // UnderEdge TAKE NOW (live, time-sensitive): its own switch; not filtered by sport, quiet hours or the daily cap

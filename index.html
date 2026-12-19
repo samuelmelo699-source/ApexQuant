@@ -14715,6 +14715,7 @@ function uePush(e, step = 0) {
   if (!step) UE.pushStep[e.g.id] = Math.max(UE.pushStep[e.g.id] ?? 0, UE_PUSH_MIN.filter(v => v && e.p * 100 >= v).pop() || 0);
   const g = e.g, C = UE_CFG[g.lg] || {}, clk = typeof ueClockText === 'function' ? ueClockText(g) : (g.detail || '');
   alrApi('alert', { items: [{ id: `ue:${g.id}${step ? ':' + step : ''}`, g: g.id, p: +e.p.toFixed(3), sport: g.lg, kind: 'ue', url: '/?view=ue',
+    d: { game: `${g.a} @ ${g.h}`, lg: C.label || g.lg, bet: `UNDER ${e.live}${e.price != null ? ' (' + fmtOdds(e.price) + ')' : ''}`, proj: e.proj != null ? e.proj.toFixed(1) : '', score: `${g.as}–${g.hs}`, clock: clk, trig: e.trig.map(x => x.t || x.k).join(', ') },
     title: `🟢 TAKE NOW · UNDER ${e.live}${e.price != null ? ' (' + fmtOdds(e.price) + ')' : ''}`,
     body: `${g.a} @ ${g.h} · ${C.label || g.lg} · ${clk} · ${g.as}–${g.hs} · model ${(e.p * 100).toFixed(0)}% · proj ${e.proj?.toFixed(1)} · ${e.trig.map(x => x.t || x.k).join(', ')}` }] }).catch(() => {});
 }
