@@ -2093,6 +2093,8 @@ body.tp.hy.bk #sportPills>button[data-sport].pill-on{box-shadow:inset 0 -2px #ea
 .ml-note{margin:.5rem 0 .35rem;font-size:var(--fs-5);color:var(--muted)}.ml-note summary{cursor:pointer;display:inline-flex;align-items:center;gap:.35rem;padding:.2rem .6rem;border:1px solid rgba(201,168,97,.4);border-radius:999px;color:#e9d6a6;font-weight:700;list-style:none}.ml-note summary::-webkit-details-marker{display:none}.ml-note summary::before{content:'i';display:inline-grid;place-items:center;width:14px;height:14px;border-radius:50%;border:1px solid currentColor;font:700 9px/1 system-ui}.ml-note p{margin:.45rem 0 0;padding:.55rem .7rem;border:1px solid rgba(255,255,255,.08);border-radius:var(--r-ctl);background:rgba(255,255,255,.02);line-height:1.45;max-width:62rem}
 .sw-sign{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:4px;background:rgba(168,85,247,.16);border:1px solid #a855f7;color:#c084fc;font:700 8px/1 system-ui;vertical-align:1px;cursor:help}.ml-sign{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:50%;border:1px solid #e0b04a;color:#e0b04a;font:700 10px/1 system-ui;vertical-align:1px;cursor:help}
 .pf-dvp{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;letter-spacing:.02em;padding:1px 6px;border-radius:999px;border:1px solid currentColor;margin-left:2px;white-space:nowrap;background:transparent}
+.td-ch{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.02em;border:1px solid;vertical-align:middle;white-space:nowrap}
+.td-ch.hi{color:#4ade80;border-color:rgba(74,222,128,.45);background:rgba(74,222,128,.08)}.td-ch.mid{color:#facc15;border-color:rgba(250,204,21,.4);background:rgba(250,204,21,.07)}.td-ch.lo{color:#94a3b8;border-color:rgba(148,163,184,.35)}
 .pf-dvp b{font-weight:800}.pf-dvp.g{color:#22c55e}.pf-dvp.l{color:#a3e635}.pf-dvp.n{color:#94a3b8}.pf-dvp.o{color:#f59e0b}.pf-dvp.r{color:#f43f5e}
 .ms-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .ms-dvp,.ms-def{border:1px solid rgba(255,255,255,.09);border-radius:var(--r-ctl);padding:9px 11px;background:rgba(255,255,255,.02)}
@@ -2816,7 +2818,7 @@ try {
       <div class="pf-bar">
         <div class="pf-search"><span aria-hidden="true"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></span><input id="pfSearch" type="text" placeholder="Search player or team" autocomplete="off"></div>
         <select id="pfGame" aria-label="Game"></select>
-        <select id="pfSort" aria-label="Sort by"><option value="ev">Sort: best EV</option><option value="model">Sort: model %</option><option value="fair">Sort: books' fair %</option><option value="hit">Sort: hit rate L10</option><option value="real">Sort: real %</option></select>
+        <select id="pfSort" aria-label="Sort by"><option value="ev">Sort: best EV</option><option value="model">Sort: model %</option><option value="fair">Sort: books' fair %</option><option value="hit">Sort: hit rate L10</option><option value="real">Sort: real %</option><option value="edge">Sort: edge vs books</option></select>
         <select id="pfSide" aria-label="Show"><option value="all">Overs &amp; unders</option><option value="O">Overs only</option><option value="U">Unders only</option></select>
         <label class="pf-tog" title="Only props with a real sportsbook line"><input type="checkbox" id="pfPriced"><span>Priced only</span></label>
         <label class="pf-tog" title="The 10 best props in each category (points, rebounds, passing yards…) across the whole slate, ranked by the Sort choice. Pick a game to see its top 10."><input type="checkbox" id="pfTop10"><span>Top 10 per stat</span></label>
@@ -3143,6 +3145,7 @@ try {
       <div class="card stack" id="skcCard"><h2 class="sm xb">Skew check: old curve vs new curve on graded props</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="skcRun">▶ Run the skew check</button><span class="xs muted">Replays every graded NBA/NFL points, rebounds, assists, combos and yards prop with the new skewed curve. 0 credits.</span></div><div id="skcOut"></div></div>
       <div class="card stack" id="sbtCard"><h2 class="sm xb">Soccer backtest: Dixon-Coles vs the closing line</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="sbtRun">▶ Run the soccer backtest</button><span class="xs muted">Big 5 leagues, last 3 seasons + this one, refit every week on earlier games only (football-data.co.uk, free). 0 Odds API credits. Takes about a minute.</span></div><div id="sbtOut"></div></div>
       <div class="card stack" id="spcCard"><h2 class="sm xb">Splits check: which Player Lab splits actually predict</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="spcRun">▶ Run the splits check</button><span class="xs muted">NBA · replays every graded prop on the server with only the games before that night. Loads free ESPN game logs (a minute or two the first time). 0 credits.</span></div><div id="spcOut"></div></div>
+      <div class="card stack" id="tdcCard"><h2 class="sm xb">Anytime TD check: do the model's TD chances hold up?</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="tdcRun">▶ Run the TD check</button><span class="xs muted">Grades every anytime TD the model logged with a price: model % vs the books' fair % vs how often they really scored, by price (stars vs long shots), by chance and by edge. Free: no odds requests.</span></div><div id="tdcOut"></div></div>
       <div class="card stack" id="ocCard"><h2 class="sm xb">Props check: where overs and unders miss</h2><div id="ocBody" class="stack"><div class="row" style="gap:.5rem;align-items:center"><select id="ocSport"><option>NBA</option><option>NFL</option></select><button type="button" id="ocRun">▶ Run the check</button><span class="xs muted">Reads every graded prop on the server (all days). Free: no odds requests.</span></div><div id="ocOut"></div></div></div>
   </section>
 
@@ -8032,7 +8035,7 @@ function propEval(row) {
   if (row.binary) {   // yes/no props (anytime TD): one price, from STORE.tdBook
     const o = STORE.tdBook[row.id] ?? null, ev = o ? evPerDollar(row.prob, 1 - row.prob, o) : null, au = STORE.tdAuto?.[row.id];
     return { line: null, p: { over: row.prob, under: 1 - row.prob }, p0: null, tw: 1, evO: ev, evU: null, best: ev != null ? { side: 'Yes', ev } : null, priced: Boolean(o),
-      bk: o ? { yes: o, book: au?.book || null, nBooks: au?.n || null, auto: Boolean(au), pBooks: implied(o) / ONE_SIDED_HOLD } : null, td: true };
+      bk: o ? { yes: o, book: au?.book || null, nBooks: au?.n || null, auto: Boolean(au), pBooks: tdFair(row.id) } : null, td: true, edge: o ? row.prob - tdFair(row.id) : null };
   }
   const bk = STORE.propBook[row.id];
   const line = bk?.line ?? row.fair;
@@ -8136,7 +8139,7 @@ function explainProp(id, offer, match) {
   if (r.binary) {
     line = r.market === 'nba_20' ? 19.5 : r.market === 'nba_30' ? 29.5 : 0.5;
     pOver = r.prob;
-    const o = STORE.tdBook[r.id]; if (o) pMkt = implied(o) / ONE_SIDED_HOLD;
+    const o = STORE.tdBook[r.id]; if (o) pMkt = tdFair(r.id);
   } else {
     bk = offer ? {line:offer.line} : STORE.propBook[r.id];
     line = bk?.line ?? r.fair;
@@ -8945,7 +8948,8 @@ function pfSplit(r, side, line) {
 }
 function pfTierRow(r, p, ev) {
   if (!r.binary) return pfTier(p, ev);
-  const k = ev == null ? (p >= 0.5 ? 2 : p >= 0.35 ? 1 : 0) : ev >= 0.08 && p >= 0.25 ? 2 : ev >= 0.03 ? 1 : 0;
+  const pB = tdFair(r.id), e = pB == null ? null : p - pB;   // edge over the books' fair %, not EV (Dec 19 2026); no price → by chance
+  const k = e == null ? (p >= 0.5 ? 2 : p >= 0.35 ? 1 : 0) : e >= TD_EDGE.strong && p >= 0.15 ? 2 : e >= TD_EDGE.lean ? 1 : 0;
   return [{ k: 'pass', t: '🔴 Pass' }, { k: 'lean', t: '🟡 Lean' }, { k: 'strong', t: '🟢 Strong' }][k];
 }
 const OLD_TRUE = (t, L) => (t => t ? `<span class="pf-true" title="Track record: the model's ${L.side === 'O' ? 'over' : 'under'} leans in ${esc(APP.sport)} props over the last ${TRUE_DAYS} days, recent games counting most (${t.n} graded, ${pct(t.hit, 0)} hit, recency-weighted) came true at about ${Math.round(t.k * 100)}% of the model's distance from 50%${Math.abs(t.base) >= 0.01 ? `, with that side running ${t.base > 0 ? '+' : ''}${(t.base * 100).toFixed(0)} pts ${t.base > 0 ? 'above' : 'below'} 50% at any confidence` : ''}. Info only: the model % is unchanged.">real ≈ <b class="mono">${pct(t.p, 0)}</b></span>` : '')(t);
@@ -9033,18 +9037,18 @@ function tdTable(rows, withGame) {
   if (!rows.length) return '<div class="inset xs muted">No rows.</div>';
   const sorted = [...rows].map(r => {
     const odds = STORE.tdBook[r.id] ?? null;
-    return { ...r, odds, ev: odds ? evPerDollar(r.prob, 1 - r.prob, odds) : null, edge: odds ? r.prob - implied(odds) : null };
-  }).sort((a, b) => (b.ev ?? -9) - (a.ev ?? -9) || b.prob - a.prob);
+    return { ...r, odds, ev: odds ? evPerDollar(r.prob, 1 - r.prob, odds) : null, edge: odds ? r.prob - tdFair(r.id) : null };
+  }).sort((a, b) => b.prob - a.prob);   // ranked by chance to score (Dec 19 2026); edge = vs the books' fair %
   return `<div class="table-wrap"><table>
     <thead><tr>${withGame ? '<th>Game</th>' : ''}<th>Player</th><th>Role</th><th>Model</th><th>Fair odds</th><th>Book odds</th><th>Edge</th>${withGame ? '<th>EV / $1</th>' : ''}</tr></thead>
     <tbody>${sorted.map(r => `<tr>
       ${withGame ? `<td class="mono">${esc(r.game)}</td>` : ''}
       <td><b>${esc(r.name)}</b> <span class="muted mono">${esc(r.team)}</span>${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}<div style="margin-top:.25rem">${whyBtn(r.id)}</div></td>
       <td class="mono">${r.slot}</td>
-      <td class="mono b green">${pct(r.prob)}</td>
+      <td class="mono b green">${pct(r.prob)} ${tdChanceChip(r.prob)}</td>
       <td class="mono">${fmtOdds(toAmerican(r.prob))}</td>
       <td><input type="number" step="5" class="mono" data-td="${esc(r.id)}" value="${r.odds ?? ''}" placeholder="—">${STORE.tdAuto?.[r.id] && r.odds ? `<div class="xs green">${esc(STORE.tdAuto[r.id].book)} · best of ${STORE.tdAuto[r.id].n}</div>` : !r.odds && AF.miss?.[r.id] ? `<div class="xs muted">${esc(AF.miss[r.id])}</div>` : ''}</td>
-      <td class="mono ${r.edge > 0 ? 'pos' : r.edge !== null ? 'neg' : 'muted'}">${r.edge === null ? '—' : signed(r.edge * 100) + '%'}</td>
+      <td class="mono ${r.edge > 0 ? 'pos' : r.edge !== null ? 'neg' : 'muted'}" title="Model % minus the books' fair % (juice out)">${r.edge === null ? '—' : signed(r.edge * 100) + ' pts'}</td>
       ${withGame ? `<td class="mono ${r.ev > 0 ? 'green b' : r.ev !== null ? 'rose' : 'muted'}">${r.ev === null ? '—' : '$' + r.ev.toFixed(3)}</td>` : ''}
 </tr>${whyRow(r.id, withGame ? 8 : 6)}`).join('')}</tbody></table></div>`;
 }
@@ -10821,7 +10825,7 @@ async function plEnsure() {
       for (const r of sim.players) {
         const base = MODEL_TO_ODDS[r.market]; if (!base) continue; const g = find(r.name, base); if (!g) continue;
         if (r.binary) { if (STORE.tdBook[r.id] != null) continue; const yes = g.quotes.filter(x => /^yes$/i.test(x.side)).sort((a, b) => payout(b.price) - payout(a.price))[0];
-          if (yes) { STORE.tdBook[r.id] = yes.price; (STORE.tdAuto ||= {})[r.id] = { book: yes.title, n: new Set(g.quotes.map(x => x.book)).size }; n++; } continue; }
+          if (yes) { STORE.tdBook[r.id] = yes.price; (STORE.tdAuto ||= {})[r.id] = { book: yes.title, n: new Set(g.quotes.map(x => x.book)).size, f: tdFairBook(g) }; n++; } continue; }
         if (STORE.propBook[r.id]?.line != null) continue;
         const q = mainLineQuotes(g); if (!q || (!q.over && !q.under)) continue;
         STORE.propBook[r.id] = { line: q.line, over: q.over?.price ?? null, under: q.under?.price ?? null, overBook: q.over?.title || '', underBook: q.under?.title || '', nBooks: q.nBooks, fairO: q.fairO, nFair: q.nFair, auto: true, frz: true, t };
@@ -11267,7 +11271,9 @@ function renderPropFinder(now = true) {
     if (k === 'model') return L.p;
     // real % (track-record calibrated, display only); ties broken by the model's own % so equal real % keep a sensible order
     if (k === 'real') { if (r.binary) return null; const t = trueP(APP.sport, L.side, L.p, r); return t ? t.p + 1e-4 * L.p : null; }
-    if (k === 'fair' && r.binary) { const o = STORE.tdBook[r.id]; return o ? implied(o) / ONE_SIDED_HOLD : null; }
+    if (k === 'fair' && r.binary) return tdFair(r.id);
+    // edge vs books (Dec 19 2026): the model's % minus the books' own fair % on the model's side (TD: vs tdFair)
+    if (k === 'edge') { if (r.binary) return propEval(r).edge ?? null; const nv = propNvSide(STORE.propBook[r.id], L.side); return nv == null ? null : L.p - nv; }
     if (k === 'hit') return pfHit(r, STORE.pf.hitWin || 'L10', L.side)?.rate ?? null;
     if (k === 'fair') { const bk = STORE.propBook[r.id]; if (r.binary || !bk?.over || !bk?.under) return null; const f = devig(bk.over, bk.under); return L.side === 'O' ? f : 1 - f; }
     if (k === 'hit') { if (r.binary) return null; const logs = logAll(APP.sport, r.playerId, r.market); const line = propEval(r).line; if (!logs?.length || line == null) return null;
@@ -11891,14 +11897,14 @@ function pfCardTd(r) {
   return `<div class="pf-row t-${tier.k} ${top ? 'top' : ''}" data-pfrow="${esc(r.id)}">
     <div class="pf-who">${top ? `<span class="pf-flame">Likeliest TD in game</span>` : ''}<div class="pf-name">${esc(r.name)}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}</div>
       ${pfMeta(r, 'Anytime TD')}</div>
-    <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${pct(r.prob, 0)}</span><span class="pf-vs">to score</span><span class="pf-mtag">fair ${fmtOdds(toAmerican(r.prob))}</span></div>
+    <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${pct(r.prob, 0)}</span><span class="pf-vs">to score</span>${tdChanceChip(r.prob)}<span class="pf-mtag">fair ${fmtOdds(toAmerican(r.prob))}</span></div>
       <div class="pf-gauge pf-tdbar"><span class="pf-tdfill" style="width:${w.toFixed(0)}%"></span>${pB != null ? `<span class="pf-gl" style="left:${Math.min(99, pB * 100).toFixed(0)}%" title="books ${pct(pB, 0)}"></span>` : ''}</div></div>
     <div class="pf-pick"><span class="pf-pill ${tier.k}">YES ${pct(r.prob, 0)}</span><span class="pf-tier2">${tier.t}</span>${sweetSign(r.prob, pB, true)}</div>
     <div class="pf-price">${o ? `<b class="mono">${fmtOdds(o)}</b><span>${esc(x.bk.book || 'your price')}${x.bk.nBooks ? ` · best of ${x.bk.nBooks}` : ''}</span>` : '<span class="muted">no price yet</span>'}${pB != null ? `<span>Books ${pct(pB, 0)}</span>` : ''}</div>
-    <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span></div>
+    <div class="pf-ev ${x.edge == null ? '' : x.edge > 0 ? 'up' : 'dn'}" title="Edge = the model's chance minus the books' own fair chance (juice taken out). TD props carry heavy juice, so EV at the price is rarely positive on stars; the edge shows whether the model likes him more than the market does.">${x.edge == null ? '<span class="muted">—</span>' : `${x.edge > 0 ? '+' : ''}${(x.edge * 100).toFixed(1)} pts`}<span>edge${ev == null ? '' : ` · EV ${ev > 0 ? '+' : ''}${(ev * 100).toFixed(0)}%`}</span></div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>TD in ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
     <div class="pf-btns"><button type="button" class="pf-ib" data-pflab="${esc(r.id)}" title="Open him in the Player Lab (game log, hit rates, usage, minutes, injury news, model history)"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-11V2"/><path d="M7 15h10"/></svg></button><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own price">✎</button><button type="button" class="pf-ib pf-shot" data-pfshot="${esc(r.id)}" title="Save or share an image of this card (for X)"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7"/><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/></svg></button></div>
-    ${edit ? `<div class="pf-edit"><label>Yes price<input type="number" step="5" class="mono" data-td="${esc(r.id)}" value="${o ?? ''}" placeholder="+150"></label><span class="xs muted">Model fair price ${fmtOdds(toAmerican(r.prob))}${o ? ` · edge ${((r.prob - implied(o)) * 100).toFixed(1)} pts` : ''}</span></div>` : ''}
+    ${edit ? `<div class="pf-edit"><label>Yes price<input type="number" step="5" class="mono" data-td="${esc(r.id)}" value="${o ?? ''}" placeholder="+150"></label><span class="xs muted">Model fair price ${fmtOdds(toAmerican(r.prob))}${o ? ` · edge vs books' fair ${((r.prob - tdFair(r.id)) * 100).toFixed(1)} pts` : ''}</span></div>` : ''}
     ${open ? `<div class="pf-whybox">${whyHtml(r.id)}</div>` : ''}
   </div>`;
 }
@@ -12285,6 +12291,15 @@ function bindRatings() {
 const ODDS_API = 'https://api.the-odds-api.com/v4/sports/';
 const OL_SPORTS = { NFL: { key: 'americanfootball_nfl', days: 7 }, NBA: { key: 'basketball_nba', days: 2 }, CBB: { key: 'basketball_ncaab', days: 1 } };   // NCAAB: many games, so only the next 24 h (games without props cost no credits)
 const ONE_SIDED_HOLD = 1.07;
+// 🏈 Anytime TD grading (owner, Dec 19 2026: "in majority of games the star players are the ones that cash. And those will always be
+// -EV by the regular metrics"): TD props carry heavy juice, so EV at the best price is almost never positive on short-priced stars.
+// The tier now follows the model's EDGE over the books' own fair % (tdFair: median of each book's no-vig yes, saved as tdAuto.f by the
+// line loads; else the best price with ~7% hold off), and a chance tag (tdChance) says how likely he is to score at all. EV still shows.
+const TD_EDGE = { strong: 0.05, lean: 0.02 };
+function tdFair(id) { const f = STORE.tdAuto?.[id]?.f; if (Number.isFinite(f)) return f; const o = STORE.tdBook[id]; return o ? implied(o) / ONE_SIDED_HOLD : null; }
+const tdChance = p => p >= 0.5 ? { k: 'hi', t: 'Likely' } : p >= 0.35 ? { k: 'mid', t: 'Live shot' } : { k: 'lo', t: 'Long shot' };
+const tdChanceChip = p => (c => `<span class="td-ch ${c.k}" title="Chance to score: ${Math.round(p * 100)}%. Likely = 50%+, Live shot = 35–50%, Long shot = under 35%. How likely, not whether the price is good.">${c.t}</span>`)(tdChance(p));
+const tdFairBook = g => { try { const f = fairAt(g, null, 'Yes')?.pWin; return Number.isFinite(f) ? +f.toFixed(4) : null; } catch { return null; } };
 const BOOK_WEIGHT = { pinnacle: 3, circasports: 3, betonlineag: 1.5, lowvig: 1.5 };
 const bookW = k => BOOK_WEIGHT[k] || 1;
 // 10 books = 1 credit-region, so adding Pinnacle to the main US books costs nothing extra.
@@ -22228,7 +22243,7 @@ function logPredictions(sims = APP.simCache.values()) {
       if (pfThin(r)) continue;   // 🧯 no solid projection (no game log / under half the line): not a pick, don't log or grade it
       if (r.binary) {
         const o = STORE.tdBook[r.id]; if (!o) continue;
-        up({ k: r.id, kind: 'yes', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, line: null, side: 'Yes', p: r.prob, pr: r.probRaw != null ? +r.probRaw.toFixed(4) : undefined, pm: null, oA: o, oB: null });
+        up({ k: r.id, kind: 'yes', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, line: null, side: 'Yes', p: r.prob, pr: r.probRaw != null ? +r.probRaw.toFixed(4) : undefined, pm: null, tf: (f => f == null ? undefined : +f.toFixed(4))(tdFair(r.id)), oA: o, oB: null });
       } else {
         const bk = STORE.propBook[r.id]; if (!bk || bk.line === null || bk.line === undefined || (!bk.over && !bk.under)) continue;
         const pr = probAtLine(r, bk.line), d = pr.over + pr.under, rw = probAtLineRaw(r, bk.line), dr = rw.over + rw.under;
@@ -22404,6 +22419,45 @@ function skcPaint() {
   el.innerHTML = `<div class="xs muted">${R.tot.n} graded props logged on the old curve · Brier (lower = better) <b>${(R.tot.b0 / R.tot.n).toFixed(4)} → ${(R.tot.b1 / R.tot.n).toFixed(4)}</b> · picks at 58%+ ${R.tot.g0} → ${R.tot.g1} · leans that flip side ${R.tot.flip}</div>
     <div class="tbl-wrap"><table class="tbl xs"><thead><tr><th>Line</th><th>Lean</th><th>Picks</th><th>Model said (old → new)</th><th>Actually hit</th><th>Brier old → new</th><th>Flip side</th></tr></thead><tbody>${rows.map(a => `<tr><td>${RC_LINE_LAB[a.lb]}</td><td>${a.side === 'O' ? '⬆ Over' : '⬇ Under'}</td><td class="mono">${a.n}</td><td class="mono">${pc(a.s0 / a.n)} → <b>${pc(a.s1 / a.n)}</b></td><td class="mono">${pc(a.h / a.n)}</td><td class="mono ${a.b1 < a.b0 ? 'green' : 'rose'}">${(a.b0 / a.n).toFixed(4)} → ${(a.b1 / a.n).toFixed(4)}</td><td class="mono">${a.flip}</td></tr>`).join('')}</tbody></table></div>
     <div class="xs muted">Same projection, same spread; only the curve's shape changes (a few big nights pull the average up, the typical night stays a bit under it). If "new" sits closer to "actually hit" and Brier drops, the skew is right.</div>`;
+}
+// 🏈 Anytime TD check (owner, Dec 19 2026): are the model's TD % right, especially on stars? Books' fair % = the logged `tf`
+// (median of each book's no-vig yes, from Dec 19) else the logged best price with ~7% hold off (an estimate, slightly low).
+const TDC = { busy: false, recs: null, msg: '' };
+async function tdcRun() {
+  if (TDC.busy) return; TDC.busy = true;
+  try {
+    if (!TDC.recs) {
+      let idx = {}; try { idx = await serverJSON('/api/data/predsindex') || {}; } catch {}
+      const days = Object.keys(idx).sort(), out = new Map();
+      for (let i = 0; i < days.length; i += 6) {
+        TDC.msg = `Loading ${Math.min(i + 6, days.length)}/${days.length} days…`; tdcPaint();
+        try { for (const r of await serverJSON(`/api/data/preds?days=${days.slice(i, i + 6).join(',')}`) || []) if (r && r.kind === 'yes' && /td/i.test(r.market || '') && (r.y === 0 || r.y === 1) && r.oA) out.set(r.k, r); } catch {}
+      }
+      for (const r of PRED.list) if (r.kind === 'yes' && /td/i.test(r.market || '') && (r.y === 0 || r.y === 1) && r.oA && !out.has(r.k)) out.set(r.k, r);
+      TDC.recs = [...out.values()];
+    }
+    TDC.msg = '';
+  } finally { TDC.busy = false; }
+  tdcPaint();
+}
+function tdcPaint() {
+  const el = $('tdcOut'); if (!el) return;
+  if (TDC.msg) { el.innerHTML = `<div class="xs muted">${esc(TDC.msg)}</div>`; return; }
+  if (!TDC.recs) { el.innerHTML = ''; return; }
+  const R = TDC.recs.map(r => { const f = Number.isFinite(r.tf) ? r.tf : implied(r.oA) / ONE_SIDED_HOLD; return { p: r.p, f, est: !Number.isFinite(r.tf), y: r.y, o: r.oA, e: r.p - f }; });
+  if (R.length < 20) { el.innerHTML = `<div class="xs muted">${R.length} graded anytime TD picks with a price so far. Needs 20+.</div>`; return; }
+  const sum = rs => { const n = rs.length; if (!n) return null; const u = rs.reduce((a, x) => a + (x.y ? payout(x.o) : -1), 0);
+    return { n, p: rs.reduce((a, x) => a + x.p, 0) / n, f: rs.reduce((a, x) => a + x.f, 0) / n, h: rs.reduce((a, x) => a + x.y, 0) / n, u, roi: u / n }; };
+  const tbl = (title, groups) => `<div class="xs b" style="margin-top:.6rem">${title}</div><div class="table-wrap"><table class="tbl"><thead><tr><th>Group</th><th>Picks</th><th>Model said</th><th>Books' fair</th><th>Scored</th><th>Closer</th><th>1u at the price</th></tr></thead><tbody>${groups.map(([lab, f]) => { const a = sum(R.filter(f)); if (!a) return `<tr><td>${lab}</td><td class="muted" colspan="6">none</td></tr>`;
+    const closer = Math.abs(a.p - a.h) < Math.abs(a.f - a.h) ? '<span class="green">model</span>' : '<span class="muted">books</span>';
+    return `<tr><td>${lab}</td><td class="mono">${a.n}</td><td class="mono">${pct(a.p, 0)}</td><td class="mono">${pct(a.f, 0)}</td><td class="mono b">${pct(a.h, 0)}</td><td>${a.n >= 20 ? closer : '<span class="muted">few</span>'}</td><td class="mono ${a.u >= 0 ? 'green' : 'rose'}">${a.u >= 0 ? '+' : ''}${a.u.toFixed(1)}u (${a.roi >= 0 ? '+' : ''}${(a.roi * 100).toFixed(0)}%)</td></tr>`; }).join('')}</tbody></table></div>`;
+  const br = k => R.reduce((a, x) => a + (x[k] - x.y) ** 2, 0) / R.length, est = R.filter(x => x.est).length;
+  el.innerHTML = `<div class="xs muted">${R.length} graded anytime TD picks · Brier model ${br('p').toFixed(4)} vs books ${br('f').toFixed(4)} (lower = better)${est ? ` · books' fair estimated from the price on ${est} older picks` : ''}. "Closer" = whose average was nearer to how often they really scored. Units = 1u on every pick at its logged best price.</div>
+    ${tbl('By price', [['Stars (+120 or shorter)', x => x.o <= 120], ['+121 to +200', x => x.o > 120 && x.o <= 200], ['+201 to +350', x => x.o > 200 && x.o <= 350], ['Long shots (+351+)', x => x.o > 350]])}
+    ${tbl('By chance (model)', [['Likely (50%+)', x => x.p >= .5], ['Live shot (35–50%)', x => x.p >= .35 && x.p < .5], ['20–35%', x => x.p >= .2 && x.p < .35], ['Under 20%', x => x.p < .2]])}
+    ${tbl('By edge vs books (the new tier)', [['Strong (5+ pts)', x => x.e >= TD_EDGE.strong && x.p >= .15], ['Lean (2–5 pts)', x => x.e >= TD_EDGE.lean && !(x.e >= TD_EDGE.strong && x.p >= .15)], ['0–2 pts', x => x.e >= 0 && x.e < TD_EDGE.lean], ['Below the books', x => x.e < 0]])}
+    ${tbl('Stars only, by edge', [['Stars, edge 2+ pts', x => x.o <= 120 && x.e >= TD_EDGE.lean], ['Stars, edge under 2', x => x.o <= 120 && x.e < TD_EDGE.lean]])}
+    ${tbl('All', [['Every graded TD pick', () => true]])}`;
 }
 async function ocLoad() {
   let idx = {}; try { idx = await serverJSON('/api/data/predsindex') || {}; } catch {}
@@ -23464,7 +23518,7 @@ async function autoFillLines(sport, force = false, only = null, earlyBoards = nu
         if (r.binary) {
           if (STORE.tdBook[r.id] && !STORE.tdAuto?.[r.id]) continue;               // manual price wins
           const yes = g.quotes.filter(x => /^yes$/i.test(x.side)).sort((a, b) => payout(b.price) - payout(a.price))[0];
-          if (yes) { lhRecord(r.id, sim.ev.start, { price: yes.price }); STORE.tdBook[r.id] = yes.price; (STORE.tdAuto ||= {})[r.id] = { book: yes.title, n: new Set(g.quotes.map(x => x.book)).size }; delete AF.miss[r.id]; filled++; }
+          if (yes) { lhRecord(r.id, sim.ev.start, { price: yes.price }); STORE.tdBook[r.id] = yes.price; (STORE.tdAuto ||= {})[r.id] = { book: yes.title, n: new Set(g.quotes.map(x => x.book)).size, f: tdFairBook(g) }; delete AF.miss[r.id]; filled++; }
           continue;
         }
         const cur = STORE.propBook[r.id];
@@ -23625,6 +23679,7 @@ function bind() {
   setInterval(() => { try { zoneBadge(); } catch {} }, 30e3);
   $('ttBody')?.addEventListener('click', e => { if (e.target.closest('#ttRun')) ttStart(); });
   $('ocRun')?.addEventListener('click', () => ocRun($('ocSport')?.value || 'NBA'));
+  $('tdcRun')?.addEventListener('click', () => tdcRun());
   $('spcRun')?.addEventListener('click', () => spcRun());
   $('skcRun')?.addEventListener('click', () => skcRun());
   $('sbtRun')?.addEventListener('click', () => sbtRun());
