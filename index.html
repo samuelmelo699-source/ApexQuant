@@ -3138,7 +3138,6 @@ try {
       <div class="xs" id="rcStatus"></div>
       <div id="honWkCard"></div>
       <div id="ueRecCard"></div>
-      <div id="weRecCard" class="card stack" style="margin-top:10px"></div>
       <div id="rcBody" class="stack"></div>
     </div>
       <div class="card stack" id="ttCard"><h2 class="sm xb">Totals check (NBA · NFL)</h2><div id="ttBody" class="stack"></div></div>
@@ -22774,8 +22773,6 @@ function renderTT() {
     <p class="xs muted">Part 1 uses the ratings only (no injuries, pace or rest), the core of every model total. "League avg" = guessing every game at the league's average total. No betting lines are used, and it costs no credits (free ESPN scores, cached).</p>`;
 }
 function renderReport() {
-  try { const el = $('weRecCard'); if (el) { const paint = () => { el.innerHTML = `<div class="row between"><b>NCAAW record</b><span class="xs muted">pre-game plays + live overs · 1u at the price shown · every device</span></div>${weRecHtml()}`; };
-    paint(); if (!WE.repPulled) { WE.repPulled = true; weSync(true).then(paint).catch(() => {}); } } } catch (e) { logReq('NCAAW record', 'error', String(e)); }
   if (!$('rcBody')) return;
   try { $('honWkCard').innerHTML = honWkHtml(); } catch (e) { $('honWkCard').innerHTML = ''; }
   // 📉 UnderEdge all-time record (owner, Dec 6 2026: "the all time record leave it for the report card"); the server copy is pulled once
