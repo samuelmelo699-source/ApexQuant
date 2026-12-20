@@ -6761,7 +6761,11 @@ function renderChrome() {
   { const up = $('uePill'); if (up) { const on = APP.view === 'ue'; up.classList.toggle('pill-on', on); up.setAttribute('aria-pressed', String(on)); } }
   { const dt = $('defTabBtn'); if (dt) dt.classList.toggle('hidden', APP.sport !== 'NFL');   // Defense vs Position: own tab for NFL, inside Prop Finder for NBA
     document.querySelectorAll('[data-pfsub="dvp"]').forEach(b => b.classList.toggle('hidden', APP.sport === 'NFL'));
-    if (APP.sport === 'NFL' && ['dvp', 'fpa'].includes(STORE.pf?.sub)) STORE.pf.sub = 'props'; }
+    if (APP.sport === 'NFL' && ['dvp', 'fpa'].includes(STORE.pf?.sub)) STORE.pf.sub = 'props';
+    // Heat Check is NBA only (owner, Dec 20 2026: NFL Prop Finder "doesn't load"): it stayed the saved sub-tab after switching to NFL
+    // and showed only "Pick NBA at the top", so its button hides on other sports and Prop Finder falls back to Props there
+    document.querySelectorAll('[data-pfsub="owed"]').forEach(b => b.classList.toggle('hidden', APP.sport !== 'NBA'));
+    if (APP.sport !== 'NBA' && STORE.pf?.sub === 'owed') STORE.pf.sub = 'props'; }
   { const ut = $('ueTabBtn'); if (ut) ut.classList.toggle('hidden', !UE_SPORTS.includes(APP.sport)); }   // UnderEdge: NCAAB only (owner, Dec 18 2026; was basketball)
   { const fb = $('fbTabBtn'); if (fb) fb.classList.toggle('hidden', APP.sport !== 'NBA'); }   // First Basket: NBA only (owner, Dec 16 2026)
   { const wt = $('weTabBtn'); if (wt) wt.classList.toggle('hidden', APP.sport !== 'CBB'); }   // NCAAW tab: only under the NCAA sport
@@ -11201,6 +11205,7 @@ function tsDvpHtml(X, SP) {
 const PF_MERGED = { outliers: 'outliers', lab: 'testing' };   // Prop Finder sub-tab → the page it opens
 function pfSubPaint() {
   if (STORE.pf?.sub === 'earlier') STORE.pf.sub = 'props';
+  if (STORE.pf?.sub === 'owed' && APP.sport !== 'NBA') STORE.pf.sub = 'props';   // Heat Check is NBA only (Dec 20 2026)
   // Fantasy Points Allowed lives inside Defense vs Position (owner, Dec 15 2026: "should be ranked within defense vs position, not its own tab")
   if (STORE.pf?.sub === 'fpa') { STORE.pf.sub = 'dvp'; try { DVP.view = 'fpa'; } catch {} }
   const sub = ['dvp', 'fpa', 'strong', 'pieces', 'stacked', 'owed'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props';
