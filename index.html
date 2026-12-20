@@ -14311,6 +14311,7 @@ function ueClock(lg, period, clockLeft, state) {
 const ueParseClock = s => { const m = String(s || '').match(/(\d{1,2})(?::(\d{1,2}(?:\.\d+)?))?/); return m ? +m[1] + (+(m[2] || 0)) / 60 : null; };
 
 // ---- the rules engine (deterministic: same inputs, same answer)
+const ueAgeTxt = a => a < 90 ? `${a} s old` : `${Math.round(a / 60)} min old`;
 function ueEval(g, opt) {   // opt.noWait: ignore blowMinEl (the shadow log's "would it have been a TAKE at halftime?" read)
   const C = UE_CFG[g.lg], st = ueSt(), L = st.lines[g.id] || {};
   const live = num(L.live) ?? g.liveAuto?.line ?? null, pre = num(L.pre) ?? g.pre ?? null, price = num(L.price) ?? (num(L.live) == null ? g.liveAuto?.under : null) ?? -110;
@@ -14389,6 +14390,18 @@ function ueEval(g, opt) {   // opt.noWait: ignore blowMinEl (the shadow log's "w
   out.wait = deadlock ? null : ueUpHalf(Math.max(need57, needBuf));
   out.status = live == null ? 'NOLINE' : out.traps.length || out.p < UE_WATCH ? 'TRAP' : out.p >= TK && out.trig.length ? 'TAKE' : 'WATCH';
   if (out.status === 'WATCH' && out.p >= TK && !out.trig.length) out.notes.push(`${Math.round(TK * 100)}%+ but no trigger yet`);
+  // 🧊 fresh-line check (owner, Dec 20 2026: "take now U151.5 … I check 4-5 books right then and it's 146.5"): the live total comes
+  // through the 2-min shared cache, so a TAKE NOW on the books' auto line counts only once a fresh pull (ueFreshPull, ≈1 credit,
+  // only for games about to flip) confirms it at that number; until then the card says "checking the line".
+  const now = Date.now(), f = UE.fresh?.[g.id], auto = num(L.live) == null && g.liveAuto?.line != null;
+  if (g.liveAuto?.t) out.age = Math.max(0, Math.round((now - g.liveAuto.t) / 1000));
+  if (out.status === 'TAKE' && auto && !g.sim && st.mode !== 'sim' && !opt?.noWait && !st.log.some(x => x.id === g.id)) {
+    if (!(f && now - f.at < UE_FRESH_MS && f.line === live)) { out.status = 'WATCH'; out.checking = true; out.notes.push('Checking the live line at the books before TAKE NOW…'); (UE.wantFresh ||= new Set()).add(g.lg); }
+    else out.fresh = true;
+  }
+  if (f && f.old != null && f.line < f.old - 0.25 && now - f.at < 5 * 60e3 && out.status !== 'TAKE') {   // the stale line was higher than the books' real one
+    out.moved = f; out.notes.push(`Line moved ${f.old} → ${f.line} at the books${out.wait != null && f.line < out.wait ? `, below the wait-for line ${out.wait}` : ''}: pass`);
+  }
   return out;
 }
 
@@ -14578,6 +14591,33 @@ function ueTotals(ev) {
   const at = lines.filter(x => x.pt === med).sort((a, b) => b.u - a.u)[0];
   return { line: med, under: at.u, book: at.bk, books: lines.length, t: Math.max(...lines.map(x => x.t || 0)) || Date.now() };
 }
+const UE_FRESH_MS = 30e3, UE_FRESH_GAP = 90e3, UE_FRESH_LG = 30e3, UE_FRESH_MAX_H = 40;   // fresh = pulled ≤30 s ago; ≤1 per game per 90 s, per league per 30 s, 40 per league per hour
+async function ueFreshPull() {
+  const W = UE.wantFresh; if (!W?.size || !hasOdds() || document.hidden || !SERVER.proxy) return; UE.wantFresh = new Set();
+  const now = Date.now(), FA = UE.freshAt ||= {}, FG = UE.freshG ||= {}, FH = UE.freshH ||= {};
+  let any = false;
+  for (const lg of W) {
+    const ids = UE.games.filter(g => g.lg === lg && g.state === 'in' && now - (FG[g.id] || 0) > UE_FRESH_GAP).map(g => g.id);
+    const h = (FH[lg] ||= []).filter(t => now - t < 3600e3); FH[lg] = h;
+    if (!ids.length || now - (FA[lg] || 0) < UE_FRESH_LG || h.length >= UE_FRESH_MAX_H) continue;
+    FA[lg] = now; h.push(now);
+    const params = { bookmakers: SHARP_SET, markets: 'totals', oddsFormat: 'american' }, path = `${UE_ODDS_KEY[lg]}/odds`;
+    try {
+      // _f=15: the server serves its copy only if ≤15 s old (another screen just checked), else pulls live and refreshes the shared cache
+      const res = await fetch(`/api/odds/${path}?${new URLSearchParams({ ...params, _c: String(UE_ODDS_S), _f: '15', _s: 'ue-fresh' })}`, { cache: 'no-store', signal: oddsSignal() });
+      if (!res.ok) continue;
+      const rem = res.headers.get('x-requests-remaining'); if (rem) OL.credits = +rem;
+      const list = await res.json(); OLQ.mem.set(`${path}?${new URLSearchParams(params)}`, { t: Date.now(), data: list });   // regular pulls read the fresh copy too
+      for (const g of UE.games.filter(x => x.lg === lg && x.state === 'in')) {
+        const ev = ueFindEv(list, g), T = ev && ueTotals(ev); if (!T) continue;
+        if (ids.includes(g.id)) { FG[g.id] = Date.now(); (UE.fresh ||= {})[g.id] = { at: Date.now(), line: T.line, old: g.liveAuto?.line ?? null }; }
+        g.liveAuto = T;
+      }
+      any = true;
+    } catch {}
+  }
+  if (any) ueAfterData();
+}
 async function ueOdds() {
   if (!hasOdds() || document.hidden) return;
   const now = Date.now(), want = Object.keys(UE_ODDS_KEY).filter(lg => UE.games.some(g => g.lg === lg && (g.state === 'in' || (g.state === 'pre' && Date.parse(g.start) - now < 90 * 60e3 && g.pre == null))));
@@ -14726,7 +14766,7 @@ function ueAfterData(quiet = false) {
     if (e.status === 'TAKE') {
       if (was && was !== 'TAKE') chime = true;
       if (st.mode !== 'sim' && !st.log.some(x => x.id === e.g.id)) {   // first TAKE NOW per game only, so the record isn't padded
-        st.log.push({ id: e.g.id, lg: e.g.lg, m: `${e.g.a} @ ${e.g.h}`, line: e.live, price: e.price, p: +e.p.toFixed(3), trig: e.trig.map(x => x.k).join('+'), at: now, score: e.pts, el: +e.el.toFixed(1), y: null,
+        st.log.push({ id: e.g.id, lg: e.g.lg, m: `${e.g.a} @ ${e.g.h}`, line: e.live, price: e.price, p: +e.p.toFixed(3), trig: e.trig.map(x => x.k).join('+'), at: now, score: e.pts, el: +e.el.toFixed(1), y: null, la: e.age ?? null, fc: e.fresh ? 1 : 0,
           // for the next review (owner, Dec 11 2026): lead size, which side leads, both conferences (ESPN ids)
           mg: e.margin, ld: (e.g.hs || 0) > (e.g.as || 0) ? 'h' : (e.g.hs || 0) < (e.g.as || 0) ? 'a' : '', hc: e.g.hc ?? null, ac: e.g.ac ?? null,
           ...(T => T ? { ap: +T.ap.toFixed(2), hp: +T.hp.toFixed(2), sp: +T.spp.toFixed(1), xs: T.expSpp ? +T.expSpp.toFixed(1) : null } : {})(ueTempo(e)),
@@ -14748,6 +14788,7 @@ function ueAfterData(quiet = false) {
     if (e.g.state === 'post') for (const L of [st.log, st.shadow || []]) for (const x of L) if (x.id === e.g.id && x.y == null && !x.push && e.pts > 0) { x.fin = e.pts; x.y = e.pts < x.line ? 1 : e.pts > x.line ? 0 : null; if (e.pts === x.line) x.push = true; if (L === st.log) UE.dirty = true; else UE.shDirty = true; }
   }
   if (chime && st.sound && !quiet) ueChime();
+  if (UE.wantFresh?.size) ueFreshPull().catch(() => {});
   ueSync();
   // drop typed lines for games gone 2+ days
   for (const id of Object.keys(st.lines)) if (!UE.games.some(g => g.id === id) && (st.lines[id].t || 0) < now - 2 * 864e5) delete st.lines[id];
@@ -14766,7 +14807,7 @@ function uePush(e, step = 0) {
   if (!step) UE.pushStep[e.g.id] = Math.max(UE.pushStep[e.g.id] ?? 0, UE_PUSH_MIN.filter(v => v && e.p * 100 >= v).pop() || 0);
   const g = e.g, C = UE_CFG[g.lg] || {}, clk = typeof ueClockText === 'function' ? ueClockText(g) : (g.detail || '');
   alrApi('alert', { items: [{ id: `ue:${g.id}${step ? ':' + step : ''}`, g: g.id, p: +e.p.toFixed(3), sport: g.lg, kind: 'ue', url: '/?view=ue',
-    d: { game: `${g.a} @ ${g.h}`, lg: C.label || g.lg, bet: `UNDER ${e.live}${e.price != null ? ' (' + fmtOdds(e.price) + ')' : ''}`, proj: e.proj != null ? e.proj.toFixed(1) : '', score: `${g.as}–${g.hs}`, clock: clk, trig: e.trig.map(x => x.t || x.k).join(', ') },
+    d: { game: `${g.a} @ ${g.h}`, lg: C.label || g.lg, bet: `UNDER ${e.live}${e.price != null ? ' (' + fmtOdds(e.price) + ')' : ''}`, proj: e.proj != null ? e.proj.toFixed(1) : '', score: `${g.as}–${g.hs}`, clock: clk, trig: e.trig.map(x => x.t || x.k).join(', '), age: e.age != null ? `${e.age} s old${e.fresh ? ', just checked' : ''}` : '' },
     title: `🟢 TAKE NOW · UNDER ${e.live}${e.price != null ? ' (' + fmtOdds(e.price) + ')' : ''}`,
     body: `${g.a} @ ${g.h} · ${C.label || g.lg} · ${clk} · ${g.as}–${g.hs} · model ${(e.p * 100).toFixed(0)}% · proj ${e.proj?.toFixed(1)} · ${e.trig.map(x => x.t || x.k).join(', ')}` }] }).catch(() => {});
 }
@@ -14901,17 +14942,17 @@ function ueTeams(g) {
   return `<div class="ue-teams"><div class="ue-tm${lead('a')}"><span>${esc(g.a)}</span><b class="mono">${g.as ?? ''}</b></div><div class="ue-tm${lead('h')}"><span>${esc(g.h)}</span><b class="mono">${g.hs ?? ''}</b></div></div>`;
 }
 function ueCard(e, hero = false) {
-  const g = e.g, C = UE_CFG[g.lg], L = ueSt().lines[g.id] || {}, [cls, lab0] = UE_STAT[e.status], lab = e.status === 'TRAP' && !e.traps.length ? 'PASS' : lab0;   // under 54% with no trap = a plain pass
+  const g = e.g, C = UE_CFG[g.lg], L = ueSt().lines[g.id] || {}, [cls, lab0] = UE_STAT[e.status], lab = e.checking ? 'CHECKING LINE' : e.moved ? 'LINE MOVED' : e.status === 'TRAP' && !e.traps.length ? 'PASS' : lab0;   // under 54% with no trap = a plain pass
   const pTxt = e.p != null ? `${(e.p * 100).toFixed(1)}%` : '—';
   const chips = [...e.trig.map(t => `<span class="ue-chip ue-chip-g">${esc(t.t)}</span>`), ...e.traps.map(t => `<span class="ue-chip ue-chip-r">${esc(t.t)}</span>`), ...e.notes.map(t => `<span class="ue-chip">${esc(t)}</span>`)].join('');
   if (hero) return `<button type="button" class="ue-hero-card" data-ueopen="${esc(g.id)}">
       <div class="ue-meta"><span>${C.label}</span><span class="mono">${esc(ueClockTxt(g))}</span></div>
       ${ueTeams(g)}
-      <div class="ue-hero-bet"><div><div class="ue-k">Bet</div><div class="ue-bet mono">UNDER ${e.live} <span>${ueAm(e.price)}</span></div></div>
+      <div class="ue-hero-bet"><div><div class="ue-k">Bet</div><div class="ue-bet mono">UNDER ${e.live} <span>${ueAm(e.price)}</span></div>${e.age != null && L.live == null ? `<div class="ue-sub">line ${ueAgeTxt(e.age)}${e.fresh ? ' · just checked' : ''}</div>` : ''}</div>
         <div class="ue-right"><div class="ue-k">Model</div><div class="ue-p mono">${pTxt}</div></div></div>
       <div class="ue-chips">${chips}</div>
       <p class="ue-why">${esc(ueWhyShort(e))}</p>${ueTempoHtml(e)}</button>`;
-  const src = (L.live != null ? 'your line' : g.sim ? 'sim book' : g.liveAuto ? `${g.liveAuto.books} books` : '') + (L.preSrc === 'Kalshi' && L.pre == null ? `${g.liveAuto || L.live != null ? ' · ' : ''}pre from Kalshi` : '');
+  const src = (L.live != null ? 'your line' : g.sim ? 'sim book' : g.liveAuto ? `${g.liveAuto.books} books${e.age != null ? ` · ${ueAgeTxt(e.age)}` : ''}` : '') + (L.preSrc === 'Kalshi' && L.pre == null ? `${g.liveAuto || L.live != null ? ' · ' : ''}pre from Kalshi` : '');
   const cell = (k, v, sub = '', c = '') => `<div class="ue-cell"><div class="ue-k">${k}</div><div class="mono ${c}">${v}</div>${sub ? `<div class="ue-sub">${sub}</div>` : ''}</div>`;
   const tkn = UE.taken?.get(g.id), tTag = tkn ? `<span class="ue-badge ue-tkn" title="TAKE NOW logged ${new Date(tkn.at).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' })} ET">${tkn.y === 1 ? '✅ ' : tkn.y === 0 ? '❌ ' : ''}TAKEN U ${tkn.line}${tkn.price != null ? ` ${ueAm(tkn.price)}` : ''}</span>` : '';
   return `<div class="ue-row ue-${cls}${tkn ? ' ue-pin' : ''}" data-ueopen="${esc(g.id)}" role="button" tabindex="0">

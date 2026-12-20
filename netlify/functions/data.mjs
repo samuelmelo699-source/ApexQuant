@@ -235,7 +235,7 @@ export default async (req) => {
     if (req.method === 'POST') {
       if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
       const body = await req.json().catch(() => ({}));
-      const cur = await getJSON(st, LOGK, {}), KEYS = ['id', 'lg', 'm', 'line', 'price', 'p', 'trig', 'at', 'score', 'el', 'y', 'fin', 'push', 'mg', 'ld', 'hc', 'ac', 'ap', 'hp', 'sp', 'xs', 'as', 'hs2'];
+      const cur = await getJSON(st, LOGK, {}), KEYS = ['id', 'lg', 'm', 'line', 'price', 'p', 'trig', 'at', 'score', 'el', 'y', 'fin', 'push', 'mg', 'ld', 'hc', 'ac', 'ap', 'hp', 'sp', 'xs', 'as', 'hs2', 'la', 'fc'];
       let n = 0;
       for (const r0 of (Array.isArray(body.log) ? body.log : []).slice(0, 500)) {
         if (!r0 || typeof r0.id !== 'string' || r0.id.length > 80 || !Number.isFinite(r0.at)) continue;

@@ -36,6 +36,7 @@ async function discordUe(x) {
     d.proj && { name: 'Model total', value: clip(d.proj, 20), inline: true },
     d.score && { name: 'Score', value: clip(d.score, 60), inline: true },
     d.clock && { name: 'Clock', value: clip(d.clock, 40), inline: true },
+    d.age && { name: 'Line age', value: clip(d.age, 40), inline: true },
     d.trig && { name: 'Trigger', value: clip(d.trig, 200), inline: false },
   ].filter(Boolean);
   const embed = { title: clip(d.game || x.title, 200), description: d.game ? clip(`${d.lg || x.sport || ''} · TAKE NOW`, 200) : clip(x.body, 1000),

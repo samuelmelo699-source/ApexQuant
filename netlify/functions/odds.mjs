@@ -49,6 +49,8 @@ export default async (req, context) => {
   const qs = new URLSearchParams(url.search); qs.delete('apiKey');
   const src = (qs.get('_s') || 'app').replace(/[^a-z0-9_-]/gi, '').slice(0, 20) || 'app'; qs.delete('_s');
   const ttl = Math.min(MAX_TTL, Math.max(0, parseInt(qs.get('_c') || '0', 10) || 0)); qs.delete('_c');
+  // _f=<sec> (UnderEdge's fresh-line check, Dec 20 2026): use the shared copy only if it's at most that old, else pull live and refresh it
+  const fresh = Math.min(ttl, Math.max(0, parseInt(qs.get('_f') || '0', 10) || 0)); qs.delete('_f');
   const pub = [...qs.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('&');
   let st = null, ck = null;
   if (ttl) {
@@ -57,7 +59,7 @@ export default async (req, context) => {
       st = globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({ name: 'apexquant', consistency: 'strong' });
       ck = `oddscache/${await hashKey(`${path}?${pub}`)}`;
       const hit = await st.get(ck, { type: 'json' });
-      if (hit && Date.now() - hit.t < ttl * 1000)
+      if (hit && Date.now() - hit.t < (fresh || ttl) * 1000)
         return new Response(hit.body, { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-cache': 'HIT', 'x-cache-age': String(Math.round((Date.now() - hit.t) / 1000)), 'x-requests-remaining': hit.rem || '' } });
     } catch { st = null; }   // cache trouble never blocks a live call
   }
