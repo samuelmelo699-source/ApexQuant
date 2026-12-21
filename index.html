@@ -711,6 +711,7 @@ body.hdr-min #hdrGate{display:none}
 .sk-row{display:flex;gap:1rem;align-items:center}.sk-row i{height:.8rem}
 .sk-ban{display:grid;grid-template-columns:44px 1fr 44px;gap:.6rem;align-items:center;justify-items:center}.sk-ban .sk-c{width:44px;height:44px}.sk-ban .sk-bar{grid-column:1/-1;width:100%;height:.45rem}
 @media (prefers-reduced-motion:reduce){.sk i,.sk .sk-bar{animation:none}}
+.snap-note{margin:0 0 .4rem}.snap-old{opacity:.72;pointer-events:none}
 @keyframes pfspin{to{transform:rotate(360deg)}}.pf-spin{display:inline-block;width:14px;height:14px;border:2px solid #ffffff30;border-top-color:#34d399;border-radius:50%;animation:pfspin .8s linear infinite;vertical-align:-2px;margin-right:.4rem}
 .pf-empty{padding:1.4rem;text-align:center;color:var(--muted);border:1px dashed var(--line-2);border-radius: var(--r-card)}
 .pf-game{display:flex;flex-direction:column;gap:.4rem;margin-bottom:.9rem}.pf-gh{display:flex;justify-content:space-between;align-items:baseline;gap:.5rem;padding:.2rem .15rem;border-bottom:1px solid var(--line)}.pf-gh b{font-size:var(--fs-3)}.pf-gh span{font-size:var(--fs-5);color:var(--muted)}
@@ -6841,6 +6842,7 @@ const SIM_TABS = ['summary', 'td', 'dvp', 'roster'];
 function renderChrome() {
   try { bgArtPaint(); } catch {}
   try { navTrack(); } catch {}
+  try { if (PRE.hint && APP.view === PRE.hint) PRE.hint = null; if (PRE.wait && !PRE.hint && !PRE_SKIP.has(APP.view)) preloadRun(); } catch {}
   // remember where this device was (owner, Dec 11 2026: "when a device is last on a sport, it loads back to their latest point
   // instead of defaulting to NFL and simulator"); restored at start by lastPlaceRestore
   if (STORE.last?.sport !== APP.sport || STORE.last?.view !== APP.view) { STORE.last = { sport: APP.sport, view: APP.view }; save(); }
@@ -7765,6 +7767,7 @@ function renderSummary(sim) {
         </tr>`).join('')}</tbody>
     </table></div>
     <p class="note" style="margin:0">Model % excludes pushes. Edge is measured against the no-vig market price (the 10-book consensus when game lines come from The Odds API), otherwise against the break-even price. The Book column shows the best price and where it is. "±" is Monte Carlo error. Edges smaller than that are noise.</p>`;
+  if (sim?.ev && !sim.quick) snapSave('sim:' + sim.ev.sport, $('tab-summary').innerHTML);
 }
 
 /* =====================================================================
@@ -10375,7 +10378,7 @@ async function gdDraw(force, ticket) {
   if (!GD.data[k] || (force && !GD.data[k].games.length)) {
     // A placeholder invalidates the previous date's last-render signature.
     delete host.dataset.sig;
-    host.innerHTML = gdChrome(null) + skel(4,'banner','Loading games from ESPN…');
+    { const sn = snapGet('gd:' + sp + ':' + off); host.innerHTML = sn ? snapHtml(sn) : gdChrome(null) + skel(4,'banner','Loading games from ESPN…'); }
   }
   const c = await gdLoad(sp, off, force);
   if (!active()) return;
@@ -10397,7 +10400,7 @@ async function gdDraw(force, ticket) {
   const more = vis.length > shown.length ? `<button type="button" class="btn-soft gd-more" data-gdmore="1">Show ${Math.min(15, vis.length - shown.length)} more (${vis.length - shown.length} left)</button>` : '';
   const warning = c.err ? '<div class="se-empty" role="status">' + (games.length ? 'Refresh failed. Showing last saved scores. ' : 'Scoreboard unavailable. ') + gdRetry + '</div>' : '';
   const html = gdChrome(games) + warning + (GD.filt === 'all' || GD.filt === 'post' || GD.filt === 'hit' || GD.filt === 'miss' ? gdSummaryHtml(games) : '') + body + more;
-  if (host.dataset.sig !== html) { const y = window.scrollY; host.innerHTML = html; host.dataset.sig = html; if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }
+  if (host.dataset.sig !== html) { const y = window.scrollY; host.innerHTML = html; host.dataset.sig = html; snapSave('gd:' + sp + ':' + off, html); if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }
   if (GD.motion) { gdMotion(host); GD.motion=false; }
   // open fold-outs that don't have their ESPN summary yet
   for (const g of shown) {
@@ -10714,7 +10717,7 @@ function renderSlate() {
   const active=()=>ticket===slateTicket && APP.view==='slate' && APP.sport===sport && !['trends','gameday'].includes(seSub());
   if (SE.sport!==sport) {
     SE.sport=sport;
-    $('slateBody').innerHTML=skel(6,'row','Loading slate…');
+    const sn=snapGet('slate:'+sport); $('slateBody').innerHTML=sn ? snapHtml(sn) : skel(6,'row','Loading slate…');
   }
   setTimeout(()=>{
     if (!active()) return;
@@ -10796,6 +10799,7 @@ async function renderSlateGames(active) {
             <span class="se-n green b" data-l="EV / $1">$${p.evd.toFixed(3)}</span>
           </button>`; }).join('')}
       </div>`);
+  snapSave('slate:' + APP.sport, $('slateBody').innerHTML);
 }
 
 // 🧪 Stacked players (owner, Dec 4 2026: "a highlighted players section … players that have at least 3+ projections in their
@@ -12098,6 +12102,20 @@ async function loadRosters(ev, force) {
 // Background: load every team on the slate so the slate, scanner and prop finder fill in by themselves.
 // the rest forecast needs every NBA team's schedule (front / back nights, opponents): free ESPN, saved 6 h
 function rfEnsureSched() { if (SC.data || RF.schedTry) return; RF.schedTry = true; scLoad().then(() => { RF.memo.clear(); RF.ver++; if (APP.sport === 'NBA') { LINEUP_VER++; APP.simCache.clear(); runSelected(); } }).catch(() => {}); }
+// 🚚 Load data per tab + idle prefetch (owner, Dec 21 2026). Rosters, usage box scores and game logs for the whole slate are only
+// needed by the model tabs. On pages that don't use them (UnderEdge, NCAAW, reports, help…) the load waits until the phone is idle
+// (PRE_IDLE_MS after the page settles) or until a model tab opens, whichever comes first, so the first screen gets the network.
+// The open Simulator game's two teams always load first.
+const PRE_SKIP = new Set(['ue', 'wedge', 'report', 'recap', 'help', 'alerts', 'coach', 'intl', 'arb', 'audit']), PRE_IDLE_MS = 6000;
+const PRE = { wait: null };
+function preloadOrDefer(force = false) {
+  const v = PRE.hint || APP.view;   // at start-up the tab being restored isn't open yet
+  if (!PRE_SKIP.has(v)) { PRE.wait = null; return preloadSlate(force).catch(e => logReq('preload', 'error', e.message)); }
+  PRE.wait = { force, sport: APP.sport };
+  const go = () => preloadRun();
+  setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 8000 }) : go()), PRE_IDLE_MS);
+}
+function preloadRun() { const w = PRE.wait; if (!w) return; PRE.wait = null; if (w.sport !== APP.sport) return; preloadSlate(w.force).catch(e => logReq('preload', 'error', e.message)); }
 async function preloadSlate(force = false) {
   const sport = APP.sport;
   if (sport === 'CBB') { cbbInjEnsure(force).catch(() => {}); return; }
@@ -12109,6 +12127,7 @@ async function preloadSlate(force = false) {
     const id = side === 'away' ? ev.awayTeamId : ev.homeTeamId;
     if (force || !isFresh(sport, id)) jobs.push([ev, side]);
   }
+  const cur = APP.eventId; jobs.sort((a, b) => (b[0].eventId === cur) - (a[0].eventId === cur));   // the open game's teams first
   const seen = new Set();
   const queue = jobs.filter(([ev, side]) => { const k = side === 'away' ? ev.awayTeamId : ev.homeTeamId; return !seen.has(k) && seen.add(k); });
   if (!queue.length) {
@@ -12152,6 +12171,9 @@ async function preloadSlate(force = false) {
   if (APP.view === 'slate') renderSlate();
   if (APP.view === 'props') { refreshAllSims(); renderPropFinder(false); autoFillSoon(); }
   if (APP.view === 'audit') renderAudit();
+  // 🔮 idle prefetch: on the Simulator / Slate & Edges, warm the whole slate's sims in the background (the rebuild yields between
+  // games) so Prop Finder opens on fresh numbers. Free: no Odds API call here (line loads still wait for Prop Finder itself).
+  else if (['sim', 'slate'].includes(APP.view) && SPORTS[APP.sport]?.props) { const sp = APP.sport; (window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => { if (APP.sport === sp && !document.hidden) refreshAllSims(); }, { timeout: 5000 }); }
 }
 
 // Simulate every game whose rosters are in, so the prop finder covers the whole slate.
@@ -12260,7 +12282,7 @@ async function refreshSportView(requestedSport, force, quiet) {
   else await selectEvent(APP.eventId, force);
   if (APP.sport !== requestedSport) return;
   if (APP.view === 'breakdown') openBreakdown();
-  if (!schedErr && !APP.pendingSync) preloadSlate(force).catch(e => logReq('preload', 'error', e.message));
+  if (!schedErr && !APP.pendingSync) preloadOrDefer(force);
 }
 
 // Keep everything current without user action.
@@ -19991,6 +20013,19 @@ function teamPal(ev) {
   PAL_MEMO.set(k, out); return out;
 }
 // small round logo badge (light disc behind it, so dark logos show on the dark page)
+// ⚡ Instant tabs (owner, Dec 21 2026): the last drawn Slate & Edges list, Gameday banners and Simulator summary are kept per sport
+// for today (ET) and shown at once (with "updating…") while the fresh data loads, then replaced. Display only; one localStorage key,
+// dropped first by the storage budget when the phone is full.
+const SNAP_KEY = 'apexquant.snap', SNAP_MAX = 250e3;
+const SNAP = (() => { try { return JSON.parse(localStorage.getItem(SNAP_KEY) || '{}') || {}; } catch { return {}; } })();
+let snapTimer = 0;
+function snapSave(k, html) {
+  if (!html || html.length > SNAP_MAX || /class="sk-wrap"|class="snap-note"/.test(html.slice(0, 400))) return;
+  const d = scDay(Date.now()); SNAP[k] = { d, h: html, t: Date.now() };
+  clearTimeout(snapTimer); snapTimer = setTimeout(() => { try { for (const x of Object.keys(SNAP)) if (SNAP[x].d !== d) delete SNAP[x]; localStorage.setItem(SNAP_KEY, JSON.stringify(SNAP)); } catch {} }, 2000);
+}
+function snapGet(k) { const x = SNAP[k]; return x && x.d === scDay(Date.now()) ? x : null; }
+const snapHtml = x => `<div class="snap-note xs muted">Saved at ${new Date(x.t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} · updating…</div><div class="snap-old">${x.h}</div>`;
 // ⬜ Skeleton placeholders (owner, Dec 21 2026: feels smoother than a spinner): grey outlines of what's coming, shimmering
 // until the real cards land. kind 'card' (Prop Finder / UnderEdge), 'row' (Slate & Edges), 'banner' (Gameday).
 function skel(n = 6, kind = 'card', label = 'Loading…') {
@@ -24399,8 +24434,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   bindGLO();
   bindAnalyzer();
   bindRatings();
-  const goView = lastPlaceRestore();
+  const goView = lastPlaceRestore(); try { PRE.hint = goView || null; setTimeout(() => { PRE.hint = null; }, 5000); } catch {}
   renderChrome();
+  try { const sn = snapGet('sim:' + APP.sport), el = $('tab-summary'); if (sn && el && !el.innerHTML.trim()) el.innerHTML = snapHtml(sn); } catch {}
   syncSport();
   if (goView) setTimeout(() => document.querySelector(`#viewNav [data-view="${goView}"]`)?.click(), 300);
   startAutoRefresh();
