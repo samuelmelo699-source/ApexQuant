@@ -16,6 +16,45 @@ async function underLimit(req) {
   } catch { return true; }   // limiter trouble never blocks the app
 }
 const hashKey = async s => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 40); };
+const cacheParams = qs => [...qs.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('&');
+// Read-only fast path. Match the normal proxy's cache key exactly, including book selection.
+// Never use the closing-line archive here, since it may retain withdrawn quotes.
+async function savedBoards(req, qs) {
+  if (req.method !== 'GET') return json({ error: 'GET only' }, 405);
+  if (process.env.SAVED_BOARDS === '0') return json([]);
+  const sk = qs.get('sport'), ids = (qs.get('ids') || '').split(',');
+  const markets = qs.get('markets'), books = qs.get('bookmakers'), regions = qs.get('regions');
+  const listOK = s => s && s.length <= 1800 && /^[a-z0-9_]+(,[a-z0-9_]+)*$/.test(s);
+  if (!['basketball_nba', 'americanfootball_nfl'].includes(sk) ||
+      ids.length > 8 || new Set(ids).size !== ids.length || !ids.every(id => /^[a-z0-9]{1,64}$/i.test(id)) ||
+      !listOK(markets) || !!books === !!regions || !listOK(books || regions)) return json({error:'Invalid board request'}, 400);
+  const params = new URLSearchParams({ ...(books ? {bookmakers:books} : {regions}), markets, oddsFormat:'american' });
+  const pub = cacheParams(params);
+  try {
+    const st = globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({ name:'apexquant', consistency:'strong' });
+    const hits = await Promise.all(ids.map(async id => {
+      try {
+        const key = await hashKey(`${sk}/events/${id}/odds?${pub}`);
+        const v = await st.get('oddscache/' + key, {type:'json'});
+        if (!Number.isFinite(v?.t) || v.t > Date.now() || typeof v.body !== 'string' || v.body.length > 3000000) return;
+        const data = JSON.parse(v.body), until = Date.parse(data?.commence_time) - Date.now();
+        const ttl = sk === 'basketball_nba' && until < 90 * 60000 ? 900 : MAX_TTL;
+        if (!(until > 0) || data.id !== id || data.sport_key !== sk || !Array.isArray(data.bookmakers) ||
+            Date.now() - v.t >= ttl * 1000) return;
+        return { t:v.t, data };
+      } catch { return; }
+    }));
+    // Omit oversize boards. The regular per-game route handles misses and fallbacks.
+    let bytes = 2;
+    return json(hits.filter(h => {
+      if (!h) return false;
+      const n = Buffer.byteLength(JSON.stringify(h), 'utf8') + 1;
+      if (bytes + n > 3000000) return false;
+      bytes += n;
+      return true;
+    }));
+  } catch { return json([]); }
+}
 export default async (req, context) => {
   const url = new URL(req.url);
   const key = process.env.ODDS_API_KEY;
@@ -27,6 +66,7 @@ export default async (req, context) => {
   if (/^(icehockey_nhl|americanfootball_ncaaf|soccer_[a-z0-9_]+)(\/|$)/i.test(path) ||
       (path==='plines' && /^(icehockey_nhl|americanfootball_ncaaf|soccer_)/i.test(url.searchParams.get('sport')||'')))
     return json({error:'sport retired'},410);
+  if (path === 'saved-boards') return savedBoards(req, url.searchParams);
   if (path === 'usage') {                            // credit log, last 14 days (see logUsage in _shared.mjs)
     const st = globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({ name: 'apexquant', consistency: 'strong' }), out = {};
     for (let i = 0; i < 14; i++) { const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(Date.now() - i * 864e5));
@@ -51,7 +91,7 @@ export default async (req, context) => {
   const ttl = Math.min(MAX_TTL, Math.max(0, parseInt(qs.get('_c') || '0', 10) || 0)); qs.delete('_c');
   // _f=<sec> (UnderEdge's fresh-line check, Dec 20 2026): use the shared copy only if it's at most that old, else pull live and refresh it
   const fresh = Math.min(ttl, Math.max(0, parseInt(qs.get('_f') || '0', 10) || 0)); qs.delete('_f');
-  const pub = [...qs.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('&');
+  const pub = cacheParams(qs);
   let st = null, ck = null;
   if (ttl) {
     try {
