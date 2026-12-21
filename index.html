@@ -3144,7 +3144,9 @@ try {
   #srcCard .src-spark { width: 100%; height: 96px; }
   #srcCard .up { color: #34d399; } #srcCard .dn { color: #f87171; } #srcCard .mid { color: #c9a861; }
   #srcCard .src-grade.up { color: #34d399; } #srcCard .src-grade.dn { color: #f87171; } #srcCard .src-grade.mid { color: #c9a861; } #srcCard .src-grade.muted { color: var(--muted); }
-  #srcCard .src-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+  #srcCard .src-bt, #srcCard .src-other { font-size: var(--fs-6); color: var(--muted); margin-top: 8px; line-height: 1.45; }
+  #srcCard .src-bt { color: #e8d3a0; }
+  #srcCard .src-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; }
   #srcCard .src-t { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: var(--r-card); background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.08); min-width: 0; }
   #srcCard .src-t > span { font-size: var(--fs-6); text-transform: uppercase; letter-spacing: .06em; color: #c9a861; font-weight: 800; }
   #srcCard .src-t > b { font-size: var(--fs-1); font-weight: 900; }
@@ -3163,7 +3165,7 @@ try {
     #srcCard .src-curve { grid-column: 1 / -1; align-items: stretch; }
     #srcCard .src-grade { width: 74px; height: 74px; } #srcCard .src-grade b { font-size: 1.8rem; }
     #srcCard .src-main > b { font-size: 1.8rem; }
-    #srcCard .src-tiles, #srcCard .src-grid { grid-template-columns: 1fr; }
+    #srcCard .src-tiles { grid-template-columns: 1fr 1fr; } #srcCard .src-grid { grid-template-columns: 1fr; }
   }
 </style>
     <div class="card stack" id="srcCard"></div>
@@ -22860,6 +22862,27 @@ function srcPick(r) {
   const fair = r.pm != null ? (a ? r.pm : 1 - r.pm) : null;
   return { cat: r.kind === 'ou' ? 'prop' : r.mkt, p: ps, fair, price, hit: (a ? r.y : 1 - r.y) === 1, over: r.kind === 'game' && r.mkt !== 'tot' ? null : a };
 }
+// ✅ Official plays (owner, Dec 20 2026: "only the proven spots … this is being sold to others so it needs to be believable"): a rule written
+// BEFORE grading, applied the same way to every game. Proven-spot props (cells built only from the 30 days before each day, pvFor /
+// rpPvFor), 80%+ leans with a real price (not Prop Finder's hidden steals / blocks), NFL anytime TDs 5+ pts over the books' fair %
+// (tf), and every UnderEdge TAKE NOW. UnderEdge has been tracked live since Dec 3; the rest is replayed before SRC_RULE_FROM and
+// labeled as a backtest on the card and the image. Losses always count.
+const SRC_RULE_FROM = '2026-12-21';
+const SRC_OFF = { pv: 'Proven spots', hi: '80%+ leans', td: 'Anytime TD edges', ue: 'UnderEdge' };
+function srcOfficial(r, day) {
+  if (r.kind === 'yes') {
+    if (r.sport !== 'NFL' || !r.oA || r.tf == null || r.p < 0.15 || r.p - r.tf < TD_EDGE.strong) return null;
+    return { type: 'td', hit: r.y === 1, price: r.oA, p: r.p };
+  }
+  if (r.kind === 'game' && r.pd != null) return null;
+  if (r.kind !== 'ou' && r.kind !== 'game') return null;
+  const a = r.p >= 0.5, ps = a ? r.p : 1 - r.p, price = a ? r.oA : r.oB; if (!price) return null;
+  const hit = (a ? r.y : 1 - r.y) === 1;
+  if (r.kind === 'ou') { const pv = rpPvFor(day), fair = r.pm != null ? (a ? r.pm : 1 - r.pm) : amImp(price);
+    if (pv && pv[pvKeyOf(r)] && ps >= 0.55 && ps <= 0.80 && ps >= fair) return { type: 'pv', hit, price, p: ps }; }
+  if (ps >= 0.80 && !PF_HIDE.has(r.market)) return { type: 'hi', hit, price, p: ps };
+  return null;
+}
 const SRC_CAT = { ml: 'Moneylines', sp: 'Spreads', tot: 'Totals', prop: 'Player props', yesno: 'Anytime TD' };
 // 🎚️ Stake sizing (owner, Dec 20 2026: "high odds should be smaller units … a play that uses .10U gives 1U if we win"): every play
 // risks 1u at even money or shorter (−110 risks 1u to win 0.91u), and plus-money plays risk only what wins 1u (+300 → 0.33u, +1000 → 0.10u).
@@ -22879,8 +22902,9 @@ function srcCompute() {
   // 📉 UnderEdge TAKE NOW (NBA + college; the TAKE NOW log has its own sport codes)
   const ueSp = { NBA: ['NBA'], CBB: ['NCAA', 'WNCAA'] }[sp];
   const ue = (ueSt().log || []).filter(x => x.y != null && !x.push && x.at >= cut && (UE_EURO || x.lg !== 'FIBA') && (!sp || (ueSp && ueSp.includes(x.lg))))
-    .map(x => ({ hit: x.y === 1, price: +x.price || -110, day: scDay(new Date(x.at)), lg: x.lg }));
-  const official = [...card, ...ue];
+    .map(x => ({ hit: x.y === 1, price: +x.price || -110, day: scDay(new Date(x.at)), lg: x.lg, type: 'ue', sp: x.lg === 'NBA' ? 'NBA' : 'CBB' }));
+  const offP = []; for (const r of R) { const d = day(r), x = srcOfficial(r, d); if (x) offP.push({ ...x, day: d, sp: r.sport, bt: d < SRC_RULE_FROM }); }
+  const official = [...offP, ...ue];
   // running units per day (official plays) for the chart
   const days = []; for (let t = cut; t <= now; t += 864e5) days.push(scDay(t));
   const uniq = [...new Set(days)]; let run = 0; const curve = uniq.map(d => { const xs = official.filter(x => x.day === d); run += srcSum(xs).u; return { d, u: run, n: xs.length }; });
@@ -22895,7 +22919,8 @@ function srcCompute() {
   const brier = f => tw.length ? tw.reduce((s, r) => s + (f(r) - r.y) ** 2, 0) / tw.length : null;
   const last7 = now - 7 * 864e5;
   return { R, picks, all: srcSum(picks), card: srcSum(card), cardBy: ['sp', 'ml', 'prop'].map(t => ({ t, ...srcSum(card.filter(x => x.type === t)) })), ue: srcSum(ue),
-    ueBy: ['NBA', 'NCAA', 'WNCAA'].map(lg => ({ ...srcSum(ue.filter(x => x.lg === lg)), lg })).filter(x => x.n), official: srcSum(official), curve, bySport, conf, markets,
+    ueBy: ['NBA', 'NCAA', 'WNCAA'].map(lg => ({ ...srcSum(ue.filter(x => x.lg === lg)), lg })).filter(x => x.n), official: srcSum(official),
+    offBy: Object.keys(SRC_OFF).map(t => ({ t, ...srcSum(official.filter(x => x.type === t)) })), bt: offP.filter(x => x.bt).length, offSport: ['NBA', 'NFL', 'CBB'].map(s => ({ s, all: srcSum(official.filter(x => x.sp === s)), cats: Object.keys(SRC_OFF).map(t => ({ t, ...srcSum(official.filter(x => x.sp === s && x.type === t)) })).filter(x => x.n) })).filter(x => x.all.n), curve, bySport, conf, markets,
     bm: brier(r => r.p), bk: brier(r => r.pm), nTw: tw.length, wk: srcSum(official.filter(x => new Date(x.day + 'T12:00:00').getTime() >= last7)),
     from: uniq[0], to: uniq[uniq.length - 1], graded: R.length };
 }
@@ -22929,10 +22954,10 @@ function srcPaint() {
       <div class="src-curve">${srcSpark(O.curve)}<span class="src-lbl">Running units, official plays</span></div>
     </div>
     <div class="src-tiles">
-      ${tile('Daily card', O.card, O.cardBy.filter(x => x.n).map(x => `${({ sp: 'Spreads', ml: 'ML', prop: 'Props' })[x.t]} ${x.w}-${x.l}`).join(' · '))}
-      ${tile('UnderEdge TAKE NOW', O.ue, O.ueBy.map(x => `${UE_CFG[x.lg]?.label || x.lg} ${x.w}-${x.l}`).join(' · '))}
-      ${tile('Every model lean', O.all, `${O.picks.length} picks at 52%+`)}
+      ${O.offBy.map(x => tile(SRC_OFF[x.t], x, x.t === 'ue' ? O.ueBy.map(y => `${UE_CFG[y.lg]?.label || y.lg} ${y.w}-${y.l}`).join(' · ') : x.t === 'pv' ? 'stat × side × line size beating the books' : x.t === 'hi' ? 'model 80%+ with a real price' : 'NFL, 5+ pts over the books')).join('')}
     </div>
+    ${O.bt ? `<div class="src-bt">Backtest: ${O.bt} of these plays come from before ${esc(SRC_RULE_FROM)}, replayed with the rule written Dec 20 2026. UnderEdge has been tracked live since Dec 3. From ${esc(SRC_RULE_FROM)} on, every official play is logged before the game.</div>` : ''}
+    <div class="src-other">Also tracked (not official): Daily card <b class="mono ${cls(O.card.u)}">${O.card.w}-${O.card.l} ${srcU(O.card.u)}</b> · Every model lean <b class="mono ${cls(O.all.u)}">${O.all.w}-${O.all.l} ${srcU(O.all.u)}</b></div>
     <div class="src-grid">
       <div class="src-box"><div class="src-bh">By sport &amp; market</div><table class="src-tb">${th}<tbody>${O.bySport.map(s => `<tr class="src-sp"><td colspan="5">${s.s === 'CBB' ? 'NCAAB' : s.s} <span class="mono ${cls(s.all.u)}">${s.all.w}-${s.all.l} · ${srcU(s.all.u)}</span></td></tr>${s.cats.map(c => row(SRC_CAT[c.c], c)).join('')}`).join('')}</tbody></table></div>
       <div class="src-box"><div class="src-bh">Does confidence hold up?</div><table class="src-tb"><thead><tr><th>Model said</th><th>W-L</th><th>Hit</th><th>Units</th><th>ROI</th></tr></thead><tbody>${O.conf.filter(c => c.n).map(c => row(`${c.lab} <span class="muted">avg ${srcPc(c.avgP)}</span>`, c)).join('')}</tbody></table>
@@ -22940,7 +22965,7 @@ function srcPaint() {
       <div class="src-box"><div class="src-bh">Best markets <span class="muted">(40+ picks)</span></div><table class="src-tb">${th}<tbody>${best.map(m => row(esc(m.k), m)).join('') || '<tr><td colspan="5" class="muted">Not enough picks yet</td></tr>'}</tbody></table></div>
       <div class="src-box"><div class="src-bh">Worst markets <span class="muted">(fade or skip)</span></div><table class="src-tb">${th}<tbody>${worst.map(m => row(esc(m.k), m)).join('') || '<tr><td colspan="5" class="muted">—</td></tr>'}</tbody></table></div>
     </div>
-    <div class="src-note">Official plays = the daily card (same picks as Daily Recap and the homepage) + every UnderEdge TAKE NOW. "Every model lean" counts each side the model favored at 52%+ with a real price, plus NFL anytime TDs where the model beat the book's fair price. <b>Stakes:</b> favorites and even-money plays risk 1u; plus-money plays risk only what wins 1u (+150 = 0.67u, +300 = 0.33u, +1000 = 0.10u), so a long shot can't swing the record. ROI = units won ÷ units risked. Grade = return per bet on official plays: A 4%+, B 1%+, C −2% to 1%, D to −6%, F worse. ${O.graded} graded predictions in this window. Updated ${timeStr(new Date(SRC.at).toISOString())}.</div>`;
+    <div class="src-note">Official plays = proven-spot props (stat × side × line size that beat the books' no-vig in the 30 days before that day, model 55–80% and at or above the fair price), 80%+ leans with a real price, NFL anytime TDs 5+ pts over the books' fair %, and every UnderEdge TAKE NOW. Wins and losses all count. "Every model lean" counts each side the model favored at 52%+ with a real price, plus NFL anytime TDs where the model beat the book's fair price. <b>Stakes:</b> favorites and even-money plays risk 1u; plus-money plays risk only what wins 1u (+150 = 0.67u, +300 = 0.33u, +1000 = 0.10u), so a long shot can't swing the record. ROI = units won ÷ units risked. Grade = return per bet on official plays: A 4%+, B 1%+, C −2% to 1%, D to −6%, F worse. ${O.graded} graded predictions in this window. Updated ${timeStr(new Date(SRC.at).toISOString())}.</div>`;
 }
 async function srcRun(force = false) {
   if (SRC.busy) return; SRC.busy = true; SRC.msg = 'Loading the last 30 days of graded picks…'; srcPaint();
@@ -22955,7 +22980,7 @@ function srcCaption() {
   const O = SRC.out; if (!O) return '';
   const sp = SRC.sport ? `${SRC.sport === 'CBB' ? 'NCAAB' : SRC.sport} ` : '';
   const ln = (lab, s) => s.n ? `${lab}: ${s.w}-${s.l} (${srcU(s.u)})` : '';
-  return [`📊 ModelCitizens ${sp}report card · last ${SRC.days} days`, ln('✅ Official plays', O.official), ln('📣 Daily card', O.card), ln('📉 UnderEdge', O.ue),
+  return [`📊 ModelCitizens ${sp}report card · last ${SRC.days} days`, ln('✅ Official plays', O.official), ...O.offBy.filter(x => x.t !== 'ue').map(x => ln(SRC_OFF[x.t], x)), ln('📉 UnderEdge', O.ue), O.bt ? `(Includes a backtest before ${SRC_RULE_FROM}; UnderEdge tracked live.)` : '',
     `Every pick graded on the final score. Favorites risk 1u, underdogs risk what wins 1u (+300 = 0.33u).`, 'modelcitizensapp.com'].filter(Boolean).join('\n');
 }
 // 1080×1350 (4:5, fills X / IG feeds on phones). Real results, wins and losses alike.
@@ -22985,7 +23010,7 @@ async function srcImage() {
   box(60, 150, W - 120, 330, 24);
   X.beginPath(); X.arc(190, 315, 100, 0, Math.PI * 2); X.strokeStyle = gcol; X.lineWidth = 8; X.stroke(); X.fillStyle = 'rgba(255,255,255,.03)'; X.fill();
   txt(G.g, 190, 350, 110, 900, gcol, 'center'); txt('GRADE', 190, 448, 18, 800, MUT, 'center');
-  txt('OFFICIAL PLAYS', 330, 215, 20, 800, MUT);
+  txt('OFFICIAL PLAYS · PROVEN SPOTS ONLY', 330, 215, 20, 800, MUT, 'left', 380);
   txt(`${O.official.w}-${O.official.l}`, 330, 310, 92, 900, INK, 'left', 380, M);
   txt(`${srcU(O.official.u)}`, 330, 372, 50, 900, uc(O.official.u), 'left', 0, M);
   txt(`ROI ${srcRoi(O.official.roi)} · ${srcPc(O.official.hit)} hit`, 330, 414, 24, 700, MUT);
@@ -22999,19 +23024,19 @@ async function srcImage() {
       X.beginPath(); X.arc(Px(ys.length - 1), Py(end), 7, 0, 7); X.fillStyle = col; X.fill(); }
     txt('RUNNING UNITS', cx + cw, cy + ch + 4, 15, 800, MUT, 'right'); }
   // three tiles
-  const tiles = [['DAILY CARD', O.card, O.cardBy.filter(x => x.n).map(x => `${({ sp: 'SPR', ml: 'ML', prop: 'PROPS' })[x.t]} ${x.w}-${x.l}`).join('  ')],
-    ['UNDEREDGE', O.ue, O.ueBy.map(x => `${(UE_CFG[x.lg]?.label || x.lg).toUpperCase()} ${x.w}-${x.l}`).join('  ')],
-    ['EVERY MODEL LEAN', O.all, `${O.all.n} PICKS · ${srcPc(O.all.hit)} HIT`]];
-  const tw = (W - 120 - 2 * 24) / 3;
-  tiles.forEach(([lab, s, sub], i) => { const x = 60 + i * (tw + 24); box(x, 510, tw, 190, 20);
-    txt(lab, x + 24, 552, 18, 800, GOLD, 'left', tw - 48); txt(s.n ? `${s.w}-${s.l}` : '—', x + 24, 620, 54, 900, INK, 'left', tw - 48, M);
-    txt(s.n ? srcU(s.u) : 'no plays', x + 24, 662, 30, 800, uc(s.u), 'left', tw - 48, M); txt(sub || '', x + 24, 688, 14, 700, MUT, 'left', tw - 48); });
+  const tiles = O.offBy.map(x => [SRC_OFF[x.t].toUpperCase(), x, x.t === 'ue' ? O.ueBy.map(y => `${(UE_CFG[y.lg]?.label || y.lg).toUpperCase()} ${y.w}-${y.l}`).join('  ') : x.n ? `${srcPc(x.hit)} HIT · ROI ${srcRoi(x.roi)}` : '']);
+  const tw = (W - 120 - 3 * 18) / 4;
+  tiles.forEach(([lab, s, sub], i) => { const x = 60 + i * (tw + 18); box(x, 510, tw, 190, 20);
+    txt(lab, x + 20, 552, 16, 800, GOLD, 'left', tw - 40); txt(s.n ? `${s.w}-${s.l}` : '—', x + 20, 616, 46, 900, INK, 'left', tw - 40, M);
+    txt(s.n ? srcU(s.u) : 'no plays yet', x + 20, 658, s.n ? 28 : 20, 800, s.n ? uc(s.u) : MUT, 'left', tw - 40, s.n ? M : F); txt(sub || '', x + 20, 686, 13, 700, MUT, 'left', tw - 40); });
+  if (O.bt) txt(`INCLUDES BACKTEST BEFORE ${new Date(SRC_RULE_FROM + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase()} · UNDEREDGE TRACKED LIVE`, W / 2, 138, 15, 800, GOLD, 'center');
   // by sport (left) + best markets (right)
   box(60, 730, (W - 144) / 2, 470, 20); box(60 + (W - 144) / 2 + 24, 730, (W - 144) / 2, 470, 20);
   const lx = 84, rx = 60 + (W - 144) / 2 + 48, colW = (W - 144) / 2 - 48;
-  txt('BY SPORT', lx, 772, 18, 800, GOLD);
-  let y = 820; for (const s of O.bySport.slice(0, 3)) { txt(s.s === 'CBB' ? 'NCAAB' : s.s, lx, y, 26, 900); txt(`${s.all.w}-${s.all.l}`, lx + colW, y, 26, 800, INK, 'right', 0, M); y += 30;
-    for (const c of [...s.cats].sort((p, q) => q.n - p.n).slice(0, 4)) { txt(SRC_CAT[c.c], lx + 12, y, 17, 600, MUT, 'left', colW - 150); txt(srcU(c.u), lx + colW, y, 17, 800, uc(c.u), 'right', 0, M); y += 25; } y += 10; if (y > 1170) break; }
+  txt('OFFICIAL PLAYS BY SPORT', lx, 772, 18, 800, GOLD);
+  let y = 820; for (const s of O.offSport) { txt(s.s === 'CBB' ? 'NCAAB' : s.s, lx, y, 26, 900); txt(`${s.all.w}-${s.all.l}`, lx + colW - 110, y, 24, 800, INK, 'right', 0, M); txt(srcU(s.all.u), lx + colW, y, 24, 900, uc(s.all.u), 'right', 0, M); y += 30;
+    for (const c of s.cats) { txt(SRC_OFF[c.t], lx + 12, y, 17, 600, MUT, 'left', colW - 220); txt(`${c.w}-${c.l}`, lx + colW - 110, y, 17, 700, MUT, 'right', 0, M); txt(srcU(c.u), lx + colW, y, 17, 800, uc(c.u), 'right', 0, M); y += 25; } y += 12; if (y > 1170) break; }
+  if (!O.offSport.length) txt('No official plays yet', lx, 820, 18, 600, MUT);
   txt('BEST MARKETS', rx, 772, 18, 800, GOLD);
   y = 820; for (const m of O.markets.filter(m => m.u > 0).slice(0, 6)) { txt(m.k, rx, y, 20, 700, INK, 'left', colW - 10); y += 30;
     txt(`${m.w}-${m.l} · ${srcPc(m.hit)} · ROI ${srcRoi(m.roi)}`, rx, y, 17, 700, MUT, 'left', colW - 130, M); txt(srcU(m.u), rx + colW, y, 20, 900, uc(m.u), 'right', 0, M); y += 42; if (y > 1170) break; }
