@@ -2036,12 +2036,35 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
 @media(prefers-reduced-motion:no-preference){.gd-views button,.gd-chips button,.mc-filter button{transition:background .15s,color .15s}}
 @media(max-width:600px){.mc-card .mc-actions button{min-height:34px}.mc-card small{font-size:11px}}
 
-body #sportPills>button[data-sport]{width:52px;height:42px;padding:4px!important;display:inline-grid;place-items:center;flex:none;transition:background .15s,border-color .15s}
-body.tp.hy.bk #sportPills>button[data-sport].pill-on{box-shadow:inset 0 -2px #eac26e!important;border-color:#c9a861!important}
-#sportPills img{width:34px;height:32px;display:block;object-fit:contain}
-#sportPills button:not(.pill-on) img{opacity:.84}
-#sportPills button:hover img{opacity:1}
-#sportPills button:focus-visible{outline:2px solid #ebc374;outline-offset:-3px}
+/* Sport switcher. The artwork carries the selection, the hit area stays 44px. */
+#sportPills{gap:4px;flex-wrap:nowrap;align-items:center}
+body #sportPills>button:is([data-sport],#uePill){
+  --sport-rim:#efc973;
+  display:inline-grid;place-items:center;flex:0 0 44px;width:44px;height:44px;
+  padding:0!important;border:0!important;background:transparent!important;
+  border-radius:8px!important;box-shadow:none!important;line-height:1;gap:0;
+  color:var(--text)!important;letter-spacing:0;touch-action:manipulation;
+}
+#sportPills > button>:is(img,svg){
+  grid-area:1/1;display:block;width:32px;height:32px;object-fit:contain;object-position:50% 50%;
+  opacity:.87;pointer-events:none;
+}
+#sportPills button[data-sport="CBB"]>img{width:30px;height:30px}
+#sportPills > button:is(:hover,:focus-visible,[aria-pressed="true"])>:is(img,svg){opacity:1}
+#sportPills > button[aria-pressed="true"]>:is(img,svg){
+  filter:drop-shadow(1px 0 var(--sport-rim)) drop-shadow(-1px 0 var(--sport-rim))
+         drop-shadow(0 1px var(--sport-rim)) drop-shadow(0 -1px var(--sport-rim));
+}
+#sportPills button[data-sport="CBB"][aria-pressed="true"]>img{
+  filter:none;border-radius:50%;box-shadow:0 0 0 1px #070707,0 0 0 2px var(--sport-rim);
+}
+#sportPills button[aria-pressed="true"]>span:not([hidden]){color:var(--sport-rim);text-decoration:underline;text-underline-offset:4px}
+#sportPills button:focus-visible{outline:2px solid #f8de9e;outline-offset:-2px}
+@media(prefers-reduced-motion:no-preference){
+  #sportPills > button>:is(img,svg){transition:opacity .14s ease,transform .14s ease}
+  #sportPills > button:active>:is(img,svg){transform:scale(.94)}
+}
+@media(forced-colors:active){#sportPills button[aria-pressed="true"]{outline:2px solid Highlight;outline-offset:-3px}}
 .gt-grid{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
 .gt-controls,.gt-head,.gt-row>summary{display:flex;align-items:center;justify-content:space-between;gap:.45rem}
 .gt-controls{flex-wrap:wrap}
@@ -2099,7 +2122,7 @@ body.tp.hy.bk #sportPills>button[data-sport].pill-on{box-shadow:inset 0 -2px #ea
 .nbx-zones{display:flex;flex-direction:column;gap:3px;margin-top:4px}.nbx-z{display:grid;grid-template-columns:92px 1fr 40px 58px 70px;align-items:center;gap:6px;font-size:12px}.nbx-z i{display:block;height:6px;border-radius:3px;background:linear-gradient(90deg,#38bdf8,#34d399)}.nbx-z em{font-style:normal;font-size:11px}
 .nbx-mu{margin:4px 0 0;padding-left:16px}.nbx-mu li{margin:2px 0}.nbx-tn{font-size:10px;font-weight:800;color:#fbbf24;border:1px solid #fbbf24;border-radius:999px;padding:0 5px}
 @media (max-width:700px){.nbx-z{grid-template-columns:78px 1fr 36px 50px}.nbx-z em:last-child{display:none}}
-.ml-gap{color:#c9a861}.ue-pill{display:inline-flex;align-items:center;gap:.3rem;padding-right:.55rem!important}.ue-pill svg{display:block}.ue-pill-t{font-size:var(--fs-5);font-weight:800;color:#fca5a5;letter-spacing:.01em}@media(max-width:700px){.ue-pill-t{display:none}.ue-pill{padding-right:0!important}}
+.ml-gap{color:#c9a861}.ue-pill{display:inline-flex;align-items:center;gap:.3rem;padding-right:.55rem!important}.ue-pill svg{display:block}@media(max-width:700px){.ue-pill{padding-right:0!important}}
 .ml-note{margin:.5rem 0 .35rem;font-size:var(--fs-5);color:var(--muted)}.ml-note summary{cursor:pointer;display:inline-flex;align-items:center;gap:.35rem;padding:.2rem .6rem;border:1px solid rgba(201,168,97,.4);border-radius:999px;color:#e9d6a6;font-weight:700;list-style:none}.ml-note summary::-webkit-details-marker{display:none}.ml-note summary::before{content:'i';display:inline-grid;place-items:center;width:14px;height:14px;border-radius:50%;border:1px solid currentColor;font:700 9px/1 system-ui}.ml-note p{margin:.45rem 0 0;padding:.55rem .7rem;border:1px solid rgba(255,255,255,.08);border-radius:var(--r-ctl);background:rgba(255,255,255,.02);line-height:1.45;max-width:62rem}
 .sw-sign{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:4px;background:rgba(168,85,247,.16);border:1px solid #a855f7;color:#c084fc;font:700 8px/1 system-ui;vertical-align:1px;cursor:help}.ml-sign{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:50%;border:1px solid #e0b04a;color:#e0b04a;font:700 10px/1 system-ui;vertical-align:1px;cursor:help}
 .pf-dvp{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;letter-spacing:.02em;padding:1px 6px;border-radius:999px;border:1px solid currentColor;margin-left:2px;white-space:nowrap;background:transparent}
@@ -2632,7 +2655,13 @@ try {
           <button type="button" data-sport="NFL" title="NFL" aria-label="NFL" aria-pressed="false"><img src="https://upload.wikimedia.org/wikipedia/en/a/a2/National_Football_League_logo.svg" alt="" width="34" height="32" referrerpolicy="no-referrer" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false"><span hidden>NFL</span></button>
           <button type="button" data-sport="NBA" title="NBA" aria-label="NBA" aria-pressed="false"><img src="https://a.espncdn.com/i/teamlogos/leagues/500/nba.png" alt="" width="34" height="32" referrerpolicy="no-referrer" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false"><span hidden>NBA</span></button>
           <button type="button" data-sport="CBB" title="NCAA · College basketball" aria-label="NCAAB" aria-pressed="false"><img src="https://upload.wikimedia.org/wikipedia/commons/d/dd/NCAA_logo.svg" alt="" width="34" height="32" referrerpolicy="no-referrer" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false"><span hidden>NCAAB</span></button>
-          <button type="button" id="uePill" class="ue-pill" title="UnderEdge · live unders (NCAA)" aria-label="UnderEdge" aria-pressed="false"><svg viewBox="0 0 34 32" width="34" height="32" aria-hidden="true"><path d="M4 8l9 9 5-5 11 11" fill="none" stroke="#fca5a5" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 23h8v-8" fill="none" stroke="#ef4444" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="ue-pill-t">UnderEdge</span></button>
+          <button type="button" id="uePill" title="UnderEdge · live unders (NCAA)" aria-label="UnderEdge" aria-pressed="false">
+          <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false">
+            <path fill="#f6ead0" d="M2 2.5h6v15.2l8 5.3 8-5.3V2.5h6V21l-14 9-14-9Z"/>
+            <path fill="#d8b567" d="m2 21 6-3.3 8 5.3 8-5.3 6 3.3-14 9Z"/>
+            <path fill="#ff6969" d="M13 2.5h6v8.1h3.5L16 19l-6.5-8.4H13Z"/>
+          </svg>
+          </button>
           <select id="socLeague" aria-label="Soccer league" class="hidden"></select>
           <button type="button" id="syncMini" class="sync-mini" title="Refresh schedule &amp; rosters" aria-label="Refresh schedule and rosters">↻</button>
         </div>
@@ -2669,7 +2698,7 @@ try {
       <button type="button" data-view="sim"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1"/><circle cx="15.5" cy="15.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/><circle cx="8.5" cy="15.5" r="1"/><circle cx="12" cy="12" r="1"/></svg>Simulator</button>
       <button type="button" data-view="slate"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 14h4M7 17h7"/></svg>Slate &amp; Edges</button>
       <button type="button" data-view="trap" class="hidden" data-merged><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1"/></svg>Trap Radar</button>
-      <button type="button" data-view="ue" id="ueTabBtn"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l7 7 4-4 7 7"/><path d="M15 16h6v-6"/></svg>UnderEdge</button>
+      <button type="button" data-view="ue" id="ueTabBtn"><svg class="ni" stroke="none" style="stroke:none" viewBox="0 0 32 32" width="16" height="16" aria-hidden="true" focusable="false">            <path fill="#f6ead0" d="M2 2.5h6v15.2l8 5.3 8-5.3V2.5h6V21l-14 9-14-9Z"/>            <path fill="#d8b567" d="m2 21 6-3.3 8 5.3 8-5.3 6 3.3-14 9Z"/>            <path fill="#ff6969" d="M13 2.5h6v8.1h3.5L16 19l-6.5-8.4H13Z"/>          </svg>UnderEdge</button>
       <button type="button" data-view="wedge" id="weTabBtn" class="hidden" title="Women's college basketball"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3.5 3 3.5 9.8 0 12.8M18.4 5.6c-3.5 3-3.5 9.8 0 12.8"/></svg>NCAAW</button><!-- owner, Dec 16 2026: NCAAW is a tab of the NCAA sport, not its own sport button -->
       <span class="nav-sep" aria-hidden="true"></span>
       <button type="button" data-view="props" data-needs-props><span class="ni-em" aria-hidden="true">🎯</span>Prop Finder</button>
@@ -23253,6 +23282,11 @@ function bind() {
     const b = e.target.closest('[data-sport]'); if (!b) return;
     if (APP.view === 'wedge' && b.dataset.sport !== 'CBB') APP.view = 'sim';
     if (APP.view === 'first' && b.dataset.sport !== 'NBA') APP.view = 'sim';
+    // UnderEdge already uses CBB. Tapping its league should still open that league's slate.
+    if (APP.view === 'ue' && b.dataset.sport === APP.sport) {
+      document.querySelector('#viewNav [data-view="slate"]')?.click();
+      return;
+    }
     if (APP.view === 'ue' && !UE_SPORTS.includes(b.dataset.sport)) APP.view = 'sim';
     if (APP.view === 'defense' && b.dataset.sport !== 'NFL') APP.view = 'sim';   // the Defense tab is NFL only   // UnderEdge is basketball only   // First Basket is NBA only   // NCAAW lives under NCAA; another sport goes back to the Simulator
     switchSport(b.dataset.sport === 'SOC' ? (isSoc(APP.sport) ? APP.sport : STORE.socLeague || 'EPL') : b.dataset.sport);
