@@ -45,7 +45,8 @@ export async function verifyWithProvider(key) {
     cut = fails >= FAIL_LIMIT();
   }
   return { active: active && !cut, cut, fails, pastDue: m.status === 'past_due', source: 'whop', plan: m.variant_id === ANNUAL() ? 'annual' : m.status === 'trialing' ? 'trial' : 'monthly',
-           expires: end ? new Date(Date.parse(end) + GRACE_MS).toISOString() : null, status: m.status, name: await whopNameOf(m, k).catch(() => '') };
+           expires: end ? new Date(Date.parse(end) + GRACE_MS).toISOString() : null, status: m.status, name: await whopNameOf(m, k).catch(() => ''),
+           periodEnd: end || null, canceling: !!m.cancel_at_period_end, manage: /^https:\/\/whop\.com\//.test(m.manage_url || '') ? m.manage_url : null };
 }
 // The buyer's name (owner, Dec 16 2026: Whop members showed "(no name)"): the membership object carries the buyer under `user`
 // ({name, username}) in current API versions, but some versions only give user_id / member_id. Name first, then username; then

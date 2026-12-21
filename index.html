@@ -1443,6 +1443,17 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 .nav-menu button{display:grid!important;grid-template-columns:26px 1fr;column-gap:4px;align-items:center}.nav-menu button .ni{width:17px;height:17px;margin:0;grid-row:span 2;align-self:start;margin-top:2px}.nav-menu button small{grid-column:2}
 body.cust .dev-only{display:none!important}
   body:not(.adm) .admin-only { display: none !important; }
+  body:not(.acct) .acct-only { display: none !important; }
+  .acct-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .acct-box { display: flex; flex-direction: column; gap: .15rem; padding: .55rem .7rem; border: 1px solid var(--line-2); border-radius: var(--r-ctl); background: rgba(255,255,255,.025); min-width: 0; }
+  .acct-box span { font-size: var(--fs-6); color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .acct-box b { font-size: var(--fs-4); overflow-wrap: anywhere; }
+  .acct-key { display: flex; flex-direction: column; gap: .4rem; padding: .7rem; border: 1px solid rgba(201,168,97,.35); border-radius: var(--r-ctl); background: rgba(201,168,97,.05); }
+  .acct-kr { display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+  .acct-kr code { flex: 1 1 12rem; min-width: 0; padding: .45rem .6rem; border-radius: 8px; background: rgba(0,0,0,.35); overflow-wrap: anywhere; user-select: all; font-size: var(--fs-4); }
+  .acct-kr code.dim { color: var(--muted); letter-spacing: .1em; user-select: none; }
+  .acct-whop { text-align: center; text-decoration: none; }
+  #acctBody { display: flex; flex-direction: column; gap: .75rem; }
 
 /* one look with the homepage, in the app's navy + teal (owner, Dec 8 2026): grid background, blurred top bar, ticker under it */
 html, body { background: linear-gradient(rgba(56,189,248,.035) 1px,transparent 1px) 0 0/40px 40px fixed, linear-gradient(90deg,rgba(56,189,248,.035) 1px,transparent 1px) 0 0/40px 40px fixed, radial-gradient(900px 500px at 50% 0,#10192d,transparent 70%) fixed, #070b14 !important; }
@@ -2735,6 +2746,7 @@ try {
         <button type="button" data-view="recap" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Daily Recap</button>
         <button type="button" data-view="tracker" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>Model Report</button>
         <button type="button" data-view="audit" role="menuitem" class="dev-only"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/><path d="M9 12l2 2 4-4"/></svg>Roster Audit</button>
+        <button type="button" role="menuitem" class="acct-only" onclick="accOpen()"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>My account</button>
         <button type="button" role="menuitem" class="admin-only" onclick="location.href='/admin.html'"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M17 6l3 3M14 9l2 2"/></svg>Admin · keys</button>
         <div class="nav-menu-sep"><span>Runs in the background</span></div>
         <button type="button" data-view="ratings" role="menuitem"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><rect x="5" y="11" width="3" height="7"/><rect x="10.5" y="6" width="3" height="12"/><rect x="16" y="13" width="3" height="5"/></svg>Team Ratings<small id="navRtNote">auto-updates hourly · used by every sim</small></button>
@@ -3358,7 +3370,52 @@ function accSignedOut(reason) {
 function accPaint() {
   const chip = $('accChip'); if (!chip) return;
   chip.classList.toggle('hidden', !accOn() || !ACC.me);
+  document.body.classList.toggle('acct', !!(accOn() && ACC.me));
   chip.innerHTML = ACC.me ? `<span class="acc-pro">PRO</span> ${esc(ACC.me.name || 'Member')}` : '';
+}
+// 👤 My account (owner, Dec 21 2026: "can regular members view their own key in the more section?" → key hidden until
+// Show + Copy, plan, renewal date, devices in use, Manage on Whop). /api/access/account: GET = this member only, POST = his
+// own key (never stored in the page; fetched on Show, dropped on Hide or close).
+const ACCT = { d: null, key: null };
+const ACCT_PLAN = { monthly: 'Monthly', annual: 'Yearly', trial: 'Free trial', comp: 'Complimentary' };
+function acctHtml(d) {
+  if (!d) return '<div class="xs muted">Loading your account…</div>';
+  if (!d.ok) return '<div class="xs rose">Couldn’t load your account right now. Try again in a moment.</div>';
+  const day = x => new Date(x).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+  const end = d.periodEnd || (d.whop && d.expires ? Date.parse(d.expires) - 2 * 864e5 : d.expires), plan = ACCT_PLAN[d.plan] || (d.plan ? d.plan[0].toUpperCase() + d.plan.slice(1) : 'PRO');
+  const when = !end ? (d.whop ? '—' : 'No end date') : d.pastDue ? `Payment due · retrying` : d.canceling ? `Ends ${day(end)}` : d.whop ? `${d.plan === 'trial' ? 'Trial ends' : 'Renews'} ${day(end)}` : `Ends ${day(end)}`;
+  const dev = d.maxDevices ? `${d.devices} of ${d.maxDevices}` : `${d.devices}`;
+  const k = ACCT.key;
+  return `<div class="acct-grid">
+      <div class="acct-box"><span>Name</span><b>${esc(d.name || 'Member')}</b></div>
+      <div class="acct-box"><span>Plan</span><b>${esc(plan)}</b></div>
+      <div class="acct-box"><span>${d.canceling || !d.whop ? 'Access' : 'Billing'}</span><b class="${d.pastDue ? 'rose' : ''}">${esc(when)}</b></div>
+      <div class="acct-box"><span>Devices signed in</span><b>${esc(dev)}</b></div></div>
+    <div class="acct-key"><div class="xs b">Your license key</div>
+      ${d.hasKey ? `<div class="acct-kr"><code class="mono${k ? '' : ' dim'}">${k ? esc(k) : '••••••••••••••••••'}</code>
+        ${k ? '<button type="button" class="btn-go" data-acctkey="copy">Copy</button><button type="button" class="btn-ghost" data-acctkey="hide">Hide</button>'
+            : '<button type="button" class="btn-soft" data-acctkey="show">Show</button>'}</div>
+        <div class="xs muted" id="acctKeyMsg">Use it to sign in on another phone or computer. Keep it private: anyone with it can use your membership.</div>`
+      : '<div class="xs muted">Your key can show here after you sign in with it once more on any device.</div>'}</div>
+    ${d.whop ? `<a class="btn-soft acct-whop" href="${esc(d.manage || 'https://whop.com/@me/settings/orders/')}" target="_blank" rel="noopener">Manage on Whop · cancel or update your card ↗</a>` : ''}
+    <div class="xs muted">PRO works on up to ${d.maxDevices || 3} devices at a time; signing in on another one signs out the oldest.</div>`;
+}
+const acctPaint = () => { const b = $('acctBody'); if (b) b.innerHTML = acctHtml(ACCT.d); };
+async function acctLoad() {
+  ACCT.key = null; ACCT.d = null; acctPaint();
+  try { const r = await fetch('/api/access/account', { cache: 'no-store' }); ACCT.d = await r.json().catch(() => ({ ok: false })); if (!r.ok) ACCT.d = { ok: false }; }
+  catch { ACCT.d = { ok: false }; }
+  acctPaint();
+}
+async function acctKey(act) {
+  const msg = () => $('acctKeyMsg');
+  if (act === 'hide') { ACCT.key = null; return acctPaint(); }
+  if (act === 'copy') { try { await navigator.clipboard.writeText(ACCT.key || ''); if (msg()) msg().textContent = 'Copied.'; } catch { if (msg()) msg().textContent = 'Copy didn’t work here: press and hold the key to copy it.'; } return; }
+  if (msg()) msg().textContent = 'Getting your key…';
+  try { const r = await fetch('/api/access/account', { method: 'POST' }), j = await r.json().catch(() => ({}));
+    if (r.ok && j.key) { ACCT.key = j.key; return acctPaint(); }
+    if (msg()) msg().textContent = j.error === 'not_saved' ? 'Your key can show here after you sign in with it once more.' : 'Couldn’t get your key right now. Try again.';
+  } catch { if (msg()) msg().textContent = 'Couldn’t reach the server. Try again.'; }
 }
 function accToast(msg) { const d = document.createElement('div'); d.className = 'acc-toast'; d.textContent = msg; document.body.appendChild(d); setTimeout(() => d.remove(), 5800); }
 // 🏠 Homepage for visitors who aren't signed in (owner, Dec 8 2026: "a better homepage for new viewers"): results first —
@@ -3516,11 +3573,9 @@ function accOpen(gate = false) {
       <div class="xs muted b">${label}</div><div class="acc-price mono">${esc(p.price || '—')}</div><div class="xs muted">${sub}</div>
       ${p.url ? `<a class="btn-go acc-buy" href="${esc(p.url)}" target="_blank" rel="noopener">${P.trial ? 'Start free trial' : `Get ${label.toLowerCase()}`}</a>` : '<span class="xs muted">Checkout coming soon</span>'}</div>`;
   const box = document.createElement('div'); box.id = 'accModal'; box.className = 'acc-modal' + (gate ? ' gate' : '');
-  box.innerHTML = ACC.me ? `<div class="acc-in"><button type="button" class="acc-x" aria-label="Close">✕</button>
-      <h3>ModelCitizens <span class="acc-pro">PRO</span></h3>
-      <div class="sm">Signed in${ACC.me.name ? ` as <b>${esc(ACC.me.name)}</b>` : ''} · ${esc(ACC.me.plan || '')} plan${ACC.me.expires ? ` · renews or ends ${new Date(ACC.me.expires).toLocaleDateString()}` : ''}.</div>
-      <div class="xs muted">Manage or cancel your membership in your Whop account. PRO works on up to 3 devices at a time.</div>
-      <button type="button" class="btn-soft" id="accOut">Sign out</button></div>`
+  box.innerHTML = ACC.me ? `<div class="acc-in acct"><button type="button" class="acc-x" aria-label="Close">✕</button>
+      <h3>My account <span class="acc-pro">PRO</span></h3><div id="acctBody">${acctHtml(null)}</div>
+      <button type="button" class="btn-soft" id="accOut">Sign out of this device</button></div>`
     : `<div class="acc-in">${gate ? '' : '<button type="button" class="acc-x" aria-label="Close">✕</button>'}
       <div class="acc-logo"><img src="img/logo-192.png" alt=""><h3>ModelCitizens <span class="acc-pro">PRO</span></h3></div>
       <div class="sm">10,000 simulations of every game, built from real stats, never from the betting lines.</div>
@@ -3537,10 +3592,12 @@ function accOpen(gate = false) {
     box.addEventListener('click', e => { const a = e.target.closest('[data-hpgo]'); if (!a) return; e.preventDefault(); const h = a.dataset.hpgo; if (h) location.hash = h; else history.pushState('', '', location.pathname + location.search); hpRoute(); });
     window.addEventListener('hashchange', hpRoute); }
   document.body.appendChild(box);
+  if (ACC.me) acctLoad();
   box.addEventListener('click', async e => {
     if (!gate && (e.target === box || e.target.closest('.acc-x'))) return box.remove();
     if (e.target.closest('#accOut')) { try { await fetch('/api/access/logout', { method: 'POST' }); } catch {} accSave(null); try { sessionStorage.setItem('apexquant.accToast', 'You signed out of PRO.'); } catch {} return location.reload(); }
     if (e.target.closest('#accGo')) accLogin();
+    const kb = e.target.closest('[data-acctkey]'); if (kb) acctKey(kb.dataset.acctkey);
   });
   box.querySelector('#accKey')?.addEventListener('keydown', e => { if (e.key === 'Enter') accLogin(); });
 }

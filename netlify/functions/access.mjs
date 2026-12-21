@@ -1,6 +1,7 @@
 // /api/access          GET  → { paywall, plans, proViews }  (the page asks this once at start; paywall:false = all free)
 // /api/access/login    POST { key } → { token, plan, expires }   starts a new session: any other device gets signed out
 // /api/access/me       GET  (header x-access) → { ok, plan, expires } or 401 { reason }   ("elsewhere" = signed in on another device)
+// /api/access/account  GET → the signed-in member's plan, renewal, devices; POST → his own key
 // /api/access/logout   POST (header x-access) → ends this session
 // login and me set an HttpOnly cookie with the same token (it unlocks /api/pro.js); logout and a refused me clear it
 // /api/access/admin    POST (header x-admin-token = ACCESS_ADMIN_TOKEN)
@@ -15,7 +16,7 @@
 // Brakes: sign-in 10 tries / 10 min per IP; admin 5 wrong passwords / 15 min per IP (and 30 site-wide per hour)
 // lock the admin endpoint for everyone. ACCESS_ADMIN_TOKEN must be 24+ characters or the admin endpoint stays shut.
 import { json, sameSite } from './_shared.mjs';
-import { paywallOn, plans, PRO_VIEWS, sha, sign, unsign, whoIs, getMember, putMember, activeNow, newSid, setCookie, cookieTok, members, memberKey, addSid, dropSid, memberSids, isEditor, isAdmin, sealKey, openKey } from './_access.mjs';
+import { paywallOn, plans, PRO_VIEWS, sha, sign, unsign, whoIs, getMember, putMember, activeNow, newSid, setCookie, cookieTok, members, memberKey, addSid, dropSid, memberSids, isEditor, isAdmin, sealKey, openKey, MAX_DEVICES } from './_access.mjs';
 import { verifyWithProvider, whopNameForKey } from './_billing.mjs';
 import { ip, count, peek, sameSecret } from './_guard.mjs';
 const SESSION_DAYS = 30;
@@ -32,7 +33,7 @@ async function recheck(req, w) {
   if (m.blocked) return w;   // revoked after failed payments: stays off until an admin adds time
   const v = await verifyWithProvider(m.lk).catch(() => null); if (!v) return w;   // Whop unreachable: keep what we had
   if (v.cut) { cutOff(m, v); await putMember(p.m, m); return whoIs(req); }
-  Object.assign(m, { status: v.active ? 'active' : 'inactive', plan: v.plan || m.plan, expires: v.expires || null, checked: new Date().toISOString(), pastDue: !!v.pastDue, fails: v.fails || 0 });
+  Object.assign(m, { status: v.active ? 'active' : 'inactive', plan: v.plan || m.plan, expires: v.expires || null, checked: new Date().toISOString(), pastDue: !!v.pastDue, fails: v.fails || 0, periodEnd: v.periodEnd || null, canceling: !!v.canceling, manage: v.manage || null });
   if (!m.nameSet && v.name) m.name = v.name;   // Whop name, unless an admin set one by hand
   await putMember(p.m, m);
   return whoIs(req);
@@ -55,7 +56,7 @@ export default async (req) => {
     if (!activeNow(m)) {   // not in our list (or lapsed): ask the payment provider, if one is connected
       const v = await verifyWithProvider(String(key).trim()).catch(() => null);
       if (v?.cut && m) { cutOff(m, v); await putMember(id, m); return json({ error: 'inactive' }, 401); }
-      if (v?.active) { m = { ...(m || {}), plan: v.plan || 'monthly', status: 'active', expires: v.expires || null, source: v.source, name: m?.nameSet ? m.name : (v.name || m?.name || ''), lk: v.source === 'whop' ? String(key).trim() : undefined, checked: new Date().toISOString(), pastDue: !!v.pastDue, fails: v.fails || 0 }; }
+      if (v?.active) { m = { ...(m || {}), periodEnd: v.periodEnd || null, canceling: !!v.canceling, manage: v.manage || null, plan: v.plan || 'monthly', status: 'active', expires: v.expires || null, source: v.source, name: m?.nameSet ? m.name : (v.name || m?.name || ''), lk: v.source === 'whop' ? String(key).trim() : undefined, checked: new Date().toISOString(), pastDue: !!v.pastDue, fails: v.fails || 0 }; }
     }
     if (!activeNow(m)) return json({ error: m ? 'inactive' : 'unknown_key' }, 401);
     if (!m.ek && !m.lk) { try { m.ek = await sealKey(key); } catch {} }   // older keys become revealable on their next sign-in
@@ -73,6 +74,21 @@ export default async (req) => {
     const tok = req.headers.get('x-access') || cookieTok(req);
     return w.ok ? json({ ok: true, plan: w.member.plan, expires: w.member.expires || null, name: w.member.name || '', editor: isEditor(w.member), admin: isAdmin(w.member) }, 200, { 'set-cookie': setCookie(tok, SESSION_DAYS) })
       : json({ ok: false, reason: w.reason }, 401, cookieTok(req) ? { 'set-cookie': setCookie('') } : {});
+  }
+  // My account (owner, Dec 21 2026): the signed-in member's own plan, renewal, devices and, on POST, his own key.
+  // Only ever the key of the session that asks; nothing about anyone else.
+  if (what === 'account') {
+    if (!paywallOn()) return json({ ok: false, reason: 'paywall_off' });
+    const w = await whoIs(req); if (!w.ok) return json({ ok: false, reason: w.reason }, 401);
+    const m = w.member;
+    if (req.method === 'POST') {
+      const k = m.lk || (m.ek && await openKey(m.ek).catch(() => null));
+      return k ? json({ key: k }, 200, { 'cache-control': 'no-store' }) : json({ error: 'not_saved' }, 404);
+    }
+    return json({ ok: true, name: m.name || '', plan: m.plan || '', source: m.source || '', expires: m.expires || null,
+      pastDue: !!m.pastDue, devices: memberSids(m).length, maxDevices: isAdmin(m) ? null : MAX_DEVICES(),
+      hasKey: !!(m.lk || m.ek), whop: m.source === 'whop',
+      periodEnd: m.periodEnd || null, canceling: !!m.canceling, manage: m.manage || null }, 200, { 'cache-control': 'no-store' });
   }
   if (what === 'logout' && req.method === 'POST') {
     const w = await whoIs(req); if (w.ok) { const p = await unsign(req.headers.get('x-access') || cookieTok(req)).catch(() => null); dropSid(w.member, p?.s); await putMember(w.id, w.member); }
