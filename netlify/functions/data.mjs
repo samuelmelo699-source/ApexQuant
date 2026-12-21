@@ -14,7 +14,9 @@ const etDay = t => Number.isFinite(t) ? new Intl.DateTimeFormat('en-CA', { timeZ
 // Explicit product keys only. Unknown sports and NCAA basketball are retained.
 const inactiveSport=s=>/^(?:NHL|CFB|NCAAF|SOC|SOCCER|EPL|LALIGA|SERIEA|BUNDES|LIGUE1|MLS|UCL|UEL|UECL|CHAMP|ERED|PRIM|LIGAMX|SPL|BRA)(?::|$)/i.test(String(s||''));
 const inactiveFeed=s=>/^(?:icehockey_nhl|americanfootball_ncaaf|soccer_[a-z0-9_]+)$/i.test(String(s||''));
-const keepRecord=r=>!inactiveSport(r?.sport)&&!inactiveSport(r?.k)&&!inactiveFeed(r?.sportKey);
+// markets taken off the site are removed from the record too (owner, Dec 20 2026: 20+ / 30+ point milestones "remove entirely … from the history books")
+const REMOVED_MKT=new Set(['nba_20','nba_30']);
+const keepRecord=r=>!inactiveSport(r?.sport)&&!inactiveSport(r?.k)&&!inactiveFeed(r?.sportKey)&&!REMOVED_MKT.has(r?.market);
 const graded = r => r && (r.y === 0 || r.y === 1 || r.y === null);
 function mergePred(old, r) {
   if (!old) return r;
@@ -139,7 +141,22 @@ export default async (req) => {
     if(!partial) await st.setJSON(key,data).catch(()=>{});
     return json(data);
   }
-  if (what === 'predsindex') return json(await getJSON(st, 'preds/index', {}));
+  if (what === 'predsindex') {
+    // one-time purge (Dec 20 2026): delete removed markets (REMOVED_MKT) from every saved day for good, then never again
+    if (!(await getJSON(st, 'preds/purge-ms1', null))) {
+      const index = await getJSON(st, 'preds/index', {}); let gone = 0;
+      for (const day of Object.keys(index)) {
+        const cur = await getJSON(st, `preds/${day}`, null); if (!cur) continue;
+        const keys = Object.keys(cur).filter(k => REMOVED_MKT.has(cur[k]?.market)); if (!keys.length) continue;
+        for (const k of keys) delete cur[k]; gone += keys.length;
+        await st.setJSON(`preds/${day}`, cur); index[day] = Object.keys(cur).length;
+      }
+      await st.setJSON('preds/index', index); await st.setJSON('preds/purge-ms1', { at: Date.now(), gone });
+      try { await st.delete('public/home'); } catch {}   // homepage numbers rebuilt without them
+      return json(index);
+    }
+    return json(await getJSON(st, 'preds/index', {}));
+  }
   if (what === 'predsupd') return json(await getJSON(st, 'preds/upd', {}));
   if (what === 'preds') {
     const days = String(url.searchParams.get('days') || '').split(',').filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 10);
