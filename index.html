@@ -1378,7 +1378,7 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
 .acc-trial{font-size:.85rem;font-weight:800;color:#4ade80}
 .acc-buy{text-align:center;text-decoration:none;margin-top:.3rem}.acc-key{display:flex;flex-direction:column;gap:.35rem;padding-top:.4rem;border-top:1px solid var(--line-2)}
 .acc-key .row{gap:.4rem;flex-wrap:nowrap}.acc-key input{flex:1;min-width:0;padding:.5rem .6rem;border-radius:10px;border:1px solid var(--line-2);background:transparent;color:inherit}
-.acc-feats{margin:0;padding-left:1.1rem;font-size:.85rem;line-height:1.5}
+.acc-hd{display:flex;flex-direction:column;gap:.3rem}.acc-kick{font-size:.66rem;font-weight:800;letter-spacing:.14em;color:#34d399}.acc-big{font-size:1.45rem;font-weight:900;line-height:1.15;letter-spacing:-.01em}.acc-big b{color:#34d399;font-variant-numeric:tabular-nums}.acc-fx{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}.acc-f{display:flex;gap:.6rem;align-items:flex-start;padding:.65rem .7rem;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08)}.acc-f b{display:block;font-size:.86rem;margin-bottom:.12rem}.acc-f span:not(.acc-fi){display:block;font-size:.74rem;line-height:1.4;color:var(--muted)}.acc-fi{flex:0 0 30px;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;color:#34d399;background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.25)}.acc-fi svg{width:17px;height:17px}.acc-proof{display:flex;flex-wrap:wrap;gap:.35rem}.acc-proof span{font-size:.72rem;padding:.25rem .55rem;border-radius:999px;border:1px solid rgba(255,255,255,.1);color:var(--muted)}.acc-proof b{color:#e5e7eb}@media (max-width:560px){.acc-fx{grid-template-columns:1fr;gap:.4rem}.acc-f{padding:.5rem .6rem}.acc-big{font-size:1.25rem}}
 .acc-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:2200;max-width:min(520px,92vw);padding:.7rem 1rem;border-radius:12px;background:#0f172a;border:1px solid #facc15;color:#f8fafc;font-size:.9rem}
 @media (max-width:560px){.acc-plans{grid-template-columns:1fr}}
 
@@ -3564,6 +3564,21 @@ async function hpLoad() {
   $('hpFloat').innerHTML = yHits.slice(0, 3).map((x, i) => `<div class="hp-fs f${i}"><span>${hpSp(x.sport)} ${esc(x.pick)}</span><b>CASHED</b></div>`).join('');
   $('hpBody').innerHTML = (T ? teaser + week : week) + yest + ue + rep + disc + `<div class="hp-note xs muted g-full">Every pick above was chosen before its game from the model's own numbers and graded on the final box score, wins and losses alike. Analytics, not betting advice.</div>`;
 }
+// 💳 sign-up pitch (owner, Dec 21 2026: refreshed for what the site does now)
+const ACC_FX = [
+  ['game', 'Game lines', 'Win %, spreads and totals, with the edge vs the books\u2019 no-vig price.'],
+  ['prop', 'Prop Finder', 'Every player prop priced, with hit rates, Spotlight and Parlay Pieces.'],
+  ['live', 'UnderEdge Live', 'Live unders flagged in-game, with a phone alert on every TAKE NOW.'],
+  ['def', 'Matchups', 'Defense vs Position, depth charts and injury fallout for tonight.'],
+  ['day', 'Gameday', 'Live scores and box scores next to the model\u2019s pre-game numbers.'],
+  ['rec', 'Graded record', 'Every pick graded on the final, with a 30-day report card.']];
+const ACC_ICON = (() => { const sv = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`; return {
+  game: sv('<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>'),
+  prop: sv('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'),
+  live: sv('<path d="M3 7l6 6 4-4 8 8"/><path d="M21 11v6h-6"/>'),
+  def: sv('<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>'),
+  day: sv('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>'),
+  rec: sv('<path d="M9 12l2 2 4-4"/><rect x="4" y="3" width="16" height="18" rx="2"/>') }; })();
 function accOpen(gate = false) {
   if (!accOn()) return;
   document.getElementById('accModal')?.remove();
@@ -3578,10 +3593,9 @@ function accOpen(gate = false) {
       <button type="button" class="btn-soft" id="accOut">Sign out of this device</button></div>`
     : `<div class="acc-in">${gate ? '' : '<button type="button" class="acc-x" aria-label="Close">✕</button>'}
       <div class="acc-logo"><img src="img/logo-192.png" alt=""><h3>ModelCitizens <span class="acc-pro">PRO</span></h3></div>
-      <div class="sm">10,000 simulations of every game, built from real stats, never from the betting lines.</div>
-      <ul class="acc-feats"><li>Model win %, spreads and totals for NBA, NFL and NCAAB, with edges vs the books</li>
-        <li>Every player prop priced: Prop Finder, Prop Outliers, Parlay Pieces, hit rates and splits</li>
-        <li>Sim Breakdown game replays, X / TikTok video export, and the model's graded daily record</li></ul>
+      <div class="acc-hd"><div class="acc-kick">THE MODEL · NBA · NFL · NCAAB</div><div class="acc-big">Every game simulated <b>10,000</b> times.</div><div class="sm muted">Built from real stats only. The betting lines sit next to the model so you can see the edge, but they never go into it.</div></div>
+      <div class="acc-fx">${ACC_FX.map(([ic, t, d]) => `<div class="acc-f"><span class="acc-fi">${ACC_ICON[ic]}</span><div><b>${t}</b><span>${d}</span></div></div>`).join('')}</div>
+      <div class="acc-proof"><span><b>10,000</b> sims per game</span><span><b>Every</b> pick graded</span><span><b>0</b> betting lines in the model</span></div>
       ${P.trial ? `<div class="acc-trial">${esc(P.trial)}</div>` : ''}
       <div class="acc-plans">${plan('monthly', m, 'Monthly', 'billed monthly · cancel anytime')}${plan('annual', a, 'Yearly', 'billed once a year')}</div>
       <div class="acc-key"><label class="xs b" for="accKey">Already a member? Enter the license key from your Whop order</label>
