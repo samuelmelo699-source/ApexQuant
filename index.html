@@ -22849,7 +22849,8 @@ async function srcLoad() {
 // one graded record → the model's pick (side, its %, price, result), or null when it isn't a bettable lean
 function srcPick(r) {
   if (!r.start) return null;
-  if (r.kind === 'yes') {   // yes/no props (anytime TD, 20+ / 30+ pts): a pick only when the model beats the book's fair price
+  if (r.kind === 'yes') {   // yes/no props (anytime TD): a pick only when the model beats the book's fair price. NBA 20+ / 30+ points left out (owner, Dec 20 2026: not used)
+    if (r.sport === 'NBA') return null;
     if (!r.oA) return null; const fair = r.tf ?? amImp(r.oA) / 1.07; if (!(r.p > fair)) return null;
     return { cat: 'yesno', p: r.p, fair, price: r.oA, hit: r.y === 1 };
   }
@@ -22859,10 +22860,14 @@ function srcPick(r) {
   const fair = r.pm != null ? (a ? r.pm : 1 - r.pm) : null;
   return { cat: r.kind === 'ou' ? 'prop' : r.mkt, p: ps, fair, price, hit: (a ? r.y : 1 - r.y) === 1, over: r.kind === 'game' && r.mkt !== 'tot' ? null : a };
 }
-const SRC_CAT = { ml: 'Moneylines', sp: 'Spreads', tot: 'Totals', prop: 'Player props', yesno: 'TD & milestone props' };
+const SRC_CAT = { ml: 'Moneylines', sp: 'Spreads', tot: 'Totals', prop: 'Player props', yesno: 'Anytime TD' };
+// 🎚️ Stake sizing (owner, Dec 20 2026: "high odds should be smaller units … a play that uses .10U gives 1U if we win"): every play
+// risks 1u at even money or shorter (−110 risks 1u to win 0.91u), and plus-money plays risk only what wins 1u (+300 → 0.33u, +1000 → 0.10u).
+// ROI = units won ÷ units risked.
+const srcStake = price => Math.min(1, 1 / payout(price));
 function srcSum(xs) {
-  const w = xs.filter(x => x.hit).length, u = xs.reduce((s, x) => s + (x.hit ? payout(x.price) : -1), 0);
-  return { n: xs.length, w, l: xs.length - w, u, hit: xs.length ? w / xs.length : null, roi: xs.length ? u / xs.length : null };
+  let u = 0, risk = 0, w = 0; for (const x of xs) { const st = srcStake(x.price); risk += st; if (x.hit) { w++; u += st * payout(x.price); } else u -= st; }
+  return { n: xs.length, w, l: xs.length - w, u, risk, hit: xs.length ? w / xs.length : null, roi: risk ? u / risk : null };
 }
 function srcCompute() {
   const now = Date.now(), cut = now - SRC.days * 864e5, sp = SRC.sport, day = r => scDay(new Date(r.start));
@@ -22904,7 +22909,7 @@ function srcSpark(curve, w = 560, h = 120) {
 function srcPaint() {
   const el = $('srcCard'); if (!el) return;
   const chips = (k, opts, cur) => opts.map(([v, lab]) => `<button type="button" class="src-chip${String(cur) === String(v) ? ' on' : ''}" data-src${k}="${v}">${lab}</button>`).join('');
-  const head = `<div class="src-top"><div><div class="src-k">Site report card</div><div class="src-sub">Every graded pick · 1u at the price logged before the game · ESPN finals</div></div>
+  const head = `<div class="src-top"><div><div class="src-k">Site report card</div><div class="src-sub">Every graded pick · plus-money plays sized to win 1u · price logged before the game · ESPN finals</div></div>
     <div class="src-acts"><button type="button" class="btn-go" data-srcimg ${SRC.out ? '' : 'disabled'}>Share image</button><button type="button" class="btn-ghost" data-srctxt ${SRC.out ? '' : 'disabled'}>Copy caption</button><button type="button" class="btn-ghost" data-srcrun title="Reload from the server">↻</button></div></div>
     <div class="src-filt">${chips('d', [[7, '7 days'], [30, '30 days']], SRC.days)}<span class="src-gap"></span>${chips('s', SRC_SPORTS, SRC.sport)}</div>`;
   if (SRC.busy || !SRC.out) { el.innerHTML = head + `<div class="src-empty">${esc(SRC.msg || 'Loading the last 30 days of graded picks…')}</div>`; return; }
@@ -22935,7 +22940,7 @@ function srcPaint() {
       <div class="src-box"><div class="src-bh">Best markets <span class="muted">(40+ picks)</span></div><table class="src-tb">${th}<tbody>${best.map(m => row(esc(m.k), m)).join('') || '<tr><td colspan="5" class="muted">Not enough picks yet</td></tr>'}</tbody></table></div>
       <div class="src-box"><div class="src-bh">Worst markets <span class="muted">(fade or skip)</span></div><table class="src-tb">${th}<tbody>${worst.map(m => row(esc(m.k), m)).join('') || '<tr><td colspan="5" class="muted">—</td></tr>'}</tbody></table></div>
     </div>
-    <div class="src-note">Official plays = the daily card (same picks as Daily Recap and the homepage) + every UnderEdge TAKE NOW. "Every model lean" counts each side the model favored at 52%+ with a real price, plus yes/no props where the model beat the book's fair price. Grade = return per bet on official plays: A 4%+, B 1%+, C −2% to 1%, D to −6%, F worse. ${O.graded} graded predictions in this window. Updated ${timeStr(new Date(SRC.at).toISOString())}.</div>`;
+    <div class="src-note">Official plays = the daily card (same picks as Daily Recap and the homepage) + every UnderEdge TAKE NOW. "Every model lean" counts each side the model favored at 52%+ with a real price, plus NFL anytime TDs where the model beat the book's fair price. <b>Stakes:</b> favorites and even-money plays risk 1u; plus-money plays risk only what wins 1u (+150 = 0.67u, +300 = 0.33u, +1000 = 0.10u), so a long shot can't swing the record. ROI = units won ÷ units risked. Grade = return per bet on official plays: A 4%+, B 1%+, C −2% to 1%, D to −6%, F worse. ${O.graded} graded predictions in this window. Updated ${timeStr(new Date(SRC.at).toISOString())}.</div>`;
 }
 async function srcRun(force = false) {
   if (SRC.busy) return; SRC.busy = true; SRC.msg = 'Loading the last 30 days of graded picks…'; srcPaint();
@@ -22951,7 +22956,7 @@ function srcCaption() {
   const sp = SRC.sport ? `${SRC.sport === 'CBB' ? 'NCAAB' : SRC.sport} ` : '';
   const ln = (lab, s) => s.n ? `${lab}: ${s.w}-${s.l} (${srcU(s.u)})` : '';
   return [`📊 ModelCitizens ${sp}report card · last ${SRC.days} days`, ln('✅ Official plays', O.official), ln('📣 Daily card', O.card), ln('📉 UnderEdge', O.ue),
-    `Every pick graded on the final score, 1u at the posted price.`, 'modelcitizensapp.com'].filter(Boolean).join('\n');
+    `Every pick graded on the final score. Favorites risk 1u, underdogs risk what wins 1u (+300 = 0.33u).`, 'modelcitizensapp.com'].filter(Boolean).join('\n');
 }
 // 1080×1350 (4:5, fills X / IG feeds on phones). Real results, wins and losses alike.
 async function srcImage() {
@@ -23012,7 +23017,7 @@ async function srcImage() {
     txt(`${m.w}-${m.l} · ${srcPc(m.hit)} · ROI ${srcRoi(m.roi)}`, rx, y, 17, 700, MUT, 'left', colW - 130, M); txt(srcU(m.u), rx + colW, y, 20, 900, uc(m.u), 'right', 0, M); y += 42; if (y > 1170) break; }
   if (!O.markets.some(m => m.u > 0)) txt('No market in the green yet', rx, 820, 18, 600, MUT);
   // footer
-  txt('Every pick graded on the final score · 1 unit at the price posted before the game', W / 2, 1258, 19, 600, MUT, 'center');
+  txt('Graded on final scores · favorites risk 1u · underdogs risk what wins 1u (+400 = 0.25u)', W / 2, 1258, 19, 600, MUT, 'center');
   txt('modelcitizensapp.com', W / 2, 1300, 24, 900, GREEN, 'center');
   shotModal(cv, `modelcitizens-report-${SRC.days}d.png`);
 }
