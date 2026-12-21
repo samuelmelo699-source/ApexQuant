@@ -3144,6 +3144,10 @@ try {
   #srcCard .src-spark { width: 100%; height: 96px; }
   #srcCard .up { color: #34d399; } #srcCard .dn { color: #f87171; } #srcCard .mid { color: #c9a861; }
   #srcCard .src-grade.up { color: #34d399; } #srcCard .src-grade.dn { color: #f87171; } #srcCard .src-grade.mid { color: #c9a861; } #srcCard .src-grade.muted { color: var(--muted); }
+  #srcCard .src-pill{font-size:var(--fs-6);border:1px solid #c9a861;color:#c9a861;border-radius:999px;padding:0 .4rem;margin-left:.3rem;vertical-align:middle}
+#srcCard .src-szcmp{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:.35rem 0 .5rem}
+#srcCard .src-szcmp>div{border:1px solid rgba(255,255,255,.09);border-radius:var(--r-ctl);padding:.45rem .6rem;display:flex;flex-direction:column;gap:.1rem}
+#srcCard .src-szcmp b{font-size:var(--fs-1)}#srcCard .src-szcmp i{font-style:normal;font-size:var(--fs-6);opacity:.75}
   #srcCard .src-research { margin-top: 12px; } #srcCard .src-research > summary { cursor: pointer; font-weight: 700; font-size: var(--fs-5); color: var(--muted); }
   #srcCard .src-tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
   #srcCard .src-t { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: var(--r-card); background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.08); min-width: 0; }
@@ -22879,11 +22883,11 @@ function srcCompute() {
   // built from EVERY sport's records of the day (that's the card that was published, Daily Recap / homepage), then filtered by sport
   const RA = (SRC.recs || []).filter(r => new Date(r.start).getTime() >= cut && new Date(r.start).getTime() < now);
   const byDay = {}; for (const r of RA) (byDay[day(r)] ||= []).push(r);
-  const card = []; for (const d of Object.keys(byDay).sort()) for (const x of recapPlays(byDay[d], rpPvFor(d))) if (!sp || x.r.sport === sp) card.push({ hit: x.hit, price: x.price, type: x.type, day: d, p: x.p, sport: x.r.sport });
+  const card = []; for (const d of Object.keys(byDay).sort()) for (const x of recapPlays(byDay[d], rpPvFor(d))) if (!sp || x.r.sport === sp) card.push({ hit: x.hit, price: x.price, type: x.type, day: d, p: x.p, sport: x.r.sport, r: x.r, pv: x.pv || null });
   // 📉 UnderEdge TAKE NOW (NBA + college; the TAKE NOW log has its own sport codes)
   const ueSp = { NBA: ['NBA'], CBB: ['NCAA', 'WNCAA'] }[sp];
   const ue = (ueSt().log || []).filter(x => x.y != null && !x.push && x.at >= cut && (UE_EURO || x.lg !== 'FIBA') && (!sp || (ueSp && ueSp.includes(x.lg))))
-    .map(x => ({ hit: x.y === 1, price: +x.price || -110, day: scDay(new Date(x.at)), lg: x.lg, type: 'ue', sport: x.lg === 'NBA' ? 'NBA' : 'CBB' }));
+    .map(x => ({ hit: x.y === 1, price: +x.price || -110, day: scDay(new Date(x.at)), lg: x.lg, type: 'ue', sport: x.lg === 'NBA' ? 'NBA' : 'CBB', p: x.p }));
   const official = [...card, ...ue];
   // official plays by sport × play type, and every sport × type group ranked by units (the shareable image uses only these)
   const OFF_T = { sp: 'Spreads', ml: 'Moneylines', prop: 'Player props', ue: 'UnderEdge live unders' };
@@ -22897,6 +22901,14 @@ function srcCompute() {
   const bySport = ['NBA', 'NFL', 'CBB'].filter(s => !sp || s === sp).map(s => ({ s, cats: Object.keys(SRC_CAT).map(c => ({ c, ...srcSum(picks.filter(x => x.r.sport === s && x.cat === c)) })).filter(x => x.n), all: srcSum(picks.filter(x => x.r.sport === s)) })).filter(x => x.all.n);
   const conf = [[0.52, 0.6, '52–60%'], [0.6, 0.7, '60–70%'], [0.7, 0.8, '70–80%'], [0.8, 1.01, '80%+']].map(([lo, hi, lab]) => {
     const xs = picks.filter(x => x.cat !== 'yesno' && x.p >= lo && x.p < hi); return { lab, ...srcSum(xs), avgP: xs.length ? xs.reduce((s, x) => s + x.p, 0) / xs.length : null }; });
+  // 1) calibration: what the model said vs what hit vs what the price needed (no units, the model isn't betting every lean)
+  const calOf = xs => [[0.52, 0.56, '52–56%'], [0.56, 0.6, '56–60%'], [0.6, 0.65, '60–65%'], [0.65, 0.7, '65–70%'], [0.7, 0.8, '70–80%'], [0.8, 1.01, '80%+']].map(([lo, hi, lab]) => {
+    const b = xs.filter(x => x.p != null && x.p >= lo && x.p < hi), n = b.length; if (!n) return { lab, n };
+    const said = b.reduce((s, x) => s + x.p, 0) / n, hit = b.filter(x => x.hit).length / n, need = b.reduce((s, x) => s + amImp(x.price), 0) / n;
+    return { lab, n, said, hit, need, vsSaid: hit - said, vsNeed: hit - need };
+  });
+  const cal = calOf(picks.filter(x => x.cat !== 'yesno'));
+  const calOff = calOf(official.filter(x => x.p != null));
   const mk = {}; for (const x of picks) { const k = x.cat === 'prop' || x.cat === 'yesno' ? String(x.r.lab || x.r.market) + (x.cat === 'prop' ? ` ${x.over ? 'overs' : 'unders'}` : '') : `${x.r.sport === 'CBB' ? 'NCAAB' : x.r.sport} ${SRC_CAT[x.cat].toLowerCase()}`; (mk[k] ||= []).push(x); }
   const markets = Object.entries(mk).map(([k, xs]) => ({ k, ...srcSum(xs) })).filter(x => x.n >= 40).sort((a, b) => b.roi - a.roi);
   // beat the books? Brier score on every two-sided market that had a no-vig price
@@ -22905,8 +22917,49 @@ function srcCompute() {
   const last7 = now - 7 * 864e5;
   return { R, picks, all: srcSum(picks), card: srcSum(card), cardBy: ['sp', 'ml', 'prop'].map(t => ({ t, ...srcSum(card.filter(x => x.type === t)) })), ue: srcSum(ue),
     ueBy: ['NBA', 'NCAA', 'WNCAA'].map(lg => ({ ...srcSum(ue.filter(x => x.lg === lg)), lg })).filter(x => x.n), official: srcSum(official), curve, bySport, conf, markets, offBySport, offGroups,
-    bm: brier(r => r.p), bk: brier(r => r.pm), nTw: tw.length, wk: srcSum(official.filter(x => new Date(x.day + 'T12:00:00').getTime() >= last7)),
+    bm: brier(r => r.p), bk: brier(r => r.pm), cal, calOff, sz: szBacktest(official), nTw: tw.length, wk: srcSum(official.filter(x => new Date(x.day + 'T12:00:00').getTime() >= last7)),
     from: uniq[0], to: uniq[uniq.length - 1], graded: R.length };
+}
+// 💵 2) Unit sizing by confidence for OFFICIAL plays (preview, owner Dec 20 2026). Size = edge of the real ≈ % over the price's break-even.
+// real ≈ %: props → trueP (the model's % corrected by its own graded history); spreads / moneylines → the logged % (already the honest map);
+// UnderEdge → the logged under % at TAKE NOW. Tiers in units; 1u = 1% of bankroll, so the cap keeps any play at 2% or less.
+const SZ = { lean: 0.02, solid: 0.05, top: 0.70, u: [0.5, 1, 1.5, 2], cap: 2 };
+function szReal(x) {
+  if (x.type === 'prop' && x.r) { const side = x.r.p >= 0.5 ? 'O' : 'U', t = trueP(x.r.sport, side, x.p, x.r, x.r.line); if (Number.isFinite(t?.p)) return { p: t.p, src: 'real' }; }
+  return Number.isFinite(x.p) ? { p: x.p, src: x.type === 'ue' ? 'take' : 'model' } : null;
+}
+function szUnits(x) {
+  const rp = szReal(x), be = amImp(x.price); if (!rp) return { u: SZ.u[1], tier: 'Solid', edge: null, be, real: null };
+  const edge = rp.p - be, star = Boolean(x.pv) || (x.type === 'ue' && x.p >= SZ.top);
+  let i = edge < SZ.lean ? 0 : edge < SZ.solid ? 1 : 2; if (star && edge >= SZ.lean) i = 3;
+  return { u: Math.min(SZ.cap, SZ.u[i]), tier: ['Small', 'Solid', 'Strong', 'Top'][i], edge, be, real: rp.p, src: rp.src, star };
+}
+// 3) backtest: the same official plays, flat 1u vs sized
+function szBacktest(official) {
+  const xs = official.map(x => ({ ...x, s: szUnits(x) })).sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0);
+  const run = f => { let u = 0, peak = 0, dd = 0, risk = 0; const days = {}; for (const x of xs) { const st = f(x), g = x.hit ? st * payout(x.price) : -st; u += g; risk += st; days[x.day] = (days[x.day] || 0) + g; peak = Math.max(peak, u); dd = Math.min(dd, u - peak); }
+    const dv = Object.values(days); return { u, risk, roi: risk ? u / risk : null, dd, worst: dv.length ? Math.min(...dv) : 0, best: dv.length ? Math.max(...dv) : 0 }; };
+  const tiers = ['Small', 'Solid', 'Strong', 'Top'].map((t, i) => { const b = xs.filter(x => x.s.tier === t), n = b.length, w = b.filter(x => x.hit).length;
+    return { t, size: SZ.u[i], n, w, l: n - w, hit: n ? w / n : null, real: n ? b.reduce((s, x) => s + (x.s.real ?? 0), 0) / n : null, need: n ? b.reduce((s, x) => s + x.s.be, 0) / n : null,
+      flat: b.reduce((s, x) => s + (x.hit ? payout(x.price) : -1), 0), sized: b.reduce((s, x) => s + (x.hit ? x.s.u * payout(x.price) : -x.s.u), 0) }; });
+  return { n: xs.length, flat: run(() => 1), sized: run(x => x.s.u), tiers, propsReal: xs.filter(x => x.s.src === 'real').length };
+}
+function srcCalHtml(cal, title) {
+  const rows = cal.filter(c => c.n);
+  const tone = v => v >= 0.02 ? 'up' : v <= -0.02 ? 'dn' : 'muted';
+  return `<div class="src-bh">${title}</div><table class="src-tb"><thead><tr><th>Model said</th><th>Picks</th><th>Hit</th><th>Price needed</th><th>Beat price</th></tr></thead><tbody>${rows.map(c =>
+    `<tr><td>${c.lab}</td><td class="mono">${c.n}</td><td class="mono ${tone(c.vsSaid)}" title="avg model % ${srcPc(c.said, 1)}">${srcPc(c.hit)}</td><td class="mono muted">${srcPc(c.need)}</td><td class="mono ${tone(c.vsNeed)}">${c.vsNeed >= 0 ? '+' : ''}${(c.vsNeed * 100).toFixed(1)} pts</td></tr>`).join('') || '<tr><td colspan="5" class="muted">Not enough picks yet</td></tr>'}</tbody></table>
+    <div class="src-note">Hit = what really hit (green = above what the model said, red = below). Beat price = hit minus the break-even % of the prices taken: that's where the money is.</div>`;
+}
+function srcSzHtml(z) {
+  if (!z?.n) return '<div class="src-bh">Unit sizing</div><div class="muted xs">No official plays yet</div>';
+  const u = v => `${v >= 0 ? '+' : ''}${v.toFixed(1)}u`, c = v => v > 0 ? 'up' : v < 0 ? 'dn' : '';
+  const F = z.flat, S = z.sized;
+  return `<div class="src-bh">Unit sizing by confidence <span class="src-pill">PREVIEW</span></div>
+    <div class="src-szcmp"><div><span class="src-lbl">Flat 1u</span><b class="mono ${c(F.u)}">${u(F.u)}</b><i class="mono">ROI ${srcRoi(F.roi)} · drawdown ${u(F.dd)}</i></div>
+      <div><span class="src-lbl">Sized</span><b class="mono ${c(S.u)}">${u(S.u)}</b><i class="mono">ROI ${srcRoi(S.roi)} · drawdown ${u(S.dd)}</i></div></div>
+    <table class="src-tb"><thead><tr><th>Tier</th><th>Size</th><th>W-L</th><th>Real ≈ / needed</th><th>Flat</th><th>Sized</th></tr></thead><tbody>${z.tiers.map(t => `<tr><td>${t.t}</td><td class="mono">${t.size}u</td><td class="mono">${t.n ? `${t.w}-${t.l}` : '—'}</td><td class="mono muted">${t.n ? `${srcPc(t.real)} / ${srcPc(t.need)}` : '—'}</td><td class="mono ${c(t.flat)}">${t.n ? u(t.flat) : '—'}</td><td class="mono ${c(t.sized)}">${t.n ? u(t.sized) : '—'}</td></tr>`).join('')}</tbody></table>
+    <div class="src-note">Small 0.5u = real ≈ % under 2 pts past the price's break-even · Solid 1u = 2–5 pts · Strong 1.5u = 5+ pts · Top 2u = proven spot or UnderEdge 70%+ with 2+ pts. Cap 2u (2% of bankroll). Worst day: flat ${u(F.worst)}, sized ${u(S.worst)}.${z.propsReal ? ` Props use real ≈ %, which is fit on these same weeks, so their sizing looks a bit better here than it will going forward.` : ''}</div>`;
 }
 function srcSpark(curve, w = 560, h = 120) {
   if (!curve.length) return '';
@@ -22945,12 +22998,16 @@ function srcPaint() {
       <div class="src-box"><div class="src-bh">Official plays by sport</div><table class="src-tb">${th}<tbody>${O.offBySport.map(s => `<tr class="src-sp"><td colspan="5">${s.s === 'CBB' ? 'NCAAB' : s.s} <span class="mono ${cls(s.all.u)}">${s.all.w}-${s.all.l} · ${srcU(s.all.u)}</span></td></tr>${s.cats.map(c => row(c.lab, c)).join('')}`).join('') || '<tr><td colspan="5" class="muted">No official plays yet</td></tr>'}</tbody></table></div>
       <div class="src-box"><div class="src-bh">Official plays by type <span class="muted">(8+ plays)</span></div><table class="src-tb">${th}<tbody>${O.offGroups.map(m => row(esc(m.k), m)).join('') || '<tr><td colspan="5" class="muted">Not enough plays yet</td></tr>'}</tbody></table></div>
     </div>
+    <div class="src-grid">
+      <div class="src-box src-sz">${srcSzHtml(O.sz)}</div>
+      <div class="src-box">${srcCalHtml(O.calOff, 'Official plays: model said vs hit vs price needed')}</div>
+    </div>
     <details class="src-research"><summary>Research: every model lean (not bets) · ${O.all.w}-${O.all.l} · ${srcU(O.all.u)}</summary>
     <div class="src-note">Every side the model favored at 52%+ with a price (${O.picks.length} picks). Steals / blocks, the old 20+ / 30+ milestones and sides priced worse than −250 are left out. It's how the raw model reads, not a betting record: use it to find weak spots. Never on the share image.</div>
     <div class="src-grid">
       <div class="src-box"><div class="src-bh">By sport &amp; market</div><table class="src-tb">${th}<tbody>${O.bySport.map(s => `<tr class="src-sp"><td colspan="5">${s.s === 'CBB' ? 'NCAAB' : s.s} <span class="mono ${cls(s.all.u)}">${s.all.w}-${s.all.l} · ${srcU(s.all.u)}</span></td></tr>${s.cats.map(c => row(SRC_CAT[c.c], c)).join('')}`).join('')}</tbody></table></div>
-      <div class="src-box"><div class="src-bh">Does confidence hold up?</div><table class="src-tb"><thead><tr><th>Model said</th><th>W-L</th><th>Hit</th><th>Units</th><th>ROI</th></tr></thead><tbody>${O.conf.filter(c => c.n).map(c => row(`${c.lab} <span class="muted">avg ${srcPc(c.avgP)}</span>`, c)).join('')}</tbody></table>
-        <div class="src-note">Hit rate should track what the model said. A row that hits well below its average % means the model is too sure there.${books ? `<br>Against the books' no-vig odds on ${O.nTw} two-sided picks, the model was ${books}.` : ''}</div></div>
+      <div class="src-box">${srcCalHtml(O.cal, 'Is the model honest? (every lean)')}
+        <div class="src-note">No units here: these are calibration numbers, not bets.${books ? ` Against the books' no-vig odds on ${O.nTw} two-sided picks, the model was ${books}.` : ''}</div></div>
       <div class="src-box"><div class="src-bh">Best markets <span class="muted">(40+ picks)</span></div><table class="src-tb">${th}<tbody>${best.map(m => row(esc(m.k), m)).join('') || '<tr><td colspan="5" class="muted">Not enough picks yet</td></tr>'}</tbody></table></div>
       <div class="src-box"><div class="src-bh">Worst markets <span class="muted">(fade or skip)</span></div><table class="src-tb">${th}<tbody>${worst.map(m => row(esc(m.k), m)).join('') || '<tr><td colspan="5" class="muted">—</td></tr>'}</tbody></table></div>
     </div></details>
