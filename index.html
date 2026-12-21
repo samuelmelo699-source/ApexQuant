@@ -22923,14 +22923,14 @@ function srcCompute() {
 // 💵 2) Unit sizing by confidence for OFFICIAL plays (preview, owner Dec 20 2026). Size = edge of the real ≈ % over the price's break-even.
 // real ≈ %: props → trueP (the model's % corrected by its own graded history); spreads / moneylines → the logged % (already the honest map);
 // UnderEdge → the logged under % at TAKE NOW. Tiers in units; 1u = 1% of bankroll, so the cap keeps any play at 2% or less.
-const SZ = { lean: 0.02, solid: 0.05, top: 0.70, u: [0.5, 1, 1.5, 2], cap: 2 };
+const SZ = { lean: 0.02, solid: 0.05, u: [0.5, 1, 1.5, 1.5], cap: 1.5 };   // owner Dec 20 2026: top spots capped at 1.5u, UnderEdge never Top
 function szReal(x) {
   if (x.type === 'prop' && x.r) { const side = x.r.p >= 0.5 ? 'O' : 'U', t = trueP(x.r.sport, side, x.p, x.r, x.r.line); if (Number.isFinite(t?.p)) return { p: t.p, src: 'real' }; }
   return Number.isFinite(x.p) ? { p: x.p, src: x.type === 'ue' ? 'take' : 'model' } : null;
 }
 function szUnits(x) {
   const rp = szReal(x), be = amImp(x.price); if (!rp) return { u: SZ.u[1], tier: 'Solid', edge: null, be, real: null };
-  const edge = rp.p - be, star = Boolean(x.pv) || (x.type === 'ue' && x.p >= SZ.top);
+  const edge = rp.p - be, star = Boolean(x.pv) && x.type !== 'ue';
   let i = edge < SZ.lean ? 0 : edge < SZ.solid ? 1 : 2; if (star && edge >= SZ.lean) i = 3;
   return { u: Math.min(SZ.cap, SZ.u[i]), tier: ['Small', 'Solid', 'Strong', 'Top'][i], edge, be, real: rp.p, src: rp.src, star };
 }
@@ -22959,7 +22959,7 @@ function srcSzHtml(z) {
     <div class="src-szcmp"><div><span class="src-lbl">Flat 1u</span><b class="mono ${c(F.u)}">${u(F.u)}</b><i class="mono">ROI ${srcRoi(F.roi)} · drawdown ${u(F.dd)}</i></div>
       <div><span class="src-lbl">Sized</span><b class="mono ${c(S.u)}">${u(S.u)}</b><i class="mono">ROI ${srcRoi(S.roi)} · drawdown ${u(S.dd)}</i></div></div>
     <table class="src-tb"><thead><tr><th>Tier</th><th>Size</th><th>W-L</th><th>Real ≈ / needed</th><th>Flat</th><th>Sized</th></tr></thead><tbody>${z.tiers.map(t => `<tr><td>${t.t}</td><td class="mono">${t.size}u</td><td class="mono">${t.n ? `${t.w}-${t.l}` : '—'}</td><td class="mono muted">${t.n ? `${srcPc(t.real)} / ${srcPc(t.need)}` : '—'}</td><td class="mono ${c(t.flat)}">${t.n ? u(t.flat) : '—'}</td><td class="mono ${c(t.sized)}">${t.n ? u(t.sized) : '—'}</td></tr>`).join('')}</tbody></table>
-    <div class="src-note">Small 0.5u = real ≈ % under 2 pts past the price's break-even · Solid 1u = 2–5 pts · Strong 1.5u = 5+ pts · Top 2u = proven spot or UnderEdge 70%+ with 2+ pts. Cap 2u (2% of bankroll). Worst day: flat ${u(F.worst)}, sized ${u(S.worst)}.${z.propsReal ? ` Props use real ≈ %, which is fit on these same weeks, so their sizing looks a bit better here than it will going forward.` : ''}</div>`;
+    <div class="src-note">Small 0.5u = real ≈ % under 2 pts past the price's break-even · Solid 1u = 2–5 pts · Strong 1.5u = 5+ pts · Top 1.5u = proven-spot prop with 2+ pts. Cap 1.5u (1.5% of bankroll). UnderEdge is sized by its edge only, never Top. Worst day: flat ${u(F.worst)}, sized ${u(S.worst)}.${z.propsReal ? ` Props use real ≈ %, which is fit on these same weeks, so their sizing looks a bit better here than it will going forward.` : ''}</div>`;
 }
 function srcSpark(curve, w = 560, h = 120) {
   if (!curve.length) return '';
