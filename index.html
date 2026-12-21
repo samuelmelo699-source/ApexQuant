@@ -23114,7 +23114,48 @@ async function autoFillLines(sport, force = false, only = null, earlyBoards = nu
       }
       progress();
     }
-    await Promise.all(Array.from({length: Math.min(3, queue.length)}, () => worker()));
+    // Look up queued games while the first three requests run. Never wait on a cache miss.
+    const poolSize = Math.min(3, queue.length);
+    const batch = !force && !nextDay && !only && SERVER.proxy && APP.view === 'props' &&
+      (sport === 'NBA' || sport === 'NFL') && queue.length >= 5 && !document.hidden &&
+      current() && !(AF.batchPause?.[sport] > Date.now());
+    const controller = batch ? new AbortController() : null;
+    if (controller) {
+      // Start at the back so the regular requests have less chance to overtake this lookup.
+      const ids = queue.slice(Math.max(poolSize, queue.length - 8)).map(x => x.oe.id);
+      const params = new URLSearchParams({ sport: OL_SPORTS[sport].key, markets: reqMk.join(','),
+        ...bookParams(), ids: ids.join(',') });
+      const began = performance.now();
+      const report = (n, status) => {
+        if (!n) (AF.batchPause ||= {})[sport] = Date.now() + 120000;
+        logReq('saved-boards ' + sport, status, `${n}/${ids.length} games reused · ${Math.round(performance.now()-began)} ms`);
+      };
+      serverJSON('/api/odds/saved-boards?' + params, {signal:controller.signal}).then(hits => {
+        if (controller.signal.aborted || !current()) return;
+        if (!Array.isArray(hits)) return report(0, 'invalid');
+        let reused = 0;
+        for (const hit of hits) {
+          if (!current() || stopped || document.hidden || controller.signal.aborted || APP.view !== 'props') return;
+          if (!ids.includes(hit?.data?.id) || !Array.isArray(hit.data.bookmakers) || !(Date.parse(hit.data.commence_time) > Date.now())) continue;
+          const i = queue.findIndex(x => x.oe.id === hit.data.id);
+          if (i < 0 || !Number.isFinite(hit.t) || hit.t > Date.now() || hit.data.sport_key !== OL_SPORTS[sport].key) continue;
+          const {sim,oe} = queue[i], start = Date.parse(sim.ev.start);
+          if (sim.ev.state !== 'pre' || !(start > Date.now()) || Date.now()-hit.t >= propCacheS(sport,start)*1000) continue;
+          applyBoard(sim, hit);
+          queue.splice(i, 1);
+          cache[oe.id] = {t:hit.t, data:hit.data, mk:reqMk.join(','), bk:books};
+          AF.evAt[sport+':'+sim.ev.eventId] = hit.t;
+          dirty = true;
+          OLQ.hits++;
+          reused++;
+        }
+        report(reused, 200);
+      }).catch(() => {
+        if (current() && !controller.signal.aborted) report(0, 'unavailable');
+      }); // Remaining games stay in the ordinary queue.
+    }
+    try { await Promise.all(Array.from({length: poolSize}, () => worker())); }
+    finally { controller?.abort(); }
     if (AF.run !== run) return filled;
     if (dirty) olCacheSave(cache);
     lhSave();
