@@ -296,6 +296,36 @@ export default async (req) => {
     }
     return json(Object.values(await getJSON(st, LOGK, {})));
   }
+  // 📒 pieces (owner, Dec 21 2026): the Parlay Pieces proven record. A pick is accepted only before its game starts and its first line and
+  // price are never changed; a grade is taken once, after the game could have ended. pieces/<ET day> + pieces/sum = {day: {sport: {n, w, l, v, u}}}
+  if (what === 'pieces') {
+    const okDay = x => /^\d{4}-\d{2}-\d{2}$/.test(x || ''), now = Date.now(), pay = o => o > 0 ? o / 100 : 100 / -o;
+    if (req.method === 'POST') {
+      if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
+      const b = await req.json().catch(() => ({})), days = {}, dirty = new Set(), load = async k => days[k] ||= await getJSON(st, `pieces/${k}`, {});
+      for (const x of (Array.isArray(b.picks) ? b.picks : []).slice(0, 400)) {
+        const t = Date.parse(x?.start); if (!(t > now && t < now + 36 * 36e5) || !['NBA', 'NFL'].includes(x.sport) || typeof x.id !== 'string' || !/^(NBA|NFL)\|\d+\|\d+\|\w+$/.test(x.id) || !x.id.startsWith(x.sport + '|')) continue;
+        if (!['o', 'u'].includes(x.ou) || !(x.line > 0 && x.line < 1000) || !(x.price >= -400 && x.price <= -200)) continue;
+        const k = etDayOf(t), cur = await load(k); if (cur[x.id]) continue;
+        const [, eid, pid, mk] = x.id.split('|'), tx = (v, n) => String(v || '').replace(/[<>]/g, '').slice(0, n);
+        cur[x.id] = { id: x.id, sport: x.sport, eid, pid, mk, name: tx(x.name, 60), team: tx(x.team, 8), game: tx(x.game, 30), lab: tx(x.lab, 30), ou: x.ou, line: +x.line, price: Math.round(x.price), book: tx(x.book, 24), p: +x.p || null, mu: +x.mu || null, start: new Date(t).toISOString(), at: now };
+        dirty.add(k);
+      }
+      if (okDay(b.day)) for (const g of (Array.isArray(b.grades) ? b.grades : []).slice(0, 400)) {
+        const x = (await load(b.day))[g?.id]; if (!x || x.y !== undefined || ![0, 1, null].includes(g.y) || now - Date.parse(x.start) < 1.5 * 36e5) continue;
+        x.act = typeof g.act === 'number' ? g.act : String(g.act || '').slice(0, 30);
+        x.y = typeof g.act === 'number' ? (g.act === x.line ? null : Number((g.act > x.line) === (x.ou === 'o'))) : null; dirty.add(b.day);   // worked out here from the stat, not taken from the page
+      }
+      const sum = await getJSON(st, 'pieces/sum', {});
+      for (const k of dirty) { await st.setJSON(`pieces/${k}`, days[k]); const S = sum[k] = {};
+        for (const x of Object.values(days[k])) { const s = S[x.sport] ||= { n: 0, w: 0, l: 0, v: 0, u: 0 }; s.n++; if (x.y === 1) { s.w++; s.u += pay(x.price); } else if (x.y === 0) { s.l++; s.u--; } else if (x.y === null) s.v++; s.u = +s.u.toFixed(3); } }
+      if (dirty.size) await st.setJSON('pieces/sum', sum);
+      return json({ ok: true, sum });
+    }
+    const day = okDay(url.searchParams.get('day')) ? url.searchParams.get('day') : etDayOf(now);
+    const [list, sum] = await Promise.all([getJSON(st, `pieces/${day}`, {}), getJSON(st, 'pieces/sum', {})]);
+    return json({ day, list: Object.values(list), sum });
+  }
   // 🛰️ uewatch (owner, Dec 21 2026): the server's UnderEdge watcher (_uewatch.mjs): mode, health and its own log. Admin keys only; POST {mode} switches it
   if (what === 'uewatch') {
     const w = await whoIs(req); if (!w.ok || !isEditor(w.member)) return json({ error: 'not_admin' }, 403);

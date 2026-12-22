@@ -35,6 +35,16 @@ await t('saved line snapshots boil down to the most-posted number', () => {
   assert.deepEqual(o.s[0].slice(0, 5), [1, -3, 0.5, -110, -110]);
 });
 
+await t('proven picks: locked before tip, first line kept, graded once from the stat', async () => {
+  const real = Date.now, start = new Date(real() + 36e5).toISOString(), id = 'NBA|1|2|nba_pts', day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(Date.parse(start));
+  const pick = x => ({ id, sport: 'NBA', name: 'A', ou: 'o', line: 20.5, price: -300, start, ...x }), get = async () => (await call('pieces?day=' + day)).list;
+  await call('pieces', { picks: [pick(), pick({ id: 'NBA|1|3|nba_pts', start: new Date(real() - 6e4).toISOString() }), pick({ id: 'NBA|1|4|nba_pts', price: -900 })] });
+  await call('pieces', { picks: [pick({ line: 15.5 })] }); let L = await get(); assert.equal(L.length, 1); assert.equal(L[0].line, 20.5);
+  await call('pieces', { day, grades: [{ id, y: 1, act: 25 }] }); assert.equal((await get())[0].y, undefined);
+  try { Date.now = () => real() + 5 * 36e5; await call('pieces', { day, grades: [{ id, y: 1, act: 18 }] }); await call('pieces', { day, grades: [{ id, y: 1, act: 30 }] }); } finally { Date.now = real; }
+  const r = await call('pieces?day=' + day); assert.equal(r.list[0].y, 0); assert.equal(r.list[0].act, 18); assert.deepEqual(r.sum[day].NBA, { n: 1, w: 0, l: 1, v: 0, u: -1 });
+});
+
 // ---- the UnderEdge watcher (no screen open) on made-up games, clock and prices
 await t('the server runs the same UnderEdge rules as the page', async () => {
   const { build } = await import('../tools/build-ue-rules.mjs');
