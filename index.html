@@ -267,6 +267,7 @@
   .nm-hint { display: flex; align-items: center; gap: .4rem .7rem; padding: .45rem .7rem; border: 1px solid rgba(201,168,97,.4); border-radius: var(--r-ctl); font-size: var(--fs-5); color: #cbd5e1; } .nm-hint.hidden { display: none; } .nm-hint span { flex: 1; min-width: 0; } .nm-hint button { border: 0; background: none; color: #f0dcae; font-weight: 700; font-size: var(--fs-5); min-height: 34px; padding: .2rem .4rem; cursor: pointer; white-space: nowrap; }
   /* Parlay Pieces cards */
   .pc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: .75rem; }
+  .pc-grid { grid-auto-flow: dense; } .pc:has(.pf-whybox) { grid-column: 1/-1; }
   .pc { display: flex; flex-direction: column; gap: .6rem; min-width: 0; padding: .85rem; border: 1px solid rgba(255,255,255,.11); border-radius: var(--r-card); background: #0d0f13; } .pc.pv { border-color: rgba(201,168,97,.65); }
   .pc-h { display: flex; align-items: center; gap: .6rem; } .pc-who { flex: 1; min-width: 0; } .pc-who > b { display: block; font-size: var(--fs-2); line-height: 1.2; } .pc small { font-size: var(--fs-6); color: var(--muted); }
   .pc-px { text-align: right; } .pc-px b { display: block; font: 800 var(--fs-1)/1.1 var(--mono); }
@@ -275,7 +276,7 @@
   .pc-bar { position: relative; height: 8px; border-radius: 99px; background: rgba(255,255,255,.08); margin: .3rem 0 .4rem; } .pc-bar > * { position: absolute; top: 0; bottom: 0; } .pc-bar i { background: #22c55e; } .pc-bar em { width: 2px; top: -4px; bottom: -4px; margin-left: -1px; background: #fff; } .pc-bar u { width: 14px; height: 14px; top: -3px; margin-left: -7px; border-radius: 50%; background: #4ade80; border: 2px solid #0d0f13; }
   .pc-lab { display: flex; justify-content: space-between; gap: .5rem; font-size: var(--fs-5); color: var(--muted); } .pc-lab b { color: var(--text); font-family: var(--mono); } .pc-lab strong { color: #4ade80; }
   .pc-l10 { display: flex; align-items: center; gap: .5rem; min-height: 26px; } .pc-l10 > b { font-family: var(--mono); font-size: var(--fs-4); } .pc-sq { flex: 1; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; } .pc-sq i { font: 700 11px/24px var(--mono); text-align: center; border-radius: 5px; } .pc-sq .w { background: rgba(34,197,94,.22); color: #86efac; } .pc-sq .l { background: rgba(244,63,94,.2); color: #fda4af; } .pc-sq .p { background: rgba(255,255,255,.08); color: #cbd5e1; }
-  .pc-st { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid rgba(255,255,255,.08); padding-top: .55rem; } .pc-st small, .pc-st b { display: block; } .pc-st b { font: 700 var(--fs-3)/1.3 var(--mono); }
+  .pc-st { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; border-top: 1px solid rgba(255,255,255,.08); padding-top: .55rem; } .pc-st small, .pc-st b { display: block; } .pc-st b { font: 700 var(--fs-3)/1.3 var(--mono); }
   .pc footer { display: flex; gap: .45rem; margin-top: auto; } .pc footer button { flex: 1; min-height: 36px; border-radius: var(--r-ctl); border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.03); color: var(--text); font-size: var(--fs-5); font-weight: 700; cursor: pointer; } .pc footer button:first-child { flex: 2; border-color: rgba(201,168,97,.6); color: #f0dcae; }
   .pc-stks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .5rem; margin-bottom: .75rem; } .pc-stk { padding: .55rem .7rem; border: 1px solid rgba(255,255,255,.09); border-radius: var(--r-ctl); min-width: 0; } .pc-stk small, .pc-stk span { display: block; font-size: var(--fs-6); color: var(--muted); } .pc-stk b { font: 800 var(--fs-2)/1.3 var(--mono); }
   .pf-sub button.on { background: linear-gradient(90deg, rgba(16,185,129,.22), rgba(14,165,233,.22)); color: var(--text); }
@@ -9145,7 +9146,7 @@ function whyHtml(id, offer, match) {
   const [Y, N] = x.yesNo, leanY = x.lean === Y, pLean = x.lean ? (leanY ? x.pOver : 1 - x.pOver) : Math.max(x.pOver, 1 - x.pOver);
   const list = (l, cls) => l.length ? `<ul class="why-list">${[...l].sort((a, b) => b.w - a.w).map(i => `<li class="${cls}"><span class="why-w" title="how much this matters">${'●'.repeat(i.w)}${'○'.repeat(Math.max(0, 3 - i.w))}</span>${i.t}</li>`).join('')}</ul>` : '<div class="xs muted">Nothing in the data points this way.</div>';
   // with the Matchup snapshot shown, drop tiles it (or Recent form / key numbers) already covers
-  let snap = ''; try { snap = offer ? '' : pfMatchupSnap(x.r, (match || findPropRow(id))?.sim?.ev); } catch {}
+  let snap = ''; try { snap = offer && !offer.snap ? '' : pfMatchupSnap(x.r, (match || findPropRow(id))?.sim?.ev); } catch {}
   const SNAP_DUP = /^(His season|Last 5 · last 10|Home \/ away|Minutes|Book price|vs .+ this season$)|\bvs (guards|forwards|centers)$| allowed$/;
   const facts = snap ? x.facts.filter(f => !SNAP_DUP.test(String(f.label).replace(/<[^>]+>/g, ''))) : x.facts;
   const tiles = facts.length ? `<div class="mu-grid">${facts.map(f => `<div class="mu-tile ${f.lean === 'over' ? 'mu-over' : f.lean === 'under' ? 'mu-under' : ''}">
@@ -12018,7 +12019,7 @@ const mvKey = n => {
   if (n.nodeType !== 1) return '';
   if (n.id) return '#' + n.id;
   const d = n.dataset;
-  return d.pfrow ? 'pf:'+d.pfrow : d.gdk ? 'gd:'+d.gdk : d.mcKey ? 'mc:'+d.mcKey :
+  return d.ppid ? 'pp:'+d.ppid : d.pfrow ? 'pf:'+d.pfrow : d.gdk ? 'gd:'+d.gdk : d.mcKey ? 'mc:'+d.mcKey :
     d.ueopen ? 'ue:'+d.ueopen : d.nk ? 'n:'+d.nk : d.ueact ? 'act:'+d.ueact :
     n.matches('.pf-game,.ol-topcat') ? 'cat:'+n.querySelector('b')?.textContent :
     n.matches('.mc-grid,.ol-top,.gd-grid2,.ue-list,.ue-heros,.ue-drawer,.ue-drawer-bg,.pf-whybox,.pf-edit,.nx-why,.nx-books,.pf-price,.pf-ev,.pf-proj,.pf-pick,.nx-line,.nx-stats,.mc-actions,.pf-btns,.gd-tbl') ? '.'+n.classList[0]+(n.classList[0]==='mc-detail'?n.classList[1]:'') : '';
@@ -12836,8 +12837,8 @@ function ppCard(x, i) {
   const lg = (() => { try { return logAll(APP.sport, r.playerId, r.market) || []; } catch { return []; } })(), won = v => v === x.line ? null : over ? v > x.line : v < x.line;
   const l10 = lg.slice(0, 10).reverse(), sz = lg.map(g => won(g.v)).filter(v => v != null), szn = sz.length ? sz.filter(Boolean).length / sz.length : null;
   // cushion track: the line and the projection on one scale
-  const hi = Math.max(x.line, r.mean) * 1.18, a = x.line / hi * 100, b = r.mean / hi * 100, ok = x.careful >= x.imp;
-  return `<article class="pc ${x.proven ? 'pv' : ''}" data-ppcard="${i}">
+  const hi = Math.max(x.line, r.mean) * 1.18, a = x.line / hi * 100, b = r.mean / hi * 100, ok = x.careful >= x.imp, open = PP.why === r.id;
+  return `<article class="pc ${x.proven ? 'pv' : ''}" data-ppcard="${i}" data-ppid="${esc(r.id)}">
     <div class="pc-h">${pfFace(r, 46)}<div class="pc-who"><b>${esc(r.name)}</b><small>${pfMatchup(r)}${L.pos ? ` · ${esc(L.pos)}` : ''}</small></div>
       <div class="pc-px"><b>${fmtOdds(x.price)}</b><small>${esc(x.book || '')}</small></div></div>
     <div class="pc-pick"><b>${side} ${x.line}</b><span>${esc(stat)}</span>${x.alt ? '<i title="Alternate line, not the main one">Alt</i>' : ''}${x.proven ? `<i class="pv" title="${esc(stat)} ${side.toLowerCase()}s with a main line this size hit ${pct(x.proven.hit, 0)} over ${x.proven.n} graded picks in the last 30 days; the books' prices said ${pct(x.proven.books, 0)}. Graded at main lines, not at this price.">Proven ${pct(x.proven.hit, 0)}</i>` : ''}</div>
@@ -12845,10 +12846,11 @@ function ppCard(x, i) {
       <div class="pc-lab"><span>Line <b>${x.line}</b></span><span>Projected <b>${r.mean.toFixed(1)}</b> <strong>${Math.round(x.cush * 100)}% ${over ? 'over' : 'under'}</strong></span></div></div>
     <div class="pc-l10">${l10.length ? `<span class="pc-sq">${l10.map(g => { const w = won(g.v); return `<i class="${w == null ? 'p' : w ? 'w' : 'l'}" title="${esc(g.opp || '')} ${g.v}">${fmtN(g.v)}</i>`; }).join('')}</span><b>${x.hit ? `${x.hit.hits}/${x.hit.n}` : '—'}</b>` : '<small>Game log still loading</small>'}</div>
     <div class="pc-st"><div title="The model's own chance at this exact line"><small>Model</small><b>${pct(x.p, 0)}</b></div>
+      <div title="The odds the model's chance is worth. Longer than this at a book = good value"><small>Fair odds</small><b>${fmtOdds(toAmerican(x.p))}</b></div>
       <div title="Halfway between the model and the books' no-vig %: the safer number to trust"><small>Careful</small><b class="${ok ? 'green' : 'amber'}">${pct(x.careful, 0)}</b></div>
       <div title="What this price needs to break even"><small>Needs</small><b>${pct(x.imp, 0)}</b></div>
       <div title="How often he cleared this line this season"><small>Season</small><b>${szn == null ? '—' : pct(szn, 0)}</b></div></div>
-    <footer><button type="button" data-ppadd="${i}" title="Add this leg to the parlay in the Bankroll Coach (More menu)">＋ Parlay</button><button type="button" data-pfshot data-ppshot="${i}" title="Save or share an image of this card" aria-label="Share an image of ${esc(r.name)}'s card">Share</button></footer>
+    <footer><button type="button" data-ppwhy="${esc(r.id)}" aria-expanded="${open}" title="Matchup, recent games and the reasons for and against this line">Why ${open ? '▴' : '▾'}</button><button type="button" data-pfshot data-ppshot="${i}" title="Save or share an image of this card" aria-label="Share an image of ${esc(r.name)}'s card">Share</button></footer>${open ? `<div class="pf-whybox"><button class="mv-done" type="button">Done</button>${whyHtml(r.id, { line: x.line, price: x.price, book: x.book, side: over ? 'O' : 'U', pWin: x.cons, pLose: 1 - x.cons, snap: true })}</div>` : ''}
   </article>`;
 }
 /* 📒 Proven record (owner, Dec 21 2026: "at the end of the slate or game by game, there is a record … And also make a shareable image").
@@ -14528,7 +14530,7 @@ function renderOutliers(fast = false) {
       <span class="ol-c-o"><b class="mono green">${fmtOdds(r.price)}</b><em>${esc(r.book)} · ${pct(1 / (1 + payout(r.price)), 0)}</em></span>
       <span class="ol-c-e"><b class="mono ${sus ? 'amber' : r.ev < 0 ? 'rose' : 'green'}">${r.ev >= 0 ? '+' : ''}${(r.ev * 100).toFixed(1)}%</b><em><span class="ol-fair">fair ${fmtOdds(r.fairOdds)}</span></em></span>
       <span class="ol-c-m">${r.modelP !== null ? `<b class="mono sky">${pct(r.modelP)} <span class="muted" style="font-weight:500;font-size:.72rem" title="the odds the model's chance is worth">${fmtOdds(toAmerican(r.modelP))}</span></b><em class="mono" title="EV at this price if the model's % is right">model EV <span class="${r.modelP * (1 + payout(r.price)) - 1 > 0 ? 'green' : 'rose'}">${r.modelP * (1 + payout(r.price)) - 1 > 0 ? '+' : ''}${((r.modelP * (1 + payout(r.price)) - 1) * 100).toFixed(0)}%</span></em>` : '<span class="muted">—</span>'}${projV}</span>
-      <span class="ol-c-a">${mcWhyButton(r)}${r.mm ? `<button type="button" class="xs" data-oladd="${esc(r.id)}" title="Add this leg to the parlay in the 💵 Bankroll Coach (More menu)">＋</button>` : ''}${r.mm && (r.side !== 'Yes' || r.mm === 'nba_dd') ? `<button type="button" class="xs ${OL.chart === r.id ? 'on' : ''}" data-olchart="${esc(r.id)}" title="Full game-log chart">📈</button>` : ''}<button type="button" class="xs" data-olmore="${esc(r.id)}" title="Books, projection and notes">${open ? '▴' : '▾'}</button></span>
+      <span class="ol-c-a">${mcWhyButton(r)}${r.mm && (r.side !== 'Yes' || r.mm === 'nba_dd') ? `<button type="button" class="xs ${OL.chart === r.id ? 'on' : ''}" data-olchart="${esc(r.id)}" title="Full game-log chart">📈</button>` : ''}<button type="button" class="xs" data-olmore="${esc(r.id)}" title="Books, projection and notes">${open ? '▴' : '▾'}</button></span>
       ${details}
     </div>${mcWhyPanel(r)}${r.id === AN.open ? anBox : ''}${r.id === OL.chart ? chartBox : ''}`;
   };
@@ -14782,9 +14784,6 @@ function bindOutliers() {
     const osh = e.target.closest('[data-olshot]');
     if (osh) { const card = osh.closest('.mc-card'); if (!card) return; const r = OL.rows.find(x => x.id === osh.dataset.olshot), o = r && olSimRow(r);
       cardShot(card, `outlier-${osh.dataset.olshot}`, [], { ev: o?.sim.ev, team: o?.m.team, stat: r?.mLabel }); return; }
-    const oa = e.target.closest('[data-oladd]');
-    if (oa) { const r = OL.rows.find(x => x.id === oa.dataset.oladd); if (!r) return;
-      pbAddLeg({ sport: r.sport, mm: r.mm, name: r.player, label: r.mLabel, ou: r.side === 'Yes' ? 'y' : r.side === 'U' || /^under$/i.test(r.side) ? 'u' : 'o', line: r.side === 'Yes' ? null : r.line, price: r.price, book: r.book }, oa); return; }
     const c = e.target.closest('[data-olchart]');
     if (c) {
       OL.why=null;
@@ -15184,7 +15183,7 @@ function renderIntlMatch(sp, R) {
     : `<span class="ib-chip">${feedG ? esc(new Date(feedG.t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })) : 'Pre-game'}</span>`;
   const best = rows.find(r => r.edge > 2 * mErr && r.ev > 0);
   INTL.rows = rows.map(r => ({ d: `${r.pick} (${s.a} @ ${s.h})`, o: r.price, p: coachCareful(r.pm, r.fair) }));
-  const row = (r, i) => `<div class="ib-row${r.edge > 2 * mErr && r.ev > 0 ? ' good' : ''}"><div><button type="button" class="ib-add" data-icoach="${i}" title="Add to the 💵 Bankroll Coach">＋</button>${r.zone ? `<span class="zone-tag ${/^over/i.test(r.pick) ? 'ov' : 'un'}">${/^over/i.test(r.pick) ? 'OVER' : 'UNDER'} ZONE</span>` : ''}<b>${esc(r.pick)}</b> <span class="muted">${fmtOdds(r.price)}</span></div>
+  const row = (r, i) => `<div class="ib-row${r.edge > 2 * mErr && r.ev > 0 ? ' good' : ''}"><div>${r.zone ? `<span class="zone-tag ${/^over/i.test(r.pick) ? 'ov' : 'un'}">${/^over/i.test(r.pick) ? 'OVER' : 'UNDER'} ZONE</span>` : ''}<b>${esc(r.pick)}</b> <span class="muted">${fmtOdds(r.price)}</span></div>
       <div class="ib-nums"><span title="model %">${pct(r.pm, 0)}</span><span class="muted" title="book % (no-vig)">${pct(r.fair, 0)}</span><span class="ib-edge ${r.edge > 2 * mErr ? 'pos' : r.edge < -2 * mErr ? 'neg' : ''}">${signed(r.edge * 100, 1)}</span></div></div>`;
   $('intlMatch').innerHTML = `
     <div class="ib-head">
@@ -17595,8 +17594,7 @@ function renderCoach() {
     </div>
     <div class="card stack">
       <div class="row between"><h2 class="sm xb">Build your parlay</h2><button type="button" class="xs" data-ckclear>Clear</button></div>
-      ${pbMy().length ? `<div class="ck-slip"><span><b>${pbMy().length} leg${pbMy().length === 1 ? '' : 's'}</b> in your slip (from Prop Finder / Prop Outliers)</span><button type="button" class="btn-soft xs" data-ckslip>Use them</button></div>` : ''}
-      <p class="xs muted" style="margin:0">Tap <b>＋ Parlay</b> on a play in Parlay Pieces, or <b>＋</b> in the Prop Outliers table, or <b>＋</b> on the 🌏 page, and it lands here with the odds and win % filled in. Or type a leg yourself.</p>
+      <p class="xs muted" style="margin:0">Type each leg from your book.</p>
       <div class="ck-lh xs muted"><span>Bet</span><span>Odds</span><span title="careful win %: halfway between the model and the book">Win %</span><span></span></div>
       <div class="ck-legs">${legsHtml}</div>
       <div class="row between" style="gap:.4rem"><button type="button" data-ckadd ${C.legs.length >= 10 ? 'disabled' : ''}>＋ Add leg</button>
@@ -24959,9 +24957,10 @@ function bind() {
   for (const id of ['pfMarket', 'pfGame']) $(id).addEventListener('change', drawSearch);
   $('pfChips').addEventListener('click', e => { const c = e.target.closest('[data-pfmk]'); if (!c) return; $('pfMarket').value = c.dataset.pfmk; renderPropFinder(); });
   $('pfBody').addEventListener('click', e => {
-    // ＋ Parlay: the model's side at the book line (or the anytime-TD "yes") goes to My slip in the Parlay Builder
-    const pa = e.target.closest('[data-ppadd]');
-    if (pa) { const x = PP.list[+pa.dataset.ppadd]; if (!x) return; pbAddLeg({ sport: APP.sport, mm: x.r.market, name: x.r.name, label: x.r.label, ou: x.ou, line: x.line, price: x.price, book: x.book, bk: ppOpts().book && ppOpts().book !== 'best' ? ppOpts().book : undefined }, pa); return; }
+    // Parlay Pieces: Why opens under the card (a sheet on phones), judged at the card's own line
+    const pw = e.target.closest('[data-ppwhy]');
+    if (pw) { const id = pw.dataset.ppwhy; PP.why = PP.why === id ? null : id; renderPropFinder(true);
+      if (PP.why) { const nb = $('pfBody').querySelector(`[data-ppwhy="${CSS.escape(id)}"]`); mvShow(nb?.closest('.pc').querySelector('.pf-whybox'), nb); } return; }
     const lb = e.target.closest('[data-pflab]');
     if (lb) { const r = propFinderRows().find(x => x.id === lb.dataset.pflab); if (r) pfOpenLab(r); return; }
     const pr = e.target.closest('[data-pvr]'); if (pr) { pvrClick(pr); return; }
@@ -24971,12 +24970,8 @@ function bind() {
     if (sh) { const row = sh.closest('[data-pfrow]'); if (!row) return; const r = propFinderRows().find(x => x.id === row.dataset.pfrow);
       const ev = r && (APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev || REG.events.get(`${APP.sport}:${r.eventId}`)), rk = /#(\d+)/.exec(row.querySelector('.pf-rank')?.textContent || '');
       cardShot(row, `prop-${row.dataset.pfrow}`, [], { ev, team: r?.team, stat: String(r?.label || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, ''), rank: rk ? +rk[1] : null }); return; }
-    const ad = e.target.closest('[data-pfadd]');
-    if (ad) { const r = propFinderRows().find(x => x.id === ad.dataset.pfadd); if (!r) return; const L = PF_HL?.lean.get(r.id) || { side: 'O' }, x = r.binary ? null : propEval(r), bk = STORE.propBook[r.id];
-      pbAddLeg({ sport: APP.sport, mm: r.market, name: r.name, label: r.label, ou: r.binary ? 'y' : L.side === 'O' ? 'o' : 'u', line: r.binary ? null : x.line,
-        price: r.binary ? STORE.tdBook[r.id] ?? null : (L.side === 'O' ? bk?.over : bk?.under) ?? null, book: r.binary ? null : (L.side === 'O' ? bk?.overBook : bk?.underBook) ?? null }, ad); return; }
     const dw = e.target.closest('[data-pfdvpwin]');
-    if (dw) { if (MDV_WIN[APP.sport]?.some(w => w[0] === dw.dataset.pfdvpwin)) { DVP.win[APP.sport] = dw.dataset.pfdvpwin; PFDVP.m.clear(); } const row = dw.closest('[data-pfrow]'), r = row && propFinderRows().find(x => x.id === row.dataset.pfrow); if (row && r) row.outerHTML = pfCard(r); return; }
+    if (dw) { if (MDV_WIN[APP.sport]?.some(w => w[0] === dw.dataset.pfdvpwin)) { DVP.win[APP.sport] = dw.dataset.pfdvpwin; PFDVP.m.clear(); } const row = dw.closest('[data-pfrow]'), r = row && propFinderRows().find(x => x.id === row.dataset.pfrow); if (row && r) row.outerHTML = pfCard(r); else if (dw.closest('.pc')) renderPropFinder(true); return; }
     // tapping an open card (anywhere but its controls or the Why box) folds the Why back up
     const card = e.target.closest('[data-pfrow]');
     if (card && !e.target.closest('button, input, select, a, label, .pf-whybox, .pf-edit') && APP.whyOpen.has(card.dataset.pfrow)) {
