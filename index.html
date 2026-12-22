@@ -102,7 +102,9 @@
   #viewNav .nav-menu button { white-space:normal; overflow-wrap:anywhere; }
   @keyframes navMenuIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
   section[id^="view-"]:not(.hidden) { animation: viewIn .2s ease-out; }
-  @keyframes viewIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes viewIn { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+  @keyframes viewBack { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+  html[data-dir="back"] section[id^="view-"]:not(.hidden) { animation-name: viewBack; }
   @media (prefers-reduced-motion: reduce) { section[id^="view-"]:not(.hidden), .nav-menu { animation: none; } }
   @media (max-width: 700px) { #viewNav { padding: .4rem .6rem; } #viewNav button { padding: .5rem .75rem; font-size:var(--fs-4); }  .nav-menu { min-width:0; width:calc(100vw - 1.2rem); }
     #viewNav .nav-menu button { min-height:44px; } }
@@ -2213,24 +2215,23 @@ body.tp .pfmu-s{flex:0 0 auto;display:inline-flex;align-items:center;gap:.4rem;m
 body.tp .pfmu-s.on{background:rgba(201,168,97,.16)!important;border-color:rgba(201,168,97,.7)!important;color:#f3e3b9!important;box-shadow:none!important}
 .pfmu-s i{font-style:normal;font-weight:800;font-size:var(--fs-6);color:#cbd5e1}.pfmu-s i:is(.h4,.h5){color:#6ee7b7}.pfmu-s i:is(.h1,.h2){color:#fda4af}
 .pfmu-w{font-size:var(--fs-5);color:var(--muted)}.pfmu .ts-link{color:#e9d6a6;background:none!important;border:0!important;padding:.2rem 0;font-size:inherit;box-shadow:none!important}
+#simMain.one>:is(#simTabs,.nav-select){display:none!important}.gm-top{display:grid;gap:.75rem}.gm-top>*{min-width:0}
 /* ===== Desktop uses the whole screen (owner, Dec 22 2026: "stuck in a strictly vertical box"). Phones and tablets are untouched:
    everything here is min-width 1200px. The page grows to 1880px and lists that were one long column sit side by side. */
 @media (min-width:1200px){
 .wrap,#viewNav{max-width:1880px;padding-left:1.6rem;padding-right:1.6rem}
 /* Prop Finder: cards two across, three on big screens; an open Why panel or line editor takes the full row */
-#pfBody .pf-game{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem .6rem;align-items:start}#pfBody .pf-game>.pf-gh{grid-column:1/-1}
+#pfBody .pf-game{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem .6rem;align-items:start;grid-auto-flow:dense}#pfBody .pf-game>.pf-gh{grid-column:1/-1}
 #pfBody .pf-game>:is(.pf-row,.sg-card):has(.pf-whybox){grid-column:1/-1}
 #pfBody .pf-row{border-top:1px solid var(--line)!important}#pfBody .sg-card{margin:0}
-#pfBody .pf-row:not(:has(.pf-whybox)){grid-template-columns:minmax(0,.5fr) minmax(0,.6fr) minmax(0,1fr) auto;grid-template-areas:"who who proj pick" "price ev hit btns";gap:.5rem .9rem;padding:.65rem .8rem;background-color:#0a0b0d}
+#pfBody .pf-row:not(:has(.pf-whybox)){grid-template-columns:minmax(0,.5fr) minmax(0,.6fr) minmax(0,1fr) auto;grid-template-areas:"who who proj pick" "price ev hit btns";gap:.5rem .9rem;padding:.65rem .8rem}body.tp.hy.bk #pfBody .pf-row{background:#0a0b0d!important}
 #pfBody .pf-row:not(:has(.pf-whybox)) .pf-adjsm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2rem .7rem}#pfBody .pf-row:not(:has(.pf-whybox)) .pf-adjsm .pf-adjbody{grid-column:1/-1}
 #pfBody .pf-row:not(:has(.pf-whybox))>.pf-who{grid-area:who}#pfBody .pf-row:not(:has(.pf-whybox))>.pf-proj{grid-area:proj;align-self:center}#pfBody .pf-row:not(:has(.pf-whybox))>.pf-pick{grid-area:pick;align-items:flex-end}
 #pfBody .pf-row:not(:has(.pf-whybox))>.pf-price{grid-area:price}#pfBody .pf-row:not(:has(.pf-whybox))>.pf-ev{grid-area:ev}#pfBody .pf-row:not(:has(.pf-whybox))>.pf-hit{grid-area:hit}#pfBody .pf-row:not(:has(.pf-whybox))>.pf-btns{grid-area:btns}
 }
 @media (min-width:1300px){
-/* Gameday: the game on the left, lineup on the right; opening the Matchup Sheet (wide tables) gives it the full width */
-#view-sim:not(.hidden){display:grid;grid-template-columns:minmax(0,1.75fr) minmax(380px,1fr);gap:.75rem;align-items:start}#view-sim>*{grid-column:1/-1;margin:0;min-width:0}
-#view-sim>.card{grid-column:1;grid-row:3}#view-sim>.sim-drops{grid-column:2;grid-row:3}#view-sim>.home-foot{grid-row:4}#view-sim .sim-drops>#lineupDrop .sim-drop-body{grid-template-columns:minmax(0,1fr)}
-#view-sim:has([data-drop="sheet"][open])>:is(.card,.sim-drops){grid-column:1/-1;grid-row:auto}#view-sim:has([data-drop="sheet"][open])>.sim-drops #lineupDrop .sim-drop-body{grid-template-columns:repeat(2,minmax(0,1fr))}#view-sim:has([data-drop="sheet"][open])>.home-foot{grid-row:auto}
+/* Gameday: court + win chance on the left, game markets on the right; Matchup Sheet, Defense vs Position and Lineup below, full width */
+.gm-top{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;align-items:start}
 #view-ue :is(.ue-list,.ue-heros){display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:.6rem;align-items:start}#view-ue .ue-list .ue-row{grid-template-columns:minmax(0,1fr);gap:8px}
 /* Simulator: ratings beside the sample game, the rest in pairs */
 #sbBody{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:.75rem;align-items:start;grid-template-rows:auto 1fr}#sbBody>*{margin:0;min-width:0}#sbBody>:nth-child(1){grid-column:1;grid-row:1}#sbBody>:nth-child(2){grid-column:2;grid-row:1/span 2}#sbBody>:nth-child(3){grid-column:1;grid-row:2}
@@ -2238,8 +2239,21 @@ body.tp .pfmu-s.on{background:rgba(201,168,97,.16)!important;border-color:rgba(2
 #view-tracker:not(.hidden){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;align-items:start}#view-tracker>*{margin:0;min-width:0}#view-tracker>:is(#srcCard,.card:nth-of-type(1),.card:nth-of-type(3),#ocCard,#ttCard){grid-column:1/-1}
 #helpWrap .help{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem;align-items:start}#helpWrap .help>*{margin:0;min-width:0}#helpWrap .help>:not(.help-sec){grid-column:1/-1}
 }
-@media (min-width:1650px){.gd-grid2{grid-template-columns:repeat(3,minmax(0,1fr))!important}#view-sim:not(.hidden){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}#view-sim .sim-drops>#lineupDrop .sim-drop-body{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;padding:.6rem}#view-sim #lineupDrop .inset{padding:.6rem}}
+@media (min-width:1650px){.gd-grid2{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
 @media (min-width:1750px){#pfBody .pf-game{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* ✨ Motion: see the MV block in the script */
+.mv-pill{position:fixed;z-index:70;pointer-events:none;box-sizing:border-box}.mv-wait{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+@media (prefers-reduced-motion:no-preference){
+:is(button,.btn-go,.dvg-bchip,[data-mu],.se-row,.ue-row):not(:disabled){transition:scale .12s ease-out,background-color .15s,border-color .15s}:is(button,.btn-go,[data-mu]):not(:disabled):active{scale:.97}
+.se-row:active,.ue-row:active{scale:.995}
+.nav-menu:not(.hidden){transform-origin:top right;animation:mvMenu .16s cubic-bezier(.22,.8,.3,1)}#gsDrop:not(.hidden):not([hidden]){animation:mvMenu .14s ease-out}
+.clip-modal,.uetip-bg{animation:mvDim .18s ease-out}.clip-modal>.clip-in,.uetip{animation:mvModal .22s cubic-bezier(.22,.8,.3,1)}
+.acc-toast{animation:mvToast .26s cubic-bezier(.22,.8,.3,1)}
+
+@media (max-width:600px){.uetip{animation-name:mvSheet}}
+}
+@keyframes mvMenu{from{opacity:0;transform:scale(.96) translateY(-6px)}}@keyframes mvDim{from{opacity:0}}@keyframes mvModal{from{opacity:0;transform:scale(.96) translateY(8px)}}
+@keyframes mvSheet{from{transform:translateY(60%);opacity:.4}}@keyframes mvToast{from{opacity:0;translate:0 14px}}
 /* Player Lab in the site's black look (owner, Dec 22 2026): see-through cards, hairlines, soft gold for what's selected */
 .tsx-top{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}.tsx-top .btn-go{margin-left:auto}
 .tsx-pick{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:.5rem}.tsx-pick .ts-select{max-width:none}
@@ -2930,13 +2944,28 @@ try {
   <!-- ===================== SIMULATOR ===================== -->
   <section id="view-sim" class="stack"><div class="nm-hint hidden" id="nmHint"><span>This tab is now <b>Gameday</b>. Looking for live scores and box scores?</span><button type="button" data-nmgo>Open Scoreboard</button><button type="button" data-nmx aria-label="Close">✕</button></div>
 
+    <div class="card stack" id="simMain">
+      <label class="nav-select"><span class="sr-only">Section</span><select id="tabSelect" aria-label="Section"></select></label>
+      <nav class="row" id="simTabs">
+        <button type="button" data-tab="summary">Game markets</button>
+        <button type="button" data-tab="td" class="hidden" id="tdTabBtn">Anytime TD</button>
+      </nav>
+      <div id="tab-summary" class="stack"></div>
+      <div id="tab-td" class="stack hidden"></div>
+      <div id="tab-roster" class="hidden"></div><!-- roster gate + injuries keep running; not shown (owner, Dec 22 2026) -->
+    </div>
+    <div id="gateBanner" class="banner bad hidden dev-only"></div>
+
     <div class="sim-drops">
     <details class="card sim-drop" data-drop="sheet">
-      <summary><span class="sim-drop-t">Matchup Sheet</span><span class="xs muted">depth chart, opponent ranks &amp; game projections</span><span class="sim-chev" aria-hidden="true">▾</span></summary>
+      <summary><span class="sim-drop-t">Matchup Sheet</span><span class="xs muted">depth chart &amp; opponent ranks</span><span class="sim-chev" aria-hidden="true">▾</span></summary>
       <div class="sim-drop-body stack" style="gap:.5rem">
-        <span class="seg ts-seg sm2" id="msTabs" style="align-self:flex-start"><button type="button" data-msview="depth" class="on" aria-pressed="true">Depth Chart</button><button type="button" data-msview="projections" aria-pressed="false">Game Projections</button></span>
         <div id="msBody"></div>
       </div>
+    </details>
+    <details class="card sim-drop" data-drop="dvp" id="dvpDrop">
+      <summary><span class="sim-drop-t">Defense vs Position</span><span class="xs muted">what each defense gives up to every position</span><span class="sim-chev" aria-hidden="true">▾</span></summary>
+      <div id="tab-dvp" class="stack sim-drop-body"></div>
     </details>
     <details class="card sim-drop" data-drop="lineup" id="lineupDrop">
       <summary><span class="sim-drop-t">Lineup</span><span class="xs muted" id="lineupLabel">starters &amp; rotation</span><span class="sim-chev" aria-hidden="true">▾</span></summary>
@@ -2947,21 +2976,6 @@ try {
     </details>
     </div>
 
-    <div id="gateBanner" class="banner bad hidden dev-only"></div>
-
-    <div class="card stack">
-      <label class="nav-select"><span class="sr-only">Section</span><select id="tabSelect" aria-label="Section"></select></label>
-      <nav class="row" id="simTabs">
-        <button type="button" data-tab="summary">Game markets</button>
-        <button type="button" data-tab="td" class="hidden" id="tdTabBtn">Anytime TD</button>
-        <button type="button" data-tab="dvp" id="dvpTabBtn">Defense vs Position</button>
-        <button type="button" data-tab="roster">Injuries &amp; gate</button>
-      </nav>
-      <div id="tab-summary" class="stack"></div>
-      <div id="tab-td" class="stack hidden"></div>
-      <div id="tab-dvp" class="stack hidden"></div>
-      <div id="tab-roster" class="stack hidden"></div>
-    </div>
     <div class="home-foot"><div><b>New here, or want a refresher?</b><span class="muted">A two-minute tour of every tab, the colors and the words you'll see.</span></div><button type="button" class="btn-soft" data-gohelp="1">How to use ModelCitizens →</button></div>
   </section>
 
@@ -7133,7 +7147,7 @@ function navPaint() {
   b.title = `Back to ${name}${p.sport !== APP.sport ? ` (${p.sport})` : ''}`;
 }
 function navRestore(s) {
-  if (!s) return; NAV.restoring = true;
+  if (!s) return; NAV.restoring = true; document.documentElement.dataset.dir = 'back'; setTimeout(() => { delete document.documentElement.dataset.dir; }, 1000);
   const go = () => {
     if (s.pf && STORE.pf) STORE.pf.sub = s.pf; if (s.se && STORE.se) STORE.se.sub = s.se; if (s.def) (STORE.def ||= {}).sub = s.def; PF_MU = s.mu || null; if (PF_MU) PF_MU.set = PF_MU.mk || '';
     const evChange = s.view === 'sim' && s.ev && s.ev !== APP.eventId;
@@ -7158,8 +7172,9 @@ document.addEventListener('click', e => {   // capture: note the sub-tab before 
   if (e.target.closest?.('#navBack')) { e.preventDefault(); navBack(); }
 }, true);
 setTimeout(() => { NAV.ready = true; NAV.cur = navSnap(); }, 2500);   // don't count the start-up restore (lastPlaceRestore) as a step
-const SIM_TABS = ['summary', 'td', 'dvp', 'roster'];
+const SIM_TABS = ['summary', 'td'];   // Defense vs Position is its own click-to-open section; Injuries & gate runs in the background only (owner, Dec 22 2026)
 function renderChrome() {
+  try { gameSearchSwap(); } catch {}
   try { bgArtPaint(); } catch {}
   try { navTrack(); } catch {}
   try { if (PRE.hint && APP.view === PRE.hint) PRE.hint = null; if (PRE.wait && !PRE.hint && !PRE_SKIP.has(APP.view)) preloadRun(); } catch {}
@@ -7189,8 +7204,8 @@ function renderChrome() {
     if (sc) sc.classList.toggle('over', sc.scrollWidth > sc.clientWidth + 2);
     if (act && sc && (act.offsetLeft < sc.scrollLeft || act.offsetLeft + act.offsetWidth > sc.scrollLeft + sc.clientWidth - 24)) sc.scrollLeft = act.offsetLeft - 16;
   }
-  if (!SIM_TABS.includes(APP.tab) || (APP.tab === 'td' && APP.sport !== 'NFL') ||
-      (APP.tab === 'dvp' && !MDV_POS[APP.sport])) APP.tab = 'summary';
+  if (!SIM_TABS.includes(APP.tab) || (APP.tab === 'td' && APP.sport !== 'NFL')) APP.tab = 'summary';
+  $('simMain').classList.toggle('one', APP.sport !== 'NFL'); $('dvpDrop').classList.toggle('hidden', !MDV_POS[APP.sport]);
   document.querySelectorAll('#simTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === APP.tab));
   setTimeout(syncNavSelects, 0);   // after the buttons' visibility is updated below
   const props = SPORTS[APP.sport].props;
@@ -7199,7 +7214,6 @@ function renderChrome() {
   document.body.classList.toggle('hdr-min', APP.view !== 'sim');   // roster gate + sim settings belong to the Simulator (owner, Dec 4 2026: more compact)   // the game strip belongs to the Simulator only (owner, Nov 2026)
   for (const v of ['sim', 'slate', 'recap', 'props', 'ratings', 'outliers', 'first', 'analyzer', 'breakdown', 'testing', 'tracker', 'audit', 'intl', 'coach', 'alerts', 'arb', 'trap', 'ue', 'help', 'wedge', 'defense']) $(`view-${v}`).classList.toggle('hidden', v !== APP.view);
   $('tdTabBtn').classList.toggle('hidden', APP.sport !== 'NFL');
-  $('dvpTabBtn').classList.toggle('hidden', !MDV_POS[APP.sport]);
   for (const t of SIM_TABS) $(`tab-${t}`).classList.toggle('hidden', t !== APP.tab);
   $('schedSync').textContent = timeStr(REG.schedSync[APP.sport]);
   // phones: keep the lit Prop Finder sub-tab in view (the strip scrolls sideways)
@@ -7999,7 +8013,7 @@ function mdvHtml(sim) {
     <div class="mdv-leg xs muted"><span class="dvg-leg">Tough <i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><i class="h5"></i> Soft</span> · #1 allows the most · small number = per game${sp === 'NBA' ? ' · FPTS = DraftKings' : ' · FPTS = PPR'}</div>
     ${block('h')}${block('a')}<div class="xs muted">Tap a number to see the props for that matchup, or a player for just his. Display only: the model already uses tonight's defense in its projections.</div>`;
 }
-function mdvRepaint() { const sim = APP.simCache.get(`${APP.sport}:${APP.eventId}`), el = $('tab-dvp'); if (!sim || !el || APP.view !== 'sim' || APP.tab !== 'dvp') return; el.innerHTML = mdvHtml(sim); }
+function mdvRepaint() { const sim = APP.simCache.get(`${APP.sport}:${APP.eventId}`), el = $('tab-dvp'); if (!sim || !el || APP.view !== 'sim' || !$('dvpDrop').open) return; el.innerHTML = mdvHtml(sim); }
 
 // 🎯 Target board: each defense's softest spots (season rank) with the opponent's player there and the prop that fits,
 // checked across windows (L7 / L15 / season), then its toughest spots (fade or pass)
@@ -8073,8 +8087,8 @@ function renderSummary(sim) {
     <div class="table-wrap"><table><thead><tr><th>Team</th><th>SOG/G</th><th>Opp allows</th><th>Exp. shots</th><th>Vs goalie (SV%)</th><th>xG</th></tr></thead><tbody>
     ${xgRow(ev.awayAbbr, X.away, ev.homeAbbr)}${xgRow(ev.homeAbbr, X.home, ev.awayAbbr)}</tbody></table></div>
     <div class="muted">Combined ${(X.away.xg + X.home.xg).toFixed(2)} before home ice (${signed(SPORTS.NHL.hfa, 1)}) and skater injuries. Exp. shots = his shots × what the opponent allows ÷ league. Change the probable goalie in the lineup panel (G1) and the game re-sims. Empty-net goals add ${(X.lg.en * 100).toFixed(1)}% per shot.</div></div>` : '';
-  $('tab-summary').innerHTML = `${note}${condHtml}${moneyHtml}${xgHtml}
-    ${simHeroHtml(sim, TP)}${ev.sport === 'NBA' ? NBA_ML_NOTE : ''}
+  $('tab-summary').innerHTML = `<div class="gm-top"><div class="stack">
+    ${simHeroHtml(sim, TP)}${ev.sport === 'NBA' ? NBA_ML_NOTE : ''}</div><div class="stack">${note}
     <div class="table-wrap"><table>
       <thead><tr><th>Market</th><th>Pick</th>${sortHd('mkts', 'model', 'Model')}<th>Push</th><th>Fair odds</th>${sortHd('mkts', 'price', 'Book')}${sortHd('mkts', 'edge', 'Edge %')}</tr></thead>
       <tbody>${sortRows('mkts', rows, { model: r => r.pNoPush, price: r => r.odds == null ? null : payout(r.odds), edge: r => r.edge }).map(r => `<tr>
@@ -8086,7 +8100,7 @@ function renderSummary(sim) {
         <td class="mono ${r.gapOff ? 'ml-gap' : r.edge > 0 ? 'pos' : 'neg'}">${r.edge === null ? '—' : signed(r.edge * 100) + '%'}</td>
         </tr>`).join('')}</tbody>
     </table></div>
-    <p class="note" style="margin:0">Model % excludes pushes. Edge is measured against the no-vig market price (the 10-book consensus when game lines come from The Odds API), otherwise against the break-even price. The Book column shows the best price and where it is. "±" is Monte Carlo error. Edges smaller than that are noise.</p>`;
+    <p class="note" style="margin:0">Model % excludes pushes. Edge is measured against the no-vig market price (the 10-book consensus when game lines come from The Odds API), otherwise against the break-even price. The Book column shows the best price and where it is. "±" is Monte Carlo error. Edges smaller than that are noise.</p>${condHtml}${moneyHtml}${xgHtml}</div></div>`;
   if (sim?.ev && !sim.quick) snapSave('sim:' + sim.ev.sport, $('tab-summary').innerHTML);
 }
 
@@ -9561,7 +9575,7 @@ function runSelected() {
   renderSummary(sim);
   renderPlayerTabs(sim);
   renderRosterTab(sim);
-  if (APP.tab === 'dvp') $('tab-dvp').innerHTML = mdvHtml(sim);
+  if ($('dvpDrop').open) $('tab-dvp').innerHTML = mdvHtml(sim);
   if (APP.view === 'props') renderPropFinder(false);
   if (APP.view === 'slate') renderSlate();
 }
@@ -9709,7 +9723,7 @@ const HELP = [
     <li>On each card: projection vs the line, best price + book, EV, the model %, <b>real ≈ %</b> (how often picks like this have actually hit) and the last 10 games as squares.</li>
     <li><b>Headshot + letter grade</b> on each pick: the grade blends the model %, his last 10, his season and tonight's defense. <b>Blowout risk</b> tag: the model has a lopsided game, so starters may sit the fourth quarter. A <b>greyed card with ⚠</b> means the model may be missing data on that player (no recent games, or a big under on thin numbers): don't trust that one.</li>
     <li>Tap a card for the <b>Why</b> panel: minutes, defense, injuries, splits and every line the books offer. The flask opens Player Lab, <b>✎</b> (or tapping the card on a phone; on a computer the slider is already on the card) lets you slide the line and watch the model's %, fair odds and the books' price change, or type your own, and the <b>share</b> button makes a clean image of the card to save, copy or post on X.</li></ul>
-    <p class="muted">Tabs inside Prop Finder: <b>Spotlight</b> (projection far past the line) · <b>Overload</b> (players over on 3+ stats) · <b>Heat Check</b> (hot / cold shooters) · <b>Parlay Pieces</b> (safe legs, with a Proven only filter and Citizen Locks, the graded record you can share) · <b>Outliers</b> (best prices across books) · <b>Player Lab</b> (one player, every line) · <b>Defense vs Position</b> (Grid, Matchup edges, By position and Fantasy ranks). Open The Board → Scoreboard → Locked In for pregame lines and live totals.</p>
+    <p class="muted">Tabs inside Prop Finder: <b>Spotlight</b> (projection far past the line) · <b>Overload</b> (players over on 3+ stats) · <b>Heat Check</b> (hot / cold shooters) · <b>Parlay Pieces</b> (safe legs, with a Proven only filter and Citizen Locks, the graded record you can share) · <b>Outliers</b> (best prices across books) · <b>Player Lab</b> (one player, every line) · <b>Defense vs Position</b> (Grid, Matchup edges, By position and Fantasy ranks; tap any matchup to see those players' props). Open The Board → Scoreboard → Locked In for pregame lines and live totals.</p>
     <p><b>Defense vs Position</b> opens on a <b>grid</b>: one row per defense, one column per position (NBA PG–C, NFL QB / RB1–2 / WR1–3 / TE1). Each cell is what that defense allows per game, with its league rank under it: <span style="color:#34d399">green = soft</span> (allows the most), <span style="color:#fb7185">red = tough</span>. Pick a <b>market</b> (fantasy points allowed — NBA DraftKings, NFL PPR — or points, rebounds, yards…), <b>Tonight</b> or all teams, and tap a column to sort. Best and worst matchups compare positions against the opposing defense. #1 allows the most per game. FPTS totals cover everyone at the position. ⬇ CSV downloads the table.</p>`, 'props'],
   ['sb', 'Simulator', `<p>Open the <b>Simulator</b> tab. It shows how the model's 10,000 games for one matchup actually played out.</p>
     <ul><li><b>Pick a game</b> from the chips at the top (it follows the sport you picked).</li>
@@ -9736,7 +9750,8 @@ const HELP = [
   ['more', 'More menu', `<ul><li><b>First Basket</b> (its own NBA tab): who scores first tonight. Games where one jumper is over 57% to win the tip are in their own list, the rest are under Other games. <b>First 3 minutes</b> shows each starter's chance to score 1+ point before the 9:00 mark.</li>
     <li><b>Bankroll Coach</b> (track stakes and results), <b>B.League · KBL · NBL</b>.</li>
     <li><b>Daily Recap</b> grades yesterday's picks; <b>Model Report</b> shows the long-run record by sport and bet type.</li>
-    <li><b>Matchup Sheet → Game Projections</b> (NBA): one game at a time with the model's points, rebounds, assists and threes next to the book line and last-10 hit rate: a quick cheat sheet.</li>
+    <li><b>Defense vs Position</b>: tap to open what each defense gives up to every position, with tonight's players. Tap a number to see that matchup's props.</li>
+    <li><b>Lineup</b> is at the bottom of the page: who starts, who's out.</li>
     <li>The site <b>opens where you left off</b>: the sport and tab you were last on, on each device.</li></ul>`, null],
   ['words', 'Words you\'ll see', `<dl class="help-dl">
     <dt>Model %</dt><dd>How often that side won in the model's 10,000 games.</dd>
@@ -10549,7 +10564,7 @@ function gdBanner(g, reg) {
   const aWin = fin && sA > sH, hWin = fin && sH > sA;
   const when = pre ? new Date(g.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : g.statusText || (fin ? 'Final' : 'Live');
   const tag = live ? `<span class="gd-tag live"><i></i>${esc(when)}</span>` : fin ? `<span class="gd-tag fin">${esc(when)}</span>` : `<span class="gd-tag pre">${esc(when)}</span>`;
-  const sc = (v, w) => v == null || pre ? '' : `<div class="gd-sc mono ${fin && !w ? 'dim' : ''}">${v}</div>`;
+  let scN = 0; const sc = (v, w) => v == null || pre ? '' : `<div class="gd-sc mono ${fin && !w ? 'dim' : ''}" data-nk="gd${esc(key)}${++scN}">${v}</div>`;
   // lines can be saved as text ("-4.5", "") on a device: read them as numbers so one bad value can't break the banner (Dec 15 2026: today's banners fell back to list rows)
   const nf = v => { const x = typeof v === 'string' ? parseFloat(v) : v; return Number.isFinite(x) ? x : null; };
   const safe = (f, d = '') => { try { return f(); } catch (e) { logReq('Gameday banner part ' + key, 'error', String(e)); return d; } };
@@ -11676,12 +11691,21 @@ function tsDvpHtml(X, SP) {
     <div class="tsd-grid">${cells}</div><div class="xs muted" style="margin-top:.35rem">Rank + allowed per game this season (and ${esc(W[0][1].toLowerCase())}); model projection and its side at the book line.</div></div>`;
 }
 const PF_MERGED = { outliers: 'outliers', lab: 'testing' };   // Prop Finder sub-tab → the page it opens
+// a name typed in one Prop Finder tab stays in that tab and that sport (owner, Dec 22 2026: "showing up across all sports"): each keeps its own
+const PF_Q = { key: null, m: new Map() };
+function pfSearchSwap(key) {
+  if (PF_Q.key === key) return; const el = $('pfSearch'); if (PF_Q.key) PF_Q.m.set(PF_Q.key, el.value);
+  PF_Q.key = key; el.value = PF_Q.m.get(key) || '';
+}
+// the game search (Gameday strip, Player Lab, Defense vs Position) clears when the tab or sport changes
+let GQ_KEY = '';
+function gameSearchSwap() { pfSearchSwap(`${APP.sport}|${STORE.pf?.sub || 'props'}`); const k = `${APP.sport}|${APP.view}|${APP.view === 'props' ? STORE.pf?.sub : ''}`; if (k === GQ_KEY) return; if (GQ_KEY.split('|')[0] !== APP.sport) { if (STORE.ol) STORE.ol.q = ''; if ($('olSearch')) $('olSearch').value = ''; if (SB.q) { SB.q = ''; $('sbSearch').value = ''; } } GQ_KEY = k; if (APP.q) { APP.q = ''; for (const id of ['gameSearch', 'tsSearch']) if ($(id)) $(id).value = ''; } }
 function pfSubPaint() {
   if (STORE.pf?.sub === 'earlier') STORE.pf.sub = 'props';
   if (STORE.pf?.sub === 'owed' && APP.sport !== 'NBA') STORE.pf.sub = 'props';   // Heat Check is NBA only (Dec 20 2026)
   // Fantasy Points Allowed lives inside Defense vs Position (owner, Dec 15 2026: "should be ranked within defense vs position, not its own tab")
   if (STORE.pf?.sub === 'fpa') { STORE.pf.sub = 'dvp'; try { DVP.view = 'fpa'; } catch {} }
-  const sub = ['dvp', 'fpa', 'strong', 'pieces', 'stacked', 'owed'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props'; if (APP.view === 'props') try { navTrack(); } catch {}
+  const sub = ['dvp', 'fpa', 'strong', 'pieces', 'stacked', 'owed'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props'; pfSearchSwap(`${APP.sport}|${sub}`); if (APP.view === 'props') try { navTrack(); } catch {}
   $('pfStrongBar').classList.toggle('hidden', sub !== 'strong');
   $('pfStackBar').classList.toggle('hidden', sub !== 'stacked');
   $('pfOwedBar').classList.toggle('hidden', sub !== 'owed');
@@ -11718,6 +11742,56 @@ function pfShowMore() { PFL.n += PF_MORE; PFP.html = ''; renderPropFinder(true);
 // waits while you're scrolling / touching / typing in the list, and keeps the card at the top of the screen in place.
 const PFP = { html: '', touch: 0, timer: null };
 function pfBusy() { const a = document.activeElement; return PFP.drag || Date.now() - PFP.touch < 1500 || (a && $('pfBody').contains(a) && a.type !== 'range' && /INPUT|SELECT|TEXTAREA/.test(a.tagName)); }
+/* ✨ Motion (owner, Dec 22 2026: "can we use some of the transitions" → transitions.dev, ideas redrawn in our own code). Rules: 120–260 ms,
+   only after something the user did or a number that really changed (a background redraw never animates), nothing under
+   "reduce motion", no library. Pages slide in (back = from the left), the selected tab's pill glides to the new one, prop cards glide to
+   their new place after a sort / filter, panels open softly, buttons dip when pressed, changed scores and lines roll in gold. */
+const MV_EASE = 'cubic-bezier(.22,.8,.3,1)', MV_RM = matchMedia('(prefers-reduced-motion: reduce)'), MV = { nums: new Map(), t: 0 };
+const mvOn = () => !MV_RM.matches && !document.hidden && Boolean(Element.prototype.animate);
+const mvSeen = r => r.bottom > 0 && r.top < innerHeight && r.width > 0;
+const mvFade = el => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+const mvRects = body => { const m = new Map(); for (const el of body.querySelectorAll('[data-pfrow]')) { const r = el.getBoundingClientRect(); if (mvSeen(r)) m.set(el.dataset.pfrow, r); else if (m.size) break; if (m.size >= 24) break; } return m; };
+function mvGlide(body, before) {   // FLIP: only cards on screen, before or after
+  let n = 0; for (const el of body.querySelectorAll('[data-pfrow]')) { const r = el.getBoundingClientRect(); if (!mvSeen(r)) { if (n) break; continue; } if (++n > 24) break;
+    const o = before.get(el.dataset.pfrow); if (o) { const dx = o.left - r.left, dy = o.top - r.top; if (Math.abs(dx) + Math.abs(dy) > 2) el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 260, easing: MV_EASE }); }
+    else el.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' }); }
+}
+// the selected pill glides from the old tab to the new one (rows with exactly one selected button)
+const MV_ON = b => b.matches('.on,.pill-on');
+document.addEventListener('click', e => {
+  if (!e.isTrusted || !mvOn()) return; const btn = e.target.closest('button'), row = btn?.parentElement; if (!row || btn.disabled) return;
+  const on = [...row.children].filter(x => x.tagName === 'BUTTON' && MV_ON(x)); if (on.length !== 1 || on[0] === btn) { mvPanels(btn); return; }
+  const from = on[0].getBoundingClientRect(), at = btn.getBoundingClientRect(), cx = at.left + at.width / 2, cy = at.top + at.height / 2; mvPanels(btn);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const b = btn.isConnected ? btn : document.elementFromPoint(cx, cy)?.closest('button'); if (!b || !MV_ON(b)) return;
+    const to = b.getBoundingClientRect(); if (!to.width || !from.width || Math.abs(to.top - from.top) > 6) return;   // the page moved: no glide
+    const cs = getComputedStyle(b), g = document.createElement('i'); g.className = 'mv-pill'; g.setAttribute('aria-hidden', 'true');
+    Object.assign(g.style, { left: to.left + 'px', top: to.top + 'px', width: to.width + 'px', height: to.height + 'px', borderRadius: cs.borderRadius, border: cs.border, background: cs.backgroundColor, boxShadow: cs.boxShadow });
+    document.body.appendChild(g); b.classList.add('mv-wait');
+    const done = () => { g.remove(); b.classList.remove('mv-wait'); };
+    g.animate([{ transform: `translate(${from.left - to.left}px,${from.top - to.top}px)`, width: from.width + 'px' }, { transform: 'none', width: to.width + 'px' }], { duration: 230, easing: MV_EASE }).onfinish = done; setTimeout(done, 400);
+  }));
+}, true);
+// a panel that shows up right after a tap opens softly (Why, box score, breakdown drawer…); redraws later don't replay it
+const MV_PANEL = '.pf-whybox,.nx-why,.ue-drawer,.gd-full,.pf-adj,.pfmu,.fb-card';
+function mvPanels(btn) {
+  const had = new Set(document.querySelectorAll(MV_PANEL)), n0 = had.size; clearTimeout(MV.t);
+  MV.t = setTimeout(() => { const now = [...document.querySelectorAll(MV_PANEL)]; if (now.length <= n0) return;
+    const el = now.find(x => !had.has(x) && mvSeen(x.getBoundingClientRect())); if (!el) return;
+    el.animate(el.matches('.ue-drawer') ? [{ transform: innerWidth <= 700 ? 'translateY(40px)' : 'translateX(40px)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ transform: 'translateY(-8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: MV_EASE }); }, 30);
+}
+document.addEventListener('toggle', e => { const d = e.target; if (d.tagName !== 'DETAILS' || !d.open || !mvOn() || Date.now() - PFP.touch > 600) return;
+  for (const c of [...d.children].slice(1, 3)) c.animate([{ transform: 'translateY(-6px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: MV_EASE }); }, true);
+// numbers with data-nk roll in when their value changes between redraws (scores, live totals, Player Lab's line and model %)
+function mvNums(root) {
+  const next = [];
+  for (const el of root.querySelectorAll('[data-nk]')) { const k = el.dataset.nk, v = el.textContent, p = MV.nums.get(k); next.push([k, v]);
+    if (p == null || p === v || !mvOn() || !mvSeen(el.getBoundingClientRect())) continue; const up = parseFloat(v) >= parseFloat(p), c = getComputedStyle(el).color;
+    if (getComputedStyle(el).display === 'inline') el.style.display = 'inline-block';
+    el.animate([{ transform: `translateY(${up ? 45 : -45}%)`, opacity: 0, color: '#f5d27a' }, { transform: 'none', opacity: 1, color: '#f5d27a', offset: .35 }, { transform: 'none', opacity: 1, color: c }], { duration: 700, easing: 'ease-out' }); }
+  if (MV.nums.size > 800) MV.nums.clear(); for (const [k, v] of next) MV.nums.set(k, v);
+}
+document.addEventListener('DOMContentLoaded', () => { for (const id of ['ueWrap', 'seGameday', 'tsBody']) { const r = $(id); if (!r) continue; let q = false; new MutationObserver(() => { if (q) return; q = true; requestAnimationFrame(() => { q = false; mvNums(r); }); }).observe(r, { childList: true, subtree: true }); } });
 function pfPaint(html, now = false) {
   clearTimeout(PFP.timer);
   const body = $('pfBody'); if (html === PFP.html && body.firstChild) return;
@@ -11726,7 +11800,9 @@ function pfPaint(html, now = false) {
   let anc = null, top = 0;
   for (const el of body.querySelectorAll('[data-pfrow],.st-card,.lb-card,.pf-gh')) { const r = el.getBoundingClientRect(); if (r.bottom > 60) { anc = el; top = r.top; break; } }
   const key = anc && (anc.dataset.pfrow ? `[data-pfrow="${CSS.escape(anc.dataset.pfrow)}"]` : null);
+  const before = now && mvOn() ? mvRects(body) : null, had = body.querySelector('.sk');
   PFP.html = html; body.innerHTML = html; pfMoreWatch();
+  if (before?.size) mvGlide(body, before); else if (had && mvOn()) mvFade(body);
   if (key) { const n = body.querySelector(key); if (n) { const d = n.getBoundingClientRect().top - top; if (Math.abs(d) > 1) window.scrollBy(0, d); } }
 }
 ['touchstart', 'wheel', 'pointerdown', 'keydown'].forEach(t => window.addEventListener(t, () => { PFP.touch = Date.now(); }, { passive: true, capture: true }));
@@ -14264,7 +14340,7 @@ function bindOutliers() {
   const o = () => STORE.ol;
   const saveRender = () => { save(); renderOutliers(); olAutoRefresh(); };   // filters: instant redraw, then refresh if the data is stale
   $('olKey').addEventListener('change', e => { o().key = e.target.value.trim(); saveRender(); });
-  $('olTabs').addEventListener('click', e => { const b = e.target.closest('[data-oltab]'); if (!b || OL.busy || !OL_TABS.includes(b.dataset.oltab)) return; o().tab = b.dataset.oltab === 'SOC' ? (o().socLeague || 'EPL') : b.dataset.oltab; OL.errors = []; $('olMarket').value = ''; saveRender(); });
+  $('olTabs').addEventListener('click', e => { const b = e.target.closest('[data-oltab]'); if (!b || OL.busy || !OL_TABS.includes(b.dataset.oltab)) return; o().tab = b.dataset.oltab === 'SOC' ? (o().socLeague || 'EPL') : b.dataset.oltab; OL.errors = []; $('olMarket').value = ''; o().q = ''; $('olSearch').value = ''; saveRender(); });
   $('olAlt').addEventListener('change', e => { o().alt = e.target.checked; saveRender(); });
   $('olBooks').addEventListener('change', e => { o().books = e.target.value; saveRender(); });
   $('olGameLines').addEventListener('change', e => { o().gameLines = e.target.checked; saveRender(); if (e.target.checked) syncSport(false, true); else { for (const ev of REG.events.values()) if (ev.espnOdds) { ev.odds = ev.espnOdds; delete ev.espnOdds; } APP.simCache.clear(); renderTicker(); renderSetup(); runSelected(); } });
@@ -15831,7 +15907,7 @@ function ueClockTxt(g) {
 const UE_STAT = { TAKE: ['take', 'TAKE NOW'], WATCH: ['watch', 'WATCH'], TRAP: ['trap', 'TRAP'], NOLINE: ['idle', 'NO LINE YET'], NOPRE: ['idle', 'NO PRE-GAME TOTAL'], PRE: ['idle', 'PRE-GAME'], FINAL: ['idle', 'FINAL'] };
 function ueTeams(g) {
   const lead = s => (s === 'a' ? g.as > g.hs : g.hs > g.as) ? ' ue-lead' : '';
-  return `<div class="ue-teams"><div class="ue-tm${lead('a')}"><span>${esc(g.a)}</span><b class="mono">${g.as ?? ''}</b></div><div class="ue-tm${lead('h')}"><span>${esc(g.h)}</span><b class="mono">${g.hs ?? ''}</b></div></div>`;
+  return `<div class="ue-teams"><div class="ue-tm${lead('a')}"><span>${esc(g.a)}</span><b class="mono" data-nk="ua${esc(g.id)}">${g.as ?? ''}</b></div><div class="ue-tm${lead('h')}"><span>${esc(g.h)}</span><b class="mono" data-nk="uh${esc(g.id)}">${g.hs ?? ''}</b></div></div>`;
 }
 function ueCard(e, hero = false) {
   const g = e.g, C = UE_CFG[g.lg], L = ueSt().lines[g.id] || {}, [cls, lab0] = UE_STAT[e.status], lab = e.checking ? 'CHECKING LINE' : e.moved ? 'LINE MOVED' : e.status === 'TRAP' && !e.traps.length ? 'PASS' : lab0;   // under 54% with no trap = a plain pass
@@ -15854,7 +15930,7 @@ function ueCard(e, hero = false) {
     </div>
     <div class="ue-cells">
       ${cell('Pace', e.pace ? e.pace.toFixed(2) : '—', 'pts/min')}
-      ${cell('Pre → Live', `${e.pre ?? '—'} → ${e.live ?? '—'}`, e.delta != null ? `Δ ${signed(e.delta)}${src ? ` · ${src}` : ''}` : src, e.delta == null ? '' : e.delta > 0 ? 'amber' : 'sky')}
+      ${cell('Pre → Live', `${e.pre ?? '—'} → <span data-nk="ul${esc(g.id)}">${e.live ?? '—'}</span>`, e.delta != null ? `Δ ${signed(e.delta)}${src ? ` · ${src}` : ''}` : src, e.delta == null ? '' : e.delta > 0 ? 'amber' : 'sky')}
       ${cell('Model', pTxt, e.proj ? `proj ${e.proj.toFixed(1)}` : '', { take: 'green', watch: 'amber', trap: 'rose' }[cls] || '')}
       ${cell('Wait-for', e.status === 'TAKE' ? 'now' : e.wait != null ? `${e.wait}+` : e.traps.some(t => t.k === 'dead') ? 'none' : '—', e.cushion != null ? `cushion ${signed(e.cushion)}` : '', e.status === 'TAKE' ? 'green' : '')}
     </div>
@@ -18779,7 +18855,7 @@ function renderTesting() {
     return `<div class="ts-cell"><span>${lab}</span><b class="${r2 === null ? 'muted' : r2 >= 0.6 ? 'green' : r2 <= 0.4 ? 'rose' : 'amber'}">${r2 === null ? '—' : Math.round(r2 * 100) + '%'}</b><i>${q.gn ? q.h + '/' + q.gn : 'no games'}</i><em><u class="${r2 === null ? '' : r2 >= 0.6 ? 'g' : r2 <= 0.4 ? 'r' : 'y'}" style="width:${r2 === null ? 0 : Math.round(r2 * 100)}%"></u></em></div>`; }).join('');
   const stat = (lab, val, cls = '') => `<div class="ts-stat"><span>${lab}</span><b class="mono ${cls}">${val}</b></div>`;
   const dcls = v => v === null ? 'muted' : (side === 'U' ? v < 0 : v > 0) ? 'green' : 'rose';
-  const big = (lab, val, sub = '', cls = '') => `<div><span>${lab}</span><b class="mono ${cls}">${val}</b><i>${sub}</i></div>`;
+  const big = (lab, val, sub = '', cls = '') => `<div><span>${lab}</span><b class="mono ${cls}" data-nk="ts${lab}">${val}</b><i>${sub}</i></div>`;
   const mP = (() => { if (bin) return X.row?.prob ?? null; if (!(X.row?.mean > 0)) return null; try { const p = probAtLine(X.row, line), d = Math.max(1e-9, p.over + p.under); return (side === 'U' ? p.under : p.over) / d; } catch { return null; } })();
   const tc = (() => { try { const p = teamPal(X.ev); return (X.home ? p.h : p.a).c; } catch { return '#c9a861'; } })();
   const curve = (() => { if (bin || !(X.row?.mean > 0)) return ''; try { return mcCurve({ line }, X.row); } catch { return ''; } })();
@@ -21698,23 +21774,14 @@ function msnGameProjections(sim) {
 function msRender() {
   const box = $('msBody'); if (!box || !document.querySelector('[data-drop="sheet"]')?.open) return;
   const ev = currentEvent();
-  const sp = APP.sport, tabs = $('msTabs'), supported = !!MDV_POS[sp];
-  tabs.style.display = supported ? '' : 'none';
-  tabs.querySelectorAll('[data-msview]').forEach(b => {
-    const on = b.dataset.msview === MS.view;
-    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
-  });
+  const sp = APP.sport, supported = !!MDV_POS[sp];
   if (!supported) { box.innerHTML = '<div class="xs muted">Player matchups are available for NBA and NFL games.</div>'; return; }
   if (!ev || ev.sport !== sp) { box.innerHTML = '<div class="xs muted">Pick a game above.</div>'; return; }
   const sim = APP.simCache.get(`${sp}:${ev.eventId}`), ready = TS.ready?.[sp];
   const prog = TS.prog?.[sp], note = ready && !MS.failed[sp] ? `<div class="xs muted">Season stats${msStamp(sp)}</div>` : MS.failed[sp]
     ? '<div class="xs muted">Box scores unavailable. <button type="button" data-msretry>Retry</button></div>'
     : `<div class="xs muted">Updating season stats${prog ? ` · ${prog.d}/${prog.t}` : ''}…</div>`;
-  if (MS.view === 'projections') {
-    box.innerHTML = `<div class="xs muted" style="margin-bottom:.45rem">${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)} · game projections</div>` +
-      (sim?.players?.length ? (sp === 'NFL' ? msnGameProjections(sim) : msGameProjections(sim))
-        : '<div class="xs muted">No player projections for this game yet. Run the simulation once rosters are ready.</div>');
-  } else {
+  {
     const wasOpen = $('msOpp')?.open, adminOpen = $('mcEst')?.open;
     box.innerHTML = note + dcHtml(sim || { ev, players: [] }) +
       `<details class="dc-box" id="msOpp" ${wasOpen ? 'open' : ''}><summary><b>Opponent ranks${sp === 'NBA' ? ' &amp; shot zones' : ''}</b><span class="dc-cv">▾</span></summary><div id="msOppBody" style="padding:.5rem"></div></details>`;
@@ -21772,12 +21839,12 @@ function msCheckVisible() {
   if (document.hidden) return;
   const sp = APP.view === 'outliers' ? STORE.ol.tab : APP.sport;
   const viewing = dvpShown() || ['outliers','testing','defense'].includes(APP.view) ||
-    APP.view === 'sim' && (APP.tab === 'dvp' || document.querySelector('[data-drop="sheet"]')?.open) ||
+    APP.view === 'sim' && ($('dvpDrop')?.open || document.querySelector('[data-drop="sheet"]')?.open) ||
     APP.view === 'slate' && seSub() === 'gameday' && TS.ready?.[sp];
   if (viewing && msDue(sp)) {
     msLoad(sp).then(() => {
       if (APP.sport !== sp) return;
-      if (APP.view === 'sim' && APP.tab === 'dvp') mdvRepaint();
+      if (APP.view === 'sim') mdvRepaint();
       if (APP.view === 'slate' && seSub() === 'gameday') gdPaint();
     });
     if (dvpShown()) renderDvp();
@@ -21785,7 +21852,6 @@ function msCheckVisible() {
   if (['slate','trap'].includes(APP.view) && Date.now()-GT.at >= 1800000) gtStart();
 }
 function msWire() {
-  $('msTabs').addEventListener('click', e => { const b = e.target.closest('[data-msview]'); if (b) { MS.view = b.dataset.msview; msRender(); } });
   $('msBody').addEventListener('click', async e => {
     const sb = e.target.closest('[data-mssub]'); if (sb) { MS.sub = sb.dataset.mssub; msRender(); return; }
     if (e.target.closest('[data-msretry]')) { msLoad(); msRender(); return; }
@@ -24329,7 +24395,7 @@ function bind() {
   $('sbtRun')?.addEventListener('click', () => sbtRun());
   $('viewSelect').addEventListener('change', e => document.querySelector(`#viewNav [data-view="${e.target.value}"]`)?.click());
   $('tabSelect').addEventListener('change', e => document.querySelector(`#simTabs [data-tab="${e.target.value}"]`)?.click());
-  $('simTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { APP.tab = b.dataset.tab; renderChrome(); if (b.dataset.tab === 'dvp') mdvRepaint(); if (APP.tab === 'td') { refreshPlayerViews(); autoFillSoon(); } } });
+  $('simTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { APP.tab = b.dataset.tab; renderChrome(); if (APP.tab === 'td') { refreshPlayerViews(); autoFillSoon(); } } });
   setInterval(() => { if (!document.hidden) pfCheckTomorrow(); }, 60e3);
   $('pfAutoBtn').addEventListener('click', () => { autoFillSoon(true); pfCheckTomorrow(); });
   // game search (type / to jump to it, Esc to clear)
@@ -24377,8 +24443,9 @@ function bind() {
   const teamIdFor = side => { const ev = currentEvent(); return ev && (side === 'away' ? ev.awayTeamId : ev.homeTeamId); };
   // the three Simulator dropdowns remember whether they're open
   $('simSettings').addEventListener('toggle', () => { if ($('simSettings').open) renderSetup(); });
-  document.querySelectorAll('.sim-drop').forEach(d => { const v = (STORE.simDrop ||= {})[d.dataset.drop]; d.open = v === undefined ? ['sched', 'wx', ...(innerWidth >= 1300 ? ['lineup'] : [])].includes(d.dataset.drop) : Boolean(v);
-    d.addEventListener('toggle', () => { STORE.simDrop[d.dataset.drop] = d.open; save(); if (d.id === 'slateSched' && d.open) openSched(); }); });
+  if (STORE.simDropV !== 2) { STORE.simDropV = 2; if (STORE.simDrop) { delete STORE.simDrop.sheet; delete STORE.simDrop.lineup; } }   // Matchup Sheet opens by default from Dec 22 2026
+  document.querySelectorAll('.sim-drop').forEach(d => { const v = (STORE.simDrop ||= {})[d.dataset.drop]; d.open = v === undefined ? ['sched', 'wx', 'sheet'].includes(d.dataset.drop) : Boolean(v);
+    d.addEventListener('toggle', () => { STORE.simDrop[d.dataset.drop] = d.open; save(); if (d.id === 'slateSched' && d.open) openSched(); if (d.id === 'dvpDrop' && d.open) mdvRepaint(); }); });
   for (const panel of [$('teamAway'), $('teamHome'), $('lineAway'), $('lineHome')]) {
     panel.addEventListener('input', e => {
       const t = e.target;
