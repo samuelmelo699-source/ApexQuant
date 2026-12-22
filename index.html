@@ -269,7 +269,8 @@
   .pc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: .75rem; }
   .pc-grid { grid-auto-flow: dense; } .pc:has(.pf-whybox) { grid-column: 1/-1; }
   .pc { display: flex; flex-direction: column; gap: .6rem; min-width: 0; padding: .85rem; border: 1px solid rgba(255,255,255,.11); border-radius: var(--r-card); background: #0d0f13; } .pc.pv { border-color: rgba(201,168,97,.65); }
-  .pc-h { display: flex; align-items: center; gap: .6rem; } .pc-who { flex: 1; min-width: 0; } .pc-who > b { display: block; font-size: var(--fs-2); line-height: 1.2; } .pc small { font-size: var(--fs-6); color: var(--muted); }
+  .pc-h { display: flex; align-items: center; gap: .6rem; position: relative; margin: -.85rem -.85rem 0; padding: .85rem; border-radius: var(--r-card) var(--r-card) 0 0; background: linear-gradient(105deg, var(--pc-glow, #c9a86120), transparent 86%); }
+  .pc-h::before { content: ""; position: absolute; inset: 17% auto 17% 0; width: 3px; border-radius: 2px; background: var(--pc-team, #c9a861); pointer-events: none; } .pc-who { flex: 1; min-width: 0; } .pc-who > b { display: block; font-size: var(--fs-2); line-height: 1.2; } .pc small { font-size: var(--fs-6); color: var(--muted); }
   .pc-px { text-align: right; } .pc-px b { display: block; font: 800 var(--fs-1)/1.1 var(--mono); }
   .pc-pick { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .5rem; } .pc-pick > b { font-size: 1.45rem; font-weight: 850; letter-spacing: -.02em; line-height: 1.1; color: #4ade80; } .pc-pick > span { font-size: var(--fs-3); font-weight: 600; }
   .pc-pick i { font-style: normal; font-size: var(--fs-6); font-weight: 700; padding: .12rem .45rem; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); color: #cbd5e1; } .pc-pick i.pv { border-color: #c9a861; background: #c9a861; color: #14110a; margin-left: auto; }
@@ -12838,7 +12839,10 @@ function ppCard(x, i) {
   const l10 = lg.slice(0, 10).reverse(), sz = lg.map(g => won(g.v)).filter(v => v != null), szn = sz.length ? sz.filter(Boolean).length / sz.length : null;
   // cushion track: the line and the projection on one scale
   const hi = Math.max(x.line, r.mean) * 1.18, a = x.line / hi * 100, b = r.mean / hi * 100, ok = x.careful >= x.imp, open = PP.why === r.id;
-  return `<article class="pc ${x.proven ? 'pv' : ''}" data-ppcard="${i}" data-ppid="${esc(r.id)}">
+  const ev = x.ev || APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev;
+  const sideKey = ev && r.team ? r.team === ev.homeAbbr ? 'h' : r.team === ev.awayAbbr ? 'a' : null : null;
+  const tint = sideKey && (sideKey === 'h' ? ev.homeColors : ev.awayColors)?.length ? teamPal(ev)[sideKey].c : '#c9a861';
+  return `<article class="pc ${x.proven ? 'pv' : ''}" style="--pc-team:${tint};--pc-glow:${tint}30" data-ppcard="${i}" data-ppid="${esc(r.id)}">
     <div class="pc-h">${pfFace(r, 46)}<div class="pc-who"><b>${esc(r.name)}</b><small>${pfMatchup(r)}${L.pos ? ` · ${esc(L.pos)}` : ''}</small></div>
       <div class="pc-px"><b>${fmtOdds(x.price)}</b><small>${esc(x.book || '')}</small></div></div>
     <div class="pc-pick"><b>${side} ${x.line}</b><span>${esc(stat)}</span>${x.alt ? '<i title="Alternate line, not the main one">Alt</i>' : ''}${x.proven ? `<i class="pv" title="${esc(stat)} ${side.toLowerCase()}s with a main line this size hit ${pct(x.proven.hit, 0)} over ${x.proven.n} graded picks in the last 30 days; the books' prices said ${pct(x.proven.books, 0)}. Graded at main lines, not at this price.">Proven ${pct(x.proven.hit, 0)}</i>` : ''}</div>
@@ -12924,31 +12928,66 @@ function pvrClick(b) {
 async function pvrImage(day, eid) {
   const L = pvrList(day, eid), T = pvrTally(L); if (!L.length) return;
   await clipFonts().catch(() => {});
-  const marg = x => (x.ou === 'o' ? x.act - x.line : x.line - x.act) / Math.max(1.5, x.line), W1 = L.filter(x => x.y === 1).sort((a, b) => marg(b) - marg(a)), L1 = L.filter(x => x.y === 0), P1 = L.filter(x => x.y === undefined);
-  const MAX = 8, miss = L1.slice(0, 3), rows = T.n ? [...W1.slice(0, MAX - miss.length), ...miss] : P1.slice(0, MAX);
-  if (T.n && rows.length < MAX) rows.push(...P1.slice(0, MAX - rows.length));
+  // Group by game while retaining the full record and accounting for overflow.
+  const groups = [...new Set(L.map(x => x.eid))].map(id => L.filter(x => x.eid === id))
+    .sort((a,b) => Date.parse(a[0].start) - Date.parse(b[0].start));
+  const rows = groups.flat().slice(0, 8), games = new Set(rows.map(x => x.eid)).size;
   const lg = APP.sport === 'NFL' ? 'nfl' : 'nba', img = await Promise.all(rows.map(x => shotImg(`https://a.espncdn.com/i/headshots/${lg}/players/full/${encodeURIComponent(x.pid)}.png`).catch(() => null))), logo = await shotImg('img/logo-192.png').catch(() => null);
-  const W = 1080, top = 420, rh = 100, H = Math.max(1080, top + rows.length * rh + 160), cv = document.createElement('canvas'); cv.width = W; cv.height = H; const X = cv.getContext('2d');
-  const GREEN = '#34d399', RED = '#f87171', GOLD = '#c9a861', INK = '#f1f5f9', MUT = '#9aa6b8';
-  const txt = (t, x, y, sz, wt = 700, col = INK, al = 'left', mw = 0) => { X.font = `${wt} ${sz}px ${CLIP_FONT}`; while (mw && sz > 12 && X.measureText(t).width > mw) X.font = `${wt} ${--sz}px ${CLIP_FONT}`; X.fillStyle = col; X.textAlign = al; X.fillText(t, x, y); };
-  X.fillStyle = '#07090d'; X.fillRect(0, 0, W, H); X.strokeStyle = GOLD; X.lineWidth = 6; X.strokeRect(14, 14, W - 28, H - 28);
-  if (logo) X.drawImage(logo, 60, 56, 72, 72);
-  txt('MODELCITIZENS', 150, 90, 32, 900); txt('CITIZEN LOCKS', 150, 122, 22, 800, GOLD); txt(pvrLab(day), W - 60, 90, 26, 700, MUT, 'right'); txt(eid ? L[0].game : `${APP.sport} · ${new Set(L.map(x => x.eid)).size} game${new Set(L.map(x => x.eid)).size === 1 ? '' : 's'}`, W - 60, 122, 22, 700, MUT, 'right');
-  txt(T.n ? `${T.w}-${T.l}` : `${L.length} PICK${L.length === 1 ? '' : 'S'}`, 60, 300, 170, 900, INK, 'left', 560);
-  txt(T.n ? `${pct(T.w / T.n, 0)} hit` : 'Locked before tip-off', W - 60, 240, 44, 900, T.n ? GREEN : GOLD, 'right', 440);
-  txt(`Average price ${fmtOdds(T.avg)}${T.n ? ` · needed ${pct(T.need, 0)}` : ''}`, W - 60, 286, 26, 700, MUT, 'right');
-  const left = [T.wait && T.n ? `${T.wait} still to finish` : '', T.v ? `${T.v} void` : ''].filter(Boolean).join(' · ');
-  txt(T.n ? `Every pick locked before tip-off${left ? ' · ' + left : ''}` : 'Results posted when the games end', 60, 366, 26, 600, MUT);
-  rows.forEach((x, i) => { const y = top + i * rh, win = x.y === 1, lose = x.y === 0;
-    X.beginPath(); X.roundRect(60, y, W - 120, rh - 12, 16); X.fillStyle = win ? 'rgba(52,211,153,.10)' : lose ? 'rgba(248,113,113,.10)' : 'rgba(255,255,255,.045)'; X.fill();
-    X.save(); X.beginPath(); X.arc(116, y + 44, 38, 0, 7); X.fillStyle = '#1b2029'; X.fill(); X.clip(); if (img[i]) { const w = 114, h = w * img[i].naturalHeight / img[i].naturalWidth; X.drawImage(img[i], 116 - w / 2, y + 82 - h, w, h); } X.restore();
-    if (!img[i]) txt(x.name.split(/\s+/).map(w => w[0]).slice(0, 2).join(''), 116, y + 54, 28, 800, MUT, 'center');
-    txt(x.name, 176, y + 40, 32, 800, INK, 'left', 500); txt(`${x.ou === 'o' ? 'Over' : 'Under'} ${x.line} ${x.lab} · ${fmtOdds(x.price)}`, 176, y + 72, 24, 600, '#cbd5e1', 'left', 560);
-    if (win || lose) { txt(String(x.act), W - 200, y + 58, 46, 900, win ? GREEN : RED, 'right'); txt(win ? 'HIT' : 'MISS', W - 90, y + 54, 28, 900, win ? GREEN : RED, 'right'); }
-    else txt(fmtOdds(x.price), W - 90, y + 56, 34, 900, GOLD, 'right'); });
-  const sh = f => rows.filter(f).length, mH = W1.length - sh(x => x.y === 1), mL = L1.length - sh(x => x.y === 0), mP = T.n ? 0 : P1.length - rows.length;
-  const more = [mH ? `${mH} more hit${mH === 1 ? '' : 's'}` : '', mL ? `${mL} more miss${mL === 1 ? '' : 'es'}` : '', mP ? `${mP} more pick${mP === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · '), wk = pvrRange(pvrShift(etDayOf(Date.now()), -6));
-  txt([more && '+ ' + more, wk.w + wk.l ? `Last 7 days ${wk.w}-${wk.l}` : ''].filter(Boolean).join('   ·   '), W / 2, H - 96, 24, 700, MUT, 'center'); txt('modelcitizensapp.com', W / 2, H - 54, 28, 900, GOLD, 'center');
+  const W = 1080, rh = 121, H = Math.max(640, 322 + 76 * games + rh * rows.length + 122);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const X = cv.getContext('2d'), gold = '#efc371', ink = '#102238', muted = '#505e6b', rule = '#d8d5cc';
+  function text(s,x,y,size,color=ink,align='left',max=970,weight=800) {
+    X.font = weight + ' ' + size + 'px ' + CLIP_FONT;
+    X.fillStyle = color; X.textAlign = align; X.fillText(String(s),x,y,max);
+  }
+  function box(x,y,w,h,c) { X.fillStyle = c; X.fillRect(x,y,w,h); }
+  function circle(x,y,r,c) { X.beginPath(); X.arc(x,y,r,0,Math.PI*2); X.fillStyle=c; X.fill(); }
+  box(0,0,W,H,'#f6f3eb');
+  const bg = X.createLinearGradient(0,0,W,322);
+  bg.addColorStop(0,'#101726'); bg.addColorStop(1,'#24354a'); box(0,0,W,322,bg);
+  X.save(); X.beginPath(); X.rect(0,0,W,322); X.clip(); X.strokeStyle='#ffffff12'; X.lineWidth=3;
+  for (const r of [102,245,275,391]) { X.beginPath(); X.arc(900,170,r,0,Math.PI*2); X.stroke(); }
+  X.restore(); box(0,0,W,8,gold);
+  if (logo) X.drawImage(logo,50,34,68,68);
+  text('MODELCITIZENS',logo ? 135 : 58,79,32,gold);
+  text(APP.sport+'   /   '+pvrLab(day).toUpperCase(),1020,78,28,'white','right',510);
+  const score = T.n ? T.w+' – '+T.l : String(L.length);
+  const width = score.length === 1 ? 120 : score.length === 2 ? 240 : 310;
+  text(score,46,265,184,gold,'left',width,900);
+  const tx=width+76;
+  text('CITIZEN LOCKS',tx,207,76,'white','left',1020-tx,900);
+  const summary = T.n ? (T.wait ? 'In progress' : !T.l && !T.v ? 'Perfect night' : 'Final')+'  /  '+pct(T.w/T.n,0)+' hit rate'
+    : T.wait ? (L.length===1?'Pick':'Picks')+' locked before tip-off' : 'All picks void';
+  text(summary,tx,267,34,T.n && T.w>T.l ? '#62e5bc' : gold,'left',1020-tx);
+  let y=322;
+  rows.forEach((x,i) => {
+    if (!i || rows[i-1].eid !== x.eid) {
+      const time = Number.isFinite(Date.parse(x.start)) ? new Date(x.start).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'})+' ET' : '';
+      text(x.game,58,y+52,30,'#92550f','left',650); text(time,1020,y+52,26,muted,'right',300);
+      box(58,y+69,964,2,rule); y+=76;
+    }
+    const v=y+60, win=x.y===1, loss=x.y===0, graded=win||loss;
+    X.save(); circle(104,v,45,'#172131'); X.clip();
+    if (img[i]) { const w=135,h=w*img[i].naturalHeight/img[i].naturalWidth; X.drawImage(img[i],104-w/2,v+45-h,w,h); }
+    else text(x.name.split(/\s+/).slice(0,2).map(a=>a[0]).join(''),104,v+11,30,'white','center',76);
+    X.restore();
+    text(x.name,174,v-5,38,ink,'left',530);
+    text((x.ou==='o'?'Over ':'Under ')+x.line+' '+x.lab,174,v+37,30,muted,'left',530,500);
+    const right=graded || x.y===null || T.n ? 892 : 1020;
+    text(fmtOdds(x.price),right,v-5,37,ink,'right',162);
+    text(x.book || '',right,v+35,25,muted,'right',166,500);
+    if (graded) {
+      const col=win?'#007356':'#ae3044';
+      circle(978,v-14,27,col); text(win?'✓':'×',978,v-3,32,'white','center',44);
+      text(x.act ?? (win?'HIT':'MISS'),978,v+39,25,col,'center',100);
+    } else if (x.y===null || T.n) text(x.y===null?'VOID':'TBD',978,v+9,22,muted,'center',98);
+    y+=rh;
+    if (rows[i+1]?.eid===x.eid) box(174,y,843,2,rule);
+  });
+  box(58,H-108,964,2,rule);
+  const status=[L.length>rows.length ? rows.length+' of '+L.length+' shown' : '',T.v ? T.v+' void' : '',T.n && T.wait ? T.wait+' pending' : ''].filter(Boolean);
+  text('modelcitizensapp.com',58,H-44,30);
+  text(status.join('  ·  ') || (T.n ? 'FINAL' : 'PREGAME')+'   /   '+games+(games===1?' GAME':' GAMES'),1020,H-44,26,'#92550f','right',540);
   shotModal(cv, `citizen-locks-${day}${eid ? '-' + L[0].game.replace(/\W+/g, '') : ''}.png`);
 }
 function ppHtml(rows, rowFl) {
