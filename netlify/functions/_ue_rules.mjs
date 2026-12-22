@@ -19,14 +19,14 @@ const SHARP_SET = 'draftkings,fanduel,betmgm,williamhill_us,espnbet,fanatics,bet
 const UE_CFG = {
   FIBA: { label: 'EuroLeague', icon: '🇪🇺', min: 40, per: 4, plen: 10, ot: 5, inf: [7, 11], blowHome: 18, blowRoad: 20, dead: 4, deadQ4: false, buf: 5.0, sdK: 2.9, K: 20, last: 10 },
   // men's blowout trigger waits too (owner, Dec 16 2026): halftime blowout plays went 12-12 (model said 73%), later ones 32-10
-  NCAA: { label: 'NCAA', icon: '🎓', blowMinEl: 30, min: 40, per: 2, plen: 20, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 3.0, K: 24, last: 8 },
+  NCAA: { label: 'NCAA', icon: '🎓', blowMinEl: 34, bleedMinEl: 30, min: 40, per: 2, plen: 20, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 3.0, K: 24, last: 8 },
   // women's college (owner, Dec 3 2026): 4 × 10-min quarters; same college rules as the men (tier rule, home/road blowout, deadlock)
   WNCAA: { label: 'NCAA W', icon: '🎓', take: 0.60, blowMinEl: 24, noBleed: true, min: 40, per: 4, plen: 10, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 2.9, K: 24, last: 10 },
   // NBA retune (owner, Dec 14 2026): TAKE at 60%, inflation +14…+20, blowout 25+ at the half / 22+ entering the 4th, deadlock ≤12 in
   // the 4th, buffer 8.0, under % capped at 75% (70% after a 110+ point 1st half), pace bleed capped at 6% in deep-bench garbage time
   // (25+ lead, last 4 min). `foul` keeps the late-foul allowance on the old ≤8 margin, so only the trap widened.
   NBA:  { label: 'NBA', icon: '🏀', take: 0.60, pCap: 0.75, pCapHot: 0.70, hotHalf: 110, garbLead: 25, garbMin: 4, garbBleed: 0.06, foul: 8,
-          min: 48, per: 4, plen: 12, ot: 5, inf: [14, 20], blowHT: 25, blow4: 22, dead: 12, deadQ4: true, buf: 8.0, sdK: 3.1, K: 24, last: 12 }
+          min: 48, per: 4, plen: 12, ot: 5, inf: [14, 20], blowMinEl: 99, bleedMinEl: 0, blowHT: 25, blow4: 22, dead: 12, deadQ4: true, buf: 8.0, sdK: 3.1, K: 24, last: 12 }
 };
 const UE_HIGH_MAJOR = new Set(['2', '4', '7', '8', '23']);
 function ueProf(lg, x) {
@@ -71,15 +71,18 @@ function ueEval(g, opt) {   // opt.noWait: ignore blowMinEl (the shadow log's "w
   if (delta != null && delta >= band[0] && delta <= band[1]) out.trig.push({ k: 'inf', t: `Peak Inflation Fade ${signed(delta)}` });
   const blowThr = g.lg === 'NBA' ? (enter4 ? C.blow4 : C.blowHT) : homeLeads ? C.blowHome : C.blowRoad;
   // NCAA W (owner, Dec 11 2026): halftime blowouts went 7-10 (benches, fouls → hotter 2nd halves), every other play 8-0: wait until 4:00 into the 3rd
+  // men wait until 6:00 left, NBA blowouts alone are shadow only (owner, Dec 22 2026: 10:00–6:00 went 9-7, NBA 4-4, while inflation went 40-5)
   const blowEarly = !opt?.noWait && !!C.blowMinEl && el < C.blowMinEl;
   out.blowWait = tier1 && secondHalf && margin >= blowThr && blowEarly;
   const blow = tier1 && secondHalf && margin >= blowThr && !blowEarly;
-  if (tier1 && secondHalf && margin >= blowThr && blowEarly) out.notes.push(`Blowout +${margin}: waits until ${g.lg === 'WNCAA' ? '4:00 into the 3rd (2nd halves run hot)' : '10:00 left (blowouts alone did best late)'}`);
+  if (tier1 && secondHalf && margin >= blowThr && blowEarly) out.notes.push(`Blowout +${margin}: waits until ${g.lg === 'NBA' ? 'an inflation spike too (NBA blowouts alone are only tracked)' : g.lg === 'WNCAA' ? '4:00 into the 3rd (2nd halves run hot)' : '6:00 left (blowouts alone did best late)'}`);
   if (blow) out.trig.push({ k: 'blow', t: `${enter4 ? 'Entering 4Q' : 'Halftime'} Blowout +${margin}${g.lg === 'NBA' ? '' : homeLeads ? ' (home)' : ' (road)'}` });
   if (!tier1) out.notes.push('Lower-tier: blowout rule off, needs a +12 spike');
   else if (g.lg !== 'NBA' && secondHalf && !homeLeads && margin >= C.blowHome && margin < C.blowRoad) out.notes.push(`Road lead +${margin}: needs 20+`);
   // pace bleed: a blowout's 2nd half slows down (bench minutes, clock running, no fouling)
-  let bleed = blow && !C.noBleed ? Math.min(0.12, 0.06 + 0.004 * (margin - blowThr)) : 0;
+  // the bleed keeps its own start (bleedMinEl), so the wait only removes the trigger and never moves the model's number
+  const bleedOn = blow || (out.blowWait && el >= (C.bleedMinEl ?? C.blowMinEl));
+  let bleed = bleedOn && !C.noBleed ? Math.min(0.12, 0.06 + 0.004 * (margin - blowThr)) : 0;
   // NBA deep-bench garbage time: the end of the bench still plays at a normal pace, so the bleed is capped
   if (bleed && C.garbLead && margin >= C.garbLead && rem <= C.garbMin) { bleed = Math.min(bleed, C.garbBleed); out.notes.push(`Garbage time (+${margin}, last ${C.garbMin} min): pace bleed capped at ${Math.round(C.garbBleed * 100)}%`); }
   const raw = pts + pace * rem, rawAdj = pts + pace * rem * (1 - bleed);
