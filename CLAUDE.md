@@ -602,6 +602,11 @@ Cloud sandboxes usually can't reach ESPN or Netlify, so test with Playwright and
 - Not known until it's deployed: whether ESPN answers Netlify's servers (the card says "scores not loading" if not), and the real compute cost (estimate 80–250 Netlify credits a month). Checks once a minute, so a play that lasts under a minute can be missed.
 - Owner's plans (Dec 21 2026): Netlify Personal (1,000 credits a month; about 115 production deploys Dec 1–21 at 15 credits each is ~1,700, so deploys are the cost to watch), Odds API 100,000 credits a month.
 
+## 🎚️ Prop Finder line adjuster (owner, Dec 21 2026: "keep the way the cards look now … work on that line adjustment one to show the odds as they change")
+- Two redesign rounds were shown (Design canvas) and turned down for Prop Finder: **don't restyle the cards**. Only the adjuster was kept.
+- **Desktop (mouse, `pfAdjDesk()`)**: one-line slider always on the card (`pfAdjSlim`, for the model's side): line · Model % · Fair · best book price at that exact line · EV · L10 · Reset. **Phones / tablets**: tap the card (or ✎) → full panel (`pfAdjHtml`): slider, − / +, Over and Under boxes (model %, fair odds, book price, EV), L5 / L10 / L15 / season; the typed line / price boxes sit under it. Tap the card again to close.
+- `pfAdjLines` = best price per side at every line on the raw board already in the browser (`pbGroups`), the saved main line otherwise ("not posted" / "no book price" elsewhere); marks under the slider = lines with a price. `pfAdjSet` redraws only the numbers while dragging; `PFP.drag` holds background redraws. No EV against the model's own lean. `PF_ADJ` is a look only: never changes the saved line, card, picks or log. Not on yes/no props. Left out of shared card images. 0 credits.
+
 ## 🔒 Started games only on Locked In (owner, Dec 12 2026: "the live props are showing up in the main props tab … keep them only in the locked in tab")
 - `renderPropFinder` drops rows whose game has started (`pfStarted`: ESPN state not 'pre' or start time passed) from every Prop Finder sub-tab except **Locked In** (`sub === 'earlier'`). Replaces the Dec 7 rule that kept started games all day in Stacked/Overload and Strongest/Spotlight. Frozen pre-game lines (`frz`, `plEnsure`) still fill Locked In.
 
