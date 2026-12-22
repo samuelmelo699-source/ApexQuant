@@ -2091,7 +2091,7 @@ body.tp.hy.bk #sportPills>button[data-sport].pill-on{box-shadow:inset 0 -2px #ea
 @media (max-width:700px){.nbx-z{grid-template-columns:78px 1fr 36px 50px}.nbx-z em:last-child{display:none}}
 .ml-gap{color:#c9a861}.ue-pill{display:inline-flex;align-items:center;gap:.3rem;padding-right:.55rem!important}.ue-pill svg{display:block}.ue-pill-t{font-size:var(--fs-5);font-weight:800;color:#fca5a5;letter-spacing:.01em}@media(max-width:700px){.ue-pill-t{display:none}.ue-pill{padding-right:0!important}}
 .ml-note{margin:.5rem 0 .35rem;font-size:var(--fs-5);color:var(--muted)}.ml-note summary{cursor:pointer;display:inline-flex;align-items:center;gap:.35rem;padding:.2rem .6rem;border:1px solid rgba(201,168,97,.4);border-radius:999px;color:#e9d6a6;font-weight:700;list-style:none}.ml-note summary::-webkit-details-marker{display:none}.ml-note summary::before{content:'i';display:inline-grid;place-items:center;width:14px;height:14px;border-radius:50%;border:1px solid currentColor;font:700 9px/1 system-ui}.ml-note p{margin:.45rem 0 0;padding:.55rem .7rem;border:1px solid rgba(255,255,255,.08);border-radius:var(--r-ctl);background:rgba(255,255,255,.02);line-height:1.45;max-width:62rem}
-.sw-sign{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:4px;background:rgba(168,85,247,.16);border:1px solid #a855f7;color:#c084fc;font:700 8px/1 system-ui;vertical-align:1px;cursor:help}.ml-sign{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:50%;border:1px solid #e0b04a;color:#e0b04a;font:700 10px/1 system-ui;vertical-align:1px;cursor:help}
+.sw-sign{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:4px;background:rgba(168,85,247,.16);border:1px solid #a855f7;color:#c084fc;font:700 8px/1 system-ui;vertical-align:1px;cursor:help}.sp-info{display:inline-block;margin-left:5px;padding:0 6px;border:1px solid rgba(255,255,255,.18);border-radius:999px;font:600 10px/16px system-ui;color:#94a3b8;vertical-align:1px;cursor:help}.ml-sign{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:4px;border-radius:50%;border:1px solid #e0b04a;color:#e0b04a;font:700 10px/1 system-ui;vertical-align:1px;cursor:help}
 .pf-dvp{display:inline-flex;align-items:center;gap:3px;font-size:10px;font-weight:700;letter-spacing:.02em;padding:1px 6px;border-radius:999px;border:1px solid currentColor;margin-left:2px;white-space:nowrap;background:transparent}
 .td-ch{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.02em;border:1px solid;vertical-align:middle;white-space:nowrap}
 .td-ch.hi{color:#4ade80;border-color:rgba(74,222,128,.45);background:rgba(74,222,128,.08)}.td-ch.mid{color:#facc15;border-color:rgba(250,204,21,.4);background:rgba(250,204,21,.07)}.td-ch.lo{color:#94a3b8;border-color:rgba(148,163,184,.35)}
@@ -7262,6 +7262,8 @@ const SWEET_LO = 0.03, SWEET_HI = 0.06;
 const propNvSide = (bk, side) => { const o = bk?.fairO ?? (bk?.over && bk?.under ? devig(bk.over, bk.under) : null); return o == null ? null : side === 'O' ? o : 1 - o; };
 const isSweet = (p, nv, yes) => p != null && nv != null && (yes || p >= 0.5) && p - nv >= SWEET_LO && p - nv < SWEET_HI;   // yes = yes/no props (no 50% floor)
 const sweetSign = (p, nv, yes) => isSweet(p, nv, yes) ? ` <span class="sw-sign" tabindex="0" title="Sweet spot: the model is ${((p - nv) * 100).toFixed(1)} pts above the books' fair % (${Math.round(nv * 100)}% → ${Math.round(p * 100)}%). Gaps of 3–6 pts are where the model's picks have done best; bigger gaps usually mean the model is missing news.">◆</span>` : '';
+const SPREAD_INFO_ONLY = true;   // flip to false to show spreads as plays again
+const SP_CUT_FROM = '2026-12-22'; // daily card / official plays drop spreads from this ET day on (earlier days keep their record)
 function gameMarketRows(sim) {
   const ev = sim.ev, L = sim.P.lines;
   const [spName, totName] = MARKET_NAMES[ev.sport];
@@ -7304,6 +7306,10 @@ function gameMarketRows(sim) {
     // ⚠ moneyline 6+ pts over the books' no-vig (owner, Dec 18 2026): those won 53% when the model said 70% (598 graded,
     // −11% ROI): the model is usually missing news the books have, so they're flagged instead of shown as plays
     if (r.mkt === 'Moneyline' && r.nv != null && r.edge != null && r.edge >= ML_GAP && r.ev > 0) { r.gapOff = r.ev; r.ev = 0; }
+    // ✂️ spreads are info only (owner, Dec 22 2026: "fix it completely … or cut it completely"): 2,522 graded spreads Nov 2 – Dec 21
+    // went 48% (college) / 47% (NBA); picks on the favorite 43% / 41%; no model % or gap band beat 52.4% on games it wasn't
+    // fitted to. The model % and fair odds still show; a spread is never a play, ◆, alert or card pick.
+    if (r.mkt === spName && SPREAD_INFO_ONLY) { r.spOff = r.ev; r.ev = 0; }
   }
   return rows;
 }
@@ -7716,7 +7722,7 @@ function renderSummary(sim) {
     <div class="table-wrap"><table>
       <thead><tr><th>Market</th><th>Pick</th>${sortHd('mkts', 'model', 'Model')}<th>Push</th><th>Fair odds</th>${sortHd('mkts', 'price', 'Book')}${sortHd('mkts', 'edge', 'Edge %')}</tr></thead>
       <tbody>${sortRows('mkts', rows, { model: r => r.pNoPush, price: r => r.odds == null ? null : payout(r.odds), edge: r => r.edge }).map(r => `<tr>
-        <td>${r.mkt}</td><td><b>${esc(r.pick)}</b>${sweetSign(r.pNoPush, r.nv)}${r.gapOff ? ` <span class="ml-sign" tabindex="0" title="Model is ${Math.round(r.edge * 100)} pts above the books here, so it's not counted as a play. Picks like this won 53% when the model said 70% (Nov–Dec): usually the books know something the model doesn't yet.">!</span>` : ''}</td>
+        <td>${r.mkt}</td><td><b>${esc(r.pick)}</b>${r.spOff !== undefined ? ` <span class="sp-info" tabindex="0" title="Spreads are info only: this season the model's spread picks hit 48% in college and 47% in the NBA (52.4% needed at −110), so a spread is never shown as a play.">info</span>` : sweetSign(r.pNoPush, r.nv)}${r.gapOff ? ` <span class="ml-sign" tabindex="0" title="Model is ${Math.round(r.edge * 100)} pts above the books here, so it's not counted as a play. Picks like this won 53% when the model said 70% (Nov–Dec): usually the books know something the model doesn't yet.">!</span>` : ''}</td>
         <td class="mono">${pct(r.pNoPush)} <span class="muted">±${(sim.se(r.pNoPush) * 100).toFixed(1)}</span></td>
         <td class="mono muted">${r.push > 0.0005 ? pct(r.push) : '—'}</td>
         <td class="mono">${fmtOdds(toAmerican(r.pNoPush))}</td>
@@ -22880,6 +22886,7 @@ function srcOfficial(r, day) {
   const hit = (a ? r.y : 1 - r.y) === 1;
   if (r.kind === 'ou') { const pv = rpPvFor(day), fair = r.pm != null ? (a ? r.pm : 1 - r.pm) : amImp(price);
     if (pv && pv[pvKeyOf(r)] && ps >= 0.55 && ps <= 0.80 && ps >= fair) return { type: 'pv', hit, price, p: ps }; }
+  if (r.kind === 'game' && r.mkt === 'sp' && day >= SP_CUT_FROM) return null;   // ✂️ spreads are info only from SP_CUT_FROM
   if (ps >= 0.80 && !PF_HIDE.has(r.market)) return { type: 'hi', hit, price, p: ps };
   return null;
 }
@@ -23261,6 +23268,7 @@ function recapPlays(recs, pv = null) {
       c.prop.push({ r, type: 'prop', who: r.player, pick: `${over ? 'Over' : 'Under'} ${r.line} ${lab}`, p: ps, e, price, hit: (over ? r.y : 1 - r.y) === 1, had: r.act != null ? `had ${r.act}` : '',
         big: Number.isFinite(a) ? String(a) : '', unit: (WHY_UNIT[r.market] || lab).toUpperCase(), diff: Number.isFinite(a) ? `${+Math.abs(a - r.line).toFixed(1)} ${over ? 'over' : 'under'} the line` : '' });
     } else if (r.kind === 'game' && (r.mkt === 'sp' || r.mkt === 'ml') && r.pd == null && r.pm != null) {
+      if (r.mkt === 'sp' && scDay(new Date(r.start)) >= SP_CUT_FROM) continue;   // ✂️ spreads are info only from SP_CUT_FROM
       const home = r.p >= 0.5, ps = home ? r.p : 1 - r.p, fair = home ? r.pm : 1 - r.pm, e = ps - fair, price = home ? r.oA : r.oB, R = RP_RULE[r.mkt];
       if (e < R.eLo || e > R.eHi || (R.minPrice && !(price >= R.minPrice))) continue;
       const [aw, hm] = String(r.game).split(' @ '), team = home ? hm : aw, pick = r.mkt === 'ml' ? `${team} ML` : `${team} ${signed(home ? r.line : -r.line)}`;
