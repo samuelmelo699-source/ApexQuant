@@ -136,7 +136,16 @@
   .why-keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:.4rem}.why-k{background:rgba(15,23,42,.6);border:1px solid var(--line-2);border-radius: var(--r-ctl);padding:.4rem .55rem}.why-kl{font-size:var(--fs-6);text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.why-kv{font-size:var(--fs-3)}.why-ks{font-size:var(--fs-6);color:var(--muted)}
   .why-sec{border-top:1px solid var(--line);padding-top:.55rem}.why-h{font-size:var(--fs-5);font-weight:800;margin-bottom:.4rem}.why-h .muted{font-weight:400;font-size:var(--fs-6)}
   .why-chart{position:relative;display:flex;align-items:flex-end;gap:4px;height:96px;margin:16px 0 18px;border-bottom:1px solid var(--line-2)}
-  .why-bar{flex:1;max-width:46px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative}.why-bar i{position:relative;width:100%;border-radius:4px 4px 0 0;background:#f43f5e;opacity:.75}.why-bar.w i{background:#22c55e;opacity:.9}.why-bar.p i{background:#94a3b8}
+  .why-bar{flex:1;max-width:46px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative}.why-bar i{position:relative;width:100%;border-radius:4px 4px 0 0;background:var(--vz-miss)}.why-bar.w i{background:var(--vz-hit)}.why-bar.p i{background:#94a3b8}
+  :root{--vz-hit:linear-gradient(180deg,#22c55e,rgba(34,197,94,.28));--vz-miss:repeating-linear-gradient(135deg,rgba(244,63,94,.85) 0 2.5px,rgba(244,63,94,.18) 2.5px 7px);--vz-proj:repeating-linear-gradient(135deg,rgba(251,191,36,.8) 0 2.5px,rgba(251,191,36,.12) 2.5px 7px)}
+  .why-bar.t{margin-left:8px}.why-bar.t i{background:var(--vz-proj);border:1.5px solid #fbbf24;border-bottom:0}.why-bar.t em{color:var(--text);font-weight:700}
+  .why-chart.v2{height:120px;max-width:620px;padding-right:66px;margin-top:20px}.why-chart.v2 .why-bar i{z-index:0}.why-chart.v2 .why-bar span{z-index:2;font-style:normal;font-weight:700;text-shadow:0 0 3px #000,0 0 3px #000,0 0 3px #000}
+  .why-chart.v2 .why-cut{border-top:1.5px dashed rgba(255,255,255,.8)}.why-chart.v2 .why-cut span{left:auto;right:0;top:-10px;background:#fff;color:#0b0c0f;border-radius:999px;padding:2px 7px;font-weight:800}
+  @media (max-width:700px){.why-chart.v2{padding-right:40px;gap:3px}.why-chart.v2 .why-cut span b{display:none}.why-chart.v2 .why-bar.t{margin-left:5px}.why-chart.v2 .why-bar em{font-size:9px}}
+  @media (hover:hover){.why-chart.v2:hover .why-bar:not(:hover) i{opacity:.4}.why-chart.v2 .why-bar i{transition:opacity .15s}}
+  .vz-sides{display:flex;justify-content:space-between!important;font-size:var(--fs-5);color:var(--muted)}.vz-sides b{font-size:var(--fs-2);color:var(--muted)}.vz-sides .me,.vz-sides .me b{color:var(--text)}.vz-sides .me b{font-size:var(--fs-1);font-weight:800}
+  .vz-cv{max-width:560px}
+  .vz{display:block;width:100%;height:auto;overflow:visible}.vz text{font-family:inherit}.vz .vz-m{fill:#9aa6b8}.vz .vz-i{fill:#f1f5f9;font-weight:800}
   .why-bar span{position:absolute;top:-14px;left:0;right:0;text-align:center;font-size:var(--fs-6);font-family:var(--mono);color:var(--text)}.why-bar em{position:absolute;bottom:-16px;font-size:var(--fs-6);font-style:normal;color:var(--muted);white-space:nowrap}
   .why-cut{position:absolute;left:0;right:0;border-top:1px dashed #fbbf24;pointer-events:none;z-index:1}.why-cut span{position:absolute;left:-2px;top:-8px;background:#0b1220;padding:0 3px;border-radius:3px;line-height:1.2;font-size:var(--fs-6);color:#fbbf24;font-family:var(--mono)}
   .why-stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:.35rem;margin-top:.4rem}.why-stats div{display:flex;flex-direction:column;background:rgba(15,23,42,.5);border-radius: var(--r-ctl);padding:.3rem .45rem}.why-stats span{font-size:var(--fs-6);color:var(--muted);text-transform:uppercase}.why-stats em{font-style:normal;font-size:var(--fs-6);color:var(--muted)}
@@ -2035,7 +2044,7 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
 .mc-stats{gap:6px;margin:10px 0}
 .mc-stats b{font-size:15px}
 .mc-curve{padding:6px 0}
-.mc-curve svg{display:block;width:100%;height:52px;margin:3px 0}
+.mc-curve svg{display:block;width:100%;height:auto;margin:3px 0}
 .mc-foot{margin:6px 0 14px}
 .mc-detail,.mc-grid>.ol-inline{grid-column:1/-1;min-width:0;overflow:auto}
 .mc-more{display:block;margin:16px auto}
@@ -2076,14 +2085,11 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
 #olBody .mc-why{font-size:13px;line-height:1.45}
 .mc-why p{margin:6px 0}
 .mc-why .mc-curve{max-width:680px;margin:12px auto;font-size:13px}
-.mc-why .mc-curve svg{height:100px}
 .mc-card .mc-curve{display:flex;align-items:center;gap:6px;padding:0;font-size:10px;font-weight:700}
 .mc-card .mc-curve svg{width:0;flex:1;height:23px;margin:0}
 #olBody .mc-under{color:#90cfff}
 #olBody .mc-over{color:#ffda82}
 #olBody .ol-hw i,#olBody .ol-hw small,#olBody .why-bar em{color:var(--muted)}
-#olBody .why-bar.w i{background:var(--green)}
-#olBody .why-bar.l i{background:var(--rose)}
 #olBody .why-bar.p i{background:#c8d1dc}
 #olBody .why-cut{border-top:2px dashed var(--amber);filter:drop-shadow(0 1px 1px #080b11)}
 #olBody .pa-chart{overflow-x:auto;max-width:100%}
@@ -3263,7 +3269,7 @@ try {
   #srcCard .src-chip { padding: 4px 11px; border-radius: 999px; font-size: var(--fs-5); border: 1px solid rgba(255,255,255,.12); background: transparent; color: var(--muted); white-space: nowrap; }
   #srcCard .src-chip.on { border-color: #c9a861; color: #e8d3a0; background: rgba(201,168,97,.10); }
   #srcCard .src-empty { padding: 18px 4px; color: var(--muted); font-size: var(--fs-4); }
-  #srcCard .src-hero { display: grid; grid-template-columns: auto 1fr minmax(180px, 34%); gap: 16px; align-items: center; margin-top: 10px; padding: 14px; border-radius: var(--r-card); background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.08); }
+  #srcCard .src-hero { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: center; margin-top: 10px; padding: 14px; border-radius: var(--r-card); background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.08); }
   #srcCard .src-grade { width: 92px; height: 92px; border-radius: 50%; border: 4px solid currentColor; display: flex; flex-direction: column; align-items: center; justify-content: center; }
   #srcCard .src-grade b { font-size: 2.3rem; line-height: 1; font-weight: 900; }
   #srcCard .src-grade span { font-size: var(--fs-6); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
@@ -3271,7 +3277,15 @@ try {
   #srcCard .src-main > b { font-size: 2.2rem; font-weight: 900; line-height: 1.05; }
   #srcCard .src-main > i { font-style: normal; font-size: var(--fs-3); font-weight: 700; }
   #srcCard .src-curve { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-  #srcCard .src-spark { width: 100%; height: 96px; }
+  #srcCard .src-viz { display: grid; grid-template-columns: 1.7fr 1fr; gap: 10px; margin-top: 10px; align-items: stretch; }
+  #srcCard .src-viz > div { min-width: 0; padding: 12px 14px; border-radius: var(--r-card); background: rgba(255,255,255,.025); border: 1px solid rgba(255,255,255,.08); }
+  #srcCard .src-viz svg { touch-action: pan-y; cursor: crosshair; }
+  #srcCard .src-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 8px; }
+  #srcCard .src-cal i { font-style: normal; text-align: center; font-size: var(--fs-6); color: var(--muted); }
+  #srcCard .src-cal button { position: relative; min-height: 44px; min-width: 0; padding: 11px 0 0; border: 1px solid transparent; border-radius: 7px; background: rgba(255,255,255,.03); color: #f1f5f9; font: 700 var(--fs-6)/1.2 var(--mono); }
+  #srcCard .src-cal button small { position: absolute; top: 3px; left: 5px; font: 500 9px/1 Inter, sans-serif; color: rgba(255,255,255,.72); }
+  #srcCard .src-cal button.none { color: var(--muted); } #srcCard .src-cal button.pk { outline: 2px solid #fff; outline-offset: -1px; }
+  @media (max-width: 760px) { #srcCard .src-viz { grid-template-columns: minmax(0, 1fr); } }
   #srcCard .up { color: #34d399; } #srcCard .dn { color: #f87171; } #srcCard .mid { color: #c9a861; }
   #srcCard .src-grade.up { color: #34d399; } #srcCard .src-grade.dn { color: #f87171; } #srcCard .src-grade.mid { color: #c9a861; } #srcCard .src-grade.muted { color: var(--muted); }
   #srcCard .src-pill{font-size:var(--fs-6);border:1px solid #c9a861;color:#c9a861;border-radius:999px;padding:0 .4rem;margin-left:.3rem;vertical-align:middle}
@@ -8809,13 +8823,13 @@ function whyHtml(id, offer, match) {
     if (logs?.length && cut != null) {
       const avg = a => a.length ? a.reduce((s, g) => s + g.v, 0) / a.length : null, hr = a => { const w = a.filter(g => g.v !== cut); return w.length ? `${w.filter(g => g.v > cut).length}/${w.length}` : '—'; };
       const l5 = logs.slice(0, 5), l10 = logs.slice(0, 10), hm = logs.filter(g => g.home), aw = logs.filter(g => g.home === false), vs = logs.filter(g => oppAbbr && (g.opp === oppAbbr || String(g.oppId) === String(r.team === ev?.awayAbbr ? ev?.homeTeamId : ev?.awayTeamId)));
-      const f1 = v => v == null ? '—' : v.toFixed(1), mx = Math.max(cut, ...l10.map(g => g.v), 1) * 1.18;
+      const f1 = v => v == null ? '—' : v.toFixed(1), tn = !r.binary && r.mean > 0 ? r.mean : null, mx = Math.max(cut, tn ?? 0, ...l10.map(g => g.v), 1) * 1.18;
       const bars = [...l10].reverse().map(g => `<div class="why-bar ${g.v > cut ? 'w' : g.v === cut ? 'p' : 'l'}" title="${esc(g.date ? new Date(g.date).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '')} ${g.home ? 'vs' : '@'} ${esc(g.opp || '')}: ${g.v}${g.min != null ? ` · ${Math.round(g.min)} min` : ''}"><i style="height:${Math.max(3, g.v / mx * 100).toFixed(0)}%"><span>${g.v}</span></i><em>${esc((g.opp || '').slice(0, 4))}</em></div>`).join('');
       const st = [['Last 5', f1(avg(l5)), `${Y === 'YES' ? 'yes' : 'over'} ${hr(l5)}`], ['Last 10', f1(avg(l10)), `${Y === 'YES' ? 'yes' : 'over'} ${hr(l10)}`], ['Season', f1(avg(logs)), `${hr(logs)} · ${logs.length} gp`], ['Home', f1(avg(hm)), hm.length ? hr(hm) : '—'], ['Away', f1(avg(aw)), aw.length ? hr(aw) : '—']];
       if (vs.length) st.push([`vs ${esc(oppAbbr)}`, f1(avg(vs)), `${hr(vs)} · ${vs.length} gp`]);
       const mins = l5.filter(g => g.min != null); if (mins.length) st.push(['Minutes L5', (mins.reduce((s, g) => s + g.min, 0) / mins.length).toFixed(1), `season ${(logs.filter(g => g.min != null).reduce((s, g, _, a) => s + g.min / a.length, 0)).toFixed(1)}`]);
       form = `<div class="why-sec"><div class="why-h">Recent form <span class="muted">${r.market === 'anytime_td' ? 'TD scored = green' : `vs ${cut}`} · last ${l10.length} games, oldest → newest</span></div>
-        <div class="why-chart"><div class="why-cut" style="bottom:${(cut / mx * 100).toFixed(0)}%"><span>${cut}</span></div>${bars}</div>
+        <div class="why-chart v2"><div class="why-cut" style="bottom:${(cut / mx * 100).toFixed(1)}%">${r.binary ? '' : `<span><b>Line </b>${cut}</span>`}</div>${bars}${tn == null ? '' : `<div class="why-bar t" title="The model's projection for this game: ${tn.toFixed(1)}"><i style="height:${Math.max(3, tn / mx * 100).toFixed(0)}%"><span>${tn.toFixed(1)}</span></i><em>Proj.</em></div>`}</div>
         <div class="why-stats">${st.map(([l, v, s]) => `<div><span>${l}</span><b class="mono">${v}</b><em>${s}</em></div>`).join('')}</div></div>`;
       try { splits = splitsHtml(r, ev, logs, cut, Y); } catch {}
     }
@@ -13640,31 +13654,47 @@ function mcModels(allSports=false) {
 }
 // Bin the underlying model distribution at integer boundaries. The calibrated
 // probability displayed separately can differ from the raw curve.
-function mcCurve(r,m,compact=false) {
-  if (!m || m.binary || !Number.isFinite(m.mean) || !Number.isFinite(r.line) || m.mean<0) return '';
-  const sd=m.dist==='poisson'?Math.sqrt(m.mean):sdEff(m);
-  if(!(sd>0)) return '';
-  const lo=Math.max(0,Math.floor(Math.min(m.mean-2.8*sd,r.line-2)));
-  const hi=Math.ceil(Math.max(m.mean+2.8*sd,r.line+2));
-  const n=Math.min(38,hi-lo+1), bars=[];
-  let prev=lo ? probAtLineRaw(m,lo-.5).under : 0;
-  for(let i=0;i<n;i++){
-    const end=lo+Math.floor((i+1)*(hi-lo+1)/n)-1, next=probAtLineRaw(m,end+.5).under;
-    bars.push(Math.max(0,next-prev)); prev=next;
-  }
-  const peak=Math.max(...bars);
-  if(!(peak>0))return '';
-  const x=(r.line-lo+.5)/(hi-lo+1)*304;
-  const rects=bars.map((p,i)=>{
-    const w=304/n,h=Math.max(1,Math.round(p/peak*46));
-    return `<rect x="${i*w+1}" y="${48-h}" rx="1.5" width="${w-2}" height="${h}" fill="${(i+.5)*w<x?'#80c4ff':'#ffce72'}"/>`;
-  }).join('');
-  const marker = `M${x} 0v50`;
-  const chart = `<svg viewBox="0 0 304 50" preserveAspectRatio="none" role="img" aria-label="Model distribution from ${lo} to ${hi}. Blue below ${r.line}, gold above.">
-    ${rects}<path stroke="#0b1017" stroke-width="5" d="${marker}"/><path stroke="#fff" stroke-dasharray="6 3" stroke-width="2.5" d="${marker}"/></svg>`;
-  if (compact) return `<div class="mc-curve"><span class="mc-under">Under</span>${chart}<span class="mc-over">Over</span></div>`;
-  return `<div class="mc-curve"><div><b>Model distribution</b><span>Line ${r.line}</span></div>${chart}
-    <div><span class="mc-under">${lo} · Under</span><span class="mc-over">Over · ${hi}</span></div></div>`;
+// ===== Chart look (owner, Dec 22 2026, ideas from evilcharts.com redrawn in our own SVG / CSS): hits fade down, misses are
+// striped (readable without color), projections are outlined and striped, the other side of a curve is dotted. Looks only.
+const vzTeam = (id, c) => `<linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${c}"/><stop offset="1" stop-color="${c}" stop-opacity=".28"/></linearGradient>`;
+const vzFade = (id, c) => `<linearGradient id="${id}" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".42"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient>`;
+const vzHatch = (id, c, bg = .16) => `<pattern id="${id}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="${c}" opacity="${bg}"/><rect width="2.6" height="7" fill="${c}" opacity=".8"/></pattern>`;
+const vzDots = id => `<pattern id="${id}" width="7" height="7" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.3" fill="#94a3b8" opacity=".6"/></pattern>`;
+// white pill label centered on x, kept inside the chart
+function vzPill(x, y, t, W, fs = 11) { const w = String(t).length * fs * .6 + 16, cx = Math.max(w / 2, Math.min(W - w / 2, x));
+  return `<rect x="${(cx - w / 2).toFixed(1)}" y="${y}" width="${w.toFixed(1)}" height="${fs + 7}" rx="${(fs + 7) / 2}" fill="#fff"/><text x="${cx.toFixed(1)}" y="${(y + fs + 1.5).toFixed(1)}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="#0b0c0f">${esc(t)}</text>`; }
+// round tick steps for an axis
+function vzStep(span, n = 4) { const r = span / n || 1, p = 10 ** Math.floor(Math.log10(r)); return [1, 2, 5, 10].map(k => k * p).find(k => k >= r) || p * 10; }
+let VZ_ID = 0;
+function mcCurve(r, m) {
+  if (!m || m.binary || !Number.isFinite(m.mean) || !Number.isFinite(r.line) || m.mean < 0) return '';
+  const sd = m.dist === 'poisson' ? Math.sqrt(m.mean) : sdEff(m); if (!(sd > 0)) return '';
+  const lo = Math.max(0, Math.floor(Math.min(m.mean - 2.8 * sd, r.line - 2))), hi = Math.ceil(Math.max(m.mean + 2.8 * sd, r.line + 2));
+  let q; try { q = probAtLine(m, r.line); } catch { return ''; }
+  const pO = q.over / Math.max(1e-9, q.over + q.under), over = pO >= .5, pS = over ? pO : 1 - pO, id = 'vzc' + (++VZ_ID);   // the same % the rest of the page shows
+  const W = 400, B = 162, top = 34, C = '#22c55e', under = v => probAtLineRaw(m, v).under;
+  // small counts (threes, blocks, TDs…) really come in whole numbers: keep one bar per result there, a curve would be made up
+  const disc = hi - lo <= 14, step = disc ? 1 : Math.max(1, Math.round((hi - lo) / 60)), X = v => disc ? (v - lo + .5) / (hi - lo + 1) * W : (v - lo) / (hi - lo) * W;
+  // read the model only at half lines (no pushes); under 2.5 it uses another curve, so a wide chart spreads that corner evenly
+  const cdf = v => v < 0 ? 0 : !disc && v < 2.5 ? under(2.5) * (v + .5) / 3 : under(v);
+  const pts = []; for (let v = lo; v <= hi; v += step) pts.push([v, Math.max(0, cdf(v + .5) - cdf(v - .5))]);
+  const peak = Math.max(...pts.map(p => p[1])); if (!(peak > 0)) return '';
+  const Y = p => B - p / peak * (B - top), LX = X(r.line), mine = v => over ? v > r.line : v < r.line, f = n => n.toFixed(1);
+  let body = '';
+  if (disc) { const w = W / (hi - lo + 1); body = pts.map(([v, p]) => { const y = Math.min(B - 1.5, Y(p)), me = mine(v);
+      return `<rect x="${f(X(v) - w / 2 + 2)}" y="${f(y)}" width="${f(w - 4)}" height="${f(B - y)}" rx="3" fill="url(#${id}${me ? 'b' : 'd'})" stroke="${me ? C : '#94a3b8'}" stroke-width="1"><title>${v}: ${pct(p)}</title></rect>`; }).join(''); }
+  else { const at = Y(pts.reduce((a, p, i) => { if (i && pts[i - 1][0] <= r.line && p[0] >= r.line) { const g = pts[i - 1], k = (r.line - g[0]) / (p[0] - g[0] || 1); return g[1] + (p[1] - g[1]) * k; } return a; }, 0));
+    const L = pts.filter(p => p[0] < r.line).map(p => [X(p[0]), Y(p[1])]).concat([[LX, at]]), R = [[LX, at]].concat(pts.filter(p => p[0] > r.line).map(p => [X(p[0]), Y(p[1])]));
+    const seg = (a, me) => { const d = 'M' + a.map(p => f(p[0]) + ',' + f(p[1])).join('L'); return `<path d="${d}L${f(a[a.length - 1][0])},${B}L${f(a[0][0])},${B}Z" fill="url(#${id}${me ? 'f' : 'd'})"/><path d="${d}" fill="none" stroke="${me ? C : '#94a3b8'}" stroke-width="${me ? 2.5 : 2}" stroke-linejoin="round"/>`; };
+    body = seg(L, !over) + seg(R, over); }
+  const tk = disc ? Math.max(1, Math.ceil((hi - lo) / 8)) : vzStep(hi - lo, 5), ticks = []; for (let v = Math.ceil(lo / tk) * tk; v <= hi; v += tk) if (X(v) > 8 && X(v) < W - 8) ticks.push(v);
+  const side = (o, p) => `<div class="${o === over ? 'me' : ''}"><b>${Math.round(p * 100)}%</b> ${o ? 'over' : 'under'}</div>`;
+  return `<div class="mc-curve vz-cv"><div class="vz-sides">${side(false, 1 - pO)}${side(true, pO)}</div>
+    <svg class="vz" viewBox="0 0 ${W} ${B + 20}" role="img" aria-label="Model: ${Math.round(pS * 100)}% ${over ? 'over' : 'under'} ${r.line}, projection ${m.mean.toFixed(1)}"><defs>${vzFade(id + 'f', C)}${vzTeam(id + 'b', C)}${vzDots(id + 'd')}</defs>
+    ${[.33, .66, 1].map(k => `<line x1="0" x2="${W}" y1="${f(B - k * (B - top))}" y2="${f(B - k * (B - top))}" stroke="#fff" stroke-opacity=".08" stroke-dasharray="3 4"/>`).join('')}${body}
+    <line x1="0" x2="${W}" y1="${B}" y2="${B}" stroke="#fff" stroke-opacity=".2"/>
+    <line x1="${f(LX)}" x2="${f(LX)}" y1="20" y2="${B}" stroke="#fff" stroke-width="1.5" stroke-dasharray="5 4"/>${vzPill(LX, 2, 'Line ' + r.line, W)}
+    ${ticks.map(v => `<text class="vz-m" x="${f(X(v))}" y="${B + 15}" text-anchor="middle" font-size="11">${v}</text>`).join('')}</svg></div>`;
 }
 function mcWhyButton(r) {
   return `<button type="button" data-mcwhy="${esc(r.id)}" aria-expanded="${OL.why===r.id}">Why ${OL.why===r.id?'−':'+'}</button>`;
@@ -17605,13 +17635,13 @@ function paChart(x, L) {
   const y = v => base - (v / maxV) * (base - top), bw = Math.min(34, (W - 40) / n - 6);
   const lastTen = new Set(games.slice(-10).map((g, i) => n - Math.min(10, n) + i));
   const bars = games.map((g, i) => {
-    const cx = 30 + i * ((W - 40) / n) + ((W - 40) / n) / 2, col = g.v > L ? 'var(--green)' : g.v < L ? 'var(--rose)' : 'var(--muted)';
+    const cx = 30 + i * ((W - 40) / n) + ((W - 40) / n) / 2, col = g.v > L ? 'url(#paG)' : g.v < L ? 'url(#paR)' : 'var(--muted)';
     return `<g><rect x="${(cx - bw / 2).toFixed(1)}" y="${y(g.v).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, base - y(g.v)).toFixed(1)}" rx="3" fill="${col}" opacity="${lastTen.has(i) ? 1 : outlier ? 0.78 : 0.45}"/>
       <text x="${cx.toFixed(1)}" y="${(y(g.v) - 4).toFixed(1)}" text-anchor="middle" font-size="${outlier ? 12 : 10}" fill="currentColor">${fmtN(g.v)}</text>
       <text x="${cx.toFixed(1)}" y="${base + 13}" text-anchor="middle" font-size="${outlier ? 10 : 9}" fill="var(--muted)">${g.home ? '' : '@'}${esc(String(g.opp || '').slice(0, 4))}</text>
       <text x="${cx.toFixed(1)}" y="${base + 25}" text-anchor="middle" font-size="${outlier ? 10 : 8}" fill="var(--muted)">${esc(String(g.date || '').slice(5, 10).replace('-', '/'))}</text></g>`;
   }).join('');
-  return `<svg viewBox="0 0 ${W} ${H}" style="${outlier ? `min-width:${W}px;` : ''}width:100%;max-width:${W}px;height:auto;color:var(--text, currentColor)" role="img" aria-label="Game log vs line">
+  return `<svg viewBox="0 0 ${W} ${H}" style="${outlier ? `min-width:${W}px;` : ''}width:100%;max-width:${W}px;height:auto;color:var(--text, currentColor)" role="img" aria-label="Game log vs line"><defs>${vzTeam('paG', '#22c55e')}${vzHatch('paR', '#f43f5e')}</defs>
     <line x1="24" x2="${W - 6}" y1="${base}" y2="${base}" stroke="var(--muted)" stroke-width="0.5"/>
     ${bars}
     <line x1="24" x2="${W - 6}" y1="${y(L).toFixed(1)}" y2="${y(L).toFixed(1)}" stroke="var(--amber)" stroke-width="${outlier ? 2.5 : 1.5}" stroke-dasharray="6 4"/>
@@ -18353,22 +18383,24 @@ function tsCtx() {
   const book = row ? STORE.propBook[row.id] : null;
   return { evs, ev, players, P, home, oppId: String(home ? ev.awayTeamId : ev.homeTeamId), oppAbbr: home ? ev.awayAbbr : ev.homeAbbr, teamAbbr: home ? ev.homeAbbr : ev.awayAbbr, row, book, m, sim };
 }
-function tsChart(gs, line, side, bin) {
+function tsChart(gs, line, side, bin, proj = null) {
   const games = [...gs].reverse(), n = games.length; if (!n) return '<div class="xs muted" style="padding:1rem 0">No games match these filters.</div>';
   const vals = games.map(g => g.v), avg = anAvg(vals);
-  const W = Math.max(n * 28 + 40, Math.min(Math.max(300, (TS.cw || 700) - 30), 1100)), H = 210, top = 18, base = 165, maxV = Math.max(...vals, bin ? 1 : line, avg) * 1.12 || 1;
-  const y = v => base - v / maxV * (base - top), bw = Math.min(34, (W - 40) / n - 6);
+  if (bin || !(proj > 0)) proj = null; const cols = n + (proj ? 1 : 0);   // tonight's projection is one more (outlined) bar
+  const W = Math.max(cols * 28 + 40, Math.min(Math.max(300, (TS.cw || 700) - 30), 1100)), H = 210, top = 18, base = 165, maxV = Math.max(...vals, bin ? 1 : line, avg, proj || 0) * 1.12 || 1;
+  const y = v => base - v / maxV * (base - top), bw = Math.min(34, (W - 40) / cols - 6);
   const hit = v => bin ? v >= 1 : side === 'U' ? v < line : v > line;
-  const grid = [0.25, 0.5, 0.75, 1].map(t => `<line x1="24" x2="${W - 6}" y1="${(base - t * (base - top)).toFixed(1)}" y2="${(base - t * (base - top)).toFixed(1)}" stroke="#1f2937" stroke-width=".6"/>`).join('');
-  return `<div style="overflow-x:auto"><svg viewBox="0 0 ${W} ${H}" style="width:100%;min-width:${Math.min(W, n * 28 + 40)}px;max-width:${W}px;height:auto;color:currentColor" role="img" aria-label="Game log vs line">
-    <defs><linearGradient id="tsGg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#047857"/></linearGradient><linearGradient id="tsGr" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fb7185"/><stop offset="1" stop-color="#9f1239"/></linearGradient></defs>
+  const grid = [0.25, 0.5, 0.75, 1].map(t => `<line x1="24" x2="${W - 6}" y1="${(base - t * (base - top)).toFixed(1)}" y2="${(base - t * (base - top)).toFixed(1)}" stroke="#fff" stroke-opacity=".08" stroke-dasharray="3 4"/>`).join('');
+  return `<div style="overflow-x:auto"><svg viewBox="0 0 ${W} ${H}" style="width:100%;min-width:${Math.min(W, cols * 28 + 40)}px;max-width:${W}px;height:auto;color:currentColor" role="img" aria-label="Game log vs line">
+    <defs>${vzTeam('tsGg', '#22c55e')}${vzHatch('tsGr', '#f43f5e')}${vzHatch('tsGp', '#fbbf24', .12)}</defs>
     ${grid}<line x1="24" x2="${W - 6}" y1="${base}" y2="${base}" stroke="var(--muted)" stroke-width=".5"/>
-    ${games.map((g, i) => { const cx = 30 + i * ((W - 40) / n) + (W - 40) / n / 2, v = g.v, col = !bin && v === line ? 'var(--muted)' : hit(v) ? 'url(#tsGg)' : 'url(#tsGr)', hh = bin ? (v ? base - top : 4) : Math.max(1, base - y(v));
+    ${games.map((g, i) => { const cx = 30 + i * ((W - 40) / cols) + (W - 40) / cols / 2, v = g.v, col = !bin && v === line ? 'var(--muted)' : hit(v) ? 'url(#tsGg)' : 'url(#tsGr)', hh = bin ? (v ? base - top : 4) : Math.max(1, base - y(v));
       return `<g><title>${esc(new Date(g.date).toLocaleDateString())} ${g.home ? 'vs' : '@'} ${esc(g.opp)} · ${Math.round(g.wk)} ${esc(tsWk().lab)} · ${bin ? (v ? 'Yes' : 'No') : fmtN(v)}</title><rect x="${(cx - bw / 2).toFixed(1)}" y="${(base - hh).toFixed(1)}" width="${bw.toFixed(1)}" height="${hh.toFixed(1)}" rx="4" fill="${col}"/>
       <text x="${cx.toFixed(1)}" y="${(base - hh - 4).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor">${bin ? (v ? 'Y' : 'N') : fmtN(v)}</text>
       <text x="${cx.toFixed(1)}" y="${base + 13}" text-anchor="middle" font-size="9" fill="var(--muted)">${g.home ? '' : '@'}${esc(String(g.opp).slice(0, 4))}</text>
       <text x="${cx.toFixed(1)}" y="${base + 25}" text-anchor="middle" font-size="8" fill="var(--muted)">${esc(new Date(g.date).toLocaleDateString([], { month: 'numeric', day: 'numeric' }))}</text>
       <text x="${cx.toFixed(1)}" y="${base + 36}" text-anchor="middle" font-size="8" fill="var(--muted)">${Math.round(g.wk)}${esc(tsWk().short)}</text></g>`; }).join('')}
+    ${proj ? (() => { const cx = 30 + (n + .5) * ((W - 40) / cols); return `<g><title>The model's projection for this game: ${fmtN(proj)}</title><rect x="${(cx - bw / 2).toFixed(1)}" y="${y(proj).toFixed(1)}" width="${bw.toFixed(1)}" height="${(base - y(proj)).toFixed(1)}" rx="4" fill="url(#tsGp)" stroke="#fbbf24" stroke-width="1.5"/><text x="${cx.toFixed(1)}" y="${(y(proj) - 5).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor">${fmtN(Math.round(proj * 10) / 10)}</text><text x="${cx.toFixed(1)}" y="${base + 13}" text-anchor="middle" font-size="9" font-weight="700" fill="currentColor">Proj.</text></g>`; })() : ''}
     ${bin ? '' : `<line x1="24" x2="${W - 6}" y1="${y(line).toFixed(1)}" y2="${y(line).toFixed(1)}" stroke="var(--amber)" stroke-width="1.5" stroke-dasharray="5 4"/><text x="2" y="${(y(line) + 3).toFixed(1)}" font-size="10" fill="var(--amber)">${fmtN(line)}</text>
     <line x1="24" x2="${W - 6}" y1="${y(avg).toFixed(1)}" y2="${y(avg).toFixed(1)}" stroke="var(--sky)" stroke-width="1.2" stroke-dasharray="2 3"/>`}
   </svg></div>`;
@@ -18640,8 +18672,9 @@ function renderTesting() {
     <div class="ts-strip">${strip}</div>
     ${(() => { try { return tsDvpHtml(X, SP); } catch (e) { console.warn('tsdvp', e); return ''; } })()}
     ${(() => { try { return tsProfileHtml(X, G, SP); } catch (e) { console.warn('profile', e); return ''; } })()}
+    ${(() => { if (bin || !(X.row?.mean > 0)) return ''; const c = (() => { try { return mcCurve({ line }, X.row); } catch { return ''; } })(); return c ? `<div class="ts-panel"><div class="ts-h">Chance at this line <span class="muted">· model, projection ${anF(X.row.mean)}</span></div>${c}</div>` : ''; })()}
     ${ladder}
-    <div class="ts-panel"><div class="row between" style="flex-wrap:wrap;gap:.4rem;margin-bottom:.4rem"><div class="ts-h">Game log <span class="muted">· ${st.n} game${st.n === 1 ? '' : 's'}</span></div><div class="ts-legend"><i style="background:var(--green)"></i>hit <i style="background:var(--rose)"></i>miss ${bin ? '' : '<i class="dash" style="border-color:var(--amber)"></i>line <i class="dash dot" style="border-color:var(--sky)"></i>avg'}</div></div>${tsChart(gs, line, side, bin)}</div>
+    <div class="ts-panel"><div class="row between" style="flex-wrap:wrap;gap:.4rem;margin-bottom:.4rem"><div class="ts-h">Game log <span class="muted">· ${st.n} game${st.n === 1 ? '' : 's'}</span></div><div class="ts-legend"><i style="background:var(--green)"></i>hit <i style="background:var(--rose)"></i>miss ${bin ? '' : '<i class="dash" style="border-color:var(--amber)"></i>line <i class="dash dot" style="border-color:var(--sky)"></i>avg'}</div></div>${tsChart(gs, line, side, bin, X.row?.mean)}</div>
     <div class="ts-panel stack" style="gap:.6rem">
       <div class="row between" style="gap:.4rem;flex-wrap:wrap"><span class="seg ts-seg"><button type="button" class="${S.ft === 'sug' ? 'on' : ''}" data-tsft="sug">Suggested</button><button type="button" class="${S.ft === 'all' ? 'on' : ''}" data-tsft="all">All Filters</button></span>
         <div class="row" style="gap:.4rem;align-items:center"><span class="xs muted">Mode</span><span class="seg ts-seg sm2"><button type="button" class="${S.mode !== 'med' ? 'on' : ''}" data-tsmode="avg">Avg</button><button type="button" class="${S.mode === 'med' ? 'on' : ''}" data-tsmode="med">Med</button></span>${nActive ? '<button type="button" class="xs" data-tsclear>Clear filters</button>' : ''}</div></div>
@@ -20128,42 +20161,43 @@ function sbHist(ev, s) {
   const token = ++SB.hAnim, n = s.n, full = sbBins(s, n), kMax = full.kMax, w = full.w;
   const hasTie = Boolean(SPORTS[ev.sport].draws) || full.tie > 0;
   const max = Math.max(...full.neg, ...full.pos, full.tie);
-  const W = host.clientWidth && host.clientWidth < 600 ? 520 : 1000, Hh = W < 600 ? 300 : 260, padB = 30, cols = kMax * 2 + (hasTie ? 1 : 0), bw = W / cols;
+  const W = host.clientWidth && host.clientWidth < 600 ? 520 : 1000, Hh = W < 600 ? 320 : 290, padB = 30, fs = W < 600 ? 15 : 13, cols = kMax * 2 + (hasTie ? 1 : 0), bw = W / cols;
   const xOfNeg = k => (kMax - 1 - k) * bw, xOfPos = k => (kMax + (hasTie ? 1 : 0) + k) * bw, zeroX = kMax * bw + (hasTie ? bw / 2 : 0);
   const lab = k => `${k * w + 1}${w > 1 ? '–' + (k + 1) * w : ''}`;
   let bars = '';
   for (let k = 0; k < kMax; k++) {
-    bars += `<rect data-b="n${k}" x="${(xOfNeg(k) + 1).toFixed(1)}" width="${(bw - 2).toFixed(1)}" y="${Hh - padB}" height="0" rx="2" fill="${SB_CORAL}"><title>${esc(ev.awayAbbr)} by ${lab(k)}${k === kMax - 1 ? '+' : ''}: ${pct(full.neg[k] / n)}</title></rect>`;
-    bars += `<rect data-b="p${k}" x="${(xOfPos(k) + 1).toFixed(1)}" width="${(bw - 2).toFixed(1)}" y="${Hh - padB}" height="0" rx="2" fill="${SB_TEAL}"><title>${esc(ev.homeAbbr)} by ${lab(k)}${k === kMax - 1 ? '+' : ''}: ${pct(full.pos[k] / n)}</title></rect>`;
+    bars += `<rect data-b="n${k}" x="${(xOfNeg(k) + 1).toFixed(1)}" width="${(bw - 2).toFixed(1)}" y="${Hh - padB}" height="0" rx="3" fill="url(#sbGa)"><title>${esc(ev.awayAbbr)} by ${lab(k)}${k === kMax - 1 ? '+' : ''}: ${pct(full.neg[k] / n)}</title></rect>`;
+    bars += `<rect data-b="p${k}" x="${(xOfPos(k) + 1).toFixed(1)}" width="${(bw - 2).toFixed(1)}" y="${Hh - padB}" height="0" rx="3" fill="url(#sbGh)"><title>${esc(ev.homeAbbr)} by ${lab(k)}${k === kMax - 1 ? '+' : ''}: ${pct(full.pos[k] / n)}</title></rect>`;
   }
   if (hasTie) bars += `<rect data-b="t" x="${(kMax * bw + 1).toFixed(1)}" width="${(bw - 2).toFixed(1)}" y="${Hh - padB}" height="0" rx="2" fill="#94a3b8"><title>Draw: ${pct(full.tie / n)}</title></rect>`;
   const ticks = [], step = Math.max(1, Math.ceil(kMax / 5)), half = hasTie ? bw / 2 : 0;
-  for (let k = step; k < kMax; k += step) ticks.push([zeroX + half + k * bw, `+${k * w}`], [zeroX - half - k * bw, `−${k * w}`]);
-  host.innerHTML = `<div class="sb-hhead"><div><span class="sb-count mono" id="sbCount">0</span> <span class="muted">/ ${n.toLocaleString()} sims</span></div><div class="sb-won" id="sbWon">&nbsp;</div></div>
-    <svg viewBox="0 0 ${W} ${Hh}" class="sb-hsvg" role="img" aria-label="Histogram of simulated final margins">
+  for (let k = step; k < kMax; k += step) ticks.push([zeroX + half + k * bw, `by ${k * w}`], [zeroX - half - k * bw, `by ${k * w}`]);
+  host.innerHTML = `<div class="sb-hhead"><div><span class="sb-count mono" id="sbCount">0</span> <span class="muted">/ ${n.toLocaleString()} sims</span></div></div>
+    <svg viewBox="0 0 ${W} ${Hh}" class="sb-hsvg vz" role="img" aria-label="Histogram of simulated final margins"><defs>${vzTeam('sbGa', SB_CORAL)}${vzTeam('sbGh', SB_TEAL)}</defs>
+      ${[.33, .66, 1].map(k => `<line x1="0" x2="${W}" y1="${(Hh - padB - k * (Hh - padB - 62)).toFixed(1)}" y2="${(Hh - padB - k * (Hh - padB - 62)).toFixed(1)}" stroke="#fff" stroke-opacity=".08" stroke-dasharray="3 4"/>`).join('')}
       <line x1="0" x2="${W}" y1="${Hh - padB}" y2="${Hh - padB}" stroke="var(--line-2)"/>
       ${bars}
-      <line x1="${zeroX}" x2="${zeroX}" y1="8" y2="${Hh - padB + 4}" stroke="#e2e8f0" stroke-dasharray="4 4"/>
-      <text x="${zeroX}" y="${Hh - 8}" fill="#e2e8f0" font-size="12" text-anchor="middle" font-weight="700">0</text>
-      ${ticks.map(([x, t]) => x > 10 && x < W - 10 ? `<text x="${x.toFixed(1)}" y="${Hh - 10}" fill="#94a3b8" font-size="11" text-anchor="middle">${t}</text>` : '').join('')}
+      <line x1="${zeroX}" x2="${zeroX}" y1="${Hh - padB}" y2="${Hh - padB + 5}" stroke="#e2e8f0"/>
+      <text x="${zeroX}" y="${Hh - 8}" fill="#e2e8f0" font-size="${fs}" text-anchor="middle" font-weight="700">${hasTie ? 'tie' : '0'}</text>
+      ${ticks.map(([x, t]) => x > 10 && x < W - 10 ? `<text x="${x.toFixed(1)}" y="${Hh - 8}" fill="#94a3b8" font-size="${fs}" text-anchor="middle">${t}</text>` : '').join('')}
       ${(() => { const V = sbVegas(ev); if (V?.spread == null) return ''; const m = -V.spread;
         let x = m === 0 ? zeroX : m > 0 ? zeroX + half + ((m - 0.5) / w) * bw : zeroX - half - ((-m - 0.5) / w) * bw; x = Math.max(4, Math.min(W - 4, x));
-        return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="30" y2="${Hh - padB}" stroke="#fbbf24" stroke-width="2" stroke-dasharray="6 4"/><text x="${x.toFixed(1)}" y="${x > W - 120 ? 44 : 44}" fill="#fbbf24" font-size="12" font-weight="800" text-anchor="${x > W - 140 ? 'end' : x < 140 ? 'start' : 'middle'}" stroke="#0b1220" stroke-width="3" paint-order="stroke">Vegas ${esc(sbFmtSpread(ev, V.spread))}</text>`; })()}
-      <text x="8" y="18" fill="${SB_CORAL}" font-size="12" font-weight="700">← ${esc(ev.awayAbbr)} wins</text>
-      <text x="${W - 8}" y="18" fill="${SB_TEAL}" font-size="12" font-weight="700" text-anchor="end">${esc(ev.homeAbbr)} wins →</text>
+        const pillX = Math.max(210, Math.min(W - 210, x));   // clear of the win chances in the corners
+        return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="26" y2="${Hh - padB}" stroke="#fff" stroke-width="1.75" stroke-dasharray="6 4"/>${vzPill(pillX, 4, `Vegas ${sbFmtSpread(ev, V.spread)}`, W, fs)}`; })()}
+      <rect x="0" y="4" width="12" height="12" rx="3" fill="${SB_CORAL}"/><text class="vz-m" x="18" y="15" font-size="${fs}">${esc(ev.awayAbbr)} wins</text><text class="vz-i" id="sbPa" x="0" y="46" font-size="${fs * 2}">&nbsp;</text>
+      <rect x="${W - 12}" y="4" width="12" height="12" rx="3" fill="${SB_TEAL}"/><text class="vz-m" x="${W - 18}" y="15" font-size="${fs}" text-anchor="end">${esc(ev.homeAbbr)} wins</text><text class="vz-i" id="sbPh" x="${W}" y="46" font-size="${fs * 2}" text-anchor="end">&nbsp;</text>
     </svg>
-    <div class="xs muted">${sbVegas(ev)?.spread != null ? '<span style="color:#fbbf24">┆</span> amber line = where the Vegas spread lands (for comparison only). ' : ''}Each bar = ${w === 1 ? 'one exact margin' : `a ${w}-point band of final margins`} (${esc(ev.homeAbbr)} score − ${esc(ev.awayAbbr)} score); the end bars include everything past them. Sims come from the model's ratings, injuries and home edge only — the betting lines are never used.</div>`;
+    <div class="xs muted">${sbVegas(ev)?.spread != null ? 'White dashed line = where the Vegas spread lands (for comparison only). ' : ''}Each bar = ${w === 1 ? 'one exact margin' : `a ${w}-point band of final margins`} (${esc(ev.homeAbbr)} score − ${esc(ev.awayAbbr)} score); the end bars include everything past them. Sims come from the model's ratings, injuries and home edge only — the betting lines are never used.</div>`;
   const paint = upto => {
     const b = upto >= n ? full : sbBins(s, upto);
-    const hOf = v => max ? v / max * (Hh - padB - 28) : 0;     // bars fill up as the sims come in
+    const hOf = v => max ? v / max * (Hh - padB - 62) : 0;     // bars fill up as the sims come in
     for (let k = 0; k < kMax; k++) for (const [id, v] of [[`n${k}`, b.neg[k]], [`p${k}`, b.pos[k]]]) {
       const r = host.querySelector(`[data-b="${id}"]`); if (!r) continue; const hh = hOf(v);
       r.setAttribute('height', hh.toFixed(1)); r.setAttribute('y', (Hh - padB - hh).toFixed(1)); }
     if (hasTie) { const r = host.querySelector('[data-b="t"]'), hh = hOf(b.tie); r.setAttribute('height', hh.toFixed(1)); r.setAttribute('y', (Hh - padB - hh).toFixed(1)); }
     $('sbCount').textContent = Math.round(upto).toLocaleString();
-    let hw = 0; for (let k = 0; k < kMax; k++) hw += b.pos[k];
-    if (upto >= n) $('sbWon').innerHTML = `<b style="color:${SB_TEAL}">${esc(ev.homeName || ev.homeAbbr)}</b> won <b class="mono">${pct(hw / n)}</b> of them.`;
-    else $('sbWon').innerHTML = `<span class="muted">${esc(ev.homeAbbr)} winning ${pct(upto ? hw / upto : 0)} so far…</span>`;
+    let hw = 0, aw = 0; for (let k = 0; k < kMax; k++) { hw += b.pos[k]; aw += b.neg[k]; }
+    $('sbPa').textContent = pct(upto ? aw / upto : 0); $('sbPh').textContent = pct(upto ? hw / upto : 0);
   };
   const dur = 2200, t0 = performance.now();
   const step2 = now => { if (token !== SB.hAnim || !document.body.contains(host)) return; const f = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - f, 3); paint(Math.max(1, Math.round(n * e))); if (f < 1) requestAnimationFrame(step2); };
@@ -22823,7 +22857,7 @@ function srcCompute() {
   const offGroups = offSports.flatMap(s => Object.keys(OFF_T).map(t => ({ k: `${s === 'CBB' ? (t === 'ue' ? 'College' : 'NCAAB') : s} ${t === 'ue' ? 'UnderEdge' : OFF_T[t].toLowerCase()}`, ...srcSum(official.filter(x => x.sport === s && x.type === t)) }))).filter(x => x.n >= 8).sort((a, b) => b.u - a.u);
   // running units per day (official plays) for the chart
   const days = []; for (let t = cut; t <= now; t += 864e5) days.push(scDay(t));
-  const uniq = [...new Set(days)]; let run = 0; const curve = uniq.map(d => { const xs = official.filter(x => x.day === d); run += srcSum(xs).u; return { d, u: run, n: xs.length }; });
+  const uniq = [...new Set(days)]; let run = 0; const curve = uniq.map(d => { const xs = official.filter(x => x.day === d); const S = srcSum(xs); run += S.u; return { d, u: run, n: xs.length, w: S.w, l: S.l, day: S.u }; });
   // breakdowns
   const bySport = ['NBA', 'NFL', 'CBB'].filter(s => !sp || s === sp).map(s => ({ s, cats: Object.keys(SRC_CAT).map(c => ({ c, ...srcSum(picks.filter(x => x.r.sport === s && x.cat === c)) })).filter(x => x.n), all: srcSum(picks.filter(x => x.r.sport === s)) })).filter(x => x.all.n);
   const conf = [[0.52, 0.6, '52–60%'], [0.6, 0.7, '60–70%'], [0.7, 0.8, '70–80%'], [0.8, 1.01, '80%+']].map(([lo, hi, lab]) => {
@@ -22889,14 +22923,40 @@ function srcSzHtml(z) {
     <table class="src-tb"><thead><tr><th>Tier</th><th>Size</th><th>W-L</th><th>Real ≈ / needed</th><th>Flat</th><th>Sized</th></tr></thead><tbody>${z.tiers.map(t => `<tr><td>${t.t}</td><td class="mono">${t.size}u</td><td class="mono">${t.n ? `${t.w}-${t.l}` : '—'}</td><td class="mono muted">${t.n ? `${srcPc(t.real)} / ${srcPc(t.need)}` : '—'}</td><td class="mono ${c(t.flat)}">${t.n ? u(t.flat) : '—'}</td><td class="mono ${c(t.sized)}">${t.n ? u(t.sized) : '—'}</td></tr>`).join('')}</tbody></table>
     <div class="src-note">Small 0.5u = real ≈ % under 2 pts past the price's break-even · Solid 1u = 2–5 pts · Strong 1.25u = 5+ pts · Top 1.5u = proven-spot prop with 2+ pts. Cap 1.5u (1.5% of bankroll). UnderEdge plays max 1u (Small or Solid). Worst day: flat ${u(F.worst)}, sized ${u(S.worst)}.${z.propsReal ? ` Props use real ≈ %, which is fit on these same weeks, so their sizing looks a bit better here than it will going forward.` : ''}</div>`;
 }
-function srcSpark(curve, w = 560, h = 120) {
-  if (!curve.length) return '';
-  const ys = curve.map(c => c.u), lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), sp = hi - lo || 1, X = i => (i / Math.max(1, curve.length - 1)) * w, Y = v => h - 8 - ((v - lo) / sp) * (h - 16);
-  const pts = curve.map((c, i) => `${X(i).toFixed(1)},${Y(c.u).toFixed(1)}`).join(' '), end = ys[ys.length - 1], col = end >= 0 ? '#34d399' : '#f87171';
-  return `<svg class="src-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-label="Running units"><line x1="0" x2="${w}" y1="${Y(0)}" y2="${Y(0)}" stroke="rgba(255,255,255,.18)" stroke-dasharray="4 4"/>
-    <polygon points="0,${Y(0)} ${pts} ${w},${Y(0)}" fill="${col}" opacity=".12"/><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/><circle cx="${X(curve.length - 1)}" cy="${Y(end)}" r="4" fill="${col}"/></svg>`;
+// running units with a scale, dates and a readout for any day (hover, drag or tap; the calendar picks a day too)
+const srcDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const srcVG = n => { const a = SRC.out.curve, sm = matchMedia('(max-width: 760px)').matches, w = sm ? 360 : 640, h = sm ? 210 : 290, L = 34, R = w - 8, T = 30, B = h - 24, ys = a.map(c => c.u), hi0 = Math.max(0, ...ys), lo0 = Math.min(0, ...ys), st = vzStep(Math.max(1, hi0 - lo0)), hi = Math.max(st, hi0 * 1.06), lo = lo0 * 1.06;
+  return { a, w, h, L, R, T, B, st, lo, hi, X: i => L + i / Math.max(1, a.length - 1) * (R - L), Y: v => B - (v - lo) / (hi - lo) * (B - T) }; };
+function srcChart() {
+  const g = srcVG(), { a, w, h, L, R, B, st, lo, hi, X, Y } = g; if (!a.length) return '';
+  const end = a[a.length - 1].u, C = end >= 0 ? '#22c55e' : '#f43f5e', f = n => n.toFixed(1), d = 'M' + a.map((c, i) => f(X(i)) + ',' + f(Y(c.u))).join('L'), t = [];
+  for (let v = Math.ceil(lo / st) * st; v <= hi + 1e-9; v += st) t.push(Math.round(v * 100) / 100);
+  return `<svg class="vz" id="srcVz" viewBox="0 0 ${w} ${h}" role="img" aria-label="Running units on official plays, now ${srcU(end)}"><defs>${vzFade('srcF', C)}</defs>
+    ${t.map(v => `<line x1="${L}" x2="${R}" y1="${f(Y(v))}" y2="${f(Y(v))}" stroke="#fff" stroke-opacity="${v ? .08 : .3}" ${v ? 'stroke-dasharray="3 4"' : ''}/><text class="vz-m" x="${L - 6}" y="${f(Y(v) + 4)}" text-anchor="end" font-size="11">${v}u</text>`).join('')}
+    <path d="${d}L${f(X(a.length - 1))},${f(Y(0))}L${f(X(0))},${f(Y(0))}Z" fill="url(#srcF)"/><path d="${d}" fill="none" stroke="${C}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="${f(X(a.length - 1))}" cy="${f(Y(end))}" r="11" fill="${C}" opacity=".18"/><circle cx="${f(X(a.length - 1))}" cy="${f(Y(end))}" r="5" fill="${C}" stroke="#0b0c0f" stroke-width="2"/>
+    <text class="vz-m" x="${L}" y="${h - 5}" font-size="11">${srcDay(a[0].d)}</text><text class="vz-m" x="${R}" y="${h - 5}" font-size="11" text-anchor="end">${a[a.length - 1].d === scDay(new Date()) ? 'Today' : srcDay(a[a.length - 1].d)}</text>
+    <g id="srcTip"></g></svg>`;
+}
+function srcPickDay(i) {   // i = null clears
+  SRC.pick = i; const tip = $('srcTip'); if (!tip || !SRC.out) return;
+  document.querySelectorAll('#srcCard .src-cal button').forEach(b => b.classList.toggle('pk', i != null && +b.dataset.srcday === i));
+  if (i == null || !SRC.out.curve[i]) { tip.innerHTML = ''; return; }
+  const { a, L, R, B, X, Y } = srcVG(), c = a[i], x = X(i), y = Y(c.u), bw = 132, left = x - bw - 10 < L ? Math.min(R - bw, x + 10) : x - bw - 10;
+  tip.innerHTML = `<line x1="${x}" x2="${x}" y1="6" y2="${B}" stroke="#fff" stroke-opacity=".5" stroke-dasharray="4 4"/><circle cx="${x}" cy="${y}" r="5" fill="#0b0c0f" stroke="#fff" stroke-width="2.5"/>
+    <rect x="${left}" y="2" width="${bw}" height="56" rx="9" fill="#1b1f27" stroke="#fff" stroke-opacity=".2"/><text class="vz-m" x="${left + 11}" y="18" font-size="11">${srcDay(c.d)}</text><text class="vz-m" x="${left + bw - 11}" y="18" font-size="11" text-anchor="end">${c.n ? `${c.w}-${c.l}` : 'no plays'}</text>
+    <text class="vz-i" x="${left + 11}" y="35" font-size="14">${c.n ? srcU(c.day) : '0u'}</text><text class="vz-m" x="${left + 11}" y="50" font-size="11">running ${srcU(c.u)}</text>`;
+}
+// every day on a calendar: brighter = bigger day, losing days striped
+function srcCal() {
+  const a = SRC.out.curve; if (!a.length) return '';
+  const big = Math.max(1, ...a.map(c => Math.abs(c.day))), pad = new Date(a[0].d + 'T12:00:00').getDay();
+  return `<div class="src-cal">${'SMTWTFS'.split('').map(x => `<i>${x}</i>`).join('')}${'<span></span>'.repeat(pad)}${a.map((c, i) => { const o = (.25 + .7 * Math.abs(c.day) / big).toFixed(2), lose = c.day < 0;
+    const bg = !c.n ? '' : lose ? `background:repeating-linear-gradient(135deg,rgba(255,255,255,.09) 0 2.5px,transparent 2.5px 7px),rgba(190,18,60,${o})` : `background:rgba(21,128,61,${o})`;
+    return `<button type="button" class="${c.n ? '' : 'none'}" data-srcday="${i}" style="${bg}" title="${srcDay(c.d)}: ${c.n ? `${c.w}-${c.l}, ${srcU(c.day)}` : 'no plays'}"><small>${+c.d.slice(8)}</small>${c.n ? `${c.day > 0 ? '+' : lose ? '−' : ''}${Math.abs(c.day).toFixed(1)}` : '·'}</button>`; }).join('')}</div>`;
 }
 function srcPaint() {
+  SRC.pick = null;
   const el = $('srcCard'); if (!el) return;
   const chips = (k, opts, cur) => opts.map(([v, lab]) => `<button type="button" class="src-chip${String(cur) === String(v) ? ' on' : ''}" data-src${k}="${v}">${lab}</button>`).join('');
   const head = `<div class="src-top"><div><div class="src-k">Site report card</div><div class="src-sub">Every graded pick · 1u at the price logged before the game · ESPN finals</div></div>
@@ -22916,8 +22976,8 @@ function srcPaint() {
       <div class="src-main"><span class="src-lbl">Official plays · ${esc(O.from)} → ${esc(O.to)}</span><b class="mono">${O.official.w}-${O.official.l}</b>
         <i class="mono ${cls(O.official.u)}">${srcU(O.official.u)} · ROI ${srcRoi(O.official.roi)} · ${srcPc(O.official.hit)} hit</i>
         <span class="src-lbl">Last 7 days <b class="mono ${cls(O.wk.u)}">${O.wk.w}-${O.wk.l} ${srcU(O.wk.u)}</b></span></div>
-      <div class="src-curve">${srcSpark(O.curve)}<span class="src-lbl">Running units, official plays</span></div>
     </div>
+    <div class="src-viz"><div><span class="src-lbl">Running units, official plays</span>${srcChart()}</div><div><span class="src-lbl">Units by day</span>${srcCal()}</div></div>
     <div class="src-tiles">
       ${tile('Daily card', O.card, O.cardBy.filter(x => x.n).map(x => `${({ sp: 'Spreads', ml: 'ML', prop: 'Props' })[x.t]} ${x.w}-${x.l}`).join(' · '))}
       ${tile('UnderEdge TAKE NOW', O.ue, O.ueBy.map(x => `${UE_CFG[x.lg]?.label || x.lg} ${x.w}-${x.l}`).join(' · '))}
@@ -23020,8 +23080,14 @@ async function srcImage() {
   txt('modelcitizensapp.com', W / 2, 1300, 24, 900, GREEN, 'center');
   shotModal(cv, `modelcitizens-report-${SRC.days}d.png`);
 }
+function srcWireViz(el) {   // hover / drag on the running-units chart, tap a calendar day
+  const at = e => { const v = $('srcVz'); if (!v || !v.contains(e.target)) return; const b = v.getBoundingClientRect(), g = srcVG(), x = (e.clientX - b.left) / b.width * g.w; srcPickDay(Math.max(0, Math.min(g.a.length - 1, Math.round((x - g.L) / (g.R - g.L) * (g.a.length - 1))))); };
+  el.addEventListener('pointermove', at); el.addEventListener('pointerdown', at);
+  el.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') srcPickDay(null); });
+  el.addEventListener('click', e => { const b = e.target.closest('[data-srcday]'); if (b) srcPickDay(SRC.pick === +b.dataset.srcday ? null : +b.dataset.srcday); });
+}
 function srcWire() {
-  const el = $('srcCard'); if (!el || el.dataset.wired) return; el.dataset.wired = '1';
+  const el = $('srcCard'); if (!el || el.dataset.wired) return; el.dataset.wired = '1'; srcWireViz(el);
   el.addEventListener('click', async e => {
     const d = e.target.closest('[data-srcd]'), s = e.target.closest('[data-srcs]');
     if (d) { SRC.days = +d.dataset.srcd; SRC.out = SRC.recs ? srcCompute() : null; srcPaint(); }
