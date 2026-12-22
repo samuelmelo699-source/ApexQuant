@@ -16,6 +16,15 @@ A sports-betting model and simulator, live at **https://modelcitizensapp.com** (
 - Data: ESPN public APIs (scoreboard, summary, gamelogs, rosters, injuries) are fetched directly from the browser and are free. The Odds API is paid and always goes through `/api/odds/*`.
 - Netlify environment variables: `ODDS_API_KEY` (paid, credit-limited) and `APISPORTS_KEY`. Changing an env var needs a redeploy to take effect.
 
+## 🏷️ Tab names changed Dec 21 2026 (read this before the older notes below)
+| Older notes and the code say | Users see |
+|---|---|
+| Simulator (`view-sim`) | **Gameday** |
+| Gameday (Slate & Edges sub-tab, `seSub() === 'gameday'`, `gd*`) | **Scoreboard** |
+| Sim Breakdown (`view-breakdown`, `sb*`) | **Simulator** |
+
+Owner's picks; only visible text changed, code names stay. Use the new names in anything users read. UnderEdge's Live | Simulator switch is now Live | Practice (it would have shared a name with the new Simulator tab); Team Ratings → "Game settings". `#nmHint` on Gameday points to Scoreboard until Jan 4 2027, then can be removed.
+
 ## Hard rules (the owner has set these; don't break them)
 1. **The model's % never uses Vegas or betting lines.** `projection()` ignores the lines (the anchoring branch is `if (false && ...)`). Vegas numbers may be *shown next to* the model for comparison, but never fed into the sims or the model %.
 2. **Don't touch the fair-odds display.** The owner cancelled that change.

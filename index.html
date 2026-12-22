@@ -253,6 +253,7 @@
   .pvr-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: .8rem 1.2rem; margin-top: .8rem; border-top: 1px solid rgba(255,255,255,.08); padding-top: .8rem; } .pvr-gh { display: flex; align-items: center; gap: .6rem; font-size: var(--fs-4); } .pvr-gh > span { margin-left: auto; color: var(--muted); font-size: var(--fs-5); }
   .pvr ul { list-style: none; margin: .4rem 0 0; padding: 0; } .pvr li { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .35rem 0; border-top: 1px solid rgba(255,255,255,.06); font-size: var(--fs-5); } .pvr li em { font-style: normal; font-weight: 700; color: var(--muted); white-space: nowrap; } .pvr li.w em { color: #4ade80; } .pvr li.l em { color: #fb7185; }
   @media (max-width: 640px) { .pvr-b { width: 100%; } .pvr-b button { flex: 1; min-height: 40px; } .pvr-nav button { min-width: 40px; min-height: 40px; } }
+  .nm-hint { display: flex; align-items: center; gap: .4rem .7rem; padding: .45rem .7rem; border: 1px solid rgba(201,168,97,.4); border-radius: var(--r-ctl); font-size: var(--fs-5); color: #cbd5e1; } .nm-hint.hidden { display: none; } .nm-hint span { flex: 1; min-width: 0; } .nm-hint button { border: 0; background: none; color: #f0dcae; font-weight: 700; font-size: var(--fs-5); min-height: 34px; padding: .2rem .4rem; cursor: pointer; white-space: nowrap; }
   /* Parlay Pieces cards */
   .pc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: .75rem; }
   .pc { display: flex; flex-direction: column; gap: .6rem; min-width: 0; padding: .85rem; border: 1px solid rgba(255,255,255,.11); border-radius: var(--r-card); background: #0d0f13; } .pc.pv { border-color: rgba(201,168,97,.65); }
@@ -2780,7 +2781,7 @@ try {
 <div class="navwrap" id="navWrap">
   <nav id="viewNav" aria-label="Pages">
     <div class="nav-scroll" id="navScroll">
-      <button type="button" data-view="sim"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1"/><circle cx="15.5" cy="15.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/><circle cx="8.5" cy="15.5" r="1"/><circle cx="12" cy="12" r="1"/></svg>Simulator</button>
+      <button type="button" data-view="sim"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1"/><circle cx="15.5" cy="15.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/><circle cx="8.5" cy="15.5" r="1"/><circle cx="12" cy="12" r="1"/></svg>Gameday</button>
       <button type="button" data-view="slate"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 14h4M7 17h7"/></svg>Slate &amp; Edges</button>
       <button type="button" data-view="trap" class="hidden" data-merged><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1"/></svg>Trap Radar</button>
       <button type="button" data-view="ue" id="ueTabBtn"><svg class="ni mc-edge-mark" viewBox="0 0 32 32" width="16" height="16" aria-hidden="true" focusable="false"><use class="mc-edge-shell" href="#mcEdgeShell"/><use href="#mcEdgePair"/></svg>UnderEdge</button>
@@ -2792,7 +2793,7 @@ try {
       <!-- 🧩 Parlay Builder: taken off the tab bar (owner, Nov 2026: lines weren't loading, not used; revisit later). Code + #view-analyzer kept. -->
       <button type="button" data-view="testing" class="hidden" data-merged><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-11V2"/><path d="M7 15h10"/></svg>Player Lab</button>
       <span class="nav-sep" aria-hidden="true"></span>
-      <button type="button" data-view="breakdown"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>Sim Breakdown</button>
+      <button type="button" data-view="breakdown"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>Simulator</button>
       <button type="button" data-view="first" id="fbTabBtn"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="15" r="6"/><path d="M8.5 10L6 2h4l2 5 2-5h4l-2.5 8"/></svg>First Basket</button><!-- owner, Dec 4 2026: Player Lab is a Prop Finder sub-tab too -->
     </div>
     <div class="nav-more" id="navMore">
@@ -2835,7 +2836,7 @@ try {
   </div>
 
   <!-- ===================== SIMULATOR ===================== -->
-  <section id="view-sim" class="stack">
+  <section id="view-sim" class="stack"><div class="nm-hint hidden" id="nmHint"><span>This tab is now <b>Gameday</b>. Looking for live scores and box scores?</span><button type="button" data-nmgo>Open Scoreboard</button><button type="button" data-nmx aria-label="Close">✕</button></div>
 
     <div class="sim-drops">
     <details class="card sim-drop" data-drop="sheet">
@@ -2978,7 +2979,7 @@ try {
         <label class="rt-field"><span class="xs muted">Sport</span>
           <select id="rtSport"><option value="NBA">NBA</option><option value="NFL">NFL</option><option value="CBB">College basketball</option></select></label>
         <button type="button" id="rtRefresh">↻ Refresh</button>
-        <button type="button" id="rtUse" class="btn-go">Use in Simulator</button>
+        <button type="button" id="rtUse" class="btn-go">Use in the model</button>
       </div>
       <div class="xs" id="rtStatus"></div>
       <div class="rt-head"><h3 class="sm b">Today's games</h3><select id="rtGame" aria-label="Choose a game"></select></div>
@@ -2991,8 +2992,8 @@ try {
       </details>
     </div>
     <details class="card sim-drop" id="simSettings" data-drop="simSettings">
-      <summary><span class="sim-drop-t">Simulator settings</span><span id="setupLabel" class="mono xs green"></span><span class="sim-chev" aria-hidden="true">▾</span></summary>
-      <p class="note">These controls apply to the game selected in Simulator. Manual lines stay in effect until you reset them.</p>
+      <summary><span class="sim-drop-t">Game settings</span><span id="setupLabel" class="mono xs green"></span><span class="sim-chev" aria-hidden="true">▾</span></summary>
+      <p class="note">These controls apply to the game open in Gameday. Manual lines stay in effect until you reset them.</p>
       <div class="stack sim-drop-body">
 
         <div class="inset grid g4">
@@ -3168,7 +3169,7 @@ try {
   <section id="view-breakdown" class="stack hidden">
     <div class="card stack">
       <div>
-        <h2 class="sm xb">Sim Breakdown</h2>
+        <h2 class="sm xb">Simulator</h2>
         <p class="note" style="margin:0">What the model's simulation says about one game: the ratings that go in, one sample game, every sim's final margin, and how often the favourite still loses. Built only from the model's ratings, injuries and home edge. It never uses the betting lines and never spends odds-API credits.</p>
       </div>
       <div class="sb-top"><input type="search" id="sbSearch" class="sb-search" placeholder="Search games: team or player…" autocomplete="off"><button type="button" class="sb-tipbtn" id="sbTipsBtn">Jump tips</button></div>
@@ -3637,7 +3638,7 @@ const ACC_FX = [
   ['prop', 'Prop Finder', 'Every player prop priced, with hit rates, Spotlight and Parlay Pieces.'],
   ['live', 'UnderEdge Live', 'Live unders flagged in-game, with a phone alert on every TAKE NOW.'],
   ['def', 'Matchups', 'Defense vs Position, depth charts and injury fallout for tonight.'],
-  ['day', 'Gameday', 'Live scores and box scores next to the model\u2019s pre-game numbers.'],
+  ['day', 'Scoreboard', 'Live scores and box scores next to the model\u2019s pre-game numbers.'],
   ['rec', 'Graded record', 'Every pick graded on the final, with a 30-day report card.']];
 const ACC_ICON = (() => { const sv = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`; return {
   game: sv('<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>'),
@@ -6970,7 +6971,7 @@ function ueGo(then) {
   if (!UE_SPORTS.includes(APP.sport)) { document.querySelector('#sportPills [data-sport="CBB"]')?.click(); setTimeout(open, 350); } else open();
 }
 /* ◀ Floating back button (owner, Dec 16 2026: "when we click on something … that brings us to a different screen we have a way
-   to go back to the previous page"). Every change of page (tab, sport, or the game open in the Simulator) puts the page we left on
+   to go back to the previous page"). Every change of page (tab, sport, or the game open in Gameday) puts the page we left on
    NAV.stack with its sub-tab (Prop Finder / Slate & Edges / Defense) and scroll position; the button (and the phone / browser
    back gesture, via history.pushState) goes back one step. Sits top-left, just under the pinned tab bar; hidden when there's
    nothing to go back to. Display / navigation only. */
@@ -7882,7 +7883,7 @@ function tbHtml(g) {
   const side = d => {
     const h = d === 'h', defTid = String(h ? g.homeTeamId : g.awayTeamId), offTid = String(h ? g.awayTeamId : g.homeTeamId);
     const dAb = h ? g.homeAbbr : g.awayAbbr, oAb = h ? g.awayAbbr : g.homeAbbr, oLogo = h ? g.awayLogo : g.homeLogo, pl = mdvPlayers(sp, ev, offTid), cells = [];
-    if (!Object.values(pl).some(x => x.length)) return `<div class="tb-side"><div class="tb-hd"><b>${esc(oAb)} targets</b></div><div class="xs muted">${esc(oAb)}'s lineup isn't loaded yet (it loads with the slate; open the game in the Simulator).</div></div>`;
+    if (!Object.values(pl).some(x => x.length)) return `<div class="tb-side"><div class="tb-hd"><b>${esc(oAb)} targets</b></div><div class="xs muted">${esc(oAb)}'s lineup isn't loaded yet (it loads with the slate; open the game in Gameday).</div></div>`;
     for (const pos of MDV_POS[sp]) for (const st of MDV_ST[sp]) { if (!TB_ST[sp].includes(st[0])) continue;
       const c = prim[pos]?.[st[0]], o = c?.v[defTid], who = pl[pos]?.[0]; if (!o || !who) continue;
       cells.push({ pos, st, r: c.r[defTid], n: c.n, v: o.v, who, wr: Rs.map(R => R[pos]?.[st[0]]?.r?.[defTid] ?? null), wn: Rs.map(R => R[pos]?.[st[0]]?.n ?? c.n) }); }
@@ -7908,7 +7909,7 @@ function tbHtml(g) {
       <div class="tb-sub">Softest ${esc(dAb)} spots · the prop that fits</div>${soft.length ? soft.map(x => item(x, 'soft')).join('') : `<div class="xs muted">No ${esc(dAb)} spot ranks top 8 this season.</div>`}
       ${tough.length ? `<div class="tb-sub">Toughest ${esc(dAb)} spots · fade or pass</div>${tough.map(x => item(x, 'tough')).join('')}` : ''}</div>`;
   };
-  return `<div class="tb-grid">${side('h')}${side('a')}</div><div class="xs muted gd-fn">Ranks: #1 = the defense allows the most of 30 (season; L7 / L15 = last 7 / 15 games). Players from tonight's lineup.${rows ? '' : ' Open the game in the Simulator to add lines and the model\'s numbers.'} Tap a name for his props.</div>`;
+  return `<div class="tb-grid">${side('h')}${side('a')}</div><div class="xs muted gd-fn">Ranks: #1 = the defense allows the most of 30 (season; L7 / L15 = last 7 / 15 games). Players from tonight's lineup.${rows ? '' : ' Open the game in Gameday to add lines and the model\'s numbers.'} Tap a name for his props.</div>`;
 }
 function gdTbFill(g) { const el = document.getElementById(`gdtb-${g.eventId}`); if (el && !el.classList.contains('hidden')) el.innerHTML = tbHtml(g); const b = document.getElementById(`gdbox-${g.eventId}`); if (b && !b.classList.contains('hidden') && GD.bt[`${g.sport}:${g.eventId}`]?.tab === 'tb') gdFillBox(g); }
 function renderSummary(sim) {
@@ -9553,7 +9554,7 @@ async function alrScan(force = false) {
 // Static guide, More → How to use. Tapping a "Go to" button opens that tab (data-hgo → the nav button's click).
 const HELP = [
   ['start', 'Start here', `<ol class="hp-steps"><li><b>Pick a sport</b> in the row at the top (NBA, NFL and NCAAB). Every tab follows it. Pick <b>NCAAB</b> and an <b>NCAAW</b> tab shows up for women's college basketball.</li><li><b>Back button</b>: after you tap into another page, the round ◀ Back button at the top left takes you back to where you were (the phone's back gesture works too).</li>
-    <li><b>Simulator</b> — tap a game in the strip. The model plays it 10,000 times and shows who wins, by how much and the total.</li>
+    <li><b>Gameday</b> — tap a game in the strip. The model plays it 10,000 times and shows who wins, by how much and the total.</li>
     <li><b>Prop Finder</b> — every player prop tonight, the model's pick and how it compares to the books. Start with the green and red pills.</li>
     <li><b>Slate &amp; Edges</b> — the day's best spread, moneyline and total plays in one list.</li>
     <li>Come back after the games: <b>Daily Recap</b> (More) grades every pick.</li></ol>
@@ -9563,7 +9564,7 @@ const HELP = [
     <li><b>Live overs</b>: overs while games are on (women's live unders are in UnderEdge). TAKE NOW = the model gives the over 60%+, a trigger fired and nothing in the game is a trap. WATCH = close; PASS = under 54%.</li>
     <li><b>Record</b>: under More → Model Report. Every PLAY and TAKE NOW at 1 unit at the price it showed, graded on the final.</li></ul>
     <p class="muted">The models never use the betting lines as inputs; lines are only the comparison (live overs start from the pre-game total like UnderEdge). No pre-game line = no guess.</p>`, null],
-  ['sim', 'Simulator', `<ul><li><b>Header</b>: both teams' records, last 5 results, rest days and the key player matchup.</li>
+  ['sim', 'Gameday', `<ul><li><b>Header</b>: both teams' records, last 5 results, rest days and the key player matchup.</li>
     <li><b>Fair spread / total</b> vs <b>Market</b>: where the model would set the line next to where the books have it. A big gap is a possible edge.</li>
     <li><b>The read</b>: the game in two or three sentences.</li>
     <li><b>Injuries + leaders</b> under the court. The model already accounts for who's out and who gets their minutes.</li>
@@ -9577,9 +9578,9 @@ const HELP = [
     <li>On each card: projection vs the line, best price + book, EV, the model %, <b>real ≈ %</b> (how often picks like this have actually hit) and the last 10 games as squares.</li>
     <li><b>Headshot + letter grade</b> on each pick: the grade blends the model %, his last 10, his season and tonight's defense. <b>Blowout risk</b> tag: the model has a lopsided game, so starters may sit the fourth quarter. A <b>greyed card with ⚠</b> means the model may be missing data on that player (no recent games, or a big under on thin numbers): don't trust that one.</li>
     <li>Tap a card for the <b>Why</b> panel: minutes, defense, injuries, splits and every line the books offer. The flask opens Player Lab, <b>✎</b> (or tapping the card on a phone; on a computer the slider is already on the card) lets you slide the line and watch the model's %, fair odds and the books' price change, or type your own, and the <b>share</b> button makes a clean image of the card to save, copy or post on X.</li></ul>
-    <p class="muted">Tabs inside Prop Finder: <b>Spotlight</b> (projection far past the line) · <b>Overload</b> (players over on 3+ stats) · <b>Heat Check</b> (hot / cold shooters) · <b>Parlay Pieces</b> (safe legs, with a Proven only filter and Citizen Locks, the graded record you can share) · <b>Outliers</b> (best prices across books) · <b>Player Lab</b> (one player, every line) · <b>Defense vs Position</b> (Grid, Matchup edges, By position and Fantasy ranks). Open Gameday → Locked In for pregame lines and live totals.</p>
+    <p class="muted">Tabs inside Prop Finder: <b>Spotlight</b> (projection far past the line) · <b>Overload</b> (players over on 3+ stats) · <b>Heat Check</b> (hot / cold shooters) · <b>Parlay Pieces</b> (safe legs, with a Proven only filter and Citizen Locks, the graded record you can share) · <b>Outliers</b> (best prices across books) · <b>Player Lab</b> (one player, every line) · <b>Defense vs Position</b> (Grid, Matchup edges, By position and Fantasy ranks). Open Slate &amp; Edges → Scoreboard → Locked In for pregame lines and live totals.</p>
     <p><b>Defense vs Position</b> opens on a <b>grid</b>: one row per defense, one column per position (NBA PG–C, NFL QB / RB1–2 / WR1–3 / TE1). Each cell is what that defense allows per game, with its league rank under it: <span style="color:#34d399">green = soft</span> (allows the most), <span style="color:#fb7185">red = tough</span>. Pick a <b>market</b> (fantasy points allowed — NBA DraftKings, NFL PPR — or points, rebounds, yards…), <b>Tonight</b> or all teams, and tap a column to sort. Best and worst matchups compare positions against the opposing defense. #1 allows the most per game. FPTS totals cover everyone at the position. ⬇ CSV downloads the table.</p>`, 'props'],
-  ['sb', 'Sim Breakdown', `<p>Open the <b>Sim Breakdown</b> tab. It shows how the model's 10,000 games for one matchup actually played out.</p>
+  ['sb', 'Simulator', `<p>Open the <b>Simulator</b> tab. It shows how the model's 10,000 games for one matchup actually played out.</p>
     <ul><li><b>Pick a game</b> from the chips at the top (it follows the sport you picked).</li>
     <li><b>1 · Matchup ratings</b>: each team's offense, defense and pace next to each other, so you can see where the edge comes from.</li>
     <li><b>2 · One sample sim</b>: watch a single simulated game play out with a live box score. <b>Another sim</b> plays a different one; <b>Typical</b> goes back to the most typical game.</li>
@@ -9590,7 +9591,7 @@ const HELP = [
     <li><b>Overs &amp; unders</b>: the model's over / under % at a ladder of game totals, with the Vegas line tagged.</li>
     <li><b>Same-game parlay</b>: add the legs you're thinking of and type the book's price to see how often they hit <i>together</i> in the sims. Legs from the same game move together, so this beats multiplying the odds.</li></ul>
     <p class="muted">Opening it, switching games and replaying sims cost nothing. The only button that pulls book prices is <b>Load Vegas prop lines</b>.</p>`, 'breakdown'],
-  ['slate', 'Slate & Edges', `<ul><li><b>Gameday</b>: a banner for every game on <b>Yesterday / Today / Tomorrow</b> with the score, the model's win bar, each team's top performer, the total and who's out. Filter by <b>All / Live / Upcoming / Final</b>. <b>List</b> gives one compact line per game.</li>
+  ['slate', 'Slate & Edges', `<ul><li><b>Scoreboard</b>: a banner for every game on <b>Yesterday / Today / Tomorrow</b> with the score, the model's win bar, each team's top performer, the total and who's out. Filter by <b>All / Live / Upcoming / Final</b>.</li>
     <li>On <b>final</b> games it grades the model: <b>Winner, Spread and Total</b> each get a ✓ or ✗ from the numbers the model saved <i>before tip</i> (a game that wasn't saved says "not logged"), plus the model's top props with what the player actually did. The card at the top shows the day's record and <b>Called it / Missed</b> filters the list.</li>
     <li><b>Box score + plays</b> opens inside the banner (from ESPN, free). Tap a player's name to find him in Prop Finder.</li>
     <li><b>Edges</b>: today's game lines ranked by EV. Tap a row to open the game.</li>
@@ -9614,7 +9615,7 @@ const HELP = [
     <dt>Fair odds</dt><dd>The price that would be exactly break-even at the model's %.</dd>
     <dt>real ≈ %</dt><dd>How often the model's picks at this confidence have actually hit lately. Trust this over the raw model %.</dd>
     <dt>Split</dt><dd>His average is over the line but his typical night is under (or the reverse). Lower confidence.</dd>
-    <dt>Called it ✓ / Missed ✗</dt><dd>Gameday's grade for a finished game: did the side the model leaned toward (saved before tip) win, cover or go over / under.</dd>
+    <dt>Called it ✓ / Missed ✗</dt><dd>Scoreboard's grade for a finished game: did the side the model leaned toward (saved before tip) win, cover or go over / under.</dd>
     <dt>Heat Check</dt><dd>Prop Finder tab for shooters running hot or cold against their usual three-point numbers.</dd></dl>`, null],
   ['habits', 'Good habits', `<ul><li>No model wins every night. Judge it over weeks, not one slate — the Model Report keeps the honest record.</li>
     <li>Check injuries close to tip-off; the model updates when ESPN and the NBA report do.</li>
@@ -10194,7 +10195,7 @@ function gtPaint(){
     <div class="gt-grid">${list.map(({ev,rows,hidden})=>`<article class="gt-card" style="${tm(ev)}"><div class="gt-head">${logo(ev.awayLogo)}<b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b>${logo(ev.homeLogo)}<span class="gt-t">${new Date(ev.start).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}${Number.isFinite(ev.odds?.spread)?' · '+esc(ev.homeAbbr)+' '+signed(ev.odds.spread):''}${Number.isFinite(ev.odds?.total)?' · O/U '+ev.odds.total:''}</span></div>
       ${gtHero(ev,rows[0])}
       ${rows.length>1?`<div class="gt-sec">More trends in this game</div>${rows.slice(1,4).map(r=>gtLine(ev,r)).join('')}${rows.length>4?`<details class="gt-more" data-gtid="more-${esc(ev.eventId)}"><summary>Show ${rows.length-4} more</summary>${rows.slice(4).map(r=>gtLine(ev,r)).join('')}</details>`:''}`:''}
-      <div class="gt-foot"><span class="muted">${rows.length} trend${rows.length===1?'':'s'}${hidden?` · ${hidden} under ${GT_CUT} hidden`:''} · last 90 days</span><button type="button" data-gtgame="${esc(ev.eventId)}">Simulator →</button></div></article>`).join('')}</div>
+      <div class="gt-foot"><span class="muted">${rows.length} trend${rows.length===1?'':'s'}${hidden?` · ${hidden} under ${GT_CUT} hidden`:''} · last 90 days</span><button type="button" data-gtgame="${esc(ev.eventId)}">Gameday →</button></div></article>`).join('')}</div>
     ${list.length?'':`<div class="se-empty">${GT.pending?'Loading trends…':blank}</div>`}`;
   if(opened.size)for(const panel of el.querySelectorAll('details[data-gtid]'))if(opened.has(panel.dataset.gtid))panel.open=true;
 }
@@ -10212,7 +10213,7 @@ document.addEventListener('click',e=>{
 });
 
 const SE = { n: {} };
-const SE_TABS = [['edges', 'Edges'], ['gameday', 'Gameday'], ['trends','Game Trends'], ['zone', 'Totals zone'], ['traps', 'Traps'], ['inj', 'Injuries'], ['moves', 'Line moves'], ['sched', 'Schedule & rest'], ['wx', 'Weather']];
+const SE_TABS = [['edges', 'Edges'], ['gameday', 'Scoreboard'], ['trends','Game Trends'], ['zone', 'Totals zone'], ['traps', 'Traps'], ['inj', 'Injuries'], ['moves', 'Line moves'], ['sched', 'Schedule & rest'], ['wx', 'Weather']];
 function seTabs() { return SE_TABS.filter(([k]) => !(k === 'sched' && APP.sport !== 'NBA') && !(k === 'wx' && !['NFL', 'CFB'].includes(APP.sport)) && !(k === 'inj' && APP.sport !== 'NBA')); }
 function seSub() { const t = seTabs().map(x => x[0]), k = (STORE.se || {}).sub; return t.includes(k) && k !== 'traps' ? k : 'edges'; }
 function seStrip(on) {
@@ -10422,17 +10423,17 @@ function gdBanner(g, reg) {
     return `<div class="gd-pr"><span><b data-gdp="${esc(r.player || '')}">${esc(r.player || '')}</b> ${over ? 'over' : 'under'} ${r.line} ${esc(unit)}</span><span class="mono">${r.mu != null ? `<span class="muted">proj ${r.mu} · </span>` : ''}${done && act != null ? `<span class="${hit ? 'gd-ok' : 'gd-no'}">${esc(act)} ${hit ? '✓' : '✗'}</span>` : '<span class="muted">pending</span>'}</span></div>`; }).join('')}</div>` : '';
   const out = !fin && reg ? gdOut(reg) : [];
   const outHtml = out.length ? `<div class="gd-out"><em>Out:</em> ${out.slice(0, 7).map(esc).join(', ')}${out.length > 7 ? ` <span class="muted">+${out.length - 7}</span>` : ''}</div>` : '';
-  const open = GD.open[key], foldTxt = pre ? 'OPEN IN SIMULATOR ▸' : `BOX SCORE + PLAYS ${open ? '▴' : '▾'}`;
+  const open = GD.open[key], foldTxt = pre ? 'OPEN IN GAMEDAY ▸' : `BOX SCORE + PLAYS ${open ? '▴' : '▾'}`;
   const recA = g.awayRec ? `<span class="mono">${esc(g.awayRec)}</span>` : '', recH = g.homeRec ? `<span class="mono">${esc(g.homeRec)}</span>` : '';
   const hasPostResult = fin ? `data-gd-res="${R ? (R.ml?.ok ? 'hit' : R.ml ? 'miss' : 'none') : 'none'}"` : '';
   return `<article class="gd-bn ${live ? 'is-live' : ''} ${open || (pre && GD.tb[key]) ? 'box-open' : ''}" data-gdk="${esc(key)}" ${hasPostResult} style="--ca:${TP.a.raw};--ch:${TP.h.raw}">
-    <div class="gd-top" data-open="${esc(g.eventId)}" title="Open this game in the Simulator">
+    <div class="gd-top" data-open="${esc(g.eventId)}" title="Open this game in Gameday">
       <div class="gd-tm"><span class="gd-crest" style="border-color:${TP.a.c}">${g.awayLogo ? `<img src="${esc(espnSm(g.awayLogo, 80))}" alt="${esc(g.awayAbbr)}" loading="lazy" onerror="this.replaceWith(document.createTextNode('${esc(g.awayAbbr)}'))">` : esc(g.awayAbbr)}</span><div class="gd-nm"><small>${esc(String(g.awayLoc || g.awayAbbr).toUpperCase())}</small><b class="gd-nf">${esc(g.awayNick || g.awayName)}</b><b class="gd-na">${esc(g.awayAbbr)}</b>${sc(sA, aWin)}</div></div>
       <div class="gd-mid">${tag}<div class="gd-rec">${recA}${recA && recH ? ' · ' : ''}${recH}</div></div>
       <div class="gd-tm r"><span class="gd-crest" style="border-color:${TP.h.c}">${g.homeLogo ? `<img src="${esc(espnSm(g.homeLogo, 80))}" alt="${esc(g.homeAbbr)}" loading="lazy" onerror="this.replaceWith(document.createTextNode('${esc(g.homeAbbr)}'))">` : esc(g.homeAbbr)}</span><div class="gd-nm"><small>${esc(String(g.homeLoc || g.homeAbbr).toUpperCase())}</small><b class="gd-nf">${esc(g.homeNick || g.homeName)}</b><b class="gd-na">${esc(g.homeAbbr)}</b>${sc(sH, hWin)}</div></div>
     </div>
     ${bar}${resHtml}${propsHtml}${safe(() => !pre && SPORTS[g.sport]?.sport === 'basketball' && gdQuickLeads(g) ? gdQuickLeads(g) : gdLeadersHtml(g, reg, win))}${totLine ? `<div class="gd-tot">${totLine}</div>` : ''}${outHtml}
-    ${pre ? (MDV_POS[g.sport] ? `<div class="gd-fold2 gd-pre"><button type="button" class="gd-fold" data-gdbox="${esc(key)}" aria-expanded="${!!open}">DEPTH CHART ${open ? '▴' : '▾'}</button><button type="button" class="gd-fold" data-gdtb="${esc(key)}">TARGET BOARD ${GD.tb[key] ? '▴' : '▾'}</button><button type="button" class="gd-fold" data-open="${esc(g.eventId)}">SIMULATOR ▸</button></div><div class="gd-box ${open ? '' : 'hidden'}" id="gdbox-${esc(g.eventId)}">${open ? gdBoxShell(g) : ''}</div><div class="gd-box ${GD.tb[key] ? '' : 'hidden'}" id="gdtb-${esc(g.eventId)}">${GD.tb[key] ? tbHtml(g) : ''}</div>` : `<button type="button" class="gd-fold" data-open="${esc(g.eventId)}">${foldTxt}</button>`) : `<div class="gd-fold2"><button type="button" class="gd-fold" data-gdbox="${esc(key)}">${foldTxt}</button>${SPORTS[g.sport]?.props?`<button type="button" class="gd-fold" data-lockopen="${esc(g.eventId)}">LOCKED IN</button>`:''}</div><div class="gd-box ${open ? '' : 'hidden'}" id="gdbox-${esc(g.eventId)}">${open ? gdBoxShell(g) : ''}</div>`}
+    ${pre ? (MDV_POS[g.sport] ? `<div class="gd-fold2 gd-pre"><button type="button" class="gd-fold" data-gdbox="${esc(key)}" aria-expanded="${!!open}">DEPTH CHART ${open ? '▴' : '▾'}</button><button type="button" class="gd-fold" data-gdtb="${esc(key)}">TARGET BOARD ${GD.tb[key] ? '▴' : '▾'}</button><button type="button" class="gd-fold" data-open="${esc(g.eventId)}">GAMEDAY ▸</button></div><div class="gd-box ${open ? '' : 'hidden'}" id="gdbox-${esc(g.eventId)}">${open ? gdBoxShell(g) : ''}</div><div class="gd-box ${GD.tb[key] ? '' : 'hidden'}" id="gdtb-${esc(g.eventId)}">${GD.tb[key] ? tbHtml(g) : ''}</div>` : `<button type="button" class="gd-fold" data-open="${esc(g.eventId)}">${foldTxt}</button>`) : `<div class="gd-fold2"><button type="button" class="gd-fold" data-gdbox="${esc(key)}">${foldTxt}</button>${SPORTS[g.sport]?.props?`<button type="button" class="gd-fold" data-lockopen="${esc(g.eventId)}">LOCKED IN</button>`:''}</div><div class="gd-box ${open ? '' : 'hidden'}" id="gdbox-${esc(g.eventId)}">${open ? gdBoxShell(g) : ''}</div>`}
   </article>`;
 }
 // Plain banner used only if the full banner fails to draw (keeps the page all banners, never a list row)
@@ -10575,7 +10576,7 @@ async function gdPaint(force = false) {
   catch (error) {
     if (ticket !== GD.ticket) return;
     delete host.dataset.sig;
-    host.innerHTML = '<div class="se-empty" role="alert">Could not display Gameday. ' + gdRetry + '</div>';
+    host.innerHTML = '<div class="se-empty" role="alert">Could not display Scoreboard. ' + gdRetry + '</div>';
     logReq('Gameday display', 'error', String(error));
   }
 }
@@ -10997,7 +10998,7 @@ async function renderSlateGames(active) {
       <div class="se-list">
         <div class="se-row se-hd"><span>#</span>${sortHd('slate', 'time', 'Game', 'span', 'Sort by start time')}<span>Bet</span>${sortHd('slate', 'model', 'Model', 'span', 'Sort by the model\'s %')}${sortHd('slate', 'price', 'Price', 'span')}${sortHd('slate', 'edge', 'Edge', 'span')}${sortHd('slate', 'ev', 'EV / $1', 'span', 'Sort by expected value')}</div>
         ${edges.map((p, i) => { const noise = p.se && Math.abs(p.edge) < 2 * p.se;
-          return `<button type="button" class="se-row" data-open="${esc(p.ev.eventId)}" title="Open this game in the Simulator">
+          return `<button type="button" class="se-row" data-open="${esc(p.ev.eventId)}" title="Open this game in Gameday">
             <span class="se-i mono">${i + 1}</span>
             <span class="se-g"><b>${esc(p.game)}</b><em>${when(p.ev)}</em></span>
             <span class="se-b"><b>${esc(p.pick)}${sweetSign(p.p, p.nv)}</b><em>${esc(p.mkt)}</em></span>
@@ -11388,7 +11389,7 @@ function pfOpenLab(r) {
 }
 /* 🔎 Site search (owner, Dec 14 2026: "a search bar … if someone searches Matisse Thybulle, direct them to his player lab page …
    or search a prop line for him, Thybulle 1.5 steals … show projections"). Reads a player / team name plus an optional stat,
-   side and line from the text; players (NBA / NFL) open Player Lab on that stat and line, teams open the game in the Simulator,
+   side and line from the text; players (NBA / NFL) open Player Lab on that stat and line, teams open the game in Gameday,
    other sports' players open Prop Finder searched to them. Display / navigation only, 0 credits. */
 const GS_ST = {
   NBA: [['pra', /\b(pra|pts?\s*\+\s*rebs?\s*\+\s*asts?|points\s*(\+|and)?\s*rebounds\s*(\+|and)?\s*assists)\b/], ['pr', /\b(p\s*\+\s*r|pts?\s*\+\s*rebs?|points\s*(\+|and)\s*rebounds)\b/],
@@ -11445,7 +11446,7 @@ function gsSearch(raw) {
 function gsItemHtml(x, i) {
   const on = i === GS.sel ? ' on' : '';
   if (x.t === 't') { const ev = x.ev, ab = ev[x.h + 'Abbr'], nm = ev[x.h + 'Name'];
-    return `<button type="button" class="gs-it${on}" data-gsi="${i}" role="option">${teamLogo(ev[x.h + 'Logo'], 26, ab)}<span class="gs-tx"><b>${esc(nm || ab)}</b><i>${esc(ev.sport)} · ${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)} · ${esc(new Date(ev.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</i></span><span class="gs-go">Simulator ›</span></button>`; }
+    return `<button type="button" class="gs-it${on}" data-gsi="${i}" role="option">${teamLogo(ev[x.h + 'Logo'], 26, ab)}<span class="gs-tx"><b>${esc(nm || ab)}</b><i>${esc(ev.sport)} · ${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)} · ${esc(new Date(ev.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</i></span><span class="gs-go">Gameday ›</span></button>`; }
   const p = x.p, sp = p.sport, ev = x.ev, P = x.P, mkKey = P.mk[sp], m = mkKey ? TS_MKS[sp]?.find(z => z[0] === mkKey) : null;
   const tab = ev ? (String(ev.homeTeamId) === String(p.teamId) ? ev.homeAbbr : ev.awayAbbr) : '', opp = ev ? (String(ev.homeTeamId) === String(p.teamId) ? `vs ${ev.awayAbbr}` : `@ ${ev.homeAbbr}`) : '';
   let prop = '';
@@ -11454,7 +11455,7 @@ function gsItemHtml(x, i) {
     if (r && !r.binary) { const e = propEval(r), L = P.line ?? e.line, pr = probAtLine(r, L), d0 = Math.max(1e-9, pr.over + pr.under), sd = P.side || (pr.over >= pr.under ? 'O' : 'U'), pp = (sd === 'O' ? pr.over : pr.under) / d0;
       extra = ` · proj <b class="mono">${r.mean.toFixed(1)}</b> · model ${sd === 'O' ? 'O' : 'U'} ${fmtN(L)} <b class="mono ${pp >= 0.55 ? 'green' : pp < 0.5 ? 'rose' : ''}">${pct(pp, 0)}</b>${e.bk?.line != null ? ` · book ${fmtN(e.bk.line)}` : ''}`; }
     prop = `<span class="gs-prop">${esc(m[1])}${P.line != null ? ` ${P.side === 'U' ? 'under' : P.side === 'O' ? 'over' : ''} ${fmtN(P.line)}` : ''}${extra}</span>`; }
-  const go = !ev ? 'no game loaded' : x.lab === 'lab' ? 'Player Lab ›' : x.lab === 'pf' ? 'Props ›' : 'Simulator ›';
+  const go = !ev ? 'no game loaded' : x.lab === 'lab' ? 'Player Lab ›' : x.lab === 'pf' ? 'Props ›' : 'Gameday ›';
   return `<button type="button" class="gs-it${on}${ev ? '' : ' off'}" data-gsi="${i}" role="option">${pfFace({ name: p.playerName, playerId: p.playerId }, 30)}<span class="gs-tx"><b>${esc(p.playerName)}</b><i>${esc(sp)}${tab ? ' · ' + esc(tab) : ''}${p.group ? ' · ' + esc(p.group) : ''}${ev ? ` · ${esc(opp)} ${esc(new Date(ev.start).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}` : ''}</i>${prop}</span><span class="gs-go">${go}</span></button>`;
 }
 function gsRender() {
@@ -11636,6 +11637,12 @@ function olFltOff(k) {
   if (all) { o.min = D.min; o.max = D.max; o.minEV = D.minEV; }
   save(); if (all || k === 'nb' || k === 'books') computeOutliers(); renderOutliers();
 }
+// tabs renamed Dec 21 2026 (owner): Simulator → Gameday, the old Gameday sub-tab → Scoreboard, Sim Breakdown → Simulator. A small pointer
+// to the scores shows on Gameday until Jan 4 or until it's closed. Code names (view-sim, seSub 'gameday', view-breakdown) are unchanged.
+document.addEventListener('DOMContentLoaded', () => { if (Date.now() < Date.parse('2027-01-05T05:00:00Z') && !STORE.nmx) $('nmHint')?.classList.remove('hidden'); });
+document.addEventListener('click', e => { const g = e.target.closest('[data-nmgo]'), x = e.target.closest('[data-nmx]'); if (!g && !x) return;
+  if (x) { STORE.nmx = 1; $('nmHint').classList.add('hidden'); save(); return; }
+  STORE.se = { ...(STORE.se || {}), sub: 'gameday' }; save(); document.querySelector('#viewNav [data-view="slate"]').click(); window.scrollTo({ top: 0 }); });
 document.addEventListener('click', e => { const b = e.target.closest('[data-fltx]'); if (!b) return; (b.closest('#view-outliers') ? olFltOff : pfFltOff)(b.dataset.fltx); });
 function renderPropFinder(now = true) {
   if (!STORE.rc?.T || Date.now() - (STORE.rc.at || 0) > RC_TTL) rcEnsure().catch(() => {});   // user actions draw at once; background refreshes pass false
@@ -12829,7 +12836,7 @@ function renderRatings() {
   const teams = Object.entries(REG.auto).filter(([k]) => k.startsWith(sp + ':')).map(([k, v]) => ({ id: k.split(':')[1], ...v }));
   const at = REG.autoAt[sp];
   $('rtStatus').innerHTML = RT.loading ? 'Loading ESPN standings…'
-    : teams.length ? `${teams.length} teams · ${esc(REG.autoMeta?.[sp] || 'ESPN standings')} · updated ${new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })} · next update tomorrow (automatic) · league average ${(teams[0].lg).toFixed(dp)} ${U} per team per game${STORE.anchor ? ' · <span class="amber">Simulator is market-anchored. Press "Use in Simulator" to run these ratings.</span>' : ' · <span class="green">Simulator is using these ratings.</span>'}`
+    : teams.length ? `${teams.length} teams · ${esc(REG.autoMeta?.[sp] || 'ESPN standings')} · updated ${new Date(at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })} · next update tomorrow (automatic) · league average ${(teams[0].lg).toFixed(dp)} ${U} per team per game${STORE.anchor ? ' · <span class="amber">The model is market-anchored. Press "Use in the model" to run these ratings.</span>' : ' · <span class="green">The model is using these ratings.</span>'}`
     : '<span class="amber">No ratings yet. Press Refresh now.</span>';
 
   // today's games laid out like the Simulator panels — one at a time on phones/iPad (pick from the menu)
@@ -14891,7 +14898,7 @@ function renderTrap() {
    total (and the pre-game total when ESPN has none) is TYPED by the user: 0 Odds API credits. The model's own numbers
    come from the score and the clock; the typed lines are only what the bet is measured against (the triggers compare
    the live total to the pre-game total, as the owner's rules ask). Every TAKE NOW is logged and graded on the final
-   score (`STORE.ue.log`), so the record shows whether the 57% holds up. Simulator mode = 8 made-up games for testing.
+   score (`STORE.ue.log`), so the record shows whether the 57% holds up. Practice mode = 8 made-up games for testing.
    ===================================================================== */
 const UE_CFG = {
   FIBA: { label: 'EuroLeague', icon: '🇪🇺', min: 40, per: 4, plen: 10, ot: 5, inf: [7, 11], blowHome: 18, blowRoad: 20, dead: 4, deadQ4: false, buf: 5.0, sdK: 2.9, K: 20, last: 10 },
@@ -15556,7 +15563,7 @@ function ueSimLine(g, rnd, fresh = false) {
   if (g.bias == null) g.bias = Math.round(rnd() * 9);
   const pace = pts / el, w = el / (el + C.K * 0.6), target = pts + rem * (w * pace + (1 - w) * g.pre / C.min) + g.bias * Math.min(1, rem / 8);
   const cur = g.liveAuto?.line ?? null;
-  g.liveAuto = { line: ueHalf(fresh || cur == null ? target : cur + (target - cur) * 0.35 + (rnd() - 0.5)), under: -110, book: 'Simulator', books: 'sim', t: Date.now() };
+  g.liveAuto = { line: ueHalf(fresh || cur == null ? target : cur + (target - cur) * 0.35 + (rnd() - 0.5)), under: -110, book: 'Practice', books: 'sim', t: Date.now() };
 }
 function ueSimTick() {
   if (!UE.sim) return;
@@ -15886,7 +15893,7 @@ function renderUE() {
   const live = evs.filter(e => e.g.state === 'in').length;
   const recHtml = ueRecordHtml(st.log, 'today');
   const seg = (attr, cur, opts) => `<div class="ue-seg">${opts.map(([k, t]) => `<button type="button" class="${cur === k ? 'on' : ''}" ${attr}="${k}">${t}</button>`).join('')}</div>`;
-  const notes = [st.mode === 'sim' ? 'Simulator: made-up games. Open a game to force a shooting flurry or a blowout. Nothing is logged.' : '', UE_EURO && UE.euro.err && st.mode !== 'sim' ? `EuroLeague: ${UE.euro.err}` : '', UE.err, UE.oddsErr].filter(Boolean);
+  const notes = [st.mode === 'sim' ? 'Practice: made-up games. Open a game to force a shooting flurry or a blowout. Nothing is logged.' : '', UE_EURO && UE.euro.err && st.mode !== 'sim' ? `EuroLeague: ${UE.euro.err}` : '', UE.err, UE.oddsErr].filter(Boolean);
   w.innerHTML = `
   <div class="ue-top">
     <div class="ue-title-row">
@@ -15898,7 +15905,7 @@ function renderUE() {
         <button type="button" class="ue-pill ue-alrbtn ${ALR.sub && alrSt().ue ? 'on' : ''}" data-ueact="alerts" title="Phone alerts for TAKE NOW">Phone alerts${ALR.sub && alrSt().ue ? ` · ${+alrSt().ueMin ? alrSt().ueMin + '%+' : 'on'}` : ''}</button>
         <button type="button" class="ue-ico" data-ueact="refresh" title="Refresh now" aria-label="Refresh now">↻</button>
         <button type="button" class="ue-ico ${st.sound ? 'on' : ''}" data-ueact="sound" title="Sound alert when a game turns TAKE NOW" aria-label="Sound alerts ${st.sound ? 'on' : 'off'}">${st.sound ? '🔔' : '🔕'}</button>
-        ${seg('data-uemode', st.mode, [['live', 'Live'], ['sim', 'Simulator']])}
+        ${seg('data-uemode', st.mode, [['live', 'Live'], ['sim', 'Practice']])}
       </div>
     </div>
     <div class="ue-filters">
@@ -18417,7 +18424,7 @@ function tsProfileHtml(X, G, sp) {
   // minutes
   const rowAny = X.sim?.players?.find(r => String(r.playerId) === String(P.playerId) && (r.mx?.min || r.market === (sp === 'NBA' ? 'nba_pts' : r.market)));
   const projMin = sp === 'NBA' ? rowAny?.mx?.min ?? null : null, last5 = curG.slice(0, 5), wk = tsWk();
-  const mins = card(sp === 'NBA' ? '⏱️ Minutes' : '📦 Workload', `${projMin != null ? `<div>Tonight's projection: <b class="mono">${f1(projMin)} min</b>${rowAny?.mx?.minSeason ? ` <span class="xs muted">(season ${f1(rowAny.mx.minSeason)})</span>` : ''}</div>` : sp === 'NBA' ? '<div class="xs muted">No projection yet (open the game in the Simulator or Prop Finder).</div>' : ''}
+  const mins = card(sp === 'NBA' ? '⏱️ Minutes' : '📦 Workload', `${projMin != null ? `<div>Tonight's projection: <b class="mono">${f1(projMin)} min</b>${rowAny?.mx?.minSeason ? ` <span class="xs muted">(season ${f1(rowAny.mx.minSeason)})</span>` : ''}</div>` : sp === 'NBA' ? '<div class="xs muted">No projection yet (open the game in Gameday or Prop Finder).</div>' : ''}
     ${last5.length ? `<div class="xs">Last ${last5.length}: <span class="mono">${last5.map(g => Math.round(g.wk)).join(' · ')}</span> ${esc(wk.lab)} <span class="muted">(avg ${f1(avg(last5.map(g => g.wk)))}; season ${f1(avg(curG.map(g => g.wk)))})</span></div>` : ''}
     ${projMin != null && last5.length ? (() => { const dlt = projMin - avg(last5.map(g => g.wk)); return Math.abs(dlt) >= 2 ? `<div class="xs ${dlt > 0 ? 'green' : 'rose'}">${dlt > 0 ? '▲' : '▼'} ${f1(Math.abs(dlt))} min vs his last 5</div>` : ''; })() : ''}
     ${sp === 'NFL' ? (() => { const q = schemeGet('NFL')?.cur?.players?.[String(P.playerId)]; if (!q?.sn) return ''; const [lw, l3, ss] = q.sn, dl = l3 - ss;   // nflverse snap counts (Dec 17 2026)
@@ -20129,7 +20136,7 @@ function sbCardsHtml(ev, s) {
 }
 
 /* Vegas prop lines for Sim Breakdown.
-   1) free: reuse any odds this browser already holds for the game (Prop Outliers / Simulator caches);
+   1) free: reuse any odds this browser already holds for the game (Prop Outliers / Gameday caches);
    2) on request only: one per-event call through the shared server cache (a cache HIT costs 0 credits). */
 const SB_PROP_TTL = 7200;   // loaded prop lines are kept and reused for 2 hours (also the server-cache window)
 const sbPropAge = ev => { const t = STORE.sbPropAt?.[`${ev.sport}:${ev.eventId}`]; return t ? (Date.now() - t) / 1000 : null; };
@@ -20244,7 +20251,7 @@ function sbOUHtml(ev, s) {
       <td>${hasV ? `${sbFmtMl(bk.over) || '—'} / ${sbFmtMl(bk.under) || '—'}` : '<span class="muted">not loaded</span>'}</td><td>${vo != null ? pct(vo) : '<span class="muted">—</span>'}</td>
       <td>${edge != null ? `<b style="color:${Math.abs(edge) < 0.02 ? 'var(--muted)' : '#4ade80'}">${edge >= 0 ? 'Over' : 'Under'} +${(Math.abs(edge) * 100).toFixed(1)}%</b>` : '<span class="muted">—</span>'}</td></tr>`).join('')}
     </tbody></table></div>
-    <div class="xs muted">Model % = the chance the player goes over or under that line, from his projection. Rows without a Vegas line use the model's own fair line (the book hasn't posted that player). Lines already loaded in the Simulator, Prop Finder or Prop Outliers show up here for free.</div>`;
+    <div class="xs muted">Model % = the chance the player goes over or under that line, from his projection. Rows without a Vegas line use the model's own fair line (the book hasn't posted that player). Lines already loaded in Gameday, Prop Finder or Prop Outliers show up here for free.</div>`;
 }
 /* ---------- 5. 100-dot "not a sure thing" grid ---------- */
 function sbDotsHtml(ev, s) {
@@ -20294,7 +20301,7 @@ function sbPaintLog() {
 }
 
 /* =====================================================================
-   🧩 SAME-GAME PARLAY (Sim Breakdown): how often a set of legs hits TOGETHER in the model's sims.
+   🧩 SAME-GAME PARLAY (Simulator): how often a set of legs hits TOGETHER in the model's sims.
    Game legs (winner, spread, total, team totals) are read straight off each sim's final score.
    Player legs keep the model's own % for each leg (the same number Prop Finder shows) and are tied to
    each sim's game with a Gaussian copula: every player stat gets a hidden "how did he do" value that
@@ -20547,7 +20554,7 @@ function sgpAddLeg(l) {
 }
 
 /* =====================================================================
-   🎬 EXPORT CLIP (Sim Breakdown): a 9:16 video of this game for TikTok / Reels / Shorts, drawn on a canvas and recorded
+   🎬 EXPORT CLIP (Simulator): a 9:16 video of this game for TikTok / Reels / Shorts, drawn on a canvas and recorded
    in the browser (MediaRecorder). Hook → what the model says → every sim → the most typical sim played out → final card.
    Uses only the sims already on screen: no server, no Odds API. The ESPN line, if any, is shown next to the model only.
    ===================================================================== */
@@ -21248,7 +21255,7 @@ function bindDvp() {
   });
 }
 /* =====================================================================
-   📋 MATCHUP SHEET (Simulator, NBA) — per game: each team's starters + top bench with season averages
+   📋 MATCHUP SHEET (Gameday, NBA) — per game: each team's starters + top bench with season averages
    (MIN/PTS/REB/AST/3PM/USG%), tonight's opponent's last-14-day rank vs his position for each stat,
    the opponent defense's field-goal attempts allowed by zone (last 30 days), pace, lines.
    Selected game: projection tables (model projection vs the books' line, diff, diff %, matchup rank).
