@@ -1,0 +1,22 @@
+name: tests
+# Runs on every pull request and every push to main (~3 min of GitHub's free minutes). A red X means: don't deploy this.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+permissions: { contents: read }
+concurrency: { group: 'tests-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node tests/server.mjs
+      - run: node tools/build-site.mjs
+      - run: npm i --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: node tests/site.mjs
