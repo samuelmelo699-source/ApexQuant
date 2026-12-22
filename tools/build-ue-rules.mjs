@@ -4,7 +4,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 const NAMES = ['num', 'clamp', 'signed', 'normCdf', 'invNorm', 'implied', 'fmtOdds', 'SHARP_SET',
-  'UE_CFG', 'UE_HIGH_MAJOR', 'ueProf', 'UE_RATE_SD', 'UE_ODDS_S', 'ueUpHalf', 'ueClock', 'ueParseClock', 'ueEval', 'UE_PPP', 'ueTempo', 'ueBoard',
+  'UE_CFG', 'UE_HIGH_MAJOR', 'ueProf', 'UE_RATE_SD', 'UE_ODDS_S', 'ueUpHalf', 'ueClock', 'ueParseClock', 'ueEval', 'UE_PPP', 'ueTempo', 'ueBoard', 'ueFixClock',
   'ueTok', 'ueSim', 'UE_NAME_MIN', 'ueFindEv', 'ueTotals', 'UE_FRESH_MS', 'ueLogRow', 'ueAlertItem', 'UE_LN_SPORT', 'ueKalKey', 'ueKalOne', 'ueKalMatch'];
 const ok = s => { try { new Function(s); return true; } catch { return false; } };
 export async function build() {

@@ -165,8 +165,17 @@ function ueBoard(boards, lg) {
       h: H.team?.shortDisplayName || H.team?.displayName, a: A.team?.shortDisplayName || A.team?.displayName, ha: H.team?.abbreviation, aa: A.team?.abbreviation, hf: H.team?.displayName, af: A.team?.displayName, hc: H.team?.conferenceId != null ? String(H.team.conferenceId) : null, ac: A.team?.conferenceId != null ? String(A.team.conferenceId) : null,
       hs: num(H.score), as: num(A.score), hq: (H.linescores || []).map(x => num(x.value)), aq: (A.linescores || []).map(x => num(x.value)),
       pre: typeof ou === 'number' ? ou : null });
+    ueFixClock(out[out.length - 1]);
   }
   return out;
+}
+function ueFixClock(g) {
+  const C = UE_CFG[g.lg]; if (g.state !== 'in' || !C || g.period < 2 || g.period > C.per) return g;
+  const gone = C.plen - (g.clock ?? 0), n = g.period - 1; if (gone <= 0) return g;
+  const known = g.hq.length >= n && g.aq.length >= n, sum = q => q.slice(0, n).reduce((a, x) => a + (x || 0), 0);
+  const since = known ? (g.hs || 0) + (g.as || 0) - sum(g.hq) - sum(g.aq) : null;
+  if ((g.half && n * C.plen === C.min / 2) || (gone >= 4 && since != null && since <= 2)) { g.clock = C.plen; g.clockFix = 1; }
+  return g;
 }
 const ueTok = n => new Set(String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9 ]/g, ' ')
   .split(/\s+/).map(w => w === 'st' ? 'state' : w).filter(w => w.length > 2 && !/^(fc|bc|kk|bk|club|basket|basketball|the|university|and|men|women|mens|womens)$/.test(w)));
@@ -214,4 +223,4 @@ const UE_LN_SPORT = { NBA: 'NBA', NCAA: 'CBB', WNCAA: 'WCBB' };   // WCBB = the 
 const ueKalKey = s => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[.'’()-]/g, ' ').split(/\s+/).map(w => w === 'st' ? 'state' : w).filter(w => w && !['the', 'of', 'university', 'univ', 'at'].includes(w)).sort().join(' ');
 const ueKalOne = (k, g, side) => [side === 'h' ? g.h : g.a, side === 'h' ? g.hf : g.af].some(n => n && ueKalKey(n) === k);
 const ueKalMatch = (g, x) => { const A = ueKalKey(x.a), H = ueKalKey(x.h); return (ueKalOne(H, g, 'h') && ueKalOne(A, g, 'a')) || (ueKalOne(H, g, 'a') && ueKalOne(A, g, 'h')); };
-export { UE, UE_ODDS_KEY, num, clamp, signed, normCdf, invNorm, implied, fmtOdds, SHARP_SET, UE_CFG, UE_HIGH_MAJOR, ueProf, UE_RATE_SD, UE_ODDS_S, ueUpHalf, ueClock, ueParseClock, ueEval, UE_PPP, ueTempo, ueBoard, ueTok, ueSim, UE_NAME_MIN, ueFindEv, ueTotals, UE_FRESH_MS, ueLogRow, ueAlertItem, UE_LN_SPORT, ueKalKey, ueKalOne, ueKalMatch };
+export { UE, UE_ODDS_KEY, num, clamp, signed, normCdf, invNorm, implied, fmtOdds, SHARP_SET, UE_CFG, UE_HIGH_MAJOR, ueProf, UE_RATE_SD, UE_ODDS_S, ueUpHalf, ueClock, ueParseClock, ueEval, UE_PPP, ueTempo, ueBoard, ueFixClock, ueTok, ueSim, UE_NAME_MIN, ueFindEv, ueTotals, UE_FRESH_MS, ueLogRow, ueAlertItem, UE_LN_SPORT, ueKalKey, ueKalOne, ueKalMatch };
