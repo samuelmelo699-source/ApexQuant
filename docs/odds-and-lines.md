@@ -1,0 +1,22 @@
+# How book lines are pulled, cached, matched and refreshed
+
+Code: `oddsGet`, `olOddsGet`, `mainLineQuotes`, `playerIndex`, `odds.mjs`
+
+History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run oldest to newest: when two notes disagree, the later date wins, and the code beats any note. Notes from before Dec 21 use the old tab names (table in CLAUDE.md). "Hard rule n" means the list in CLAUDE.md.
+
+## How odds are loaded, matched and protected (Nov 2026)
+- **Main line = closest to even (Nov 2026)**: `mainLineQuotes` picks, among non-alt lines posted by at least half as many books as the most popular one, the line whose median no-vig over % is closest to 50% (then most books). Before, it took the most-posted line, so Stl + Blk showed 0.5 for everyone (books post 0.5/1.5/2.5 all as main). The Parlay Builder's per-book main line (`pbLegs`) uses the same closest-to-even rule.
+- **Line matching** (`playerIndex(groups, roster)`, `firstOK`): a book line goes to a player by exact name, or loosely (same last name + initial / unique last name) only if the first names are compatible (prefix or `NICKS`) and the book name isn't someone else on the roster. Stale auto-filled lines are dropped when the books no longer post them; `STORE.afNameFix` cleared all auto lines once (Nov 2026) after the Davion/Donovan Mitchell mix-up. Prop Outliers' loose model match uses the same first-name check.
+- **Browser odds cache** (`olCacheLoad` / `olCacheSave`, `OLC_MEM`): kept in memory too; games that started 6+ h ago are dropped, and if the save doesn't fit (phones ≈5 MB; one NBA game's board is 0.3–0.5 MB) the oldest entries go until it does. Before, a failed save left the Parlay Builder with only one game (SGP-only slips).
+- **Proxy lock (Nov 2026)**: `sameSite` (in `_shared.mjs`, used by odds/data/apisports) refuses requests that don't come from the site's own pages (needs `Sec-Fetch-Site: same-origin` or a Referer/Origin on `URL`/`DEPLOY_PRIME_URL`/`DEPLOY_URL`); curl/scripts with no header get 403. Backstop: `odds.mjs` allows each IP at most `ODDS_PAID_PER_HOUR` (default 150) live paid calls per hour (Blobs `ratelimit/…`; cache hits and the free events list don't count).
+- **Credit log**: every paid Odds API call (proxy and background job) adds its cost (`x-requests-last`) to Blobs `usage/<Eastern day>`, split by sport · props/game lines · source (the app view that asked, sent as `_s` and stripped by the proxy; `background` for `snapshot.mjs`). See it at `/api/odds/usage` (last 14 days).
+
+## 🧩 Team-name matcher fix (Dec 15 2026 review)
+- Two functions were named `teamWords`: the odds matcher's (normalized words + `TEAM_ALIAS`) and the clip's (city / nickname, added Nov 26). The later one won, so `teamSim` / `glMatch` (odds events ↔ ESPN games) ran without normalization since Nov 26 ("Michigan St" ≠ "Michigan State"; college games could miss their lines). The matcher's copy is now `teamWordsN`. Before adding a top-level function, grep that its name is free.
+
+## 🔄 Lines keep themselves fresh + 📑 tabs in each person's own order (owner, Dec 21 2026)
+- Owner: "Are the lines everywhere also being adjusted? … those top props could be much different by game time". **Reload times** (`propTtlMin`; same steps in `odds.mjs` `savedBoards`): NBA 2 h / NFL 4 h, both **hourly in the last 3 h and every 15 min in the last 90 min** (NFL used to stay on 4 h up to kickoff). Replaces all older reload times. All tabs share one pull per game.
+- **Real age** (`OLT` / `olT`, `x-cache-age`): a shared copy keeps the time it was really pulled; before, a 2-hour-old copy counted as new and could be kept 2 more hours.
+- **Outliers** reloads itself while open (`olStale` per game, checked every minute, at most one scan per 5 min). **Scoreboard** (`gdLinesOn`, NBA / NFL, today) loads lines too; before, only Prop Finder did.
+- **Top props to watch** on upcoming Scoreboard banners (`gdWatch` / `gdWatchHtml`): top 3 by the model's % (55%+, one per player, no `PF_HIDE` / out / thin), rebuilt from the newest projections and lines on every redraw. Finals grade the last logged version (`gdProps`, same rules).
+- **Tab order** (`tabOrderStart`, `apexquant.mytabs`, 10+ taps; `subOrderStart`, `apexquant.mysubs`, 6+ taps per group: Prop Finder, The Board, Gameday, NFL defense): this device's most-used first, 14-day half-life, set at start-up only, never during a visit; untapped ones keep the normal order; More stays last. Replaces "Tabs are NOT reordered".
