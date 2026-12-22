@@ -22,6 +22,7 @@ A sports-betting model and simulator, live at **https://modelcitizensapp.com** (
 | Simulator (`view-sim`) | **Gameday** |
 | Gameday (Slate & Edges sub-tab, `seSub() === 'gameday'`, `gd*`) | **Scoreboard** |
 | Sim Breakdown (`view-breakdown`, `sb*`) | **Simulator** |
+| Slate & Edges (`view-slate`, `se*`) | **The Board** |
 
 Owner's picks; only visible text changed, code names stay. Use the new names in anything users read. UnderEdge's Live | Simulator switch is now Live | Practice (it would have shared a name with the new Simulator tab); Team Ratings → "Game settings". `#nmHint` on Gameday points to Scoreboard until Jan 4 2027, then can be removed.
 
@@ -615,6 +616,13 @@ Cloud sandboxes usually can't reach ESPN or Netlify, so test with Playwright and
 - Two redesign rounds were shown (Design canvas) and turned down for Prop Finder: **don't restyle the cards**. Only the adjuster was kept.
 - **Desktop (mouse, `pfAdjDesk()`)**: one-line slider always on the card (`pfAdjSlim`, for the model's side): line · Model % · Fair · best book price at that exact line · EV · L10 · Reset. **Phones / tablets**: tap the card (or ✎) → full panel (`pfAdjHtml`): slider, − / +, Over and Under boxes (model %, fair odds, book price, EV), L5 / L10 / L15 / season; the typed line / price boxes sit under it. Tap the card again to close.
 - `pfAdjLines` = best price per side at every line on the raw board already in the browser (`pbGroups`), the saved main line otherwise ("not posted" / "no book price" elsewhere); marks under the slider = lines with a price. `pfAdjSet` redraws only the numbers while dragging; `PFP.drag` holds background redraws. No EV against the model's own lean. `PF_ADJ` is a look only: never changes the saved line, card, picks or log. Not on yes/no props. Left out of shared card images. 0 credits.
+
+## 🔄 Lines keep themselves fresh + 📑 tabs in each person's own order (owner, Dec 21 2026)
+- Owner: "Are the lines everywhere also being adjusted? … those top props could be much different by game time". **Reload times** (`propTtlMin`; same steps in `odds.mjs` `savedBoards`): NBA 2 h / NFL 4 h, both **hourly in the last 3 h and every 15 min in the last 90 min** (NFL used to stay on 4 h up to kickoff). Replaces the older reload notes above. All tabs share one pull per game.
+- **Real age** (`OLT` / `olT`, `x-cache-age`): a shared copy keeps the time it was really pulled; before, a 2-hour-old copy counted as new and could be kept 2 more hours.
+- **Outliers** reloads itself while open (`olStale` per game, checked every minute, at most one scan per 5 min). **Scoreboard** (`gdLinesOn`, NBA / NFL, today) loads lines too; before, only Prop Finder did.
+- **Top props to watch** on upcoming Scoreboard banners (`gdWatch` / `gdWatchHtml`): top 3 by the model's % (55%+, one per player, no `PF_HIDE` / out / thin), rebuilt from the newest projections and lines on every redraw. Finals grade the last logged version (`gdProps`, same rules).
+- **Tab order** (`tabOrderStart`, `apexquant.mytabs`, 10+ taps; `subOrderStart`, `apexquant.mysubs`, 6+ taps per group: Prop Finder, The Board, Gameday, NFL defense): this device's most-used first, 14-day half-life, set at start-up only, never during a visit; untapped ones keep the normal order; More stays last. Replaces "Tabs are NOT reordered".
 
 ## 🧱 Parlay Pieces cards, Proven only, proven record + working filters (owner, Dec 21 2026)
 - A payout builder ("pick +200, it builds the slip") was offered and turned down: "A redesign of the tab would be better, for the cards mostly." Don't re-offer it.

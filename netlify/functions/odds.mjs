@@ -38,7 +38,7 @@ async function savedBoards(req, qs) {
         const v = await st.get('oddscache/' + key, {type:'json'});
         if (!Number.isFinite(v?.t) || v.t > Date.now() || typeof v.body !== 'string' || v.body.length > 3000000) return;
         const data = JSON.parse(v.body), until = Date.parse(data?.commence_time) - Date.now();
-        const ttl = sk === 'basketball_nba' && until < 90 * 60000 ? 900 : MAX_TTL;
+        const ttl = until < 90 * 60000 ? 900 : until < 180 * 60000 ? 3600 : MAX_TTL;   // same steps as the page's propTtlMin
         if (!(until > 0) || data.id !== id || data.sport_key !== sk || !Array.isArray(data.bookmakers) ||
             Date.now() - v.t >= ttl * 1000) return;
         return { t:v.t, data };

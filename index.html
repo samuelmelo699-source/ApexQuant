@@ -2782,7 +2782,7 @@ try {
   <nav id="viewNav" aria-label="Pages">
     <div class="nav-scroll" id="navScroll">
       <button type="button" data-view="sim"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1"/><circle cx="15.5" cy="15.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/><circle cx="8.5" cy="15.5" r="1"/><circle cx="12" cy="12" r="1"/></svg>Gameday</button>
-      <button type="button" data-view="slate"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 14h4M7 17h7"/></svg>Slate &amp; Edges</button>
+      <button type="button" data-view="slate"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 14h4M7 17h7"/></svg>The Board</button>
       <button type="button" data-view="trap" class="hidden" data-merged><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1"/></svg>Trap Radar</button>
       <button type="button" data-view="ue" id="ueTabBtn"><svg class="ni mc-edge-mark" viewBox="0 0 32 32" width="16" height="16" aria-hidden="true" focusable="false"><use class="mc-edge-shell" href="#mcEdgeShell"/><use href="#mcEdgePair"/></svg>UnderEdge</button>
       <button type="button" data-view="wedge" id="weTabBtn" class="hidden" title="Women's college basketball"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3.5 3 3.5 9.8 0 12.8M18.4 5.6c-3.5 3-3.5 9.8 0 12.8"/></svg>NCAAW</button><!-- owner, Dec 16 2026: NCAAW is a tab of the NCAA sport, not its own sport button -->
@@ -2875,7 +2875,7 @@ try {
 
   <!-- ===================== SLATE ===================== -->
   <section id="view-slate" class="stack hidden">
-    <div class="pf-sub se-sub" id="seSub" role="tablist" aria-label="Slate & Edges sections"></div>
+    <div class="pf-sub se-sub" id="seSub" role="tablist" aria-label="The Board sections"></div>
     <details class="card sim-drop wx-panel hidden" data-drop="wx" id="slateWx" data-sepane="wx" open>
       <summary><span class="sim-drop-t" id="slateWxT">NFL weather</span><span class="xs muted" id="slateWxS">forecast at kickoff for every outdoor game this week</span><span class="sim-chev" aria-hidden="true">▾</span></summary>
       <div class="stack sim-drop-body">
@@ -2905,7 +2905,7 @@ try {
     <div class="card stack" data-sepane="edges">
       <div class="row between">
         <div>
-          <h2 class="sm xb" id="slateTitle">Slate &amp; edges</h2>
+          <h2 class="sm xb" id="slateTitle">The Board</h2>
           <p class="note" style="margin:0">Today's game lines (moneyline, spread, total) where the model beats the book, ranked best first. Tap a row to open that game. Player props are in Prop Finder. The model never uses the betting lines; they're only used to price the bets.</p>
         </div>
       </div>
@@ -3344,7 +3344,7 @@ try {
   </section>
 
   <section id="view-arb" class="stack hidden"><div id="arbWrap" class="stack"></div></section>
-  <section id="view-trap" class="stack hidden"><div class="pf-sub se-sub" id="seSubTr" role="tablist" aria-label="Slate & Edges sections"></div><div id="trapWrap" class="stack"></div></section>
+  <section id="view-trap" class="stack hidden"><div class="pf-sub se-sub" id="seSubTr" role="tablist" aria-label="The Board sections"></div><div id="trapWrap" class="stack"></div></section>
   <section id="view-ue" class="stack hidden"><div id="ueAlrBox" class="ue-alrbox hidden"><div class="ue-alrhd"><b>Phone alerts</b><button type="button" class="ue-pill" id="ueAlrClose">Done</button></div><div id="alrWrap" class="stack"></div></div><div id="ueWrap" class="stack"></div></section>
   <section id="view-coach" class="stack hidden"><div id="coachWrap" class="stack"></div></section>
   <section id="view-alerts" class="stack hidden"></section>
@@ -3816,7 +3816,7 @@ removeOldResults();
 // settings / lines seem to "forget". Every write now goes through LSB: on a quota error it drops rebuildable caches (biggest
 // first, never settings, sign-in or the prediction log) and tries once more. At start-up anything over LSB_SOFT is trimmed the same way.
 const LSB_SOFT = 4.2e6;
-const LSB_KEEP = new Set(['apexquant.v2', 'apexquant.access', 'apexquant.preds', 'apexquant.mysport', 'apexquant.sportord', 'apexquant.accToast']);
+const LSB_KEEP = new Set(['apexquant.v2', 'apexquant.access', 'apexquant.preds', 'apexquant.mysport', 'apexquant.mytabs', 'apexquant.mysubs', 'apexquant.sportord', 'apexquant.accToast']);
 const LSB = { dropped: [] };
 function lsSizes() { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), v = localStorage.getItem(k) || ''; out.push([k, (k.length + v.length) * 2]); } } catch {} return out; }
 function lsTotal() { return lsSizes().reduce((a, [, n]) => a + n, 0); }
@@ -6299,7 +6299,7 @@ function nbaRates(pid, teamId = null) {
      chance = his own record on that night of this season's back-to-backs, shrunk toward the prior (RF_K games), capped.
    Once the NBA's official injury report has this team on file and he isn't on it, the chance drops (rests are declared).
    Used by the minutes plan (his teammates get his minutes × the chance; his own props assume he plays, as books void
-   them) and the team's injury impact; shown on Prop Finder cards and in Slate & Edges. Free ESPN data, 0 credits. */
+   them) and the team's injury impact; shown on Prop Finder cards and in The Board. Free ESPN data, 0 credits. */
 const RF = { busy: false, tried: new Set(), memo: new Map(), ver: 0 };
 const RF_BASE = { b: 0.05, f: 0.03 }, RF_K = 4, RF_CAP = 0.65, RF_SHOW = 0.08;
 const rfStr = tid => { const gs = (SC.data?.sched?.[tid] || []).filter(g => g.done && g.pf != null && g.pa != null); return gs.length ? gs.reduce((a, g) => a + g.pf - g.pa, 0) / gs.length : 0; };
@@ -6899,7 +6899,8 @@ function clkFlush() {
 document.addEventListener('visibilitychange', () => { if (document.hidden) clkFlush(); });
 document.addEventListener('click', e => {
   const sp = e.target.closest('#sportPills [data-sport]'); if (sp) { if (e.isTrusted) mySportAdd(sp.dataset.sport); return clkAdd('s', sp.dataset.sport); }
-  const v = e.target.closest('#viewNav [data-view], #navMenu [data-view]'); if (v) return clkAdd('v', v.dataset.view);
+  const v = e.target.closest('#viewNav [data-view], #navMenu [data-view]'); if (v && e.isTrusted) myTabAdd(v.dataset.view); else if (e.isTrusted && e.target.closest('#uePill')) myTabAdd('ue'); if (v) return clkAdd('v', v.dataset.view);
+  mySubTap(e);
   const pf = e.target.closest('[data-pfsub]'); if (pf) return clkAdd('v', 'pf-' + pf.dataset.pfsub);
   const se = e.target.closest('[data-sesub]'); if (se) return clkAdd('v', 'se-' + se.dataset.sesub);
 }, true);
@@ -6931,6 +6932,44 @@ function storePrune() {
     for (const [k, v] of Object.entries(pb)) { const t = typeof v?.t === 'number' ? v.t : Date.parse(v?.t || ''); if (Number.isFinite(t) && t < cut) { delete pb[k]; n++; } }
     if (n) save();
   } catch {}
+}
+// 📑 Main tabs in each person's own order (owner, Dec 21 2026: "reorder the tabs as each user is frequently using? Similar to … the top
+// sports tabs"). Same rules as the sport pills: this device's own taps (apexquant.mytabs, half-life 14 days), at least MY_TAB_MIN of them,
+// applied once at start-up and never during a visit; untapped tabs keep the normal order after the used ones. More always stays last.
+const MY_TAB_MIN = 10, MY_TAB_KEY = 'apexquant.mytabs';
+function myTabRead() { try { return JSON.parse(localStorage.getItem(MY_TAB_KEY) || '{}') || {}; } catch { return {}; } }
+const myTabBtns = () => [...document.querySelectorAll('#navScroll > [data-view]:not([data-merged])')];
+function myTabAdd(k) {
+  if (!myTabBtns().some(b => b.dataset.view === k)) return;
+  const m = myTabRead(), now = Date.now(); m[k] = { n: mySportNow(m[k], now) + 1, t: now };
+  try { localStorage.setItem(MY_TAB_KEY, JSON.stringify(m)); } catch {}
+}
+function tabOrderStart() {
+  const m = myTabRead(), sc = {}; let tot = 0; for (const [k, c] of Object.entries(m)) { sc[k] = mySportNow(c); tot += sc[k]; }
+  if (!(tot >= MY_TAB_MIN)) return;
+  const box = $('navScroll'), btns = myTabBtns(), base = btns.map(b => b.dataset.view);
+  box.querySelectorAll('.nav-sep').forEach(x => x.classList.add('hidden'));   // the dividers grouped the normal order
+  btns.sort((a, b) => (sc[b.dataset.view] || 0) - (sc[a.dataset.view] || 0) || base.indexOf(a.dataset.view) - base.indexOf(b.dataset.view)).forEach(b => box.appendChild(b));
+}
+// 📑 sub-tabs too: Prop Finder, the Slate page, Gameday and the NFL defense page each keep their own tally (apexquant.mysubs =
+// {group: {tab: {n, t}}}), at least MY_SUB_MIN taps in that group before it moves. Start-up only, like the tabs above.
+const MY_SUB_MIN = 6, MY_SUB_KEY = 'apexquant.mysubs';
+const MY_SUBS = { pf: ['pfsub', '#view-props .pf-sub [data-pfsub]'], se: ['sesub', null], sim: ['tab', '#simTabs [data-tab]'], def: ['defsub', '#view-defense [data-defsub]'] };
+function mySubRead() { try { return JSON.parse(localStorage.getItem(MY_SUB_KEY) || '{}') || {}; } catch { return {}; } }
+function mySubTap(e) {
+  if (!e.isTrusted) return;
+  for (const [g, [d]] of Object.entries(MY_SUBS)) { const b = e.target.closest(g === 'sim' ? '#simTabs [data-tab]' : `[data-${d}]`); if (!b) continue;
+    const m = mySubRead(), now = Date.now(), G = m[g] ||= {}, k = b.dataset[d]; G[k] = { n: mySportNow(G[k], now) + 1, t: now };
+    try { localStorage.setItem(MY_SUB_KEY, JSON.stringify(m)); } catch {} return; }
+}
+function subOrderStart() {
+  const m = mySubRead();
+  for (const [g, [d, sel]] of Object.entries(MY_SUBS)) {
+    const sc = {}; let tot = 0; for (const [k, c] of Object.entries(m[g] || {})) { sc[k] = mySportNow(c); tot += sc[k]; }
+    if (!(tot >= MY_SUB_MIN)) continue;
+    if (g === 'se') { SE_TABS.sort((a, b) => (sc[b[0]] || 0) - (sc[a[0]] || 0)); continue; }   // stable sort: untapped ones keep their order
+    const btns = [...document.querySelectorAll(sel)]; btns.sort((a, b) => (sc[b.dataset[d]] || 0) - (sc[a.dataset[d]] || 0)).forEach(b => b.parentNode.appendChild(b));
+  }
 }
 function sportOrderStart() {   // once, at start-up: this device's order (else the cached site-wide one)
   let site = null; try { site = JSON.parse(localStorage.getItem('apexquant.sportord') || 'null')?.order || null; } catch {}
@@ -6972,7 +7011,7 @@ function ueGo(then) {
 }
 /* ◀ Floating back button (owner, Dec 16 2026: "when we click on something … that brings us to a different screen we have a way
    to go back to the previous page"). Every change of page (tab, sport, or the game open in Gameday) puts the page we left on
-   NAV.stack with its sub-tab (Prop Finder / Slate & Edges / Defense) and scroll position; the button (and the phone / browser
+   NAV.stack with its sub-tab (Prop Finder / The Board / Defense) and scroll position; the button (and the phone / browser
    back gesture, via history.pushState) goes back one step. Sits top-left, just under the pinned tab bar; hidden when there's
    nothing to go back to. Display / navigation only. */
 const NAV = { stack: [], cur: null, restoring: false, ready: false };
@@ -9441,7 +9480,7 @@ function runSelected() {
 /* ---------- 🎯 totals betting zone (owner, Nov 2026): totals where the model and the book disagree enough to beat the
    juice but not so much that the model is probably missing news. Zone = the model's side at 58–75% (no-push), at least
    +3% over the book's no-vig %, and for point sports a gap of 0.25–0.6 × totalSD (NBA ~4.5–11 pts, NFL ~3.3–8,
-   NCAAB ~4–10). Shown at the top of Slate & Edges, with a count badge on its tab. ---------- */
+   NCAAB ~4–10). Shown at the top of The Board, with a count badge on its tab. ---------- */
 const ZONE = { pLo: 0.58, pHi: 0.75, edge: 0.03, gLo: 0.25, gHi: 0.6 };
 function totalsZone(sims) {
   const out = [];
@@ -9556,7 +9595,7 @@ const HELP = [
   ['start', 'Start here', `<ol class="hp-steps"><li><b>Pick a sport</b> in the row at the top (NBA, NFL and NCAAB). Every tab follows it. Pick <b>NCAAB</b> and an <b>NCAAW</b> tab shows up for women's college basketball.</li><li><b>Back button</b>: after you tap into another page, the round ◀ Back button at the top left takes you back to where you were (the phone's back gesture works too).</li>
     <li><b>Gameday</b> — tap a game in the strip. The model plays it 10,000 times and shows who wins, by how much and the total.</li>
     <li><b>Prop Finder</b> — every player prop tonight, the model's pick and how it compares to the books. Start with the green and red pills.</li>
-    <li><b>Slate &amp; Edges</b> — the day's best spread, moneyline and total plays in one list.</li>
+    <li><b>The Board</b> — the day's best spread, moneyline and total plays in one list.</li>
     <li>Come back after the games: <b>Daily Recap</b> (More) grades every pick.</li></ol>
     <p class="muted">The model is built from real stats only. It never looks at the betting lines; those are shown next to it so you can compare.</p>`, null],
   ['ncaaw', 'NCAAW', `<p>Pick <b>NCAAB</b> in the sport row, then the <b>NCAAW</b> tab next to UnderEdge. It only shows under NCAA basketball.</p>
@@ -9578,7 +9617,7 @@ const HELP = [
     <li>On each card: projection vs the line, best price + book, EV, the model %, <b>real ≈ %</b> (how often picks like this have actually hit) and the last 10 games as squares.</li>
     <li><b>Headshot + letter grade</b> on each pick: the grade blends the model %, his last 10, his season and tonight's defense. <b>Blowout risk</b> tag: the model has a lopsided game, so starters may sit the fourth quarter. A <b>greyed card with ⚠</b> means the model may be missing data on that player (no recent games, or a big under on thin numbers): don't trust that one.</li>
     <li>Tap a card for the <b>Why</b> panel: minutes, defense, injuries, splits and every line the books offer. The flask opens Player Lab, <b>✎</b> (or tapping the card on a phone; on a computer the slider is already on the card) lets you slide the line and watch the model's %, fair odds and the books' price change, or type your own, and the <b>share</b> button makes a clean image of the card to save, copy or post on X.</li></ul>
-    <p class="muted">Tabs inside Prop Finder: <b>Spotlight</b> (projection far past the line) · <b>Overload</b> (players over on 3+ stats) · <b>Heat Check</b> (hot / cold shooters) · <b>Parlay Pieces</b> (safe legs, with a Proven only filter and Citizen Locks, the graded record you can share) · <b>Outliers</b> (best prices across books) · <b>Player Lab</b> (one player, every line) · <b>Defense vs Position</b> (Grid, Matchup edges, By position and Fantasy ranks). Open Slate &amp; Edges → Scoreboard → Locked In for pregame lines and live totals.</p>
+    <p class="muted">Tabs inside Prop Finder: <b>Spotlight</b> (projection far past the line) · <b>Overload</b> (players over on 3+ stats) · <b>Heat Check</b> (hot / cold shooters) · <b>Parlay Pieces</b> (safe legs, with a Proven only filter and Citizen Locks, the graded record you can share) · <b>Outliers</b> (best prices across books) · <b>Player Lab</b> (one player, every line) · <b>Defense vs Position</b> (Grid, Matchup edges, By position and Fantasy ranks). Open The Board → Scoreboard → Locked In for pregame lines and live totals.</p>
     <p><b>Defense vs Position</b> opens on a <b>grid</b>: one row per defense, one column per position (NBA PG–C, NFL QB / RB1–2 / WR1–3 / TE1). Each cell is what that defense allows per game, with its league rank under it: <span style="color:#34d399">green = soft</span> (allows the most), <span style="color:#fb7185">red = tough</span>. Pick a <b>market</b> (fantasy points allowed — NBA DraftKings, NFL PPR — or points, rebounds, yards…), <b>Tonight</b> or all teams, and tap a column to sort. Best and worst matchups compare positions against the opposing defense. #1 allows the most per game. FPTS totals cover everyone at the position. ⬇ CSV downloads the table.</p>`, 'props'],
   ['sb', 'Simulator', `<p>Open the <b>Simulator</b> tab. It shows how the model's 10,000 games for one matchup actually played out.</p>
     <ul><li><b>Pick a game</b> from the chips at the top (it follows the sport you picked).</li>
@@ -9591,7 +9630,7 @@ const HELP = [
     <li><b>Overs &amp; unders</b>: the model's over / under % at a ladder of game totals, with the Vegas line tagged.</li>
     <li><b>Same-game parlay</b>: add the legs you're thinking of and type the book's price to see how often they hit <i>together</i> in the sims. Legs from the same game move together, so this beats multiplying the odds.</li></ul>
     <p class="muted">Opening it, switching games and replaying sims cost nothing. The only button that pulls book prices is <b>Load Vegas prop lines</b>.</p>`, 'breakdown'],
-  ['slate', 'Slate & Edges', `<ul><li><b>Scoreboard</b>: a banner for every game on <b>Yesterday / Today / Tomorrow</b> with the score, the model's win bar, each team's top performer, the total and who's out. Filter by <b>All / Live / Upcoming / Final</b>.</li>
+  ['slate', 'The Board', `<ul><li><b>Scoreboard</b>: a banner for every game on <b>Yesterday / Today / Tomorrow</b> with the score, the model's win bar, each team's top performer, the total and who's out. Filter by <b>All / Live / Upcoming / Final</b>.</li>
     <li>On <b>final</b> games it grades the model: <b>Winner, Spread and Total</b> each get a ✓ or ✗ from the numbers the model saved <i>before tip</i> (a game that wasn't saved says "not logged"), plus the model's top props with what the player actually did. The card at the top shows the day's record and <b>Called it / Missed</b> filters the list.</li>
     <li><b>Box score + plays</b> opens inside the banner (from ESPN, free). Tap a player's name to find him in Prop Finder.</li>
     <li><b>Edges</b>: today's game lines ranked by EV. Tap a row to open the game.</li>
@@ -10240,7 +10279,7 @@ function seClick(e) {
   else sePaint();
 }
 /* =====================================================================
-   🏟️ GAMEDAY (Slate & Edges sub-tab, owner Dec 14 2026: "slate recap … box scores … called it … similar to Propedia")
+   🏟️ GAMEDAY (The Board sub-tab, owner Dec 14 2026: "slate recap … box scores … called it … similar to Propedia")
    One banner per game for Yesterday / Today / Tomorrow: team-color halves, logos, score + status, the model's win bar
    (pre-game sim; for live / final games the numbers it LOGGED before tip), each team's top performer, the total (book line is
    ESPN's free one, display only), who's out, and for FINAL games result chips (Winner / Spread / Total ✓ ✗ from the logged
@@ -10352,7 +10391,25 @@ function gdResults(g) {
 // the model's props for one game (logged before tip, graded after): top 3 by the model's own % on its side
 function gdProps(g) {
   const L = (GD.pidx ||= new Map()).get(`${g.sport}:${g.eventId}`) || [];
-  return L.filter(r => Number.isFinite(r.p) && Math.max(r.p, 1 - r.p) >= 0.55).sort((x, y) => Math.max(y.p, 1 - y.p) - Math.max(x.p, 1 - x.p)).slice(0, 3);
+  return gdTop3(L.filter(r => Number.isFinite(r.p) && Math.max(r.p, 1 - r.p) >= 0.55 && !PF_HIDE.has(r.market)).sort((x, y) => Math.max(y.p, 1 - y.p) - Math.max(x.p, 1 - x.p)), r => r.player);
+}
+const gdTop3 = (L, who) => { const seen = new Set(); return L.filter(r => !seen.has(who(r)) && seen.add(who(r))).slice(0, 3); };   // one per player
+// upcoming games: the same top 3, worked out from the newest projections and lines on every redraw, so a late scratch or a moved line
+// changes the list before tip. What was logged last before tip is what the final banner grades.
+function gdWatch(g) {
+  const sim = APP.simCache.get(`${g.sport}:${g.eventId}`); if (!sim?.players?.length) return [];
+  const L = [];
+  for (const r of sim.players) { if (r.binary || PF_HIDE.has(r.market) || ['out', 'inactive'].includes(r.status) || pfThin(r)) continue;
+    const e = propEval(r), bk = e.bk; if (bk?.line == null || !(bk.over || bk.under)) continue;
+    const d = Math.max(1e-9, e.p.over + e.p.under), over = e.p.over / d >= 0.5, p = Math.max(e.p.over, e.p.under) / d; if (p < 0.55) continue;
+    L.push({ r, over, p, line: bk.line, price: over ? bk.over : bk.under }); }
+  return gdTop3(L.sort((a, b) => b.p - a.p), x => x.r.playerId);
+}
+function gdWatchHtml(g) {
+  const L = gdWatch(g); if (!L.length) return '';
+  const t = AF.evAt?.[`${g.sport}:${g.eventId}`], tm = t ? new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+  return `<div class="gd-props"><div class="gd-h">TOP PROPS TO WATCH${tm ? ` <span class="muted" title="Lines reload hourly in the last 3 hours and every 15 minutes in the last 90 minutes. Injuries are checked every 5 minutes in the last 3 hours.">· lines from ${tm}</span>` : ''}</div>${L.map(x => { const lab = String(x.r.label || '').replace(/^[A-Z]{2,5} /, '');
+    return `<div class="gd-pr"><span><b data-gdp="${esc(x.r.name)}">${esc(x.r.name)}</b> ${x.over ? 'over' : 'under'} ${x.line} ${esc((WHY_UNIT[x.r.market] || lab).toLowerCase())}</span><span class="mono"><span class="muted">proj ${x.r.mean.toFixed(1)}${x.price ? ` · ${fmtOdds(x.price)}` : ''} · </span><span class="gd-ok">${pct(x.p, 0)}</span></span></div>`; }).join('')}</div>`;
 }
 function gdIndexProps() {
   const m = new Map();
@@ -10420,7 +10477,7 @@ function gdBanner(g, reg) {
   const props = fin ? safe(() => gdProps(g), []) : [];
   const propsHtml = props.length ? `<div class="gd-props"><div class="gd-h">TOP MODEL PROPS</div>${props.map(r => {
     const over = r.p >= 0.5, lab = String(r.lab || '').replace(/^[A-Z]{2,5} /, ''), unit = (WHY_UNIT[r.market] || lab).toLowerCase(), done = r.y === 0 || r.y === 1, hit = done && (over ? r.y === 1 : r.y === 0), act = r.act;
-    return `<div class="gd-pr"><span><b data-gdp="${esc(r.player || '')}">${esc(r.player || '')}</b> ${over ? 'over' : 'under'} ${r.line} ${esc(unit)}</span><span class="mono">${r.mu != null ? `<span class="muted">proj ${r.mu} · </span>` : ''}${done && act != null ? `<span class="${hit ? 'gd-ok' : 'gd-no'}">${esc(act)} ${hit ? '✓' : '✗'}</span>` : '<span class="muted">pending</span>'}</span></div>`; }).join('')}</div>` : '';
+    return `<div class="gd-pr"><span><b data-gdp="${esc(r.player || '')}">${esc(r.player || '')}</b> ${over ? 'over' : 'under'} ${r.line} ${esc(unit)}</span><span class="mono">${r.mu != null ? `<span class="muted">proj ${r.mu} · </span>` : ''}${done && act != null ? `<span class="${hit ? 'gd-ok' : 'gd-no'}">${esc(act)} ${hit ? '✓' : '✗'}</span>` : '<span class="muted">pending</span>'}</span></div>`; }).join('')}</div>` : pre ? safe(() => gdWatchHtml(g), '') : '';
   const out = !fin && reg ? gdOut(reg) : [];
   const outHtml = out.length ? `<div class="gd-out"><em>Out:</em> ${out.slice(0, 7).map(esc).join(', ')}${out.length > 7 ? ` <span class="muted">+${out.length - 7}</span>` : ''}</div>` : '';
   const open = GD.open[key], foldTxt = pre ? 'OPEN IN GAMEDAY ▸' : `BOX SCORE + PLAYS ${open ? '▴' : '▾'}`;
@@ -10841,7 +10898,9 @@ function gdFillBox(g) {
   el.innerHTML = gdBoxShell(g);
   el.querySelectorAll('.gd-tbl').forEach((t,i)=>{t.scrollLeft=offsets[i]||0;});
 }
-function gdOpen() { if (GD.timer == null) GD.timer = setInterval(gdTick, 15e3); gdPaint(); }
+// Scoreboard shows the book lines on upcoming games, so it loads them on the same timers and shared copies as Prop Finder
+const gdLinesOn = () => APP.view === 'slate' && seSub() === 'gameday' && GD.day === 0 && ['NBA', 'NFL'].includes(APP.sport) && hasOdds();
+function gdOpen() { if (gdLinesOn()) autoFillSoon(); if (GD.timer == null) GD.timer = setInterval(gdTick, 15e3); gdPaint(); }
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && APP.view === 'slate' && seSub() === 'gameday') gdPaint();
 });
@@ -11589,7 +11648,7 @@ function pfRunHtml() {
   if (!ats.length) return '';
   const run = Math.min(...ats), tm = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const inj = INJ_SYNC[sp], offT = sp === 'NBA' ? NBA_OFF.rep?.t : null, off = offT ? tm(offT) : sp === 'NBA' && NBA_OFF.rep?.asOf ? NBA_OFF.rep.asOf.slice(11) : '';
-  return `<span class="pf-run" title="Projections re-run by themselves whenever the injury report or a starting five changes (checked every 5–10 min while this page is open). Nothing re-runs while the site is closed or the phone is locked; it catches up as soon as you open it.">Projections run <b>${tm(run)}</b> <span id="pfRunAgo" data-t="${run}">(${pfAgo(run)})</span>${inj ? ` · injuries checked ${tm(inj)}` : ''}${off ? ` · NBA report ${esc(off)}` : ''}</span>`;
+  return `<span class="pf-run" title="Projections re-run by themselves whenever the injury report or a starting five changes (checked every 5–10 min while this page is open). Nothing re-runs while the site is closed or the phone is locked; it catches up as soon as you open it.">Projections run <b>${tm(run)}</b> <span id="pfRunAgo" data-t="${run}">(${pfAgo(run)})</span>${(ts => ts.length ? ` · book lines from ${tm(Math.min(...ts))}` : '')([...APP.simCache.values()].filter(s => s.ev?.sport === sp && s.ev.state === 'pre' && Date.parse(s.ev.start) > Date.now() && pfDayOK(s.ev)).map(s => AF.evAt?.[`${sp}:${s.ev.eventId}`]).filter(Boolean))}${inj ? ` · injuries checked ${tm(inj)}` : ''}${off ? ` · NBA report ${esc(off)}` : ''}</span>`;
 }
 setInterval(() => { const el = document.getElementById('pfRunAgo'); if (el) el.textContent = `(${pfAgo(+el.dataset.t)})`; }, 30e3);
 /* 🔎 Active-filter line (owner, Dec 21 2026: "it doesnt change anything sometimes. I want a more clear sign that the filters are doing
@@ -13024,7 +13083,9 @@ delete STORE.ol.minUnits;
 // minutes between automatic prop reloads: NBA 120 (2 h), all other sports 240 (4 h); the shared server cache serves every visitor in between
 const ttlMin = sport => sport === 'NBA' ? 120 : 240;   // NBA every 2 h (owner, Nov 19 2026; was 60)
 // per game: NBA games starting within 90 minutes reload every 15 min so lines are fresh near tip-off (owner kept this, Nov 19 2026)
-const propTtlMin = (sport, startMs) => sport === 'NBA' && startMs - Date.now() < 90 * 60e3 ? 15 : ttlMin(sport);
+// owner, Dec 21 2026: "those top props could be much different by game time" → hourly in the last 3 h, every 15 min in the last 90 min,
+// NBA and NFL (NFL used to stay on 4 h right up to kickoff). Same steps in odds.mjs (savedBoards).
+const propTtlMin = (sport, startMs) => { const m = (startMs - Date.now()) / 60e3; return ['NBA', 'NFL'].includes(sport) && m < 90 ? 15 : ['NBA', 'NFL'].includes(sport) && m < 180 ? 60 : ttlMin(sport); };
 const propCacheS = (sport, startMs) => Math.max(60, Math.min(7200, propTtlMin(sport, startMs) * 60));   // every visitor reads the same pull for the whole window   // shared server cache (seconds)
 const FORCE_CACHE_S = 1800;   // Refresh book lines: a new paid pull at most every 10 min per game (shared by every visitor)
 if ((STORE.ol.ttlV || 1) < 2) { if ((STORE.ol.ttl || 15) < 30) STORE.ol.ttl = 30; STORE.ol.ttlV = 2; }   // credit saver: odds reload every 30 min, not 15
@@ -13196,6 +13257,7 @@ const OLQ = { inflight: new Map(), mem: new Map(), live: 0, hits: 0 };
 // just queued behind it: lines never came back until a page reload. Now each request gives up after `ODDS_TIMEOUT_MS`.
 const ODDS_TIMEOUT_MS = 25e3;
 function oddsSignal() { try { return AbortSignal.timeout(ODDS_TIMEOUT_MS); } catch { const c = new AbortController(); setTimeout(() => c.abort(), ODDS_TIMEOUT_MS); return c.signal; } }
+const OLT = new WeakMap(), olT = d => (d && typeof d === 'object' && OLT.get(d)) || Date.now();   // when a board was really pulled from the books
 async function olOddsGet(path, params, ttl) {
   if (document.hidden && /\/odds$/.test(path)) throw Object.assign(new Error('paused while the site is in the background (saves credits)'), { hidden: true });
   const key = `${path}?${new URLSearchParams(params)}`, m = OLQ.mem.get(key);
@@ -13214,8 +13276,10 @@ async function olOddsGet(path, params, ttl) {
       if (res.status === 429) throw new Error('Rate limited / out of credits (429).');
       if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { http: res.status });
       data = await res.json();
+      // a shared copy keeps its real age (before, a 2-hour-old copy counted as new and could be kept another 2 hours). Player prop boards only.
+      if (hit && /\/events\/[^/]+\/odds$/.test(path) && data && typeof data === 'object') OLT.set(data, Date.now() - 1000 * (+res.headers.get('x-cache-age') || 0));
     } else { data = await oddsGet(path, params); if (/\/odds$/.test(path)) OLQ.live++; }
-    OLQ.mem.set(key, { t: Date.now(), data });
+    OLQ.mem.set(key, { t: olT(data), data });
     return data;
   })();
   OLQ.inflight.set(key, job);
@@ -13426,7 +13490,7 @@ async function scanOutliers(force = false) {
         } else {
           try {
             const data = await olOddsGet(`${OL_SPORTS[sport].key}/events/${ev.id}/odds`, { ...bookParams(), markets: mk, oddsFormat: 'american' }, force ? FORCE_CACHE_S : propCacheS(sport, Date.parse(ev.commence_time)));
-            const t = Date.now();
+            const t = olT(data);
             OL.data.set(ev.id, { sport, ev, data: { ...data, id: ev.id }, t, mk });
             cache[ev.id] = { t, mk, bk, data };
           } catch (e) { OL.errors.push(`${shortTeam(ev.away_team)} @ ${shortTeam(ev.home_team)}: ${e.message}`); if (/401|429/.test(e.message)) queue.length = 0; }
@@ -14019,8 +14083,10 @@ function renderTracker() {
 }
 
 // stale = the tab's last scan is older than the cache time (or it was never scanned this session)
-const olStale = tab => { const soon = OL.events.some(x => x.sport === tab && Date.parse(x.ev.commence_time) - Date.now() < 90 * 60e3 && Date.parse(x.ev.commence_time) > Date.now());
-  return !OL.scanAt[tab] || Date.now() - OL.scanAt[tab] > (soon && tab === 'NBA' ? 15 : Math.max(1, ttlMin(tab))) * 60e3; };
+// stale = some upcoming game's board is past its own reload time (propTtlMin); at most one automatic scan every 5 min
+const olStale = tab => { const now = Date.now(), at = OL.scanAt[tab]; if (!at) return true; if (now - at < 5 * 60e3) return false;
+  const up = OL.events.filter(x => x.sport === tab && Date.parse(x.ev.commence_time) > now); if (!up.length) return now - at > ttlMin(tab) * 60e3;
+  return up.some(x => now - (OL.data.get(x.ev.id)?.t || at) > propTtlMin(tab, Date.parse(x.ev.commence_time)) * 60e3); };
 function olAutoRefresh() { if (APP.view === 'outliers' && hasOdds() && !OL.busy && olStale(STORE.ol.tab)) scanOutliers(false); }   // fresh games come from the caches for free
 // one prop opened (Analyze / Chart): re-check just that game's odds when they're older than the cache time
 async function olRefreshEvent(rowId) {
@@ -14030,7 +14096,7 @@ async function olRefreshEvent(rowId) {
   if (Date.now() - v.t < ttlS * 1000) return;
   try {
     const mk = olMarketsFor(v.sport).join(','), data = await olOddsGet(`${OL_SPORTS[v.sport].key}/events/${id}/odds`, { ...bookParams(), markets: mk, oddsFormat: 'american' }, ttlS);
-    const t = Date.now(); OL.data.set(id, { ...v, data: { ...data, id }, t, mk });
+    const t = olT(data); OL.data.set(id, { ...v, data: { ...data, id }, t, mk });
     const cache = olCacheLoad(); cache[id] = { t, mk, bk: STORE.ol.books, data }; olCacheSave(cache);
     computeOutliers(); renderOutliers();
   } catch (err) { logReq('outliers event refresh', 'error', err.message); }
@@ -14140,6 +14206,7 @@ function bindOutliers() {
       if (APP.view === 'props') renderPropFinder(false);
       autoFillSoon();
     }
+    if (!document.hidden) { olAutoRefresh(); if (gdLinesOn()) autoFillSoon(); }   // Outliers and Scoreboard keep themselves fresh too (owner, Dec 21 2026)
   }, 60e3);
 }
 
@@ -14807,7 +14874,7 @@ function trapScan(sim) {
       const tags = [F.b2b && `2nd night of a back-to-back${F.road ? ' on the road' : ''}`, F.four ? '4 games in 5 nights' : F.three && '3 games in 4 nights'].filter(Boolean);
       const o = ml(side), cheap = side === fav && o != null && o <= -125 && o >= -155;
       if (cheap && tags.length) add({ kind: 'nba', bet: `${abbr} ML ${fmtOdds(o)}`, trap: 'Cheap Favorite ML Bait', sees: `${abbr} is the better team at a short price: an easy straight bet or parlay leg.`, real: `${abbr} is on the ${tags.join(', ')}. Tired legs hit 4th-quarter scoring and 3PT%.`, ben: `${opp} ML / +${spr ?? ''}`, verdict: 'Fade' });
-      else if (tags.length) add({ kind: 'nba', bet: `${abbr} team total / star overs`, trap: F.b2b ? 'Back-to-Back Fatigue' : 'Schedule Stretch Fatigue', sees: `${abbr}'s usual numbers.`, real: `${tags.join(', ')}. Late-game efficiency and 3PT% drop; stars may rest (see the 🛌 Rest forecast on Slate & Edges).`, ben: `${opp} spread`, verdict: side === fav ? 'Fade' : 'Avoid' });
+      else if (tags.length) add({ kind: 'nba', bet: `${abbr} team total / star overs`, trap: F.b2b ? 'Back-to-Back Fatigue' : 'Schedule Stretch Fatigue', sees: `${abbr}'s usual numbers.`, real: `${tags.join(', ')}. Late-game efficiency and 3PT% drop; stars may rest (see the 🛌 Rest forecast on The Board).`, ben: `${opp} spread`, verdict: side === fav ? 'Fade' : 'Avoid' });
       if (side === 'away' && TRAP_ALT.has(ev.homeAbbr) && F.b2b) add({ kind: 'nba', bet: `${abbr} 2nd half / ML`, trap: 'Altitude Trap', sees: `${abbr} hangs around early.`, real: `Road team at altitude with zero rest: 2nd-half conditioning breaks down.`, ben: `${ev.homeAbbr} 2nd half`, verdict: 'Fade' });
     }
     if (spr != null && spr >= 10.5 && fav) {
@@ -23781,7 +23848,7 @@ async function autoFillLines(sport, force = false, only = null, earlyBoards = nu
         try {
           const data = await olOddsGet(`${OL_SPORTS[sport].key}/events/${oe.id}/odds`, { ...bookParams(), markets: reqMk.join(','), oddsFormat: 'american' }, force ? FORCE_CACHE_S : propCacheS(sport, Date.parse(sim.ev.start)));
           if (!current()) return;
-          const entry = { data, t: Date.now() };
+          const entry = { data, t: olT(data) };
           cache[oe.id] = { t: entry.t, mk: reqMk.join(','), bk: STORE.ol.books, data };
           dirty = true;
           applyBoard(sim, entry);
@@ -23798,7 +23865,7 @@ async function autoFillLines(sport, force = false, only = null, earlyBoards = nu
     }
     function applyBoard(sim, entry) {
       games++;
-      if (!nextDay) AF.evAt[`${sport}:${sim.ev.eventId}`] = Date.now();
+      if (!nextDay) AF.evAt[`${sport}:${sim.ev.eventId}`] = entry.t || Date.now();
       const groups = buildGroups(entry.data, sport), find = playerIndex(groups, sim.players.map(r => r.name));
       if (!groups.size) {   // nothing posted for this game yet (common early in the day): say so, retry on the next refresh
         noBoard++;
@@ -23921,6 +23988,7 @@ function refreshPlayerViews() {
   const sim = APP.simCache.get(`${APP.sport}:${APP.eventId}`);
   if (sim) renderPlayerTabs(sim);
   if (APP.view === 'props') renderPropFinder(false);
+  if (APP.view === 'slate' && seSub() === 'gameday' && GD.day === 0) gdPaint(false);
   renderAfStatus();
 }
 let afTimer = null, afRequest = null;
@@ -23976,7 +24044,7 @@ function bind() {
   $('olSocLeague').addEventListener('change', e => { if (OL.busy || true) return; STORE.ol.tab = STORE.ol.socLeague = e.target.value; OL.errors = []; $('olMarket').value = ''; save(); renderOutliers(); });
   $('gloSocLeague').addEventListener('change', e => { if (GLO.busy || true) return; STORE.glo.tab = STORE.glo.socLeague = e.target.value; GLO.err = ''; save(); renderGLO(); });
   storePrune();   // drop saved prop lines older than 3 days (they were kept forever)
-  sportOrderStart();   // this device's most-used sports first (set once, never mid-visit)
+  tabOrderStart(); subOrderStart(); sportOrderStart();   // this device's most-used sports first (set once, never mid-visit)
   setTimeout(() => sportOrderLoad(), 2500);   // refresh the site-wide order for the next visit
   gsWire();
   $('sportPills').addEventListener('click', e => {
