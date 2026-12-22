@@ -13,6 +13,7 @@ const DISCORD_CHANNEL = process.env.DISCORD_RECAP_CHANNEL || '156667208854956050
 // public invite for the "Join the Discord" buttons (not a secret); DISCORD_INVITE in Netlify overrides it
 const DISCORD_INVITE = process.env.DISCORD_INVITE || 'https://discord.gg/P65cUJyX5';
 const RP_CARD = { sp: 3, ml: 3, prop: 4 };
+const SP_CUT_FROM = '2026-12-22';   // owner, Dec 22 2026: spreads are info only (same as SP_CUT_FROM in index.html)
 const RP_RULE = { sp: { eLo: .03, eHi: .10, minPrice: -200 }, ml: { eLo: .03, eHi: .06, minPrice: -250 }, prop: { eLo: .03, eHi: .12, pLo: .58, pHi: .70 } };
 const etDay = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t);
 const amImp = o => o == null ? null : o < 0 ? -o / (-o + 100) : 100 / (o + 100);
@@ -31,6 +32,7 @@ function candidate(r) {
       result: Number.isFinite(a) ? `${a} ${cleanLab(r.lab)}` : null, by: Number.isFinite(a) ? +Math.abs(a - r.line).toFixed(1) : null };
   }
   if (r.kind === 'game' && (r.mkt === 'sp' || r.mkt === 'ml') && r.pd == null && r.pm != null) {
+    if (r.mkt === 'sp' && etDay(Date.parse(r.start)) >= SP_CUT_FROM) return null;   // spreads are info only from SP_CUT_FROM (keep in sync with index.html)
     const home = r.p >= 0.5, ps = home ? r.p : 1 - r.p, fair = home ? r.pm : 1 - r.pm, e = ps - fair, price = home ? r.oA : r.oB, R = RP_RULE[r.mkt];
     if (e < R.eLo || e > R.eHi || (R.minPrice && !(price >= R.minPrice))) return null;
     const [aw, hm] = String(r.game).split(' @ '), team = home ? hm : aw;
