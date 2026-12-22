@@ -2417,6 +2417,7 @@ table.def-t tr.def-lg td{background:rgba(255,255,255,.03);border-top:1px solid r
 .we-bon{font-style:normal;font-size:9px;font-weight:800;color:#f59e0b;margin-left:3px}
 .we-paces{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:7px;font-size:11.5px}.we-paces small{width:100%;color:var(--muted);font-size:10px}
 .we-pace{padding:2px 7px;border-radius:999px;border:1px solid rgba(255,255,255,.12)}.we-pace.fast{color:#f59e0b;border-color:rgba(245,158,11,.4)}.we-pace.slow{color:#60a5fa;border-color:rgba(96,165,250,.4)}
+.we-need{display:grid;gap:3px;margin-top:7px;font-size:11.5px}.we-need small{color:var(--muted);font-size:10px}.we-need span{color:var(--muted)}.we-need i{font-style:normal;display:inline-block;width:1.2em;color:#f43f5e}.we-need .y{color:var(--text)}.we-need .y i{color:#22c55e}
 .we-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:7px}.we-ch{font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid rgba(255,255,255,.12)}.we-ch.trig{color:#22c55e;border-color:rgba(34,197,94,.4)}.we-ch.trap{color:#f43f5e;border-color:rgba(244,63,94,.4)}.we-ch.note{color:var(--muted)}
 .we-alt{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;margin-top:7px}.we-alt small{width:100%;color:var(--muted);font-size:10px}
 .we-mks{margin-top:7px;display:grid;gap:4px}.we-mk{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:12px;padding:5px 7px;border-radius:8px;background:rgba(255,255,255,.02)}
@@ -16737,9 +16738,9 @@ const WE_CFG = {
   fcFav: 9.5, fcLead: 18, fcCut: [6, 12], fcEl: [22, 32.5], fcLine: [7.5, 12.5], fcP: 0.57, fcEv: 0.03, fcTarget: 14,
   ppp: 0.93, boxMs: 20e3, hotMs: 5e3, coldMs: 30e3, oddsS: 120, preBoxH: 3
 };
-const WE = { games: [], box: {}, boxAt: {}, boxBusy: new Set(), timer: null, busy: false, at: 0, err: '', fcLines: {}, fcOk: 0, season: null, seasonBusy: false,
+const WE = { games: [], kal: {}, box: {}, boxAt: {}, boxBusy: new Set(), timer: null, busy: false, at: 0, err: '', fcLines: {}, fcOk: 0, season: null, seasonBusy: false,
   hist: {}, histBusy: new Set(), sched: {}, preSum: {}, preSumAt: {}, synced: 0, pullAt: 0, dirty: false, open: null };
-const weSt = () => { const s = (STORE.we ||= {}); if (!['pre', 'live'].includes(s.sub)) s.sub = 'pre'; s.log ||= []; s.pre ||= {}; s.preAll ??= false; return s; };
+const weSt = () => { const s = (STORE.we ||= {}); if (!['pre', 'live'].includes(s.sub)) s.sub = 'pre'; s.log ||= []; s.near ||= []; s.pre ||= {}; s.preAll ??= false; return s; };
 const weEid = g => g.id.split(':')[1];
 
 // ---- ESPN board (women's D-I, groups=50): UnderEdge's parser + team ids, logos, colors, neutral site and the pre-game odds
@@ -16900,12 +16901,26 @@ async function weOdds() {
 // pre-game totals for small schools: the box summary (pickcenter), then UnderEdge's shared set, saved lines and Kalshi
 async function wePreFill() {
   const st = ueSt();
+  for (const g of WE.games) { if (g.preSrc === 'Kalshi') { g.pre = null; g.preSrc = ''; } if (g.pre == null && g.odds?.total != null) g.pre = g.odds.total; }   // a book's total always replaces Kalshi's
   for (const g of WE.games) { const L = st.lines[g.id] ||= {}; if (g.pre != null && L.preAuto == null) L.preAuto = g.pre; if (g.pre == null && L.preAuto != null) g.pre = L.preAuto;
     const B = WE.box[g.id]; if (g.pre == null && B?.pc?.total != null) { g.pre = L.preAuto = B.pc.total; }
     if (B?.pc && (g.odds?.spread == null) && B.pc.spread != null) { const P = weSt().pre[weEid(g)] ||= {}; if (P.spread == null) Object.assign(P, { spread: B.pc.spread, mlH: P.mlH ?? B.pc.mlH, mlA: P.mlA ?? B.pc.mlA, t: Date.now() }); g.odds = P; } }
   const keep = UE.games;
   try { UE.games = WE.games; await uePreShare(); } catch {} finally { UE.games = keep; }
   await weSavedTotals().catch(() => {});
+  await weKalshiPre().catch(() => {});
+}
+// owner, Dec 22 2026 ("no getting a pregame line"): upcoming games no book has posted show Kalshi's total. Before, uePreShare stopped
+// before Kalshi unless a LIVE game was also missing its total. Kept out of ueSt().lines and the shared set on purpose: UnderEdge takes
+// Kalshi's last reading before tip, not an early one. Free, 0 Odds API credits.
+const weKalApply = () => { for (const g of WE.games) if (g.state === 'pre' && g.pre == null && g.odds?.total == null && ueSt().lines[g.id]?.preAuto == null && WE.kal[g.id] != null) { g.pre = WE.kal[g.id]; g.preSrc = 'Kalshi'; } };
+async function weKalshiPre() {
+  if (!/^https?:$/.test(location.protocol)) return;
+  const need = WE.games.filter(g => g.state === 'pre' && g.pre == null); if (!need.length) return;
+  const k = `live|${WE_LG}`, now = Date.now();
+  if (now - (UEK.at[k] || 0) > 180e3) { UEK.at[k] = now; UEK.d[k] = await serverJSON(`/api/kalshi?lg=${WE_LG}`).catch(() => UEK.d[k] ?? null); }
+  for (const g of need) { const x = (UEK.d[k]?.list || []).find(x => ueKalMatch(g, x)); if (Number.isFinite(x?.total)) WE.kal[g.id] = x.total; }
+  weKalApply();
 }
 // spreads + moneylines from a saved Odds API event (home perspective, like ESPN): per book the home outcome, then the median line and
 // the median price; matched to our home team by name (the odds event can list the teams in either order)
@@ -17096,7 +17111,7 @@ async function weSeasonLoad() {
         S.days[d] = { g: gs, f: allDone ? 1 : 0 };
       } catch {} WE.seasonLeft = q.length; } }));
     try { localStorage.setItem(WE_SEASON_KEY, JSON.stringify(S)); } catch {}
-    WE.rat = null; WE.ratAt = 0;
+    WE.rat = null; WE.ratAt = 0; weGradeOld();
   } finally { WE.seasonBusy = false; }
   if (APP.view === 'wedge') weRender();
 }
@@ -17296,6 +17311,7 @@ function wePre(g) {
     const over = total > tl, p = over ? 1 - normCdf((tl - total) / C.sdT) : normCdf((tl - total) / C.sdT), price = over ? o.ovO ?? -110 : o.unO ?? -110, edge = Math.abs(total - tl);
     out.plays.push({ mkt: 'TOT', side: over ? 'O' : 'U', pick: `${over ? 'Over' : 'Under'} ${tl}`, line: tl, price, p, fair: nv(over ? o.ovO : o.unO, over ? o.unO : o.ovO), ev: p * (1 + payout(price)) - 1,
       ok: edge >= C.totEdge && p >= C.totP, why: `model total ${total.toFixed(1)} (${signed(total - tl)})` });
+    if (o.total == null && g.preSrc === 'Kalshi') Object.assign(out.plays[out.plays.length - 1], { price: null, fair: null, ev: null, ok: false, why: `model total ${total.toFixed(1)} (${signed(total - tl)}) · Kalshi's number, no book has posted it yet` });
   } else out.notes.push('NO PRE-GAME LINE for the total');
   if (out.traps.length) for (const x of out.plays) x.ok = false;
   out.status = out.plays.some(x => x.ok) ? 'PLAY' : out.traps.length ? 'TRAP' : 'PASS';
@@ -17309,18 +17325,38 @@ function weLog(e, extra) {
   if (st.log.length > 1500) st.log.splice(0, st.log.length - 1500);
   WE.dirty = true; save();
 }
+// near misses (owner, Dec 22 2026): live overs that had part of the setup but didn't fire, saved with the numbers that blocked them and
+// graded like a play, so the over rule can be fixed on real games. Kept apart from the plays (st.near, Blobs we/near); never shown as
+// picks, never in a record. One row per game per kind: trig = setup on but blocked · num = model 5+ over and 60%+ with no setup ·
+// cold = line 8–13 under the opener in Q2 · foul = 4–10 pt game from the end of Q3 to 6:00 left.
+function weNear(T) {
+  if (!T.pRaw || T.ot || T.status === 'TAKE') return;
+  const C = WE_CFG, st = weSt(), g = T.g, gap = T.bufRef - T.live, r3 = v => v == null ? null : +v.toFixed(3), kinds = [];
+  if (T.trig.O.length) kinds.push('trig');
+  else if (gap >= C.buf && T.pRaw.O >= C.take) kinds.push('num');
+  if (T.el >= 10 && T.el <= 21 && T.delta <= -C.cold[0] && T.delta >= -C.cold[1]) kinds.push('cold');
+  if (T.el >= 29.9 && T.el <= 34 && T.margin >= C.q4Margin[0] && T.margin <= C.q4Margin[1]) kinds.push('foul');
+  for (const k of kinds) { const id = `WN:${weEid(g)}:${k}`; if (st.near.some(x => x.id === id)) continue;
+    st.near.push({ id, eng: 'near', eid: weEid(g), m: `${g.a} @ ${g.h}`, at: Date.now(), y: null, kind: 'O', side: 'O', nk: k, line: T.live, price: T.price, p: r3(T.pRaw.O), el: +T.el.toFixed(1), pre: T.pre, pts: T.pts, mg: T.margin, gap: +gap.toFixed(1), fg: r3(T.fg), tp: r3(T.tp), ftr: r3(T.ftr) });
+    if (st.near.length > 600) st.near.splice(0, st.near.length - 600); WE.nearDirty = true; save(); }
+}
 function weGrade(g) {
   if (g.state !== 'post' || g.hs == null || g.as == null) return;
   const st = weSt(), eid = weEid(g), tot = g.hs + g.as, mH = g.hs - g.as;
-  for (const x of st.log) {
+  for (const x of [...st.log, ...st.near]) {
     if (x.eid !== eid || x.y != null || x.push) continue;
     let v = null;
     if (x.kind === 'U' || x.kind === 'O') v = x.kind === 'U' ? x.line - tot : tot - x.line;
     else if (x.kind === 'SP') v = (x.side === 'h' ? mH : -mH) + x.line;
     else if (x.kind === 'ML') v = x.side === 'h' ? mH : -mH;
     if (v == null) continue;
-    x.fin = `${g.as}-${g.hs}`; if (v === 0) x.push = true; else x.y = v > 0 ? 1 : 0; WE.dirty = true;
+    x.fin = `${g.as}-${g.hs}`; if (v === 0) x.push = true; else x.y = v > 0 ? 1 : 0; if (x.eng === 'near') WE.nearDirty = true; else WE.dirty = true;
   }
+}
+// games that ended with this tab closed: graded from the season's saved finals the next time it opens
+function weGradeOld() {
+  const st = weSt(), need = new Set([...st.log, ...st.near].filter(x => x.y == null && !x.push).map(x => x.eid)); if (!need.size || !WE.season) return;
+  for (const d of Object.values(WE.season.days)) for (const r of d.g || []) if (need.has(String(r[0]))) weGrade({ id: `${WE_LG}:${r[0]}`, state: 'post', hs: r[3], as: r[4] });
 }
 async function weSync(pull = false) {
   if (!/^https?:$/.test(location.protocol) || WE.syncing) return;
@@ -17334,7 +17370,15 @@ async function weSync(pull = false) {
         for (const r of list) { if (!r?.id) continue; const o = st.log.find(x => x.id === r.id);
           if (!o) { st.log.push({ ...r }); ch = true; } else if (o.y == null && !o.push && (r.y != null || r.push)) { Object.assign(o, { y: r.y, fin: r.fin, push: r.push }); ch = true; } }
         if (ch) { st.log.sort((a, b) => a.at - b.at); save(); } }
+      const near = await serverJSON('/api/data/wenear').catch(() => null);
+      if (Array.isArray(near)) { let ch = false; const by = new Map(st.near.map(x => [x.id, x]));
+        for (const r of near) { if (!r?.id) continue; const o = by.get(r.id);
+          if (!o) { st.near.push({ ...r }); ch = true; } else if (o.y == null && !o.push && (r.y != null || r.push)) { Object.assign(o, { y: r.y, fin: r.fin, push: r.push }); ch = true; } }
+        if (ch) { st.near.sort((a, b) => a.at - b.at); save(); } }
+      weGradeOld();
     }
+    if (WE.nearDirty && now - (WE.nearAt || 0) > 60e3) { WE.nearDirty = false; WE.nearAt = now;
+      await serverJSON('/api/data/wenear', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ log: st.near.filter(x => now - x.at < 14 * 864e5) }) }).catch(() => { WE.nearDirty = true; }); }
   } finally { WE.syncing = false; }
 }
 
@@ -17344,7 +17388,7 @@ async function weRefresh(force = false) {
   try {
     const hot = WE.games.some(g => g.state === 'in' || (g.state === 'pre' && Date.parse(g.start) - Date.now() < 5 * 60e3));
     if (force || !WE.games.length || Date.now() - WE.at >= (hot ? WE_CFG.hotMs : WE_CFG.coldMs)) {
-      try { WE.games = await weBoard(); WE.at = Date.now(); WE.err = ''; } catch (e) { WE.err = e.message; }
+      try { WE.games = await weBoard(); weKalApply(); WE.at = Date.now(); WE.err = ''; } catch (e) { WE.err = e.message; }
     }
     await weBoxes();
     if (Date.now() - (WE.fillAt || 0) > 15e3) { WE.fillAt = Date.now(); await wePreFill(); }
@@ -17352,7 +17396,7 @@ async function weRefresh(force = false) {
     const st = weSt(), now = Date.now();
     for (const g of WE.games) {
       if (g.state === 'in') {
-        const T = weTotals(g);
+        const T = weTotals(g); weNear(T);
         if (T.status === 'TAKE') weLog(T, { id: `WE:tot:${weEid(g)}`, kind: T.side, line: T.live, price: T.price, p: +T.p[T.side].toFixed(3), el: +T.el.toFixed(1), trig: T.trig[T.side].join(' · ').slice(0, 110), pick: `${T.side === 'U' ? 'Under' : 'Over'} ${T.live}` });
         const F = WE_FC ? weFc(g) : null;
         if (F?.status === 'TAKE') { const L = -F.line.line; weLog(F, { id: `WE:fc:${weEid(g)}`, kind: 'SP', side: F.fav, line: -L, price: F.line.price, p: +F.p.toFixed(3), el: +F.el.toFixed(1), pick: `${F.fav === 'h' ? g.h : g.a} −${L}` }); }
@@ -17397,6 +17441,20 @@ function weHead(g, right, score) {
   return `<div class="wc-hd" style="--ca:${P.a.c};--ch:${P.h.c}"><div class="wc-tms">${tm('a')}${tm('h')}</div><div class="wc-rt"><span class="wc-clk">${esc(weClk(g))}${g.neutral && g.state === 'pre' ? ' · neutral' : ''}</span>${right}</div></div>`;
 }
 const weBox = (lab, val, sub = '', cls = '') => `<div class="${cls}"><small>${lab}</small><b>${val}</b>${sub ? `<em>${sub}</em>` : ''}</div>`;
+// what a live over still needs (owner, Dec 22 2026: "is not triggering the over either why is that"). Same rules as weTotals, only shown.
+function weOverNeed(T) {
+  const C = WE_CFG, g = T.g; if (!T.pRaw || T.status === 'TAKE') return [];
+  const gap = T.bufRef - T.live, p = T.pRaw.O, el = T.el, mg = T.margin; let ok = T.trig.O.length > 0, t;
+  if (ok) t = T.trig.O[0].split(' (')[0];
+  else if (T.ot) t = 'Setup: none in overtime';
+  else if (el < 10) t = 'Setup: checked from the end of Q1';
+  else if (el <= 21) t = T.delta <= -C.cold[0] && T.delta >= -C.cold[1] ? `Cold start: line is ${signed(T.delta)}, shooting isn't cold enough` : `Cold start: line must be ${C.cold[0]}–${C.cold[1]} under the opener, now ${T.delta ? signed(T.delta) : 'even'}`;
+  else if (el < 29.9) t = 'Setup: next check at the end of Q3';
+  else if (el <= 34) t = mg < C.q4Margin[0] || mg > C.q4Margin[1] ? `Late fouls: needs a ${C.q4Margin[0]}–${C.q4Margin[1]} pt game, now ${mg}` : T.ftr != null && T.ftr < C.q4Ftr ? `Late fouls: needs ${pct(C.q4Ftr, 0)} free-throw rate, now ${pct(T.ftr, 0)}` : 'Late fouls: model must be over the line';
+  else t = 'Setup: too late, closed after 6:00 left';
+  return [[ok, t], [gap >= C.buf, `Model ${C.buf}+ over the line, now ${signed(gap)}`], [p >= C.take, `Over chance ${pct(C.take, 0)}+, now ${pct(p, 0)}`]];
+}
+const weNeedHtml = T => { const L = weOverNeed(T); return L.length ? `<div class="we-need"><small>What it needs to fire</small>${L.map(([ok, t]) => `<span class="${ok ? 'y' : ''}"><i>${ok ? '✓' : '✗'}</i>${esc(t)}</span>`).join('')}</div>` : ''; };
 const weChips = (trig, traps, notes) => (trig.length || traps.length || notes.length) ? `<div class="we-chips">${trig.map(x => `<span class="we-ch trig">${esc(x)}</span>`).join('')}${traps.map(x => `<span class="we-ch trap">${esc(x)}</span>`).join('')}${notes.map(x => `<span class="we-ch note">${esc(x)}</span>`).join('')}</div>` : '';
 function weTotCard(T) {
   const g = T.g, s = T.side, p = T.p?.[s], tm = T.tempo || {};
@@ -17408,7 +17466,7 @@ function weTotCard(T) {
       ${weBox('Model total', T.proj.toFixed(1))}${weBox('Over chance', p != null ? pct(p, 0) : '—')}
       ${T.B ? weBox(`Fouls Q${Math.min(g.period, 4)}`, `${T.fa} · ${T.fh}`, T.fa >= 5 || T.fh >= 5 ? '<span class="we-bon">BONUS</span>' : `${esc(g.aa || '')} · ${esc(g.ha || '')}`, 'wc-x') : ''}</div>` : ''}
     ${tm.h != null || tm.a != null ? `<div class="we-paces"><small>Seconds per possession${tm.exp ? ` · normal ≈ ${tm.exp.toFixed(1)}s` : ''}</small>${pace(g.aa || g.a, tm.a, tm.at)}${pace(g.ha || g.h, tm.h, tm.ht)}</div>` : ''}
-    ${weChips(T.trig?.[s] || [], T.traps?.[s] || [], T.notes)}
+    ${weNeedHtml(T)}${weChips(T.trig?.[s] || [], (T.traps?.[s] || []).filter(x => !/^Not enough buffer/.test(x)), T.notes.filter(x => !/no trigger yet|^Blowout/.test(x)))}
   </article>`;
 }
 function weFcCard(F) {
@@ -17423,12 +17481,12 @@ function weFcCard(F) {
 }
 function wePreCard(P) {
   const g = P.g, o = g.odds || {}, tl = o.total ?? g.pre ?? ueSt().lines[g.id]?.preAuto;
-  const book = `<div class="wc-line"><span>Books</span><b>${o.spread != null ? `${esc(o.spread < 0 ? g.h : g.a)} ${-Math.abs(o.spread)}` : 'No spread yet'}</b><b>O/U ${tl ?? '—'}</b>${o.mlH != null ? `<b>ML ${fmtOdds(o.mlA)} / ${fmtOdds(o.mlH)}</b>` : ''}</div>`;
+  const book = `<div class="wc-line"><span>Books</span><b>${o.spread != null ? `${esc(o.spread < 0 ? g.h : g.a)} ${-Math.abs(o.spread)}` : 'No spread yet'}</b><b>O/U ${tl ?? '—'}${o.total == null && g.preSrc === 'Kalshi' ? ' (Kalshi)' : ''}</b>${o.mlH != null ? `<b>ML ${fmtOdds(o.mlA)} / ${fmtOdds(o.mlH)}</b>` : ''}</div>`;
   const mk = x => { const rp = x.mkt === 'ML' ? weRealP(x.p) : null;
     return `<div class="wc-mk ${x.ok ? 'ok' : ''}"><span class="wc-mkn">${{ SP: 'Spread', ML: 'Moneyline', TOT: 'Total' }[x.mkt]}</span>
-      <span class="wc-mkp"><b>${esc(x.pick)}</b>${sweetSign(x.p, x.fair)} <span class="mono muted">${fmtOdds(x.price)}</span></span>
+      <span class="wc-mkp"><b>${esc(x.pick)}</b>${sweetSign(x.p, x.fair)} <span class="mono muted">${x.price != null ? fmtOdds(x.price) : ''}</span></span>
       <span class="wc-mkm">${pct(x.p, 0)}${rp != null ? ` <span class="we-real" title="How often the model's picks at this % really won this season">real ${pct(rp, 0)}</span>` : ''}</span>
-      <span class="wc-mke ${x.ev >= 0 ? 'green' : 'rose'}">${signed(x.ev * 100, 1)}%</span>${x.ok ? '<em class="we-ok">PLAY</em>' : '<em></em>'}
+      <span class="wc-mke ${x.ev == null ? 'muted' : x.ev >= 0 ? 'green' : 'rose'}">${x.ev == null ? '—' : `${signed(x.ev * 100, 1)}%`}</span>${x.ok ? '<em class="we-ok">PLAY</em>' : '<em></em>'}
       <small class="wc-why">${esc(x.why)}${x.fair != null ? ` · books' fair ${pct(x.fair, 0)}` : ''}</small></div>`; };
   return `<article class="wc-card ${String(P.status).toLowerCase()}">${weHead(g, weBadge(P.status), false)}
     ${book}
@@ -17456,6 +17514,18 @@ const WE_HOW = `<div class="we-how">
   <h4>2 · Live overs</h4><ul><li>Women's live <b>unders</b> are in UnderEdge (NCAA W); this page only looks for overs, so the two never double up.</li><li>The pre-game total is spread over the quarters 23.5 / 24.5 / 25.0 / 27.0%; live pace counts more as the clock runs. Late-foul allowance when it's close or both teams are in the bonus early.</li><li>TAKE NOW = 60%+, a trigger, no traps. WATCH = 54–59.9% (or 60%+ with no trigger). PASS = under 54%. Any trap caps the chance at 53.9%.</li><li>Triggers: cold streak −8 to −13 after Q1 or at the half with normal shot volume (30+ FGA per quarter) and FG under 32% or 3P under 20%; Q4 bonus fouls — entering the 4th up to 6:00 left, margin 4–10, free-throw rate 35%+.</li><li>Traps: 30+ blowout in Q4, brick fest, under 5 points of buffer.</li></ul>
   <h4>3 · Fake comeback (live spreads)</h4><ul><li>A −9.5 or bigger favorite that led by 18+ in the 1st half, and the underdog cuts it to 6–12 between 8:00 of the 3rd and 7:30 of the 4th.</li><li>Play the favorite's live spread at −7.5 to −12.5 with 57%+ or +3% EV; alt −13.5 / −14.5 shown for when the starters come back.</li><li>Traps: the favorite's top scorer or main post in foul trouble (3+ in Q3, 4+ in Q4); the underdog 8+ threes at 45%+ while winning the boards; still only 6–8 up inside 5:30 of the 4th.</li></ul>
   <p class="muted">Pre-game lines: ESPN, then the odds feed, then other devices' saved lines, then Kalshi for small schools. No pre-game line → "NO PRE-GAME LINE" and no guess. Every TAKE NOW / PLAY is logged at 1 unit at the price it showed.</p></div>`;
+function weNearHtml(st) {   // admins only: how the saved near misses did, and the download
+  const N = st.near, gr = N.filter(x => x.y === 0 || x.y === 1), w = gr.filter(x => x.y === 1).length;
+  return `<div class="xs muted admin-only" style="margin-top:.6rem">Near misses saved: <b>${N.length}</b>${gr.length ? ` · over hit ${w}-${gr.length - w}` : ''} <button type="button" class="btn ghost xs" data-wenearcsv ${N.length ? '' : 'disabled'}>Download</button></div>`;
+}
+function weNearCsv() {
+  const K = { trig: 'setup on, blocked', num: 'numbers ok, no setup', cold: 'line 8-13 under opener', foul: '4-10 pt game late' };
+  const head = ['date_et', 'time_et', 'matchup', 'kind', 'min_played', 'points', 'lead', 'pregame_total', 'live_total', 'over_price', 'model_minus_line', 'over_chance', 'fg_pct', 'three_pct', 'ft_rate', 'final', 'result'];
+  const rows = weSt().near.map(x => { const d = new Date(x.at); return [d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), d.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }), x.m, K[x.nk] || x.nk, x.el, x.pts, x.mg, x.pre, x.line, x.price, x.gap, x.p, x.fg, x.tp, x.ftr, x.fin, x.push ? 'push' : x.y === 1 ? 'OVER' : x.y === 0 ? 'UNDER' : 'pending']; });
+  const csv = [head, ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n'), name = `ncaaw_over_near_misses_${scDay(new Date())}.csv`, file = new File([csv], name, { type: 'text/csv' });
+  if (navigator.canShare?.({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
+}
 function weRender() {
   const el = $('weWrap'); if (!el) return;
   const st = weSt(), sub = st.sub, now = Date.now();
@@ -17467,7 +17537,7 @@ function weRender() {
   let body = '';
   if (sub === 'live') {
     const list = tots.sort((a, b) => (rank[b.status] ?? 0) - (rank[a.status] ?? 0) || (b.p?.[b.side] ?? 0) - (a.p?.[a.side] ?? 0));
-    body = `<div class="xs muted">Overs only. Women's live unders are in UnderEdge (NCAA W filter).</div>` + (list.length ? `<div class="we-grid">${list.map(weTotCard).join('')}</div>` : `<div class="se-empty">${WE.games.length ? 'No women\'s games live right now. Live overs fill in here at tip-off.' : 'Loading the slate…'}</div>`);
+    body = `<div class="xs muted">Overs only. Women's live unders are in UnderEdge (NCAA W filter).</div>` + (list.length ? `<div class="we-grid">${list.map(weTotCard).join('')}</div>` : `<div class="se-empty">${WE.games.length ? 'No women\'s games live right now. Live overs fill in here at tip-off.' : 'Loading the slate…'}</div>`) + weNearHtml(st);
   } else if (sub === 'fc') {
     const list = fcs.sort((a, b) => (rank[b.status] ?? 0) - (rank[a.status] ?? 0));
     body = list.length ? `<div class="we-grid">${list.map(weFcCard).join('')}</div>` : `<div class="se-empty">No fake-comeback setups right now. A setup = a −${WE_CFG.fcFav}+ favorite that led by ${WE_CFG.fcLead}+ in the 1st half, live in the 3rd or early 4th.</div>`;
@@ -17490,6 +17560,7 @@ function weRender() {
 }
 document.addEventListener('click', e => {
   const s = e.target.closest('[data-wesub]'); if (s) { weSt().sub = s.dataset.wesub; save(); weRender(); return; }
+  if (e.target.closest('[data-wenearcsv]')) return weNearCsv();
   if (e.target.closest('[data-werefresh]')) { WE.at = 0; weRefresh(true); return; }
 });
 document.addEventListener('change', e => { if (e.target.matches?.('[data-weall]')) { weSt().preAll = e.target.checked; save(); weRender(); } });

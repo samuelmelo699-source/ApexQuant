@@ -361,14 +361,16 @@ export default async (req) => {
     return json(Object.values(await getJSON(st, 'ue/check', {})));
   }
   // 🏀 NCAAW Edge plays (Dec 16 2026): every TAKE NOW / pre-game PLAY, merged by id, so every device shows the same record
-  if (what === 'we') {
+  // wenear (Dec 22 2026): live overs that didn't fire, graded the same way but kept apart from the plays
+  if (what === 'we' || what === 'wenear') {
+    const WKEY = what === 'we' ? 'we/log' : 'we/near', WID = what === 'we' ? /^WE:(tot|fc|pre):\w+(:\w+)?$/ : /^WN:\w+:\w+$/;
     if (req.method === 'POST') {
       if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
       const body = await req.json().catch(() => ({}));
-      const cur = await getJSON(st, 'we/log', {}), KEYS = ['id', 'eng', 'eid', 'm', 'at', 'y', 'fin', 'push', 'kind', 'side', 'line', 'price', 'p', 'el', 'trig', 'pick'];
+      const cur = await getJSON(st, WKEY, {}), KEYS = ['id', 'eng', 'eid', 'm', 'at', 'y', 'fin', 'push', 'kind', 'side', 'line', 'price', 'p', 'el', 'trig', 'pick', ...(what === 'wenear' ? ['nk', 'pre', 'pts', 'mg', 'gap', 'fg', 'tp', 'ftr'] : [])];
       let n = 0;
       for (const r0 of (Array.isArray(body.log) ? body.log : []).slice(0, 500)) {
-        if (!r0 || typeof r0.id !== 'string' || !/^WE:(tot|fc|pre):\w+(:\w+)?$/.test(r0.id) || !Number.isFinite(r0.at)) continue;
+        if (!r0 || typeof r0.id !== 'string' || !WID.test(r0.id) || !Number.isFinite(r0.at)) continue;
         const r = Object.fromEntries(KEYS.filter(k => r0[k] !== undefined).map(k => [k, typeof r0[k] === 'string' ? r0[k].slice(0, 120) : r0[k]]));
         const o = cur[r.id];
         if (!o) { cur[r.id] = r; n++; continue; }
@@ -378,11 +380,11 @@ export default async (req) => {
       }
       if (n) {
         const keep = Object.values(cur).filter(r => Date.now() - r.at < 120 * 864e5).sort((a, b) => b.at - a.at).slice(0, 3000);
-        await st.setJSON('we/log', Object.fromEntries(keep.map(r => [r.id, r])));
+        await st.setJSON(WKEY, Object.fromEntries(keep.map(r => [r.id, r])));
       }
       return json({ ok: true, merged: n });
     }
-    return json(Object.values(await getJSON(st, 'we/log', {})));
+    return json(Object.values(await getJSON(st, WKEY, {})));
   }
   if (what === 'lines' && inactiveSport(url.searchParams.get('sport'))) return json([]);
   if (what === 'lines') return json(await getJSON(st, `lines/${url.searchParams.get('sport')}/${url.searchParams.get('day')}`, []));
