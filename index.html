@@ -2200,7 +2200,8 @@ svg.mc-edge-mark{stroke:none;flex:none;vertical-align:middle}
 /* 🧑 Headshots (owner, Dec 17 2026: "they look very tightly shown … all across the board except for the simulator").
    ESPN's headshots are wide transparent PNGs (head + shoulders). They were cropped into the circle (object-fit: cover),
    so the face filled it edge to edge. Now: a dark disc with a thin ring, the photo 150% of the disc wide and sitting on its
-   bottom edge, so head and shoulders show like a trading card. The Simulator's header faces keep their own look. */
+   bottom edge, so head and shoulders show like a trading card. The Simulator's header faces keep their own look. */
+
 /* Defense vs Position → Prop Finder (Dec 22 2026) */
 [data-mu]{cursor:pointer!important;-webkit-tap-highlight-color:transparent}td[data-mu]:active,.dvp-tile[data-mu]:active,.dvg-bchip:active{filter:brightness(1.35)}
 @media (hover:hover){:is(td,.dvp-tile,tr)[data-mu]:hover{outline:1.5px solid rgba(233,214,166,.75);outline-offset:-1.5px}.dve-tx [data-mu]:hover{text-decoration:underline;text-underline-offset:3px}}
@@ -2459,6 +2460,50 @@ table.def-t tr.def-lg td{background:rgba(255,255,255,.03);border-top:1px solid r
   .wc-mkn{grid-area:n;font-size:9.5px}.wc-mkp{grid-area:p;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wc-mkm{grid-area:m}.wc-mke{grid-area:e}.wc-mk em{grid-area:k;align-self:center}.wc-why{grid-area:w}
   .wc-mkm .we-real{display:inline;margin-left:4px}}
 </style>
+<style>
+/* Compact live data: fixed-width numerals keep neighboring labels still. */
+:is(.pf-row,.mc-card,.gd-bn,.ue-row,.ue-hero-card,.ue-subt,.se-ct){font-variant-numeric:tabular-nums}
+:is(.pf-row,.mc-card) :is(.mx-stats,.nx-stats) small{letter-spacing:.035em;line-height:1.35}
+:is(.pf-row,.mc-card,.gd-bn):focus-within{outline:1px solid #e8bf655c;outline-offset:-1px}
+.mv-done{display:none}
+#simMain[aria-busy=true]{box-shadow:inset 0 2px #f5d27a}
+#view-ue .ue-meter-label{font-size:10px;color:#ababaf}
+
+.mv-meter{display:block;height:3px;border-radius:4px;background:#ffffff1c;margin:4px 0 2px;overflow:hidden}
+.mv-meter i{display:block;height:100%;transform-origin:left;background:#ff8877}
+#ueRecCard .admin-only summary:has([href="#mcEdgeUp"]){color:#6ee7bd}
+.mv-new{font-size:11px;letter-spacing:.025em;font-weight:650;color:#f5d27a;border:1px solid #f5d27a45;border-radius:6px;padding:2px 5px}
+:is(#pfAutoBtn,[data-ueact="refresh"])[aria-busy=true]{color:#f5d27a;cursor:progress}
+@media(prefers-reduced-motion:no-preference){
+ .mv-meter i{transition:transform 180ms ease-out}
+ .nx-bar i{transition:width 180ms ease-out}
+ .pf-gauge .pf-gp{transition:left 180ms ease-out}
+ #viewNav button.on,#pfChips button:is(.on,.pill-on),#olStatChips button.on,.ue-filters button.on{box-shadow:inset 0 -2px #e9c368}
+ @keyframes mvSheetIn{from{translate:0 14px;opacity:.4}}
+ .nav-menu{transition:opacity 110ms ease-out,display 110ms allow-discrete}
+ .nav-menu.hidden{opacity:0;pointer-events:none}
+ #simMain[aria-busy=true]{transition:box-shadow 170ms}
+
+}
+@supports selector(:popover-open){
+ :is(.nx-why,.pf-whybox,#pfMore)[popover]:not(:popover-open){display:none!important}
+ body :is(.nx-why,.pf-whybox,#pfMore)[popover]:popover-open{
+  display:flex!important;flex-flow:column nowrap!important;gap:10px;position:fixed!important;inset:auto 0 0!important;
+  margin:auto!important;width:min(100%,600px)!important;max-width:100vw!important;max-height:82dvh!important;
+  padding:8px 16px calc(18px + env(safe-area-inset-bottom))!important;background:#101114!important;
+  color:#f4f4f5;border:1px solid #ffffff21!important;border-radius:18px 18px 0 0!important;
+  overflow:auto!important;overscroll-behavior:contain;box-sizing:border-box;align-items:stretch!important
+ }
+ [popover]:popover-open>.mv-done{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:12px;text-align:left;background:#101114;color:#f5d27a;font-size:14px;min-height:44px;padding:6px 2px;border:0;border-bottom:1px solid #ffffff21}
+ [popover]:popover-open>.mv-done:before{content:'';height:4px;width:34px;border-radius:4px;background:#ffffff55}
+ [popover]:popover-open>*{flex-shrink:0}
+ [popover]:popover-open::backdrop{background:#0009}
+ html:has([popover]:popover-open > .mv-done){overflow:hidden}
+ @media(prefers-reduced-motion:no-preference){[popover]:popover-open{animation:mvSheetIn .23s ease-out!important}}
+}
+@media(max-width:700px){#view-ue .ue-drawer{top:auto;max-height:90dvh;overscroll-behavior:contain;border-radius:16px 16px 0 0}}
+</style>
+
 </head>
 <body class="tp hy bk">
 <script id="mc-launch">
@@ -3056,7 +3101,7 @@ try {
         <label class="pf-tog" title="The 10 best props in each category (points, rebounds, passing yards…) across the whole slate, ranked by the Sort choice. Pick a game to see its top 10."><input type="checkbox" id="pfTop10"><span>Top 10 per stat</span></label>
         <label class="pf-tog" title="Only props in a proven spot: this stat, side and line size beat the books' own no-vig % by 3+ points over 150+ graded picks in the last 30 days (the PROVEN tag on the card)"><input type="checkbox" id="pfProven"><span>Proven only</span></label>
         <button type="button" id="pfMoreBtn" class="pf-morebtn" aria-expanded="false">Filters<b id="pfMoreN"></b></button>
-        <div class="pf-more hidden" id="pfMore">
+        <div class="pf-more hidden" id="pfMore"><button class="mv-done" type="button">Done</button>
         <select id="pfHitWin" aria-label="Hit-rate window" title="Hit-rate window: used by the hit-rate sort and the min hit rate / min games filters"><option value="L5">Hits: L5</option><option value="L10">Hits: L10</option><option value="L15">Hits: L15</option><option value="S">Hits: Season</option></select>
         <select id="pfMinHit" aria-label="Min hit rate"><option value="0">Min hit: off</option><option value="50">Min hit 50%+</option><option value="60">Min hit 60%+</option><option value="70">Min hit 70%+</option><option value="80">Min hit 80%+</option><option value="90">Min hit 90%+</option></select>
         <label class="pf-num">Min games<input id="pfMinGames" type="number" min="0" step="1" class="mono" placeholder="0"></label>
@@ -10227,7 +10272,12 @@ function gtRebuild(){
   const cards=gtFind(events,teams,sp,GT.window,GT.min);
   const n=gtCards(cards).length;
   GT.bySport.set(sp,{cards,count:n,events});
-  document.querySelectorAll('[data-sesub="trends"] .se-ct').forEach(el=>el.textContent=String(n));
+  document.querySelectorAll('[data-sesub="trends"] .se-ct').forEach(el=>{
+    const previous=Number(el.textContent);
+    el.textContent=String(n);
+    if (n>previous && typeof mvOn==='function' && mvOn())
+      el.animate([{backgroundColor:'#f5d27a',color:'#131313'},{}],{duration:400});
+  });
   if(APP.view==='slate'&&seSub()==='trends')gtPaint();
 }
 function gtStart(){
@@ -10773,7 +10823,7 @@ async function gdDraw(force, ticket) {
   const more = vis.length > shown.length ? `<button type="button" class="btn-soft gd-more" data-gdmore="1">Show ${Math.min(15, vis.length - shown.length)} more (${vis.length - shown.length} left)</button>` : '';
   const warning = c.err ? '<div class="se-empty" role="status">' + (games.length ? 'Refresh failed. Showing last saved scores. ' : 'Scoreboard unavailable. ') + gdRetry + '</div>' : '';
   const html = gdChrome(games) + warning + (GD.filt === 'all' || GD.filt === 'post' || GD.filt === 'hit' || GD.filt === 'miss' ? gdSummaryHtml(games) : '') + body + more;
-  if (host.dataset.sig !== html) { const y = window.scrollY; host.innerHTML = html; host.dataset.sig = html; snapSave('gd:' + sp + ':' + off, html); if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }
+  if (host.dataset.sig !== html) { const y = window.scrollY; if(typeof mcPatch==="function") mcPatch(host,html); else host.innerHTML=html; host.dataset.sig = html; snapSave('gd:' + sp + ':' + off, html); if (Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); }
   if (GD.motion) { gdMotion(host); GD.motion=false; }
   // open fold-outs that don't have their ESPN summary yet
   for (const g of shown) {
@@ -10903,7 +10953,7 @@ function gdLockCard(x) {
   if (g.sport==='NBA') stats.push(['Halftime',first ?? '—'],[final?'Final':'Current',total ?? '—']);
   const logs=(logAll(g.sport,row.playerId,row.market)||[]).filter(l=>l.date && l.date.slice(0,10)<scDay(g.start)).slice(0,10);
   const avg=logs.length ? (logs.reduce((s,l)=>s+l.v,0)/logs.length).toFixed(1) : null;
-  return `<article class="mc-card mc-lock">
+  return `<article data-mc-key="${esc([g.eventId,row.playerId,row.market].join("|"))}" class="mc-card mc-lock">
     <div class="mc-head"><div><strong>${esc(row.name)}</strong><small>${esc(team)} · ${esc(g.awayAbbr)} @ ${esc(g.homeAbbr)}</small></div><div class="mc-ev">${esc(row.label)}<small>${esc(g.statusText)}</small></div></div>
     <div class="mc-stats">${stats.map(([l,v])=>`<div><small>${l}</small><b>${esc(String(v))}</b></div>`).join('')}</div>
     <div class="mc-foot"><span>${price || 'No saved price'}</span><span>${remaining}</span></div>
@@ -10921,7 +10971,7 @@ function gdLockResults() {
     [row.name,row.team,g.awayAbbr,g.homeAbbr,g.awayName,g.homeName].some(v=>String(v||'').toLowerCase().includes(query)));
   const open=new Set([...root.querySelectorAll('details[open]')].map(d=>d.dataset.lockid));
   const empty=gdLocks.loading?'Updating box scores…':!gdLocks.games.length?'Locked In opens when games start.':gdLocks.rows.length?'No matching players for these filters.':'No saved projections or box scores available yet.';
-  root.innerHTML=rows.length ? `<div class="mc-grid">${rows.slice(0,gdLocks.limit).map(gdLockCard).join('')}</div>${rows.length>gdLocks.limit?'<button class="mc-more" data-lockmore>Show more</button>':''}` : `<div class="se-empty">${empty}</div>`;
+  mcPatch(root,rows.length ? `<div class="mc-grid">${rows.slice(0,gdLocks.limit).map(gdLockCard).join('')}</div>${rows.length>gdLocks.limit?'<button class="mc-more" data-lockmore>Show more</button>':''}` : `<div class="se-empty">${empty}</div>`);
   for (const d of root.querySelectorAll('details')) d.open=open.has(d.dataset.lockid);
 }
 function gdLockRender() {
@@ -11002,7 +11052,7 @@ function gdFillBox(g) {
   if (!current || current.state !== g.state || APP.sport !== g.sport) return;
   const el = document.getElementById(`gdbox-${g.eventId}`); if (!el || el.classList.contains('hidden')) return;
   const offsets = [...el.querySelectorAll('.gd-tbl')].map(t=>t.scrollLeft);
-  el.innerHTML = gdBoxShell(g);
+  if(typeof mcPatch==="function") mcPatch(el,gdBoxShell(g)); else el.innerHTML=gdBoxShell(g);
   el.querySelectorAll('.gd-tbl').forEach((t,i)=>{t.scrollLeft=offsets[i]||0;});
 }
 // Scoreboard shows the book lines on upcoming games, so it loads them on the same timers and shared copies as Prop Finder
@@ -11057,7 +11107,10 @@ function gdClick(e) {
     if (el) {
       el.classList.toggle('hidden', !GD.open[key]);
       if (GD.open[key]) {
-        el.innerHTML = gdBoxShell(g); gdMotion(el);
+        el.innerHTML = gdBoxShell(g); if (el.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const height=Math.min(el.scrollHeight,innerHeight);
+          el.animate([{clipPath:'inset(0 0 '+height+'px)',opacity:.6},{clipPath:'inset(0)',opacity:1}],{duration:190,easing:'ease-out'});
+        }
         if (pre) gdPrepareDepth(g);
         else gdSummary(g).then(() => gdFillBox(g));
       }
@@ -11711,7 +11764,7 @@ function pfSubPaint() {
   $('pfOwedBar').classList.toggle('hidden', sub !== 'owed');
   $('pfPiecesBar').classList.toggle('hidden', sub !== 'pieces');
   for (const id of PF_CTL.props) ($(id).closest('label') || $(id)).classList.toggle('hidden', !pfCtl(id));   // only controls this sub-tab uses
-  if (!pfCtl('pfMoreBtn')) { $('pfMore').classList.add('hidden'); $('pfMoreBtn').setAttribute('aria-expanded', 'false'); }
+  if (!pfCtl('pfMoreBtn')) { if($('pfMore').hasAttribute('popover')) mvDismiss(); $('pfMore').classList.add('hidden'); $('pfMoreBtn').setAttribute('aria-expanded', 'false'); }
   document.querySelectorAll('#view-props [data-pfsub]').forEach(b => { b.classList.toggle('on', b.dataset.pfsub === sub); b.setAttribute('aria-selected', String(b.dataset.pfsub === sub)); });
   const defense = sub === 'dvp' || sub === 'fpa';
   { const w = $('dvpWrap'), pm = document.querySelector('.pf-main'); if (defense && pm && w.parentNode !== pm.parentNode) pm.parentNode.insertBefore(w, pm); }   // back from the NFL Defense tab
@@ -11746,14 +11799,124 @@ function pfBusy() { const a = document.activeElement; return PFP.drag || Date.no
    only after something the user did or a number that really changed (a background redraw never animates), nothing under
    "reduce motion", no library. Pages slide in (back = from the left), the selected tab's pill glides to the new one, prop cards glide to
    their new place after a sort / filter, panels open softly, buttons dip when pressed, changed scores and lines roll in gold. */
+// Reconcile siblings by entity, never by rank. Keep open disclosures, horizontal
+// scroll, input focus and decoded images when the next snapshot arrives.
+const mvKey = n => {
+  if (n.nodeType !== 1) return '';
+  if (n.id) return '#' + n.id;
+  const d = n.dataset;
+  return d.pfrow ? 'pf:'+d.pfrow : d.gdk ? 'gd:'+d.gdk : d.mcKey ? 'mc:'+d.mcKey :
+    d.ueopen ? 'ue:'+d.ueopen : d.nk ? 'n:'+d.nk : d.ueact ? 'act:'+d.ueact :
+    n.matches('.pf-game,.ol-topcat') ? 'cat:'+n.querySelector('b')?.textContent :
+    n.matches('.mc-grid,.ol-top,.gd-grid2,.ue-list,.ue-heros,.ue-drawer,.ue-drawer-bg,.pf-whybox,.pf-edit,.nx-why,.nx-books,.pf-price,.pf-ev,.pf-proj,.pf-pick,.nx-line,.nx-stats,.mc-actions,.pf-btns,.gd-tbl') ? '.'+n.classList[0]+(n.classList[0]==='mc-detail'?n.classList[1]:'') : '';
+};
+function mvSync(parent, fresh, effects) {
+  const old = new Map(), plain = [];
+  for (const n of parent.childNodes) {
+    const key = mvKey(n);
+    if (!key) plain.push(n);
+    else if (old.has(key)) old.get(key).push(n);
+    else old.set(key,[n]);
+  }
+  let i=0, cursor=parent.firstChild;
+  for (const src of [...fresh.childNodes]) {
+    const key = mvKey(src), dst = key ? old.get(key)?.shift() : plain[i++];
+    if (!dst || dst.nodeName!==src.nodeName || dst.namespaceURI!==src.namespaceURI) {
+      parent.insertBefore(src,cursor);
+      continue;
+    }
+    if (dst!==cursor) parent.insertBefore(dst,cursor);
+    cursor=dst.nextSibling;
+    if (dst.isEqualNode(src)) continue;
+    if (dst.nodeType!==1) {
+      if (dst.nodeType===3 && parent.matches('.pf-big,.pf-line,.pf-price b,.mx-stats b,.pf-ev,.pf-pill,.mc-ev b,.nx-px b,.nx-stats b,.mc-stats b')) {
+        const number = v => parseFloat(v.replace(/^[^\d+−.-]*/,'').replace('−','-'));
+        const delta=number(src.data)-number(dst.data);
+        if (delta && effects.length<36) effects.push([parent,delta]);
+      }
+      dst.data=src.data; continue;
+    }
+    if (dst.matches('.ue-row:not(.ue-take)') && src.matches('.ue-take') && mvOn())
+      dst.animate([{boxShadow:'inset 0 0 0 1px #ff8877'},{boxShadow:'inset 0 0 0 1px transparent'}],{duration:420});
+    if (dst.matches('input,textarea,select') && dst===document.activeElement) continue;
+    for (const name of dst.getAttributeNames()) {
+      if (!src.hasAttribute(name) && !(name==='open' && dst.tagName==='DETAILS') && !(name==='popover' && dst===mvSheet.el)) dst.removeAttribute(name);
+    }
+    for (const name of src.getAttributeNames()) if (dst.getAttribute(name)!==src.getAttribute(name)) dst.setAttribute(name,src.getAttribute(name));
+    if (dst.tagName==='INPUT') { dst.value=src.value; dst.checked=src.checked; }
+    if (dst.firstChild || src.firstChild) mvSync(dst,src,effects);
+  }
+  while (cursor) { const next=cursor.nextSibling; cursor.remove(); cursor=next; }
+}
+function mcPatch(root, html) {
+  if (!root.firstChild || !root.replaceChildren) { root.innerHTML=html; return; }
+  const tpl=document.createElement('template'), effects=[], had=root.querySelector('.sk,.mc-skel');
+  tpl.innerHTML=html;
+  const active=document.activeElement, focus=root.contains(active), sheet=mvSheet.el;
+  mvSync(root,tpl.content,effects);
+  if (sheet && !sheet.isConnected) mvSheet.el=mvSheet.back=null;
+  else if (sheet && root.contains(sheet) && !sheet.matches(':popover-open')) sheet.showPopover();
+  if (focus && active.isConnected && active!==document.activeElement) active.focus({preventScroll:true});
+  if (!mvOn()) return;
+  if (had && !root.querySelector('.sk,.mc-skel') && root.id!=='pfBody') mvFade(root);
+  for (const [el,delta] of effects) {
+    const dy=delta>0?3:-3;
+    el.animate([{translate:'0 '+dy+'px',color:'#f5d27a',opacity:.72},{translate:'0 0',opacity:1}],{duration:180,easing:'ease-out'});
+  }
+}
+const mvSheet={el:null,back:null}, mvScroll=new Map();
+function mvDismiss() {
+  const {el,back}=mvSheet;
+  if (!el) return;
+  mvSheet.el=mvSheet.back=null;
+  if (el.matches(':popover-open')) el.hidePopover();
+  el.removeAttribute('popover');
+  if (!back?.isConnected || back.getAttribute('aria-expanded')==='false') return;
+  const row=back.closest('[data-pfrow]'), id=row?.dataset.pfrow, holder=row?.parentElement;
+  back.click();
+  const button=holder?.querySelector(`[data-pfrow="${CSS.escape(id)}"] [data-pfwhy]`) || back;
+  button.focus({preventScroll:true});
+}
+function mvShow(el,back) {
+  if (!el?.showPopover || !el.isConnected || !back || innerWidth>700 || el===mvSheet.el) return;
+  el.setAttribute('popover','auto');
+  mvSheet.el=el; mvSheet.back=back;
+  el.ontoggle=e=>{
+    if (e.newState!=='closed') return;
+    if (el===mvSheet.el && !el.matches(':popover-open')) mvDismiss();
+  };
+  el.showPopover();
+  el.querySelector('.mv-done')?.focus({preventScroll:true});
+}
+document.addEventListener('click',e=>{
+  if(e.target.closest('.mv-done')) { e.preventDefault(); e.stopPropagation(); mvDismiss(); }
+},true);
+let mvDrag;
+document.addEventListener('touchstart',e=>{
+  mvDrag=null;
+  if (innerWidth>700 || e.touches.length!==1) return;
+  const el=e.target.closest('.ue-drawer,[popover].pf-whybox,[popover].nx-why,#pfMore[popover]');
+  if (el && el.scrollTop<=0 && !e.target.closest('input,select,textarea')) {
+    const {clientX:x,clientY:y}=e.touches[0]; mvDrag={el,x,y};
+  }
+},{passive:true});
+document.addEventListener('touchend',e=>{
+  const d=mvDrag; mvDrag=null;
+  if (!d || e.touches.length || d.el.scrollTop>0) return;
+  const t=e.changedTouches[0], dy=t.clientY-d.y;
+  if(dy>80 && dy>Math.abs(t.clientX-d.x)*1.5) {
+    if(d.el===mvSheet.el) mvDismiss(); else d.el.querySelector('[data-ueclose]')?.click();
+  }
+},{passive:true});
+
 const MV_EASE = 'cubic-bezier(.22,.8,.3,1)', MV_RM = matchMedia('(prefers-reduced-motion: reduce)'), MV = { nums: new Map(), t: 0 };
-const mvOn = () => !MV_RM.matches && !document.hidden && Boolean(Element.prototype.animate);
+const mvOn = () => !MV_RM.matches && !document.hidden && typeof Element!=="undefined" && Boolean(Element.prototype.animate);
 const mvSeen = r => r.bottom > 0 && r.top < innerHeight && r.width > 0;
-const mvFade = el => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+const mvFade = el => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
 const mvRects = body => { const m = new Map(); for (const el of body.querySelectorAll('[data-pfrow]')) { const r = el.getBoundingClientRect(); if (mvSeen(r)) m.set(el.dataset.pfrow, r); else if (m.size) break; if (m.size >= 24) break; } return m; };
 function mvGlide(body, before) {   // FLIP: only cards on screen, before or after
   let n = 0; for (const el of body.querySelectorAll('[data-pfrow]')) { const r = el.getBoundingClientRect(); if (!mvSeen(r)) { if (n) break; continue; } if (++n > 24) break;
-    const o = before.get(el.dataset.pfrow); if (o) { const dx = o.left - r.left, dy = o.top - r.top; if (Math.abs(dx) + Math.abs(dy) > 2) el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 260, easing: MV_EASE }); }
+    const o = before.get(el.dataset.pfrow); if (o) { const dx = o.left - r.left, dy = o.top - r.top; if (Math.abs(dx) + Math.abs(dy) > 2) el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 190, easing: MV_EASE }); }
     else el.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' }); }
 }
 // the selected pill glides from the old tab to the new one (rows with exactly one selected button)
@@ -11767,9 +11930,10 @@ document.addEventListener('click', e => {
     const to = b.getBoundingClientRect(); if (!to.width || !from.width || Math.abs(to.top - from.top) > 6) return;   // the page moved: no glide
     const cs = getComputedStyle(b), g = document.createElement('i'); g.className = 'mv-pill'; g.setAttribute('aria-hidden', 'true');
     Object.assign(g.style, { left: to.left + 'px', top: to.top + 'px', width: to.width + 'px', height: to.height + 'px', borderRadius: cs.borderRadius, border: cs.border, background: cs.backgroundColor, boxShadow: cs.boxShadow });
+    if (b.closest('#viewNav,#pfChips,#olStatChips,.ue-filters')) Object.assign(g.style,{top:to.bottom-2+'px',height:'2px',border:0,background:'#e9c368',boxShadow:'none'});
     document.body.appendChild(g); b.classList.add('mv-wait');
     const done = () => { g.remove(); b.classList.remove('mv-wait'); };
-    g.animate([{ transform: `translate(${from.left - to.left}px,${from.top - to.top}px)`, width: from.width + 'px' }, { transform: 'none', width: to.width + 'px' }], { duration: 230, easing: MV_EASE }).onfinish = done; setTimeout(done, 400);
+    g.animate([{ transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scaleX(${from.width/to.width})`, transformOrigin:"left" }, { transform: 'none', transformOrigin:'left' }], { duration: 170, easing: MV_EASE }).onfinish = done; setTimeout(done, 400);
   }));
 }, true);
 // a panel that shows up right after a tap opens softly (Why, box score, breakdown drawer…); redraws later don't replay it
@@ -11777,8 +11941,8 @@ const MV_PANEL = '.pf-whybox,.nx-why,.ue-drawer,.gd-full,.pf-adj,.pfmu,.fb-card'
 function mvPanels(btn) {
   const had = new Set(document.querySelectorAll(MV_PANEL)), n0 = had.size; clearTimeout(MV.t);
   MV.t = setTimeout(() => { const now = [...document.querySelectorAll(MV_PANEL)]; if (now.length <= n0) return;
-    const el = now.find(x => !had.has(x) && mvSeen(x.getBoundingClientRect())); if (!el) return;
-    el.animate(el.matches('.ue-drawer') ? [{ transform: innerWidth <= 700 ? 'translateY(40px)' : 'translateX(40px)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ transform: 'translateY(-8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: MV_EASE }); }, 30);
+    const el = now.find(x => !had.has(x) && mvSeen(x.getBoundingClientRect())); if (!el || el.hasAttribute('popover')) return;
+    el.animate(el.matches('.ue-drawer') ? [{ transform: innerWidth <= 700 ? 'translateY(40px)' : 'translateX(40px)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ transform: 'translateY(-8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: el.matches('.ue-drawer') ? 240 : 190, easing: MV_EASE }); }, 30);
 }
 document.addEventListener('toggle', e => { const d = e.target; if (d.tagName !== 'DETAILS' || !d.open || !mvOn() || Date.now() - PFP.touch > 600) return;
   for (const c of [...d.children].slice(1, 3)) c.animate([{ transform: 'translateY(-6px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: MV_EASE }); }, true);
@@ -11788,10 +11952,10 @@ function mvNums(root) {
   for (const el of root.querySelectorAll('[data-nk]')) { const k = el.dataset.nk, v = el.textContent, p = MV.nums.get(k); next.push([k, v]);
     if (p == null || p === v || !mvOn() || !mvSeen(el.getBoundingClientRect())) continue; const up = parseFloat(v) >= parseFloat(p), c = getComputedStyle(el).color;
     if (getComputedStyle(el).display === 'inline') el.style.display = 'inline-block';
-    el.animate([{ transform: `translateY(${up ? 45 : -45}%)`, opacity: 0, color: '#f5d27a' }, { transform: 'none', opacity: 1, color: '#f5d27a', offset: .35 }, { transform: 'none', opacity: 1, color: c }], { duration: 700, easing: 'ease-out' }); }
+    el.animate([{ transform: `translateY(${up ? 18 : -18}%)`, opacity: 0, color: '#f5d27a' }, { transform: 'none', opacity: 1, color: '#f5d27a', offset: .35 }, { transform: 'none', opacity: 1, color: c }], { duration: 180, easing: 'ease-out' }); }
   if (MV.nums.size > 800) MV.nums.clear(); for (const [k, v] of next) MV.nums.set(k, v);
 }
-document.addEventListener('DOMContentLoaded', () => { for (const id of ['ueWrap', 'seGameday', 'tsBody']) { const r = $(id); if (!r) continue; let q = false; new MutationObserver(() => { if (q) return; q = true; requestAnimationFrame(() => { q = false; mvNums(r); }); }).observe(r, { childList: true, subtree: true }); } });
+document.addEventListener('DOMContentLoaded', () => { for (const id of ['ueWrap', 'seGameday', 'tsBody']) { const r = $(id); if (!r) continue; let q = false; new MutationObserver(() => { if (q) return; q = true; requestAnimationFrame(() => { q = false; mvNums(r); }); }).observe(r, { childList: true, characterData: true, subtree: true }); } });
 function pfPaint(html, now = false) {
   clearTimeout(PFP.timer);
   const body = $('pfBody'); if (html === PFP.html && body.firstChild) return;
@@ -11801,7 +11965,7 @@ function pfPaint(html, now = false) {
   for (const el of body.querySelectorAll('[data-pfrow],.st-card,.lb-card,.pf-gh')) { const r = el.getBoundingClientRect(); if (r.bottom > 60) { anc = el; top = r.top; break; } }
   const key = anc && (anc.dataset.pfrow ? `[data-pfrow="${CSS.escape(anc.dataset.pfrow)}"]` : null);
   const before = now && mvOn() ? mvRects(body) : null, had = body.querySelector('.sk');
-  PFP.html = html; body.innerHTML = html; pfMoreWatch();
+  PFP.html = html; mcPatch(body, html); pfMoreWatch();
   if (before?.size) mvGlide(body, before); else if (had && mvOn()) mvFade(body);
   if (key) { const n = body.querySelector(key); if (n) { const d = n.getBoundingClientRect().top - top; if (Math.abs(d) > 1) window.scrollBy(0, d); } }
 }
@@ -12736,7 +12900,7 @@ function pfCard(r) {
     <div class="mx-stats"><div><small>Model</small><b>${pct(L.p, 0)}</b></div><div><small>Implied</small><b>${price ? pct(1 / (1 + payout(price)), 0) : '—'}</b></div><div class="mx-fair" title="the odds the model's chance is worth: a price longer than this is +EV"><small>Fair odds</small><b>${fmtOdds(toAmerican(L.p))}</b></div><div class="mx-x"><small>No-vig</small><b>${nvSide != null ? pct(nvSide, 0) : '—'}</b></div><div class="mx-x"><small>Last 10</small><b>${hit || '—'}</b></div></div>
     ${!edit && pfAdjDesk() ? pfAdjSlim(r, L.side) : ''}
     ${edit ? `<div class="pf-edit">${pfAdjHtml(r)}<span class="pf-adjh">Or type your own line and prices</span><label>Line<input type="number" step="0.5" class="mono" data-pb="${esc(r.id)}" data-f="line" value="${bk?.line ?? ''}" placeholder="${r.fair.toFixed(1)}"></label><label>Over<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="over" value="${bk?.over ?? ''}" placeholder="−110"></label><label>Under<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="under" value="${bk?.under ?? ''}" placeholder="−110"></label><span class="xs muted">Model fair line ${r.fair.toFixed(1)} · fair odds O ${fmtOdds(toAmerican(x.p.over / Math.max(1e-9, x.p.over + x.p.under)))} / U ${fmtOdds(toAmerican(x.p.under / Math.max(1e-9, x.p.over + x.p.under)))}</span></div>` : ''}
-    ${open ? `<div class="pf-whybox">${(st => st ? `<div class="pf-hitrow"><span>${L.side === 'O' ? 'Over' : 'Under'} ${line ?? ''} hit rate</span>${st}</div>` : '')(pfHitStrip(r, L.side))}${whyHtml(r.id)}</div>` : ''}
+    ${open ? `<div class="pf-whybox"><button class="mv-done" type="button">Done</button>${(st => st ? `<div class="pf-hitrow"><span>${L.side === 'O' ? 'Over' : 'Under'} ${line ?? ''} hit rate</span>${st}</div>` : '')(pfHitStrip(r, L.side))}${whyHtml(r.id)}</div>` : ''}
   </div>`;
 }
 const PF_EDIT = new Set();
@@ -12819,7 +12983,7 @@ function pfCardTd(r) {
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>TD in ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
     <div class="pf-btns"><button type="button" class="pf-ib" data-pflab="${esc(r.id)}" title="Open him in the Player Lab (game log, hit rates, usage, minutes, injury news, model history)"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-11V2"/><path d="M7 15h10"/></svg></button><button type="button" class="pf-ib ${open ? 'on' : ''}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own price">✎</button><button type="button" class="pf-ib pf-shot" data-pfshot="${esc(r.id)}" title="Save or share an image of this card (for X)"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7"/><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/></svg></button></div>
     ${edit ? `<div class="pf-edit"><label>Yes price<input type="number" step="5" class="mono" data-td="${esc(r.id)}" value="${o ?? ''}" placeholder="+150"></label><span class="xs muted">Model fair price ${fmtOdds(toAmerican(r.prob))}${o ? ` · edge vs books' fair ${((r.prob - tdFair(r.id)) * 100).toFixed(1)} pts` : ''}</span></div>` : ''}
-    ${open ? `<div class="pf-whybox">${whyHtml(r.id)}</div>` : ''}
+    ${open ? `<div class="pf-whybox"><button class="mv-done" type="button">Done</button>${whyHtml(r.id)}</div>` : ''}
   </div>`;
 }
 
@@ -13014,10 +13178,14 @@ async function selectEvent(id, force = false) {
   renderSetup();
   runSelected();
   if (ev) {
+    const panel=$('simMain'), token=Symbol();
+    if(panel) { panel.mvToken=token; panel.setAttribute?.('aria-busy','true'); }
+    try {
     await loadRosters(ev, force);
     if (APP.eventId === ev.eventId) { renderSetup(); runSelected(); renderTicker(); }
     if (await ensureLogs([ev]) && APP.eventId === ev.eventId) runSelected();
     if ((APP.view === 'sim' && APP.tab === 'td' && APP.sport === 'NFL') || APP.view === 'props') autoFillSoon();
+    } finally { if(panel?.mvToken===token) panel.removeAttribute?.('aria-busy'); }
   }
 }
 
@@ -13927,7 +14095,7 @@ function mcWhyPanel(r, model) {
     } catch (e) { logReq('Outliers Why', 'error', String(e)); }
     body = (short || '<p class="muted xs">Full player breakdown unavailable for this market. EV uses sportsbook prices.</p>') + (full ? `<details class="nx-more"><summary>Full model breakdown</summary>${full}</details>` : '');
   } else body = olDvpGraph(r);
-  return `<section class="mc-detail mc-why nx-why"><div class="nx-top"><div class="nx-tabs">${tab('m', 'Matchup')}${tab('f', 'Form')}${tab('x', 'Model')}</div><button type="button" class="nx-x2" data-mcwhy="${esc(r.id)}" aria-label="Close Why">✕</button></div>
+  return `<section class="mc-detail mc-why nx-why"><button class="mv-done" type="button">Done</button><div class="nx-top"><div class="nx-tabs">${tab('m', 'Matchup')}${tab('f', 'Form')}${tab('x', 'Model')}</div><button type="button" class="nx-x2" data-mcwhy="${esc(r.id)}" aria-label="Close Why">✕</button></div>
     ${sum}${body}</section>`;
 }
 
@@ -14035,7 +14203,7 @@ function mcCard(r,model,details) {
   const mean=!binary && Number.isFinite(model?.mean)?model.mean.toFixed(1):'—';
   const warning=r.stale?'Possibly stale price':r.ev>.5?'Unusual edge · check price':'';
   const mEv=r.modelP==null?null:r.modelP*(1+payout(r.price))-1, tier=r.modelP==null?null:pfTier(r.modelP,mEv);
-  return `<article class="mc-card nx${tier?' mx-'+tier.k:''}">
+  return `<article data-mc-key="${id}" class="mc-card nx${tier?' mx-'+tier.k:''}">
     <div class="mc-head"><span class="mc-face">${esc(initials)}${shot}</span><div><strong>${esc(r.player)}</strong><small>${esc(r.label)}</small></div>
     <div class="mc-ev"><small>EV</small><b class="${warning?'amber':r.ev<0?'rose':'green'}">${mcPercent(r.ev)}</b></div></div>
     <div class="nx-line">${tier?`<span class="pf-pill ${tier.k}">${binary?'YES':r.side==='O'?'OVER '+r.line:'UNDER '+r.line}</span>`:`<b>${line}</b>`}<span class="muted">${esc(r.mLabel)}${r.alt?' · Alt':''}</span>${sweetSign(r.modelP,fairP,binary)}
@@ -14104,11 +14272,19 @@ function renderOutliers(fast = false) {
   const errs = OL.errors.length ? `<div class="banner bad">${OL.errors.map(esc).join('<br>')}</div>` : '';
   const nG = [...OL.data.values()].filter(v => v.sport === o.tab).length;
   const cs = OL.callStat && OL.scanAt[o.tab] ? ` · last scan: ${OL.callStat.live} paid request${OL.callStat.live === 1 ? '' : 's'}${OL.callStat.shared ? `, ${OL.callStat.shared} from cache (free)` : ''}` : '';
+  // Compare only completed scans with the same filters, including hidden pages.
+  const scan=OL.scanAt[o.tab], last=mcBoard.seen;
+  if (scan && !OL.busy && (last?.scan!==scan || last.key!==filterKey)) {
+    const ids=new Set(all.map(r=>r.id));
+    const count=last?.key===filterKey ? [...ids].filter(id=>!last.ids.has(id)).length : 0;
+    mcBoard.seen={scan,key:filterKey,ids,count};
+  }
+  const fresh=mcBoard.seen?.key===filterKey && mcBoard.seen.scan===scan ? mcBoard.seen.count : 0;
   $('olStatus').innerHTML = nG
-    ? `${spLabel(o.tab)}: ${nG} games · ${OL.rows.filter(r => r.sport === o.tab).length} prices checked · <b class="green">${all.length} outliers</b>${o.myBooks?.length ? ` at ${o.myBooks.map(k => esc(OL_BOOK_NAMES[k] || k)).join(', ')}` : ''}${hiddenStale ? ` · ${hiddenStale} stale hidden` : ''}<span class="muted">${cs}</span>${o.minHit && o.tab !== APP.sport && !OL.rows.some(r => r.sport === o.tab && olHit(r)) ? `<div class="amber">Hit rates need ${o.tab} game logs: pick ${o.tab} at the top of the page once, then come back.</div>` : ''}`
+    ? `${spLabel(o.tab)}: ${nG} games · ${OL.rows.filter(r => r.sport === o.tab).length} prices checked · <b class="green">${all.length} outliers</b>${fresh?` <span class="mv-new">+${fresh} new since last scan</span>`:""}${o.myBooks?.length ? ` at ${o.myBooks.map(k => esc(OL_BOOK_NAMES[k] || k)).join(', ')}` : ''}${hiddenStale ? ` · ${hiddenStale} stale hidden` : ''}<span class="muted">${cs}</span>${o.minHit && o.tab !== APP.sport && !OL.rows.some(r => r.sport === o.tab && olHit(r)) ? `<div class="amber">Hit rates need ${o.tab} game logs: pick ${o.tab} at the top of the page once, then come back.</div>` : ''}`
     : (hasOdds() ? `Press Scan ${spLabel(o.tab)} to load ${spLabel(o.tab)} props.${o.tab === 'CBB' ? ' NCAAB props are priced against the other books only (no college player model).' : ''} Other tabs aren't touched.` : '<span class="amber">Add your Odds API key to start.</span>');
   if (!rows.length && OL.busy && !nG) return;
-  if (!rows.length) { $('olBody').innerHTML = errs + (nG ? fltEmpty(OL.fl || [], 'outliers') : ''); return; }
+  if (!rows.length) { mcPatch($('olBody'), errs + (nG ? fltEmpty(OL.fl || [], 'outliers') : '')); return; }
   const chartRow = OL.chart ? rows.find(r => r.id === OL.chart) : null, chartX = chartRow ? paFromOutlier(chartRow) : null;
   PA.cw = $('olBody').clientWidth || 600;
   const chartBox = chartRow ? `<div class="inset pa-detail-box ol-inline">${chartX && chartX.r ? paDetail(chartX) : chartX?.loading ? `<div class="xs muted">Loading ${esc(chartRow.player)}'s game log from ESPN…</div>` : `<div class="xs muted">Couldn't find ${esc(chartRow.player)} on a loaded ${esc(chartRow.sport)} roster yet (scan with ${esc(chartRow.sport)} picked at the top).</div>`}<div style="text-align:right;margin-top:.3rem"><button type="button" class="xs" data-olchartclose>Close ✕</button></div></div>` : '';
@@ -14148,25 +14324,25 @@ function renderOutliers(fast = false) {
     const cnt = new Map(); for (const r of all) cnt.set(r.mLabel, (cnt.get(r.mLabel) || 0) + 1);
     const order = markets.map(([, l]) => l).filter(l => groups.has(l));
     if (window.matchMedia('(max-width: 760px)').matches) {     // phones: same compact rows as the main list, one block per stat
-      $('olBody').innerHTML = errs + `<div class="ol-top">${order.map(lab => { const g = groups.get(lab);
-        return `<div class="ol-topcat"><div class="row between ol-tophd"><b class="sm">${esc(lab)}</b><span class="xs muted">top ${g.length}${cnt.get(lab) > g.length ? ` of ${cnt.get(lab)}` : ''}</span></div><div class="ol-tbl">${g.map(olRow).join('')}</div></div>`; }).join('')}</div>`;
+      mcPatch($('olBody'), errs + `<div class="ol-top">${order.map(lab => { const g = groups.get(lab);
+        return `<div class="ol-topcat"><div class="row between ol-tophd"><b class="sm">${esc(lab)}</b><span class="xs muted">top ${g.length}${cnt.get(lab) > g.length ? ` of ${cnt.get(lab)}` : ''}</span></div><div class="ol-tbl">${g.map(olRow).join('')}</div></div>`; }).join('')}</div>`);
       if (anBox) anPaint();
       return;
     }
-    $('olBody').innerHTML = errs + `<div class="ol-top">${order.map(lab => { const g = groups.get(lab);
+    mcPatch($('olBody'), errs + `<div class="ol-top">${order.map(lab => { const g = groups.get(lab);
       return `<div class="inset stack ol-topcat"><div class="row between"><b class="sm">${esc(lab)}</b><span class="xs muted">top ${g.length}${cnt.get(lab) > g.length ? ` of ${cnt.get(lab)}` : ''}</span></div>
         <div class="table-wrap"><table class="xs"><thead><tr><th>#</th><th>Player</th><th>Bet</th><th>Odds</th><th title="expected value against the books' no-vig consensus">EV</th><th title="the model's own % for this bet">Model</th>${OL_WINS.map(([w]) => `<th class="${w === (o.hitWin || 'L10') ? 'sky' : ''}" title="${olWinLab(w)} hit rate at this line">${w === 'S' ? 'SZN' : w}</th>`).join('')}</tr></thead><tbody>
         ${g.map((r, i) => { const hc = h => `<td class="mono ${h ? h.rate >= 0.7 ? 'green' : h.rate < 0.5 ? 'rose' : 'amber' : ''}" title="${h ? `won ${h.hits} of ${h.n}` : 'no games'}">${h ? `${Math.round(h.rate * 100)}%` : '<span class="muted">—</span>'}</td>`;
           return `<tr><td class="muted">${i + 1}</td><td><b>${esc(r.player)}</b>${r.stale ? ' <span class="amber" title="possibly stale price">⚠</span>' : ''}<div class="muted">${esc(r.label)}</div></td><td class="mono">${r.side === 'Yes' ? 'Yes' : `${r.side} ${r.line}`}${r.alt ? ' <span class="muted">alt</span>' : ''}</td>
             <td><b class="mono green">${fmtOdds(r.price)}</b><div class="muted">${esc(r.book)}</div></td><td class="mono ${r.ev > 0.5 ? 'amber' : r.ev >= 0 ? 'green' : 'rose'}">${r.ev >= 0 ? '+' : ''}${(r.ev * 100).toFixed(1)}%</td>
             <td class="mono sky">${r.modelP !== null ? pct(r.modelP) : '<span class="muted">—</span>'}</td>${OL_WINS.map(([w]) => hc(olHit(r, w))).join('')}</tr>`; }).join('')}
-        </tbody></table></div></div>`; }).join('')}</div>`;
+        </tbody></table></div></div>`; }).join('')}</div>`);
     return;
   }
   if (cards) {
     const more = all.length>rows.length ? `<button class="mc-more" type="button" data-mcmore>Show more · ${rows.length} of ${all.length}</button>` : '';
-    $('olBody').innerHTML = errs + `<div class="mc-grid">${rows.map(olRow).join('')}</div>` + more;
-  } else $('olBody').innerHTML = errs + `<div class="ol-tbl">${hdr}${rows.map(olRow).join('')}</div>`;
+    mcPatch($('olBody'), errs + `<div class="mc-grid">${rows.map(olRow).join('')}</div>` + more);
+  } else mcPatch($('olBody'), errs + `<div class="ol-tbl">${hdr}${rows.map(olRow).join('')}</div>`);
   if (anBox) anPaint();
   if (chartBox) {
     const graph = $('olBody').querySelector('.pa-chart');
@@ -14188,7 +14364,7 @@ function trackOutlier(id) {
   STORE.bets.unshift({ id: newBetId(), src: id, kind: 'prop', sport: r.sport, sportKey: r.sportKey, eventId: r.eventId, label: r.label, start: r.start, home: r.home, away: r.away,
     pick: `${r.player} ${r.side === 'Yes' ? '' : r.side + ' ' + r.line + ' '}${r.mLabel}`, player: r.player, market: r.market, line: r.line, side: r.sideRaw, alt: r.alt,
     book: r.book, bookKey: r.bookKey, price: r.price, stake: 0, pWin: r.pWin, pLose: r.pLose, ev: r.ev, placedAt: new Date().toISOString(), status: 'open', close: null });
-  save(); renderOutliers(); renderTracker();
+  save(); accToast('✓ Added to tracker'); renderOutliers(); renderTracker();
 }
 function trackGameRow(sim, r) {
   const ev = sim.ev;
@@ -14198,7 +14374,7 @@ function trackGameRow(sim, r) {
   STORE.bets.unshift({ id: newBetId(), src: id, kind: 'game', sport: ev.sport, eventId: ev.eventId, label: `${ev.awayAbbr} @ ${ev.homeAbbr}`, start: ev.start,
     pick: `${r.mkt}: ${r.pick}`, mkt: r.mkt, sideKey, line: r.line ?? null, book: 'ESPN line', price: r.odds, stake: 0, pWin: r.p, pLose: r.q, ev: r.ev,
     placedAt: new Date().toISOString(), status: 'open', close: null });
-  save(); renderTracker();
+  save(); accToast('✓ Added to tracker'); renderTracker();
 }
 const betProfit = b => b.status === 'won' ? b.stake * payout(b.price) : b.status === 'lost' ? -b.stake : 0;
 const clvOf = b => b.close && Number.isFinite(b.close.pWin) ? b.close.pWin * payout(b.price) - b.close.pLose : null;
@@ -14377,7 +14553,7 @@ function bindOutliers() {
       renderOutliers(true);
       const button = [...$('olBody').querySelectorAll('[data-mcwhy]')].find(x => x.dataset.mcwhy === id);
       button?.focus({preventScroll:true});
-      if (OL.why) button?.scrollIntoView({block:'nearest'});
+      if (OL.why) { button?.scrollIntoView({block:'nearest'}); mvShow($('olBody').querySelector('.nx-why'),button); }
       return;
     }
     const mt = e.target.closest('[data-mctab]'); if (mt) { OLW.tab = mt.dataset.mctab; renderOutliers(true); return; }
@@ -15693,6 +15869,7 @@ async function ueKalshiPre(games) {
 }
 async function ueRefresh(force = false) {
   if (UE.busy) return; UE.busy = true;
+  $('ueWrap')?.querySelector?.('[data-ueact="refresh"]')?.setAttribute('aria-busy','true');
   const st = ueSt();
   try {
     if (st.mode === 'sim') { ueSimEnsure(); UE.games = UE.sim.games; UE.err = ''; }
@@ -15917,7 +16094,7 @@ function ueCard(e, hero = false) {
       <div class="ue-meta"><span>${C.label}</span><span class="mono">${esc(ueClockTxt(g))}</span></div>
       ${ueTeams(g)}
       <div class="ue-hero-bet"><div><div class="ue-k">Bet</div><div class="ue-bet mono">UNDER ${e.live} <span>${ueAm(e.price)}</span></div>${e.age != null && L.live == null ? `<div class="ue-sub">line ${ueAgeTxt(e.age)}${e.fresh ? ' · just checked' : ''}</div>` : ''}</div>
-        <div class="ue-right"><div class="ue-k">Model</div><div class="ue-p mono">${pTxt}</div></div></div>
+        <div class="ue-right"><div class="ue-k">Model</div><div class="ue-p mono" data-nk="uhp${esc(g.id)}">${pTxt}</div></div></div>
       <div class="ue-chips">${chips}</div>
       <p class="ue-why">${esc(ueWhyShort(e))}</p>${ueTempoHtml(e)}</button>`;
   const src = (L.live != null ? 'your line' : g.sim ? 'sim book' : g.liveAuto ? `${g.liveAuto.books} books${e.age != null ? ` · ${ueAgeTxt(e.age)}` : ''}` : '') + (L.preSrc === 'Kalshi' && L.pre == null ? `${g.liveAuto || L.live != null ? ' · ' : ''}pre from Kalshi` : '');
@@ -15931,7 +16108,7 @@ function ueCard(e, hero = false) {
     <div class="ue-cells">
       ${cell('Pace', e.pace ? e.pace.toFixed(2) : '—', 'pts/min')}
       ${cell('Pre → Live', `${e.pre ?? '—'} → <span data-nk="ul${esc(g.id)}">${e.live ?? '—'}</span>`, e.delta != null ? `Δ ${signed(e.delta)}${src ? ` · ${src}` : ''}` : src, e.delta == null ? '' : e.delta > 0 ? 'amber' : 'sky')}
-      ${cell('Model', pTxt, e.proj ? `proj ${e.proj.toFixed(1)}` : '', { take: 'green', watch: 'amber', trap: 'rose' }[cls] || '')}
+      ${cell('Model', `<span data-nk="up${esc(g.id)}">${pTxt}</span>${Number.isFinite(e.p)?`<span class="mv-meter" aria-hidden="true"><i style="transform:scaleX(${Math.min(1,Math.max(0,e.p))})"></i></span>`:''}`, e.proj ? `proj ${e.proj.toFixed(1)}` : '', { take: 'green', watch: 'amber', trap: 'rose' }[cls] || '')}
       ${cell('Wait-for', e.status === 'TAKE' ? 'now' : e.wait != null ? `${e.wait}+` : e.traps.some(t => t.k === 'dead') ? 'none' : '—', e.cushion != null ? `cushion ${signed(e.cushion)}` : '', e.status === 'TAKE' ? 'green' : '')}
     </div>
     ${chips ? `<div class="ue-chips">${chips}</div>` : ''}
@@ -16196,16 +16373,17 @@ function renderUE() {
   const recHtml = ueRecordHtml(st.log, 'today');
   const seg = (attr, cur, opts) => `<div class="ue-seg">${opts.map(([k, t]) => `<button type="button" class="${cur === k ? 'on' : ''}" ${attr}="${k}">${t}</button>`).join('')}</div>`;
   const notes = [st.mode === 'sim' ? 'Practice: made-up games. Open a game to force a shooting flurry or a blowout. Nothing is logged.' : '', UE_EURO && UE.euro.err && st.mode !== 'sim' ? `EuroLeague: ${UE.euro.err}` : '', UE.err, UE.oddsErr].filter(Boolean);
-  w.innerHTML = `
+  const scoreAt = st.lg==='ALL' ? Math.max(0,...Object.values(UE.lgAt||{})) : UE.lgAt?.[st.lg];
+  mcPatch(w, `
   <div class="ue-top">
     <div class="ue-title-row">
       <div><h2 class="ue-title"><svg class="mc-edge-mark" viewBox="0 0 32 32" width="22" height="22" aria-hidden="true" focusable="false"><use class="mc-edge-shell" href="#mcEdgeShell"/><use href="#mcEdgeDown"/></svg>UnderEdge <span>Live</span></h2>
-        <div class="ue-subt"><span class="ue-dot ${live ? 'on' : ''}"></span>${live} live · ${UE_EURO ? 'EuroLeague · ' : ''}NCAA · NCAA W · NBA</div></div>
+        <div class="ue-subt"><span class="ue-dot ${live ? 'on' : ''}"></span>${live} live · ${UE_EURO ? 'EuroLeague · ' : ''}NCAA · NCAA W · NBA${st.mode==='live' && scoreAt ? ' · Latest score sync '+new Date(scoreAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}) : ''}</div>${st.mode==='live' && scoreAt ? ' · Latest score sync '+new Date(scoreAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}) : ''}</div>
       <div class="ue-actions">
         <span class="mono ue-cd" id="ueCd">${st.mode === 'sim' ? 'simulating' : `${Math.max(0, Math.ceil((UE.next - Date.now()) / 1000))}s`}</span>
         <button type="button" class="ue-pill ue-tipbtn" data-ueact="tip" title="How to get a better number on a TAKE NOW">Better number</button>
         <button type="button" class="ue-pill ue-alrbtn ${ALR.sub && alrSt().ue ? 'on' : ''}" data-ueact="alerts" title="Phone alerts for TAKE NOW">Phone alerts${ALR.sub && alrSt().ue ? ` · ${+alrSt().ueMin ? alrSt().ueMin + '%+' : 'on'}` : ''}</button>
-        <button type="button" class="ue-ico" data-ueact="refresh" title="Refresh now" aria-label="Refresh now">↻</button>
+        <button type="button" class="ue-ico" data-ueact="refresh" aria-busy="${!!UE.busy}" title="Refresh now" aria-label="Refresh now">↻</button>
         <button type="button" class="ue-ico ${st.sound ? 'on' : ''}" data-ueact="sound" title="Sound alert when a game turns TAKE NOW" aria-label="Sound alerts ${st.sound ? 'on' : 'off'}">${st.sound ? '🔔' : '🔕'}</button>
         ${seg('data-uemode', st.mode, [['live', 'Live'], ['sim', 'Practice']])}
       </div>
@@ -16222,7 +16400,7 @@ function renderUE() {
     ${takes.length ? `<div class="ue-heros">${takes.map(e => ueCard(e, true)).join('')}</div>` : `<div class="ue-empty">Nothing clears its bar (NCAA 57%, NBA and NCAA W 60%) with a trigger and no trap right now.</div>`}</section>
   <section class="ue-sec"><div class="ue-h3">Live slate <span class="ue-count">${rows.length}</span></div>
     ${rows.length ? `<div class="ue-list">${rows.map(e => ueCard(e)).join('')}</div>` : (UE.busy ? skel(4,'card','Loading games…') : `<div class="ue-empty">No games for this filter today.</div>`)}</section>
-  ${UE.open ? ueDrawer(evs.find(e => e.g.id === UE.open)) : ''}`;
+  ${UE.open ? ueDrawer(evs.find(e => e.g.id === UE.open)) : ''}`);
 }
 function ueDrawer(e) {
   if (!e) return '';
@@ -24241,6 +24419,8 @@ async function autoFillLines(sport, force = false, only = null, earlyBoards = nu
   return filled;
 }
 function renderAfStatus() {
+  const btn=$('pfAutoBtn');
+  if (btn) { btn.setAttribute?.('aria-busy', String(!!AF.busy)); btn.textContent=AF.busy ? 'Updating lines…' : '↻ Refresh book lines'; }
   const txt = !hasOdds() ? 'Add your Odds API key on the Prop outliers tab to auto-fill book lines and odds.' : AF.msg;
   for (const id of ['pfAutoMsg', 'tdAutoMsg']) if ($(id)) $(id).textContent = txt || '';
 }
@@ -24354,7 +24534,9 @@ function bind() {
   $('viewNav').addEventListener('click', e => {
     const b = e.target.closest('[data-view]'); if (!b) return;
     navMenu(false);
+    const direct=e.isTrusted && !NAV.restoring, prevKey=APP.sport+':'+APP.view;
     const changed = APP.view !== b.dataset.view;
+    if (changed && direct) mvScroll.set(prevKey,window.scrollY);
     APP.view = b.dataset.view; renderChrome();
     // start the new page at its top (the tab bar stays pinned above it)
     if (changed) { const h = document.querySelector('header'), top = h ? h.offsetTop + h.offsetHeight : 0; if (window.scrollY > top) window.scrollTo({ top, behavior: 'auto' }); }
@@ -24379,6 +24561,10 @@ function bind() {
     if (APP.view === 'ue') openUE();
     if (APP.view === 'wedge') { weRender(); weStart(); }
     if (APP.view === 'defense') openDefense();
+    if (changed && direct) {
+      const key=APP.sport+':'+APP.view, y=mvScroll.get(key);
+      if(y!=null) requestAnimationFrame(()=>{ if(key===APP.sport+':'+APP.view) window.scrollTo({top:y,behavior:'instant'}); });
+    }
   });
   sbInit();
   ueInit();
@@ -24574,7 +24760,12 @@ function bind() {
     const id = (w || ed).dataset[w ? 'pfwhy' : 'pfedit'], set = w ? APP.whyOpen : PF_EDIT;
     set.has(id) ? set.delete(id) : set.add(id);
     const row = (w || ed).closest('[data-pfrow]'), r = propFinderRows().find(x => x.id === id);
-    if (row && r) row.outerHTML = pfCard(r);
+    if (row && r) {
+      const holder=row.parentElement;
+      row.outerHTML = pfCard(r);
+      const next=holder.querySelector(`[data-pfrow="${CSS.escape(id)}"]`);
+      if (w && set.has(id)) mvShow(next?.querySelector('.pf-whybox'),next?.querySelector('[data-pfwhy]'));
+    }
   });
   $('pfPriced').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), priced: e.target.checked }; save(); renderPropFinder(); });
   $('pfProven').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), proven: e.target.checked }; save(); renderPropFinder(); });
@@ -24590,7 +24781,7 @@ function bind() {
   $('honWkCard').addEventListener('click', e => { if (!e.target.closest('#honRunBtn')) return;
     if (PRED.list.filter(r => r.y === 0 || r.y === 1).length < HON_MIN_GRADED) { e.target.textContent = 'Not enough graded results yet'; return; }
     honWeekly(); renderReport(); refreshAllSims?.(); });
-  $('pfMoreBtn').addEventListener('click', () => { const m = $('pfMore'), open = m.classList.toggle('hidden') === false; $('pfMoreBtn').setAttribute('aria-expanded', String(open)); });
+  $('pfMoreBtn').addEventListener('click', () => { const m = $('pfMore'), open = m.classList.toggle('hidden') === false; $('pfMoreBtn').setAttribute('aria-expanded', String(open)); if(open) mvShow(m,$("pfMoreBtn")); });
   $('syncMini').addEventListener('click', () => $('syncBtn').click());
   $('seSub').addEventListener('click', seClick); $('seSubTr').addEventListener('click', seClick);
   if (innerWidth > 700) $('olSet').open = true;   // phones start folded (owner, Dec 4 2026: more compact)
