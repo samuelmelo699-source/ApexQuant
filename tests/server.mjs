@@ -34,3 +34,44 @@ await t('saved line snapshots boil down to the most-posted number', () => {
   const [o] = lineHist([{ t: 1, list: [{ id: 'e', home_team: 'H', away_team: 'A', commence_time: 'x', bookmakers: [bk('a', -3), bk('b', -3), bk('pinnacle', -3.5)] }] }]);
   assert.deepEqual(o.s[0].slice(0, 5), [1, -3, 0.5, -110, -110]);
 });
+
+// ---- the UnderEdge watcher (no screen open) on made-up games, clock and prices
+await t('the server runs the same UnderEdge rules as the page', async () => {
+  const { build } = await import('../tools/build-ue-rules.mjs');
+  assert.equal((await readFile(new URL('../netlify/functions/_ue_rules.mjs', import.meta.url), 'utf8')).replace(/\r/g, ''), await build(), 'run: node tools/build-ue-rules.mjs');
+});
+{
+  const { runWatch } = await import('../netlify/functions/_uewatch.mjs'), realFetch = globalThis.fetch, realNow = Date.now;
+  const T0 = Date.parse('2026-12-22T00:00:00Z'), tip = new Date(T0 - 60 * 60e3).toISOString(); let clock = T0, paid = 0, posts = [], G, line, espnDown = false;
+  const team = (n, ha, sc, id) => ({ homeAway: ha, score: String(sc), team: { displayName: n, shortDisplayName: n, abbreviation: n.slice(0, 3), conferenceId: id }, linescores: [] });
+  const board = lg => ({ events: lg !== 'mens' ? [] : [{ id: '9', date: tip, competitions: [{ date: tip, competitors: [team('Duke Blue Devils', 'home', G.hs, '2'), team('Clemson Tigers', 'away', G.as, '2')], status: { period: G.p, displayClock: G.c, type: { state: G.st, shortDetail: G.c } } }] }] });
+  const start = async (mode, g, l) => { mem.clear(); clock = T0; paid = 0; posts = []; espnDown = false; G = g; line = l; if (mode) mem.set('ue/watch/mode', JSON.stringify({ mode })); mem.set('ue/pre2/2026-12-21', JSON.stringify({ 'NCAA:9': 140 })); };
+  const step = async (g, l) => { if (g) G = { ...G, ...g }; if (l) line = l; const r = await runWatch(clock); clock += 60e3; return r; }, get = k => mem.has(k) ? JSON.parse(mem.get(k)) : null;
+  process.env.ODDS_API_KEY = 'test'; process.env.DISCORD_UE_WEBHOOK = 'https://discord.com/api/webhooks/1/x';
+  Date.now = () => clock;
+  globalThis.fetch = async u => { u = String(u);
+    if (/espn\.com/.test(u)) { if (espnDown) throw new Error('down'); return Response.json(board(/womens/.test(u) ? 'womens' : /mens/.test(u) ? 'mens' : 'nba')); }
+    if (/the-odds-api/.test(u)) { paid++; return Response.json([{ id: 'o', commence_time: tip, home_team: 'Duke Blue Devils', away_team: 'Clemson Tigers', bookmakers: [{ key: 'fanduel', title: 'FanDuel', last_update: new Date(clock).toISOString(), markets: [{ key: 'totals', outcomes: [{ name: 'Over', point: line, price: -110 }, { name: 'Under', point: line, price: -108 }] }] }] }], { headers: { 'x-requests-last': '1', 'x-requests-remaining': '90000' } }); }
+    if (/discord/.test(u)) { posts.push(u); return new Response('ok'); }
+    throw new Error('unexpected ' + u); };
+  const quiet = { st: 'in', p: 1, c: '10:00', as: 16, hs: 17 }, hot = { st: 'in', p: 1, c: '6:00', as: 24, hs: 25 };   // hot = TAKE NOW at 150 (opener 140)
+  await t('watcher: pays for no line while no total could be a play', async () => { await start(null, { st: 'in', p: 1, c: '12:00', as: 13, hs: 13 }, 138); for (let i = 0; i < 5; i++) await step(); assert.equal(paid, 0); assert.equal(get('ue/watch/state').live, 1); });
+  await t('watcher: silent by default, logs the play once and tells nobody', async () => {
+    await start(null, quiet, 141); await step(); await step(hot, 150); await step(); await step();
+    const L = Object.values(get('ue/watch/log')); assert.equal(L.length, 1); assert.equal(L[0].line, 150); assert.equal(L[0].trig, 'inf'); assert.equal(L[0].price, -108); assert.equal(get('ue/log'), null); assert.equal(posts.length, 0); assert.ok(paid <= 2, 'paid ' + paid);
+    await step({ st: 'post', p: 2, c: '0:00', as: 70, hs: 72 }); assert.equal(Object.values(get('ue/watch/log'))[0].y, 1);
+  });
+  await t('watcher: live goes to the record, one Discord post, and never repeats a screen', async () => {
+    await start('live', hot, 150); await step(); assert.equal(Object.values(get('ue/log')).length, 1); assert.equal(posts.length, 1);
+    const push = (await import('../netlify/functions/push.mjs')).default, item = { id: 'ue:NCAA:9', g: 'NCAA:9', kind: 'ue', title: 'x', p: .6 };
+    await push(new Request('https://x.test/api/push/alert', { method: 'POST', headers: { 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ items: [item] }) })); assert.equal(posts.length, 1);
+    await step({ st: 'post', p: 2, c: '0:00', as: 80, hs: 81 }); assert.equal(Object.values(get('ue/log'))[0].y, 0);
+  });
+  await t('watcher: a screen that saw the play first keeps its line', async () => { await start('live', hot, 150); mem.set('ue/log', JSON.stringify({ 'NCAA:9': { id: 'NCAA:9', lg: 'NCAA', line: 151.5, at: T0 - 5000, y: null } })); await step(); assert.equal(get('ue/log')['NCAA:9'].line, 151.5); });
+  await t('watcher: off spends nothing, an ESPN outage is shown and retried, no run twice in a minute', async () => {
+    await start('off', hot, 150); await step(); assert.equal(paid, 0); assert.equal(get('ue/watch/state'), null);
+    await start(null, hot, 150); espnDown = true; await step(); assert.match(get('ue/watch/state').err, /down/); assert.equal(paid, 0); espnDown = false; await step(); assert.equal(paid, 1); clock -= 50e3; assert.equal(await runWatch(clock), 'already ran');
+  });
+  await t('watcher: stops at the daily credit limit', async () => { await start(null, hot, 150); mem.set('ue/watch/state', JSON.stringify({ day: '2026-12-21', credits: 900 })); await step(); assert.equal(paid, 0); assert.match(get('ue/watch/state').err, /daily limit/); });
+  globalThis.fetch = realFetch; Date.now = realNow; delete process.env.ODDS_API_KEY; delete process.env.DISCORD_UE_WEBHOOK;
+}

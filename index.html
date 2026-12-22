@@ -2236,7 +2236,7 @@ svg.mc-edge-mark{stroke:none;flex:none;vertical-align:middle}
 .pf-meta .pf-pos{font:800 var(--fs-6)/1 var(--mono);letter-spacing:.05em;color:#e8d5a8;border:1px solid rgba(201,168,97,.38);border-radius:4px;padding:.16rem .36rem}
 .pf-meta .pf-pos.bn{color:var(--muted);border-color:rgba(255,255,255,.14);font-family:inherit;font-weight:700}
 .pf-meta .pf-st{color:var(--text);font-weight:700}
-#ueRecCard .ue-shadow{margin-top:.6rem;border-top:1px solid rgba(255,255,255,.08);padding-top:.5rem}#ueRecCard .ue-shadow summary{cursor:pointer;font-size:var(--fs-5)}
+@media(max-width:700px){#uewCard .tbl :is(th,td){padding:.45rem .35rem}#uewCard details .tbl td:first-child{white-space:normal}}body #uewCard .uew-seg button[aria-pressed=true]{border-color:#c9a861;color:#ffdc92;background:rgba(201,168,97,.14)}#ueRecCard .ue-shadow{margin-top:.6rem;border-top:1px solid rgba(255,255,255,.08);padding-top:.5rem}#ueRecCard .ue-shadow summary{cursor:pointer;font-size:var(--fs-5)}
 /* ◀ floating back button (Dec 16 2026) */
 .nav-back{position:fixed;left:12px;top:72px;z-index:60;display:inline-flex;align-items:center;gap:.3rem;height:36px;padding:0 .8rem 0 .55rem;border-radius:999px;border:1px solid rgba(201,168,97,.45);background:rgba(10,12,18,.88);color:#e8d5a8;font:700 var(--fs-5)/1 Inter,system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.45);-webkit-tap-highlight-color:transparent;transition:transform .12s ease,background .12s ease}
 .nav-back[hidden]{display:none}
@@ -3285,13 +3285,14 @@ try {
       <div class="xs" id="rcStatus"></div>
       <div id="honWkCard"></div>
       <div id="ueRecCard"></div>
+      <div class="card stack admin-only" id="uewCard" hidden></div>
       <div id="rcBody" class="stack"></div>
     </div>
       <div class="card stack" id="ttCard"><h2 class="sm xb">Totals check (NBA · NFL)</h2><div id="ttBody" class="stack"></div></div>
       <div class="card stack" id="skcCard"><h2 class="sm xb">Skew check: old curve vs new curve on graded props</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="skcRun">▶ Run the skew check</button><span class="xs muted">Replays every graded NBA/NFL points, rebounds, assists, combos and yards prop with the new skewed curve. 0 credits.</span></div><div id="skcOut"></div></div>
       <div class="card stack" id="sbtCard"><h2 class="sm xb">Soccer backtest: Dixon-Coles vs the closing line</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="sbtRun">▶ Run the soccer backtest</button><span class="xs muted">Big 5 leagues, last 3 seasons + this one, refit every week on earlier games only (football-data.co.uk, free). 0 Odds API credits. Takes about a minute.</span></div><div id="sbtOut"></div></div>
       <div class="card stack" id="spcCard"><h2 class="sm xb">Splits check: which Player Lab splits actually predict</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="spcRun">▶ Run the splits check</button><span class="xs muted">NBA · replays every graded prop on the server with only the games before that night. Loads free ESPN game logs (a minute or two the first time). 0 credits.</span></div><div id="spcOut"></div></div>
-      <div class="card stack admin-only" id="clcCard"><h2 class="sm xb">Closing line check: where do our picks beat the close?</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="clcRun">▶ Run the closing line check</button><span class="xs muted">Compares the price when a pick was first available with the last price before the game. Reads saved lines only: 0 credits.</span></div><div id="clcOut" class="stack"></div></div>
+      <div class="card stack" id="clcCard"><h2 class="sm xb">Closing line check: where do our picks beat the close?</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="clcRun">▶ Run the closing line check</button><span class="xs muted">Compares the price when a pick was first available with the last price before the game. Reads saved lines only: 0 credits.</span></div><div id="clcOut" class="stack"></div></div>
       <div class="card stack" id="tdcCard"><h2 class="sm xb">Anytime TD check: do the model's TD chances hold up?</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="tdcRun">▶ Run the TD check</button><span class="xs muted">Grades every anytime TD the model logged with a price: model % vs the books' fair % vs how often they really scored, by price (stars vs long shots), by chance and by edge. Free: no odds requests.</span></div><div id="tdcOut"></div></div>
       <div class="card stack" id="ocCard"><h2 class="sm xb">Props check: where overs and unders miss</h2><div id="ocBody" class="stack"><div class="row" style="gap:.5rem;align-items:center"><select id="ocSport"><option>NBA</option><option>NFL</option></select><button type="button" id="ocRun">▶ Run the check</button><span class="xs muted">Reads every graded prop on the server (all days). Free: no odds requests.</span></div><div id="ocOut"></div></div></div>
   </section>
@@ -14847,9 +14848,13 @@ async function ueEspn(sp, lg) {
   const days = [ueEtDay(0)]; if (new Date().getUTCHours() < 9) days.push(ueEtDay(-1));
   const base = sp === 'WCBB' ? `${ESPN}basketball/womens-college-basketball/scoreboard` : urlFor(sp, 'scoreboard'), g50 = sp === 'WCBB' ? '&groups=50' : grp(sp);
   const res = await Promise.allSettled(days.map(d => fetchJson(`${base}?dates=${d}&limit=400${g50}`, 12000, 0)));
+  return ueBoard(res.filter(r => r.status === 'fulfilled').map(r => r.value), lg);
+}
+// ESPN scoreboard(s) → UnderEdge games. Shared with the server watcher (tools/build-ue-rules.mjs copies it), so no page globals here
+function ueBoard(boards, lg) {
   const out = [];
   const seen = new Set();
-  for (const r of res) if (r.status === 'fulfilled') for (const ev of r.value.events || []) {
+  for (const b of boards) for (const ev of b?.events || []) {
     if (seen.has(ev.id)) continue; seen.add(ev.id);   // a game can show up in both days' boards
     const c = ev.competitions?.[0]; if (!c) continue;
     const H = (c.competitors || []).find(x => x.homeAway === 'home'), A = (c.competitors || []).find(x => x.homeAway === 'away'); if (!H || !A) continue;
@@ -15101,6 +15106,14 @@ async function ueRefresh(force = false) {
   UE.busy = false; UE.next = Date.now() + UE_POLL_S * 1e3;
   ueAfterData();
 }
+// one TAKE NOW as it's saved in the record (page and server watcher)
+function ueLogRow(e, now) {
+  return { id: e.g.id, lg: e.g.lg, m: `${e.g.a} @ ${e.g.h}`, line: e.live, price: e.price, p: +e.p.toFixed(3), trig: e.trig.map(x => x.k).join('+'), at: now, score: e.pts, el: +e.el.toFixed(1), y: null, la: e.age ?? null, fc: e.fresh ? 1 : 0,
+    // for the next review (owner, Dec 11 2026): lead size, which side leads, both conferences (ESPN ids)
+    mg: e.margin, ld: (e.g.hs || 0) > (e.g.as || 0) ? 'h' : (e.g.hs || 0) < (e.g.as || 0) ? 'a' : '', hc: e.g.hc ?? null, ac: e.g.ac ?? null,
+    ...(T => T ? { ap: +T.ap.toFixed(2), hp: +T.hp.toFixed(2), sp: +T.spp.toFixed(1), xs: T.expSpp ? +T.expSpp.toFixed(1) : null } : {})(ueTempo(e)),
+    ...(P => P?.a && P?.h ? { as: +P.a.s.toFixed(1), hs2: +P.h.s.toFixed(1) } : {})(UE.tempo?.[e.g.id]) };
+}
 // remember pre-game totals ESPN shows before tip, log signals, chime on new ones, grade finished games
 function ueAfterData(quiet = false) {
   const st = ueSt(), now = Date.now();
@@ -15112,11 +15125,7 @@ function ueAfterData(quiet = false) {
     if (e.status === 'TAKE') {
       if (was && was !== 'TAKE') chime = true;
       if (st.mode !== 'sim' && !st.log.some(x => x.id === e.g.id)) {   // first TAKE NOW per game only, so the record isn't padded
-        st.log.push({ id: e.g.id, lg: e.g.lg, m: `${e.g.a} @ ${e.g.h}`, line: e.live, price: e.price, p: +e.p.toFixed(3), trig: e.trig.map(x => x.k).join('+'), at: now, score: e.pts, el: +e.el.toFixed(1), y: null, la: e.age ?? null, fc: e.fresh ? 1 : 0,
-          // for the next review (owner, Dec 11 2026): lead size, which side leads, both conferences (ESPN ids)
-          mg: e.margin, ld: (e.g.hs || 0) > (e.g.as || 0) ? 'h' : (e.g.hs || 0) < (e.g.as || 0) ? 'a' : '', hc: e.g.hc ?? null, ac: e.g.ac ?? null,
-          ...(T => T ? { ap: +T.ap.toFixed(2), hp: +T.hp.toFixed(2), sp: +T.spp.toFixed(1), xs: T.expSpp ? +T.expSpp.toFixed(1) : null } : {})(ueTempo(e)),
-          ...(P => P?.a && P?.h ? { as: +P.a.s.toFixed(1), hs2: +P.h.s.toFixed(1) } : {})(UE.tempo?.[e.g.id]) });
+        st.log.push(ueLogRow(e, now));
         if (st.log.length > 1000) st.log.splice(0, st.log.length - 1000);
         UE.dirty = true; uePush(e);
       } else if (st.mode !== 'sim' && e.p != null) {   // % climbed past a phone filter step since the first ping → one more item (server sends it only to phones whose minimum it newly clears)
@@ -15151,11 +15160,14 @@ const UE_PUSH_MIN = [0, 60, 62.5, 65, 70, 75, 80];
 function uePush(e, step = 0) {
   if (!/^https?:$/.test(location.protocol)) return;
   if (!step) UE.pushStep[e.g.id] = Math.max(UE.pushStep[e.g.id] ?? 0, UE_PUSH_MIN.filter(v => v && e.p * 100 >= v).pop() || 0);
-  const g = e.g, C = UE_CFG[g.lg] || {}, clk = typeof ueClockText === 'function' ? ueClockText(g) : (g.detail || '');
-  alrApi('alert', { items: [{ id: `ue:${g.id}${step ? ':' + step : ''}`, g: g.id, p: +e.p.toFixed(3), sport: g.lg, kind: 'ue', url: '/?view=ue',
+  alrApi('alert', { items: [ueAlertItem(e, step)] }).catch(() => {});
+}
+function ueAlertItem(e, step = 0) {   // shared with the server watcher
+  const g = e.g, C = UE_CFG[g.lg] || {}, clk = g.detail || '';
+  return { id: `ue:${g.id}${step ? ':' + step : ''}`, g: g.id, p: +e.p.toFixed(3), sport: g.lg, kind: 'ue', url: '/?view=ue',
     d: { game: `${g.a} @ ${g.h}`, lg: C.label || g.lg, bet: `UNDER ${e.live}${e.price != null ? ' (' + fmtOdds(e.price) + ')' : ''}`, proj: e.proj != null ? e.proj.toFixed(1) : '', score: `${g.as}–${g.hs}`, clock: clk, trig: e.trig.map(x => x.t || x.k).join(', '), age: e.age != null ? `${e.age} s old${e.fresh ? ', just checked' : ''}` : '' },
     title: `🟢 TAKE NOW · UNDER ${e.live}${e.price != null ? ' (' + fmtOdds(e.price) + ')' : ''}`,
-    body: `${g.a} @ ${g.h} · ${C.label || g.lg} · ${clk} · ${g.as}–${g.hs} · model ${(e.p * 100).toFixed(0)}% · proj ${e.proj?.toFixed(1)} · ${e.trig.map(x => x.t || x.k).join(', ')}` }] }).catch(() => {});
+    body: `${g.a} @ ${g.h} · ${C.label || g.lg} · ${clk} · ${g.as}–${g.hs} · model ${(e.p * 100).toFixed(0)}% · proj ${e.proj?.toFixed(1)} · ${e.trig.map(x => x.t || x.k).join(', ')}` };
 }
 // ☁️ the TAKE NOW record lives on the server too, so every device shows the same plays (owner, Dec 4 2026)
 async function ueSync(pull = false) {
@@ -15510,6 +15522,32 @@ function ueTodayPlays(todayL, title = "Today's plays", open = false) {
     <div class="uep-list">${P.map(row).join('')}</div></details>`;
 }
 document.addEventListener('toggle', e => { if (e.target.classList?.contains('uep-dd') && !e.target.closest('#ueRecCard')) UE.playsOpen = e.target.open; }, true);
+// 🛰️ UnderEdge watcher (Model Report, admin keys; owner, Dec 21 2026: run UnderEdge without a screen open): the server checks every
+// minute (netlify/functions/_uewatch.mjs). Off / Silent test / Live switch, its health, and its plays next to the ones the screens logged.
+const UEW = { d: null, busy: false, ask: '' };
+async function uewLoad(mode) {
+  if (!document.body.classList.contains('adm') || UEW.busy) return; UEW.busy = true; UEW.err = '';
+  try { UEW.d = await serverJSON('/api/data/uewatch', mode ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode }) } : undefined); } catch (e) { UEW.err = e.message; }
+  UEW.busy = false; UEW.ask = ''; uewPaint();
+}
+const uewSum = xs => { const g = xs.filter(x => x.y === 0 || x.y === 1), w = g.filter(x => x.y).length; return { n: xs.length, w, l: g.length - w, u: g.reduce((a, x) => a + (x.y ? payout(x.price ?? -110) : -1), 0) }; };
+function uewPaint() {
+  const el = $('uewCard'); if (!el) return; const D = UEW.d; el.hidden = !D && !UEW.err; if (el.hidden) return;
+  const S = D?.state, T = t => new Date(t).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), ago = t => { const m = Math.round((Date.now() - t) / 60e3); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : T(t); };
+  const W = D?.log || [], from = S?.since ?? Infinity, scr = ueSt().log.filter(x => x.at >= from && /^(NBA|NCAA|WNCAA)$/.test(x.lg)), byW = new Map(W.map(x => [x.id, x])), byS = new Map(scr.map(x => [x.id, x]));
+  const both = W.filter(x => byS.has(x.id)), onlyW = W.filter(x => !byS.has(x.id)), onlyS = scr.filter(x => !byW.has(x.id));
+  const line = (lab, xs, tip) => { const q = uewSum(xs); return `<tr title="${esc(tip)}"><td>${lab}</td><td class="mono">${q.n}</td><td class="mono">${q.w}-${q.l}</td><td class="mono ${q.u > 0 ? 'green' : q.u < 0 ? 'rose' : ''}">${q.w + q.l ? (q.u >= 0 ? '+' : '') + q.u.toFixed(1) + 'u' : '–'}</td></tr>`; };
+  const all = [...new Set([...W, ...scr].map(x => x.id))].map(id => ({ w: byW.get(id), s: byS.get(id) })).sort((a, b) => (b.w || b.s).at - (a.w || a.s).at).slice(0, 20);
+  const btn = (k, t) => `<button type="button" data-uew="${k}" aria-pressed="${D?.mode === k}" class="${D?.mode === k ? 'on' : ''}">${UEW.ask === k ? 'Tap again to go live' : t}</button>`;
+  el.innerHTML = `<h2 class="sm xb">UnderEdge watcher: runs with no screen open</h2>
+    ${UEW.err ? `<div class="xs rose">${esc(UEW.err)}</div>` : ''}${D ? `<div class="row uew-seg" style="gap:.4rem;flex-wrap:wrap">${btn('off', 'Off')}${btn('silent', 'Silent test')}${btn('live', 'Live')}</div>
+    <div class="xs muted">${D.mode === 'live' ? 'Live: its plays go to the record, phone alerts and Discord.' : D.mode === 'silent' ? 'Silent test: it only keeps its own log. No alerts, no Discord, not in the record.' : 'Off: it spends nothing.'}</div>
+    <div class="xs">${S ? `Last check <b>${ago(S.at)}</b> · scores ${S.okAt && S.at - S.okAt < 3 * 60e3 ? '<b class="green">OK</b>' : '<b class="rose">not loading</b>'} · ${S.live ?? 0} live${S.noPre ? ` (${S.noPre} with no pre-game total)` : ''} · today: <b class="mono">${S.credits ?? 0}</b> odds credits, ${S.pulls ?? 0} line checks${S.rem != null ? ` · <b class="mono">${(+S.rem).toLocaleString()}</b> credits left` : ''}` : 'No check has run yet. It runs every minute from 10 AM to 4 AM Eastern.'}</div>
+    ${S?.err ? `<div class="xs rose">${esc(S.err)}</div>` : ''}
+    ${S ? `<div class="tbl-wrap"><table class="tbl xs"><thead><tr><th>Since ${esc(T(S.since))}</th><th>Plays</th><th>W-L</th><th>Units</th></tr></thead><tbody>${line('Watcher', W, 'Every TAKE NOW the watcher found')}${line('Both', both, 'Found by the watcher and by an open screen (at the watcher\'s line)')}${line('Only the watcher', onlyW, 'No screen logged it')}${line('Only a screen', onlyS, 'A screen logged it and the watcher missed it')}</tbody></table></div>` : ''}
+    ${all.length ? `<details><summary class="xs">Last ${all.length} plays side by side</summary><div class="tbl-wrap"><table class="tbl xs"><thead><tr><th>Game</th><th>Watcher</th><th>Screen</th><th></th></tr></thead><tbody>${all.map(({ w, s }) => { const hm = t => new Date(t).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }), c = x => x ? `U ${x.line} · ${hm(x.at)}` : '–', r = w || s; return `<tr><td>${esc(r.m)} <span class="muted">${T(r.at).split(',')[0]}</span></td><td class="mono">${c(w)}</td><td class="mono">${c(s)}</td><td>${r.y === 1 ? '✅' : r.y === 0 ? '❌' : r.push ? 'Push' : '…'}</td></tr>`; }).join('')}</tbody></table></div></details>` : ''}` : ''}`;
+}
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-uew]'); if (!b) return; const k = b.dataset.uew; if (k === UEW.d?.mode) return; if (k === 'live' && UEW.ask !== 'live') { UEW.ask = 'live'; uewPaint(); return; } uewLoad(k); });
 const ueRecPaint = () => { const c = $('ueRecCard'); if (c) c.innerHTML = ueRecordHtml(ueSt().log, 'all'); };
 document.addEventListener('click', e => { const b = e.target.closest('[data-uerday]'); if (b && b.dataset.uerday) { UE.recDay = b.dataset.uerday; ueRecPaint(); } });
 document.addEventListener('change', e => { if (e.target.matches?.('[data-uerdate]') && e.target.value) { UE.recDay = e.target.value; ueRecPaint(); } });
@@ -22625,6 +22663,7 @@ function renderReport() {
   try { $('honWkCard').innerHTML = honWkHtml(); } catch (e) { $('honWkCard').innerHTML = ''; }
   // 📉 UnderEdge all-time record (owner, Dec 6 2026: "the all time record leave it for the report card"); the server copy is pulled once
   try { $('ueRecCard').innerHTML = ueRecordHtml(ueSt().log, 'all'); if (!UE.repPulled) { UE.repPulled = true; serverJSON('/api/data/uecheck').then(list => { if (Array.isArray(list)) { UE.ckAll = list; if ($('ueRecCard')) $('ueRecCard').innerHTML = ueRecordHtml(ueSt().log, 'all'); } }).catch(() => {}); ueSync(true).then(() => { if ($('ueRecCard')) $('ueRecCard').innerHTML = ueRecordHtml(ueSt().log, 'all'); }).catch(() => {}); } } catch (e) { $('ueRecCard').innerHTML = ''; }
+  uewPaint(); if (Date.now() - (UEW.at || 0) > 60e3) { UEW.at = Date.now(); uewLoad(); }
   const o = STORE.rc;
   $('rcSport').value = o.sport; $('rcDays').value = String(o.days); $('rcEdge').value = o.edge;
   $('rcGradeBtn').disabled = GR.busy;

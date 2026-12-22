@@ -296,6 +296,17 @@ export default async (req) => {
     }
     return json(Object.values(await getJSON(st, LOGK, {})));
   }
+  // 🛰️ uewatch (owner, Dec 21 2026): the server's UnderEdge watcher (_uewatch.mjs): mode, health and its own log. Admin keys only; POST {mode} switches it
+  if (what === 'uewatch') {
+    const w = await whoIs(req); if (!w.ok || !isEditor(w.member)) return json({ error: 'not_admin' }, 403);
+    if (req.method === 'POST') {
+      if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
+      const b = await req.json().catch(() => ({})); if (!['off', 'silent', 'live'].includes(b.mode)) return json({ error: 'mode' }, 400);
+      await st.setJSON('ue/watch/mode', { mode: b.mode, at: Date.now() });
+    }
+    const S = await getJSON(st, 'ue/watch/state', null), m = await getJSON(st, 'ue/watch/mode', null), log = Object.values(await getJSON(st, 'ue/watch/log', {})).sort((x, y) => y.at - x.at).slice(0, 500);
+    return json({ mode: m?.mode || 'silent', state: S && Object.fromEntries(['at', 'okAt', 'since', 'day', 'credits', 'checks', 'pulls', 'fails', 'live', 'noPre', 'rem', 'ms', 'err'].map(k => [k, S[k] ?? null])), log });
+  }
   // 📊 uecheck (owner, Dec 19 2026: data for a possible OverEdge): every live game's state at halftime / 10:00 left / 4:00 left with
   // the live total, graded at the final (y = 1 went over the live line). Merged by id (<game id>|<checkpoint>), 60 days / 8,000 rows.
   if (what === 'uecheck') {
