@@ -18,11 +18,36 @@ const inactiveFeed=s=>/^(?:icehockey_nhl|americanfootball_ncaaf|soccer_[a-z0-9_]
 const REMOVED_MKT=new Set(['nba_20','nba_30']);
 const keepRecord=r=>!inactiveSport(r?.sport)&&!inactiveSport(r?.k)&&!inactiveFeed(r?.sportKey)&&!REMOVED_MKT.has(r?.market);
 const graded = r => r && (r.y === 0 || r.y === 1 || r.y === null);
+const wMed = xs => { if (!xs.length) return null; const v = xs.slice().sort((a, b) => a[0] - b[0]), half = v.reduce((a, x) => a + x[1], 0) / 2; let acc = 0; for (const [i, x] of v.entries()) { acc += x[1]; if (Math.abs(acc - half) < 1e-9 && v[i + 1]) return (x[0] + v[i + 1][0]) / 2; if (acc > half) return x[0]; } return v[v.length - 1][0]; };
+const imp = o => o > 0 ? 100 / (o + 100) : -o / (100 - o), noVig = (a, b) => imp(a) / (imp(a) + imp(b)), LH_W = { pinnacle: 3, betonlineag: 1.5 };
+export function lineHist(snaps) {
+  const by = new Map(), r4 = x => x == null ? null : +x.toFixed(4);
+  for (const sn of Array.isArray(snaps) ? snaps : []) for (const e of sn.list || []) {
+    const q = { h2h: [], spreads: [], totals: [] };
+    for (const bk of e.bookmakers || []) for (const m of bk.markets || []) {
+      if (!q[m.key]) continue;
+      const g = n => (m.outcomes || []).find(o => o.name === n), A = m.key === 'totals' ? g('Over') : g(e.home_team), B = m.key === 'totals' ? g('Under') : g(e.away_team);
+      if (A?.price && B?.price) q[m.key].push({ l: m.key === 'h2h' ? 0 : +A.point, a: +A.price, b: +B.price, w: LH_W[bk.key] || 1 });
+    }
+    const main = xs => {   // the number most books post (ties: the one closest to even)
+      if (!xs.length) return [null, null, null, null];
+      const g = new Map(); for (const x of xs) { if (!Number.isFinite(x.l)) continue; if (!g.has(x.l)) g.set(x.l, []); g.get(x.l).push(x); }
+      const L = [...g].map(([l, v]) => ({ l, v, f: wMed(v.map(x => [noVig(x.a, x.b), x.w])) })).sort((a, b) => b.v.length - a.v.length || Math.abs(a.f - .5) - Math.abs(b.f - .5))[0];
+      return L ? [L.l, r4(L.f), Math.max(...L.v.map(x => x.a)), Math.max(...L.v.map(x => x.b))] : [null, null, null, null];
+    };
+    if (!q.h2h.length && !q.spreads.length && !q.totals.length) continue;
+    const o = by.get(e.id) || { id: e.id, h: e.home_team, a: e.away_team, c: e.commence_time, s: [] }; o.c = e.commence_time;
+    o.s.push([sn.t, ...main(q.spreads), ...main(q.totals), ...main(q.h2h).slice(1)]); by.set(e.id, o);
+  }
+  return [...by.values()];
+}
 function mergePred(old, r) {
   if (!old) return r;
   if (graded(old) && !graded(r)) return old;
-  if (graded(r) && !graded(old)) return { ...old, ...r };
-  return (r.t || 0) > (old.t || 0) ? { ...old, ...r } : old;
+  // the first price a pick had is never overwritten (Dec 21 2026, closing line check): the earliest one wins
+  const f = old.f && r.f ? (old.f.t <= r.f.t ? old.f : r.f) : old.f || r.f, m = f ? { f } : {};
+  if (graded(r) && !graded(old)) return { ...old, ...r, ...m };
+  return (r.t || 0) > (old.t || 0) ? { ...old, ...r, ...m } : old;
 }
 export default async (req) => {
   { const g = await requirePro(req); if (g) return g; }   // PRO only when PAYWALL_ON=1 (else no-op)
@@ -320,6 +345,17 @@ export default async (req) => {
   }
   if (what === 'lines' && inactiveSport(url.searchParams.get('sport'))) return json([]);
   if (what === 'lines') return json(await getJSON(st, `lines/${url.searchParams.get('sport')}/${url.searchParams.get('day')}`, []));
+  // one row per game: every saved snapshot of that ET day boiled down to the books' consensus (closing line check, Dec 21 2026)
+  //   GET /api/data/linehist?sport=NBA&day=YYYY-MM-DD → [{ id, h, a, c, s: [[t, home spread, fair cover, best home, best away, total, fair over, best over, best under, fair home win, best home ML, best away ML]] }]
+  if (what === 'linehist') {
+    const sp = String(url.searchParams.get('sport') || ''), day = String(url.searchParams.get('day') || '');
+    if (!/^[A-Z]{2,6}$/.test(sp) || !/^\d{4}-\d{2}-\d{2}$/.test(day) || inactiveSport(sp)) return json([]);
+    const k = `linehist/${sp}/${day}`, past = day < etDay(Date.now());
+    if (past) { const c = await getJSON(st, k, null); if (c) return json(c); }
+    const out = lineHist(await getJSON(st, `lines/${sp}/${day}`, []));
+    if (past && out.length) await st.setJSON(k, out);
+    return json(out);
+  }
   if (what === 'close') return json(await getJSON(st, `close/${url.searchParams.get('event')}`, null));
   if (what === 'alerts') return json(await getJSON(st, 'alerts', { t: null, list: [] }));
   if (what === 'status') return json({ ...(await getJSON(st, 'state', {})), key: Boolean(process.env.ODDS_API_KEY), alertHours: process.env.ALERT_HOURS || '', ntfy: Boolean(process.env.NTFY_TOPIC) });

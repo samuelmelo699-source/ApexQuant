@@ -1766,6 +1766,7 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
 @media (max-width:700px) { body.tp.hy.bk #view-ue .ue-row { padding:9px 12px; gap:6px; } body.tp.hy.bk #view-ue .ue-cells { gap:4px 12px; padding-top:6px; border-top-color:rgba(255,255,255,.06); } body.tp.hy.bk #view-ue .ue-cell .mono { font-size:var(--fs-4); } }
 
 /* First Basket page (owner, Dec 13 2026) */
+.tbl-wrap{overflow-x:auto;max-width:100%}.tbl-wrap th,.tbl-wrap td{white-space:nowrap}
 .fb-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:.6rem}
 .fb-how{margin-top:0}
 .fb-filt>summary{cursor:pointer;color:var(--muted,#94a3b8)}
@@ -3290,6 +3291,7 @@ try {
       <div class="card stack" id="skcCard"><h2 class="sm xb">Skew check: old curve vs new curve on graded props</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="skcRun">▶ Run the skew check</button><span class="xs muted">Replays every graded NBA/NFL points, rebounds, assists, combos and yards prop with the new skewed curve. 0 credits.</span></div><div id="skcOut"></div></div>
       <div class="card stack" id="sbtCard"><h2 class="sm xb">Soccer backtest: Dixon-Coles vs the closing line</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="sbtRun">▶ Run the soccer backtest</button><span class="xs muted">Big 5 leagues, last 3 seasons + this one, refit every week on earlier games only (football-data.co.uk, free). 0 Odds API credits. Takes about a minute.</span></div><div id="sbtOut"></div></div>
       <div class="card stack" id="spcCard"><h2 class="sm xb">Splits check: which Player Lab splits actually predict</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="spcRun">▶ Run the splits check</button><span class="xs muted">NBA · replays every graded prop on the server with only the games before that night. Loads free ESPN game logs (a minute or two the first time). 0 credits.</span></div><div id="spcOut"></div></div>
+      <div class="card stack admin-only" id="clcCard"><h2 class="sm xb">Closing line check: where do our picks beat the close?</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="clcRun">▶ Run the closing line check</button><span class="xs muted">Compares the price when a pick was first available with the last price before the game. Reads saved lines only: 0 credits.</span></div><div id="clcOut" class="stack"></div></div>
       <div class="card stack" id="tdcCard"><h2 class="sm xb">Anytime TD check: do the model's TD chances hold up?</h2><div class="row" style="gap:.5rem;align-items:center;flex-wrap:wrap"><button type="button" id="tdcRun">▶ Run the TD check</button><span class="xs muted">Grades every anytime TD the model logged with a price: model % vs the books' fair % vs how often they really scored, by price (stars vs long shots), by chance and by edge. Free: no odds requests.</span></div><div id="tdcOut"></div></div>
       <div class="card stack" id="ocCard"><h2 class="sm xb">Props check: where overs and unders miss</h2><div id="ocBody" class="stack"><div class="row" style="gap:.5rem;align-items:center"><select id="ocSport"><option>NBA</option><option>NFL</option></select><button type="button" id="ocRun">▶ Run the check</button><span class="xs muted">Reads every graded prop on the server (all days). Free: no odds requests.</span></div><div id="ocOut"></div></div></div>
   </section>
@@ -21535,7 +21537,7 @@ function predStore() {
   let list = PRED.list;
   if (PRED.fit && list.length > PRED.fit) list = list.slice().sort((a, b) => new Date(b.start) - new Date(a.start)).slice(0, PRED.fit);
   for (let i = 0; i < 5; i++) {
-    try { localStorage.setItem(PRED_KEY, JSON.stringify(list)); PRED.fit = list.length < PRED.list.length ? list.length : 0; return; }
+    try { localStorage.setItem(PRED_KEY, JSON.stringify(list.map(r => { if (!r.f || r.y === undefined || r.su !== predSig(r)) return r; const { f, ...x } = r; return x; }))); PRED.fit = list.length < PRED.list.length ? list.length : 0; return; }
     catch { list = (i ? list : list.slice().sort((a, b) => new Date(b.start) - new Date(a.start))).slice(0, Math.floor(list.length / 2)); }
   }
 }
@@ -21573,7 +21575,7 @@ function mergePredLocal(r) {
   if (!old) { r.su = predSig(r); PRED.list.push(r); PRED.byK.set(r.k, r); return true; }
   const og = old.y !== undefined, rg = r.y !== undefined;
   if (og && !rg) return false;
-  if ((rg && !og) || (!og && (r.t || 0) > (old.t || 0))) { Object.assign(old, r); old.su = predSig(old); return true; }
+  if ((rg && !og) || (!og && (r.t || 0) > (old.t || 0))) { const f = predKeepFirst(old, r); Object.assign(old, r); if (f) old.f = f; old.su = predSig(old); return true; }
   return false;
 }
 async function predsPull(days) {
@@ -21765,13 +21767,20 @@ function predSame(a, b) {
     return false; }
   return true;
 }
+// 📈 First price vs the close (owner, Dec 21 2026: "find where we beat the closing line"). A record kept only its LATEST price, so the
+// price the model first liked was overwritten. `f` = {t, line, p, pm, oA, oB} when the pick first had a price and never changes after
+// (the earliest one wins when devices merge); `nc` = 1 once the record was checked against lines loaded within CLC_NEAR of the start,
+// i.e. its latest price is a real closing price. Records from before this have no `f`.
+const CLC_NEAR = 90 * 60e3;
+const predFirst = (old, rec, now) => old && (old.f || old.oA || old.oB) ? old.f : rec.oA || rec.oB ? { t: now, line: rec.line ?? null, p: +(+rec.p).toFixed(4), pm: rec.pm == null ? null : +(+rec.pm).toFixed(4), oA: rec.oA ?? null, oB: rec.oB ?? null } : undefined;
+function predKeepFirst(a, b) { return a?.f && b?.f ? (a.f.t <= b.f.t ? a.f : b.f) : a?.f || b?.f; }
 function logPredictions(sims = APP.simCache.values()) {
   const now = Date.now();
   for (const sim of sims) {
     const ev = sim.ev;
     if (ev.state !== 'pre' || new Date(ev.start).getTime() <= now) continue;
     const base = { sport: ev.sport, eid: ev.eventId, start: ev.start, game: `${ev.awayAbbr} @ ${ev.homeAbbr}` };
-    const up = r => { if(r.kind==='game'){r.neutral=!!ev.neutral;r.aid=ev.awayTeamId;r.hid=ev.homeTeamId;} const old = PRED.byK.get(r.k); if (old && old.y !== undefined) return; const rec = { ...base, ...r, t: now }; if (old && predSame(old, rec)) return; if (old) Object.assign(old, rec); else { PRED.list.push(rec); PRED.byK.set(rec.k, rec); } PRED.dirty = true; };
+    const up = r => { if(r.kind==='game'){r.neutral=!!ev.neutral;r.aid=ev.awayTeamId;r.hid=ev.homeTeamId;} const old = PRED.byK.get(r.k); if (old && old.y !== undefined) return; const lt = r.lt; delete r.lt; const rec = { ...base, ...r, t: now }; const f0 = predFirst(old, rec, now); if (f0) rec.f = f0; if (old?.nc || (lt && Date.parse(ev.start) - lt <= CLC_NEAR)) rec.nc = 1; if (old && predSame(old, rec)) return; if (old) Object.assign(old, rec); else { PRED.list.push(rec); PRED.byK.set(rec.k, rec); } PRED.dirty = true; };
     const rows = gameMarketRows(sim), L = sim.P.lines;
     const byKey = (mkt, side) => rows.find(r => r.sideKey === side && (mkt === 'ml' ? r.mkt === 'Moneyline' : mkt === 'tot' ? r.line === L.total && /over|under/.test(r.sideKey) : r.mkt !== 'Moneyline' && /home|away/.test(r.sideKey)));
     const mlH = byKey('ml', 'home'), mlA = byKey('ml', 'away');
@@ -21779,11 +21788,11 @@ function logPredictions(sims = APP.simCache.values()) {
     const real = !(ev.odds.assumed && !L.edited);
     const snap = r => ({ o1: r.o1, o2: r.o2, d1: r.d1, d2: r.d2, pace: r.pace, sch: r.sch, i1: r.i1, i2: r.i2, i3: r.i3 });
     const sl = { mode: sim.P.anchor ? 'anchored' : 'stats', a: snap(sim.P.ratings.away), h: snap(sim.P.ratings.home), hfa: sim.P.hfa, inj: Boolean(sim.P.autoInj) };
-    if (mlH && mlA) { const pr = mlH.odds && mlA.odds; up({ k: `${ev.sport}:${ev.eventId}:ml`, kind: 'game', mkt: 'ml', lab: 'Moneyline', sideKey: 'home', line: null, p: mlH.pNoPush, pr: sim.raw ? +sim.raw.pHome.toFixed(4) : undefined, ...(SPORTS[ev.sport].draws ? { pd: +sim.pDraw.toFixed(4) } : {}), pm: pr ? mlH.nv ?? null : null, oA: pr ? mlH.odds : null, oB: pr ? mlA.odds : null, sl, proj: [+sim.avgAway.toFixed(1), +sim.avgHome.toFixed(1)] }); }
+    if (mlH && mlA) { const pr = mlH.odds && mlA.odds; up({ lt: ev.odds?.t, k: `${ev.sport}:${ev.eventId}:ml`, kind: 'game', mkt: 'ml', lab: 'Moneyline', sideKey: 'home', line: null, p: mlH.pNoPush, pr: sim.raw ? +sim.raw.pHome.toFixed(4) : undefined, ...(SPORTS[ev.sport].draws ? { pd: +sim.pDraw.toFixed(4) } : {}), pm: pr ? mlH.nv ?? null : null, oA: pr ? mlH.odds : null, oB: pr ? mlA.odds : null, sl, proj: [+sim.avgAway.toFixed(1), +sim.avgHome.toFixed(1)] }); }
     const spH = byKey('sp', 'home'), spA = byKey('sp', 'away');
-    if (spH && spA && spH.line !== null && spH.line !== undefined) { const pr = real && spH.odds && spA.odds; up({ k: `${ev.sport}:${ev.eventId}:sp`, kind: 'game', mkt: 'sp', lab: MARKET_NAMES[ev.sport][0], sideKey: 'home', line: spH.line, p: spH.pNoPush, pr: sim.raw && sim.raw.pHomeCover + sim.raw.pAwayCover > 0 ? +(sim.raw.pHomeCover / (sim.raw.pHomeCover + sim.raw.pAwayCover)).toFixed(4) : undefined, pm: pr ? spH.nv ?? devig(spH.odds, spA.odds) : null, oA: pr ? spH.odds : null, oB: pr ? spA.odds : null }); }
+    if (spH && spA && spH.line !== null && spH.line !== undefined) { const pr = real && spH.odds && spA.odds; up({ lt: ev.odds?.t, k: `${ev.sport}:${ev.eventId}:sp`, kind: 'game', mkt: 'sp', lab: MARKET_NAMES[ev.sport][0], sideKey: 'home', line: spH.line, p: spH.pNoPush, pr: sim.raw && sim.raw.pHomeCover + sim.raw.pAwayCover > 0 ? +(sim.raw.pHomeCover / (sim.raw.pHomeCover + sim.raw.pAwayCover)).toFixed(4) : undefined, pm: pr ? spH.nv ?? devig(spH.odds, spA.odds) : null, oA: pr ? spH.odds : null, oB: pr ? spA.odds : null }); }
     const ov = byKey('tot', 'over'), un = byKey('tot', 'under');
-    if (ov && un && ov.line !== null && ov.line !== undefined) { const pr = real && ov.odds && un.odds; up({ k: `${ev.sport}:${ev.eventId}:tot`, kind: 'game', mkt: 'tot', lab: MARKET_NAMES[ev.sport][1], sideKey: 'over', line: ov.line, p: ov.pNoPush, pr: sim.raw && sim.raw.pOver + sim.raw.pUnder > 0 ? +(sim.raw.pOver / (sim.raw.pOver + sim.raw.pUnder)).toFixed(4) : undefined, mt: +(sim.avgAway + sim.avgHome).toFixed(1), tc: +(sim.totCal || 0).toFixed(2), pm: pr ? ov.nv ?? devig(ov.odds, un.odds) : null, oA: pr ? ov.odds : null, oB: pr ? un.odds : null }); }
+    if (ov && un && ov.line !== null && ov.line !== undefined) { const pr = real && ov.odds && un.odds; up({ lt: ev.odds?.t, k: `${ev.sport}:${ev.eventId}:tot`, kind: 'game', mkt: 'tot', lab: MARKET_NAMES[ev.sport][1], sideKey: 'over', line: ov.line, p: ov.pNoPush, pr: sim.raw && sim.raw.pOver + sim.raw.pUnder > 0 ? +(sim.raw.pOver / (sim.raw.pOver + sim.raw.pUnder)).toFixed(4) : undefined, mt: +(sim.avgAway + sim.avgHome).toFixed(1), tc: +(sim.totCal || 0).toFixed(2), pm: pr ? ov.nv ?? devig(ov.odds, un.odds) : null, oA: pr ? ov.odds : null, oB: pr ? un.odds : null }); }
     for (const r of sim.players || []) {
       const market = r.market;
       if (pfThin(r)) continue;   // 🧯 no solid projection (no game log / under half the line): not a pick, don't log or grade it
@@ -21794,7 +21803,7 @@ function logPredictions(sims = APP.simCache.values()) {
       } else {
         const bk = STORE.propBook[r.id]; if (!bk || bk.line === null || bk.line === undefined || (!bk.over && !bk.under)) continue;
         const pr = probAtLine(r, bk.line), d = pr.over + pr.under, rw = probAtLineRaw(r, bk.line), dr = rw.over + rw.under;
-        up({ k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, mn: r.mx?.min ? +r.mx.min.toFixed(1) : undefined, df: r.mx?.defF ? +r.mx.defF.toFixed(3) : undefined, us: r.mx?.use?.f ? +r.mx.use.f.toFixed(3) : undefined, sk: SKEW_ON && SKEW_MKTS.has(r.market) ? 1 : undefined, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pr: dr > 0 ? +(rw.over / dr).toFixed(4) : undefined, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
+        up({ lt: bk.t, k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, mn: r.mx?.min ? +r.mx.min.toFixed(1) : undefined, df: r.mx?.defF ? +r.mx.defF.toFixed(3) : undefined, us: r.mx?.use?.f ? +r.mx.use.f.toFixed(3) : undefined, sk: SKEW_ON && SKEW_MKTS.has(r.market) ? 1 : undefined, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pr: dr > 0 ? +(rw.over / dr).toFixed(4) : undefined, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
       }
     }
   }
@@ -21970,6 +21979,98 @@ function skcPaint() {
 // 🏈 Anytime TD check (owner, Dec 19 2026): are the model's TD % right, especially on stars? Books' fair % = the logged `tf`
 // (median of each book's no-vig yes, from Dec 19) else the logged best price with ~7% hold off (an estimate, slightly low).
 const TDC = { busy: false, recs: null, msg: '' };
+/* ---------- 📈 Closing line check (Model Report, admins; owner, Dec 21 2026: "we'd then push the spots that beat it and drop the ones
+   that don't") ----------
+   A pick that keeps getting a better price than the close has a real edge, and that shows in far fewer picks than win-loss does.
+   Two sources: (1) `f` records: the first price the model saw vs the record's last price (needs `nc`), games and props, from Dec 22 2026
+   on; (2) older GAME lines: the background job's saved snapshots (/api/data/linehist, first vs last before the start). For those the
+   model's % is the one logged last, not the one at the opener, so they flatter the model a bit (it had read the same injury news).
+   move = the close's no-vig % on our side at the number we'd have taken − the no-vig % when we took it (points moved are turned into %
+   with the market's spread). EV = that closing % against our price. Verdict per group: 95% sure on both sides, CLC_MIN picks.
+   Display only: never feeds the model, 0 odds credits. */
+const CLC = { busy: false, msg: '', out: null }, CLC_MIN = 100, CLC_DAYS = 45;
+const clcSd = r => r.kind === 'ou' ? (/^(pass_yds|rush_yds|rec_yds|rush_rec_yds)$/.test(r.market) ? 10 + 0.45 * r.line : 1.4 * Math.sqrt(Math.max(1, r.line))) : r.mkt === 'sp' ? SPORTS[r.sport]?.marginSD : r.mkt === 'tot' ? SPORTS[r.sport]?.totalSD : null;
+// first / close = {line, p, pm, oA, oB}; A side = home / over
+function clcOne(r, first, close) {
+  if (first?.pm == null || close?.pm == null || first.p == null) return null;
+  let qA = close.pm;
+  if (first.line != null && close.line != null && first.line !== close.line) { const sd = clcSd(r); if (!(sd > 0)) return null; qA += (r.mkt === 'sp' ? first.line - close.line : close.line - first.line) * 0.3989 / sd; }
+  qA = clamp(qA, 0.02, 0.98);
+  const A = first.p >= 0.5, q = A ? qA : 1 - qA, was = A ? first.pm : 1 - first.pm, price = A ? first.oA : first.oB;
+  return { r, A, p: A ? first.p : 1 - first.p, edge: (A ? first.p : 1 - first.p) - was, was, q, move: q - was, ev: price ? q * payout(price) - (1 - q) : null, hit: r.y === 0 || r.y === 1 ? (A ? r.y === 1 : r.y === 0) : null };
+}
+function clcSum(xs) {
+  const n = xs.length; if (!n) return { n };
+  const m = xs.reduce((a, x) => a + x.move, 0) / n, byG = new Map(); for (const x of xs) byG.set(x.r.eid, (byG.get(x.r.eid) || 0) + x.move - m);
+  const G = byG.size, se = G > 1 ? Math.sqrt([...byG.values()].reduce((a, v) => a + v * v, 0) * G / (G - 1)) / n : Infinity;   // picks in one game move together, so the error is counted per game
+  const up = xs.filter(x => x.move > 0.002).length, dn = xs.filter(x => x.move < -0.002).length, e = xs.filter(x => x.ev != null), g = xs.filter(x => x.hit != null);
+  return { n, m, se, beat: up + dn ? up / (up + dn) : null, ev: e.length ? e.reduce((a, x) => a + x.ev, 0) / e.length : null, hit: g.length ? g.filter(x => x.hit).length / g.length : null,
+    v: n < CLC_MIN ? 'few' : m - 1.96 * se > 0 ? 'push' : m + 1.96 * se < 0 ? 'drop' : 'even' };
+}
+async function clcRun() {
+  if (CLC.busy) return; CLC.busy = true; CLC.out = null;
+  try {
+    CLC.msg = 'Loading logged picks…'; clcPaint();
+    let idx = {}; try { idx = await serverJSON('/api/data/predsindex') || {}; } catch {}
+    const today = etDayOf(Date.now()), from = etDayOf(Date.now() - CLC_DAYS * 864e5), days = Object.keys(idx).filter(d => d >= from && d <= today).sort(), recs = new Map();
+    for (let i = 0; i < days.length; i += 6) {
+      CLC.msg = `Loading logged picks: ${Math.min(i + 6, days.length)}/${days.length} days…`; clcPaint();
+      try { for (const r of await serverJSON(`/api/data/preds?days=${days.slice(i, i + 6).join(',')}`) || []) if (r?.k && keepRecord(r) && (r.kind === 'game' || r.kind === 'ou')) recs.set(r.k, r); } catch {}
+    }
+    for (const r of PRED.list) if ((r.kind === 'game' || r.kind === 'ou') && !recs.has(r.k)) recs.set(r.k, r);
+    const now = Date.now(), all = [...recs.values()].filter(r => Date.parse(r.start) < now && etDayOf(Date.parse(r.start)) >= from && r.pd == null), xs = [];
+    // 1) first price vs last price, both logged
+    for (const r of all) if (r.f && r.nc) { const x = clcOne(r, r.f, r); if (x) xs.push({ ...x, src: 'log' }); }
+    // 2) older game lines: the background job's snapshots
+    const old = all.filter(r => r.kind === 'game' && !(r.f && r.nc) && SPORTS[r.sport]);
+    let miss = 0;
+    for (const sp of [...new Set(old.map(r => r.sport))]) {
+      const R = old.filter(r => r.sport === sp), dset = new Set(); for (const r of R) for (const k of [0, 1]) dset.add(etDayOf(Date.parse(r.start) - k * 864e5));
+      const D = [...dset].sort(), H = new Map(); let done = 0; const q = [...D];
+      await Promise.all(Array.from({ length: 4 }, async () => { while (q.length) { const d = q.shift(); try { for (const e of await serverJSON(`/api/data/linehist?sport=${sp}&day=${d}`) || []) { const o = H.get(e.id); if (o) o.s.push(...e.s); else H.set(e.id, { ...e, s: [...e.s] }); } } catch {} done++; CLC.msg = `Loading saved ${sp} lines: ${done}/${D.length} days…`; clcPaint(); } }));
+      const names = new Map(); for (const [k, evs] of Object.entries(resultsCache())) if (k.startsWith(sp + ':')) for (const e of evs || []) names.set(String(e.id), e);
+      const list = [...H.values()].map(e => ({ id: e.id, home_team: e.h, away_team: e.a, commence_time: e.c, s: e.s.sort((a, b) => a[0] - b[0]) })), byEv = new Map();
+      for (const r of R) {
+        if (!byEv.has(r.eid)) {
+          const cs = names.get(String(r.eid))?.competitions?.[0]?.competitors || [], nm = ha => cs.find(x => x.homeAway === ha)?.team?.displayName;
+          byEv.set(r.eid, nm('home') && nm('away') ? glMatch({ sport: sp, start: r.start, homeName: nm('home'), awayName: nm('away') }, list) : null);
+        }
+        const M = byEv.get(r.eid); if (!M) { miss++; continue; }
+        const t0 = Date.parse(r.start), S = M.oe.s.filter(x => x[0] < t0), pick = x => { const W = M.swap, inv = v => v == null ? null : 1 - v, neg = v => v == null ? null : -v;
+          return r.mkt === 'ml' ? { line: null, pm: W ? inv(x[9]) : x[9], oA: W ? x[11] : x[10], oB: W ? x[10] : x[11] } : r.mkt === 'sp' ? { line: W ? neg(x[1]) : x[1], pm: W ? inv(x[2]) : x[2], oA: W ? x[4] : x[3], oB: W ? x[3] : x[4] } : { line: x[5], pm: x[6], oA: x[7], oB: x[8] }; };
+        const V = S.map(x => ({ t: x[0], ...pick(x) })).filter(x => x.pm != null), a = V[0], b = V[V.length - 1];
+        if (!a || t0 - b.t > 2.5 * 3600e3 || b.t - a.t < 2 * 3600e3) { miss++; continue; }
+        let p = r.p; if (r.line != null && a.line != null && a.line !== r.line) { const sd = clcSd(r); p = clamp(p + (r.mkt === 'sp' ? a.line - r.line : r.line - a.line) * 0.3989 / sd, 0.02, 0.98); }
+        const x = clcOne(r, { ...a, p }, b); if (x) xs.push({ ...x, src: 'hist' });
+      }
+    }
+    CLC.out = clcGroups(xs, miss); CLC.msg = '';
+  } catch (e) { CLC.msg = `Couldn't finish: ${e.message}`; } finally { CLC.busy = false; }
+  clcPaint();
+}
+function clcGroups(xs, miss = 0) {
+  const G = [], sName = { CBB: 'NCAAB' }, mk = { ml: 'Moneyline', sp: 'Spread', tot: 'Total' }, sum = (lab, ys) => ({ lab, ...clcSum(ys) });
+  const games = xs.filter(x => x.r.kind === 'game'), props = xs.filter(x => x.r.kind === 'ou'), rows = (ys, key) => { const m = new Map(); for (const y of ys) { const k = key(y); if (!m.has(k)) m.set(k, []); m.get(k).push(y); } return [...m].map(([k, v]) => sum(k, v)).sort((a, b) => b.m - a.m); };
+  const edge = ys => [[-1, 0, 'Below the books'], [0, 0.03, '0–3 pts over'], [0.03, 0.06, '3–6 pts over'], [0.06, 1, '6+ pts over']].map(([lo, hi, l]) => sum(l, ys.filter(x => x.edge >= lo && x.edge < hi))).filter(x => x.n);
+  G.push({ t: 'Game lines by sport', rows: rows(games, x => `${sName[x.r.sport] || x.r.sport} ${mk[x.r.mkt]}${x.r.mkt === 'tot' ? (x.A ? ' over' : ' under') : ''}`) });
+  G.push({ t: 'Game lines by the model\'s gap to the books', rows: edge(games) });
+  G.push({ t: 'Player props by stat and side', rows: rows(props, x => `${x.r.lab} ${x.A ? 'over' : 'under'}`) });
+  G.push({ t: 'Player props by the model\'s gap to the books', rows: edge(props) });
+  return { all: clcSum(xs), n: xs.length, hist: xs.filter(x => x.src === 'hist').length, props: props.length, miss, groups: G.filter(g => g.rows.length) };
+}
+function clcPaint() {
+  const el = $('clcOut'); if (!el) return;
+  if (CLC.busy || CLC.msg) { el.innerHTML = `<span class="xs muted">${CLC.busy ? '<span class="pf-spin"></span> ' : ''}${esc(CLC.msg || 'Working…')}</span>`; return; }
+  const O = CLC.out; if (!O) { el.innerHTML = ''; return; }
+  if (!O.n) { el.innerHTML = '<div class="xs muted">Nothing to compare yet. Picks logged from now on keep their first price, so check back in a few days.</div>'; return; }
+  const V = { push: '<b class="green">Beats it</b>', drop: '<b class="rose">Loses to it</b>', even: '<span class="amber">No edge yet</span>', few: `<span class="muted">Under ${CLC_MIN} picks</span>` }, pt = x => x == null ? '–' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}`, c = x => x == null ? 'muted' : x > 0 ? 'green' : 'rose', pc = x => x == null ? '–' : Math.round(x * 100) + '%';
+  const row = x => `<tr><td>${esc(x.lab)}</td><td class="mono">${x.n}</td><td class="mono ${c(x.m)}">${pt(x.m)}</td><td class="mono">${pc(x.beat)}</td><td class="mono ${c(x.ev)}">${pt(x.ev)}%</td><td class="mono">${pc(x.hit)}</td><td>${V[x.v]}</td></tr>`;
+  const push = O.groups.flatMap(g => g.rows.filter(x => x.v === 'push').map(x => x.lab)), drop = O.groups.flatMap(g => g.rows.filter(x => x.v === 'drop').map(x => x.lab));
+  el.innerHTML = `<div class="xs">${O.n.toLocaleString()} picks compared · the price moved <b class="mono ${c(O.all.m)}">${pt(O.all.m)} pts</b> our way on average · beat the close <b>${pc(O.all.beat)}</b> of the time it moved</div>
+    ${push.length ? `<div class="xs"><b class="green">Beats the close:</b> ${push.map(esc).join(' · ')}</div>` : ''}${drop.length ? `<div class="xs"><b class="rose">Loses to the close:</b> ${drop.map(esc).join(' · ')}</div>` : ''}
+    ${O.groups.map(g => `<div class="xs b" style="margin-top:.5rem">${esc(g.t)}</div><div class="tbl-wrap"><table class="tbl xs"><thead><tr><th>Group</th><th>Picks</th><th>Moved our way (pts)</th><th>Beat the close</th><th>Value at the close</th><th>Hit</th><th></th></tr></thead><tbody>${g.rows.map(row).join('')}</tbody></table></div>`).join('')}
+    <div class="xs muted">Each pick is the side the model favored. "Moved our way" = the books' no-vig chance on that side at the close minus when the price was first seen. "Value at the close" = what the first price was worth against the closing chance, the book's cut included, so a pick with no edge sits around −2% to −5%. The tag needs ${CLC_MIN}+ picks and 95% confidence; with this many groups, one or two can still pass by luck.${O.hist ? ` ${O.hist.toLocaleString()} older game picks use the saved line snapshots with the model's last %, which flatters them a little.` : ''}${O.miss ? ` ${O.miss.toLocaleString()} had no usable saved lines.` : ''}${O.props ? '' : ' Props start counting from picks logged after this update: their first price wasn\'t kept before.'}</div>`;
+}
 async function tdcRun() {
   if (TDC.busy) return; TDC.busy = true;
   try {
@@ -23611,7 +23712,7 @@ function bind() {
   setInterval(() => { try { zoneBadge(); } catch {} }, 30e3);
   $('ttBody')?.addEventListener('click', e => { if (e.target.closest('#ttRun')) ttStart(); });
   $('ocRun')?.addEventListener('click', () => ocRun($('ocSport')?.value || 'NBA'));
-  $('tdcRun')?.addEventListener('click', () => tdcRun());
+  $('tdcRun')?.addEventListener('click', () => tdcRun()); $('clcRun')?.addEventListener('click', () => clcRun());
   $('spcRun')?.addEventListener('click', () => spcRun());
   $('skcRun')?.addEventListener('click', () => skcRun());
   $('sbtRun')?.addEventListener('click', () => sbtRun());
