@@ -2199,6 +2199,47 @@ svg.mc-edge-mark{stroke:none;flex:none;vertical-align:middle}
    ESPN's headshots are wide transparent PNGs (head + shoulders). They were cropped into the circle (object-fit: cover),
    so the face filled it edge to edge. Now: a dark disc with a thin ring, the photo 150% of the disc wide and sitting on its
    bottom edge, so head and shoulders show like a trading card. The Simulator's header faces keep their own look. */
+/* Defense vs Position → Prop Finder (Dec 22 2026) */
+[data-mu]{cursor:pointer!important;-webkit-tap-highlight-color:transparent}td[data-mu]:active,.dvp-tile[data-mu]:active,.dvg-bchip:active{filter:brightness(1.35)}
+@media (hover:hover){:is(td,.dvp-tile,tr)[data-mu]:hover{outline:1.5px solid rgba(233,214,166,.75);outline-offset:-1.5px}.dve-tx [data-mu]:hover{text-decoration:underline;text-underline-offset:3px}}
+[data-mu]:focus-visible{outline:2px solid #e9d6a6;outline-offset:-2px}
+.dvg-pair .dvg-bchip{min-height:36px;text-align:left}.dvg-bchip u{text-decoration:none;color:var(--muted);font-weight:800}.dvg-tip{font-size:var(--fs-5);color:var(--muted);margin:.55rem 0 .35rem}
+.dve-tx [data-mu]{border-bottom:1px dotted rgba(233,214,166,.5)}body.tp button.dvp-nm{background:none!important;border:0!important;padding:.25rem 0!important;color:inherit;font:inherit;text-align:left;box-shadow:none!important}
+.pfmu{border:1px solid rgba(201,168,97,.45);border-radius:var(--r-card);background:rgba(201,168,97,.06);padding:.75rem .85rem;margin:.1rem 0 .7rem;display:grid;gap:.6rem}
+.pfmu-h{display:flex;align-items:center;gap:.7rem}.pfmu-h>div{display:grid;gap:.1rem;min-width:0;flex:1}.pfmu-h b{font-size:var(--fs-2)}.pfmu-h span span{font-size:inherit}.pfmu-h>div>span{font-size:var(--fs-5);color:var(--muted)}.pfmu-h>div>span b{font-size:inherit}
+body.tp .pfmu-x{align-self:flex-start;width:36px;height:36px;padding:0;border-radius:999px;background:none;border:1px solid rgba(255,255,255,.14);color:var(--muted)}
+.pfmu-c{display:flex;gap:.4rem;overflow-x:auto;scrollbar-width:none}.pfmu-c::-webkit-scrollbar{display:none}
+body.tp .pfmu-s{flex:0 0 auto;display:inline-flex;align-items:center;gap:.4rem;min-height:36px;padding:0 .75rem;border-radius:999px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.12);color:var(--text);font-size:var(--fs-5);font-weight:700}
+body.tp .pfmu-s.on{background:rgba(201,168,97,.16)!important;border-color:rgba(201,168,97,.7)!important;color:#f3e3b9!important;box-shadow:none!important}
+.pfmu-s i{font-style:normal;font-weight:800;font-size:var(--fs-6);color:#cbd5e1}.pfmu-s i:is(.h4,.h5){color:#6ee7b7}.pfmu-s i:is(.h1,.h2){color:#fda4af}
+.pfmu-w{font-size:var(--fs-5);color:var(--muted)}.pfmu .ts-link{color:#e9d6a6;background:none!important;border:0!important;padding:.2rem 0;font-size:inherit;box-shadow:none!important}
+/* ===== Desktop uses the whole screen (owner, Dec 22 2026: "stuck in a strictly vertical box"). Phones and tablets are untouched:
+   everything here is min-width 1200px. The page grows to 1880px and lists that were one long column sit side by side. */
+@media (min-width:1200px){
+.wrap,#viewNav{max-width:1880px;padding-left:1.6rem;padding-right:1.6rem}
+/* Prop Finder: cards two across, three on big screens; an open Why panel or line editor takes the full row */
+#pfBody .pf-game{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem .6rem;align-items:start}#pfBody .pf-game>.pf-gh{grid-column:1/-1}
+#pfBody .pf-game>:is(.pf-row,.sg-card):has(.pf-whybox){grid-column:1/-1}
+#pfBody .pf-row{border-top:1px solid var(--line)!important}#pfBody .sg-card{margin:0}
+#pfBody .pf-row:not(:has(.pf-whybox)){grid-template-columns:minmax(0,.5fr) minmax(0,.6fr) minmax(0,1fr) auto;grid-template-areas:"who who proj pick" "price ev hit btns";gap:.5rem .9rem;padding:.65rem .8rem;background-color:#0a0b0d}
+#pfBody .pf-row:not(:has(.pf-whybox)) .pf-adjsm{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.2rem .7rem}#pfBody .pf-row:not(:has(.pf-whybox)) .pf-adjsm .pf-adjbody{grid-column:1/-1}
+#pfBody .pf-row:not(:has(.pf-whybox))>.pf-who{grid-area:who}#pfBody .pf-row:not(:has(.pf-whybox))>.pf-proj{grid-area:proj;align-self:center}#pfBody .pf-row:not(:has(.pf-whybox))>.pf-pick{grid-area:pick;align-items:flex-end}
+#pfBody .pf-row:not(:has(.pf-whybox))>.pf-price{grid-area:price}#pfBody .pf-row:not(:has(.pf-whybox))>.pf-ev{grid-area:ev}#pfBody .pf-row:not(:has(.pf-whybox))>.pf-hit{grid-area:hit}#pfBody .pf-row:not(:has(.pf-whybox))>.pf-btns{grid-area:btns}
+}
+@media (min-width:1300px){
+/* Gameday: the game on the left, lineup on the right; opening the Matchup Sheet (wide tables) gives it the full width */
+#view-sim:not(.hidden){display:grid;grid-template-columns:minmax(0,1.75fr) minmax(380px,1fr);gap:.75rem;align-items:start}#view-sim>*{grid-column:1/-1;margin:0;min-width:0}
+#view-sim>.card{grid-column:1;grid-row:3}#view-sim>.sim-drops{grid-column:2;grid-row:3}#view-sim>.home-foot{grid-row:4}#view-sim .sim-drops>#lineupDrop .sim-drop-body{grid-template-columns:minmax(0,1fr)}
+#view-sim:has([data-drop="sheet"][open])>:is(.card,.sim-drops){grid-column:1/-1;grid-row:auto}#view-sim:has([data-drop="sheet"][open])>.sim-drops #lineupDrop .sim-drop-body{grid-template-columns:repeat(2,minmax(0,1fr))}#view-sim:has([data-drop="sheet"][open])>.home-foot{grid-row:auto}
+#view-ue :is(.ue-list,.ue-heros){display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr));gap:.6rem;align-items:start}#view-ue .ue-list .ue-row{grid-template-columns:minmax(0,1fr);gap:8px}
+/* Simulator: ratings beside the sample game, the rest in pairs */
+#sbBody{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:.75rem;align-items:start;grid-template-rows:auto 1fr}#sbBody>*{margin:0;min-width:0}#sbBody>:nth-child(1){grid-column:1;grid-row:1}#sbBody>:nth-child(2){grid-column:2;grid-row:1/span 2}#sbBody>:nth-child(3){grid-column:1;grid-row:2}
+/* Model Report: the two big cards full width, the checks in pairs */
+#view-tracker:not(.hidden){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;align-items:start}#view-tracker>*{margin:0;min-width:0}#view-tracker>:is(#srcCard,.card:nth-of-type(1),.card:nth-of-type(3),#ocCard,#ttCard){grid-column:1/-1}
+#helpWrap .help{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem;align-items:start}#helpWrap .help>*{margin:0;min-width:0}#helpWrap .help>:not(.help-sec){grid-column:1/-1}
+}
+@media (min-width:1650px){.gd-grid2{grid-template-columns:repeat(3,minmax(0,1fr))!important}#view-sim:not(.hidden){grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}#view-sim .sim-drops>#lineupDrop .sim-drop-body{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;padding:.6rem}#view-sim #lineupDrop .inset{padding:.6rem}}
+@media (min-width:1750px){#pfBody .pf-game{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* Player Lab in the site's black look (owner, Dec 22 2026): see-through cards, hairlines, soft gold for what's selected */
 .tsx-top{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}.tsx-top .btn-go{margin-left:auto}
 .tsx-pick{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:.5rem}.tsx-pick .ts-select{max-width:none}
@@ -2319,12 +2360,13 @@ body.tp #view-testing .ts-strip{gap:.5rem}body.tp #view-testing .ts-cell{grid-te
 .pf-meta .pf-st{color:var(--text);font-weight:700}
 @media(max-width:700px){#uewCard .tbl :is(th,td){padding:.45rem .35rem}#uewCard details .tbl td:first-child{white-space:normal}}body #uewCard .uew-seg button[aria-pressed=true]{border-color:#c9a861;color:#ffdc92;background:rgba(201,168,97,.14)}#ueRecCard .ue-shadow{margin-top:.6rem;border-top:1px solid rgba(255,255,255,.08);padding-top:.5rem}#ueRecCard .ue-shadow summary{cursor:pointer;font-size:var(--fs-5)}
 /* ◀ floating back button (Dec 16 2026) */
-.nav-back{position:fixed;left:12px;top:72px;z-index:60;display:inline-flex;align-items:center;gap:.3rem;height:36px;padding:0 .8rem 0 .55rem;border-radius:999px;border:1px solid rgba(201,168,97,.45);background:rgba(10,12,18,.88);color:#e8d5a8;font:700 var(--fs-5)/1 Inter,system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.45);-webkit-tap-highlight-color:transparent;transition:transform .12s ease,background .12s ease}
+.nav-back{flex:0 0 auto;position:relative;display:inline-flex;align-items:center;gap:.25rem;height:36px;padding:0 .8rem 0 .5rem;border-radius:999px!important;border:1px solid rgba(201,168,97,.45)!important;background:rgba(201,168,97,.1)!important;color:#e8d5a8!important;font:700 var(--fs-5)/1 Inter,system-ui,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .nav-back[hidden]{display:none}
 .nav-back svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-.nav-back:hover{background:rgba(24,26,34,.95);border-color:rgba(201,168,97,.75)}.nav-back:active{transform:scale(.95)}
-.nav-back:focus-visible{outline:2px solid #c9a861;outline-offset:2px}
-@media(max-width:700px){.nav-back{left:8px;height:38px;width:38px;padding:0;justify-content:center}.nav-back span{display:none}}
+.nav-back:hover{border-color:rgba(201,168,97,.8)!important}.nav-back:focus-visible{outline:2px solid #c9a861;outline-offset:2px}
+@media(max-width:700px){.nav-back{width:38px;height:38px;padding:0;justify-content:center}.nav-back span{display:none}.nav-back::after{content:'';position:absolute;inset:-4px}}
+/* installed phone app: the clock / notch area stays black and the pinned tab bar stops below it */
+.sat{position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:#000;z-index:59;pointer-events:none}.navwrap{top:env(safe-area-inset-top,0px)!important}
 @media print{.nav-back{display:none}}
 /* 🛡️ NFL Defense vs Position tab (Dec 16 2026) */
 #defWrap .def-hd{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -2768,7 +2810,7 @@ try {
 })()
 </script>
 <div id="bgArt" aria-hidden="true"></div>
-<button type="button" id="navBack" class="nav-back" hidden aria-label="Back to the previous page" title="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>Back</span></button>
+<div class="sat" aria-hidden="true"></div>
 
 <header>
   <div class="wrap stack">
@@ -2829,6 +2871,7 @@ try {
 </header>
 <div class="navwrap" id="navWrap">
   <nav id="viewNav" aria-label="Pages">
+    <button type="button" id="navBack" class="nav-back" hidden aria-label="Back to the previous page" title="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg><span>Back</span></button>
     <div class="nav-scroll" id="navScroll">
       <button type="button" data-view="sim"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1"/><circle cx="15.5" cy="15.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/><circle cx="8.5" cy="15.5" r="1"/><circle cx="12" cy="12" r="1"/></svg>Gameday</button>
       <button type="button" data-view="slate"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 14h4M7 17h7"/></svg>The Board</button>
@@ -3008,6 +3051,7 @@ try {
       </div>
       <select id="pfMarket" class="hidden" aria-hidden="true"></select>
       <div class="pf-chips" id="pfChips"></div>
+      <div id="pfMu"></div>
       <div id="pfActive" class="flt" aria-live="polite"></div>
       <div id="pfSummary" class="pf-summary"></div>
       <div id="pfBody"></div>
@@ -7064,15 +7108,18 @@ function ueGo(then) {
 /* ◀ Floating back button (owner, Dec 16 2026: "when we click on something … that brings us to a different screen we have a way
    to go back to the previous page"). Every change of page (tab, sport, or the game open in Gameday) puts the page we left on
    NAV.stack with its sub-tab (Prop Finder / The Board / Defense) and scroll position; the button (and the phone / browser
-   back gesture, via history.pushState) goes back one step. Sits top-left, just under the pinned tab bar; hidden when there's
+   back gesture, via history.pushState) goes back one step. First item of the pinned tab bar (Dec 22 2026; it used to float over the page); hidden when there's
    nothing to go back to. Display / navigation only. */
-const NAV = { stack: [], cur: null, restoring: false, ready: false };
-const navSnap = () => ({ sport: APP.sport, view: APP.view, ev: APP.eventId, pf: STORE.pf?.sub, se: STORE.se?.sub, def: STORE.def?.sub, y: Math.round(window.scrollY) });
-const navKey = s => s ? `${s.sport}|${s.view}|${s.view === 'sim' ? s.ev || '' : ''}` : '';
+let PF_MU = null;   // Defense vs Position matchup open in Prop Finder (openMatchup)
+const NAV = { stack: [], cur: null, restoring: false, ready: false, at: 0 };
+const navSnap = () => ({ sport: APP.sport, view: APP.view, ev: APP.eventId, pf: STORE.pf?.sub, se: STORE.se?.sub, def: STORE.def?.sub, mu: PF_MU, y: Math.round(window.scrollY) });
+const navKey = s => s ? `${s.sport}|${s.view}|${s.view === 'sim' ? s.ev || '' : s.view === 'props' ? (s.pf || 'props') + (s.mu ? `|${s.mu.def}|${s.mu.pos}` : '') : s.view === 'slate' ? s.se || '' : s.view === 'defense' ? s.def || '' : ''}` : '';   // sub-tabs count too (owner, Dec 22 2026)
 function navTrack() {
   const now = navSnap();
   if (!NAV.cur || !NAV.ready || NAV.restoring) { NAV.cur = now; return; }
-  if (navKey(now) === navKey(NAV.cur)) { Object.assign(NAV.cur, { pf: now.pf, se: now.se, def: now.def }); return; }
+  if (navKey(now) === navKey(NAV.cur)) { Object.assign(NAV.cur, { pf: now.pf, se: now.se, def: now.def, mu: now.mu }); return; }
+  if (Date.now() - (NAV.at || 0) < 400) { NAV.cur = { ...now, y: 0 }; navPaint(); return; }   // one tap can redraw in two steps: count it once
+  NAV.at = Date.now();
   NAV.stack.push(NAV.cur); if (NAV.stack.length > 40) NAV.stack.shift();
   try { history.pushState({ mcNav: NAV.stack.length }, ''); } catch {}
   NAV.cur = { ...now, y: 0 }; navPaint();
@@ -7084,17 +7131,11 @@ function navPaint() {
   const p = NAV.stack[NAV.stack.length - 1], v = document.querySelector(`#viewNav [data-view="${p.view}"]`);
   const name = (v?.textContent || p.view).trim().replace(/\s+/g, ' ');
   b.title = `Back to ${name}${p.sport !== APP.sport ? ` (${p.sport})` : ''}`;
-  navPlace();
-}
-function navPlace() {   // just under the pinned tab bar (or the header while it's on screen), left edge
-  const b = $('navBack'); if (!b || b.hidden) return;
-  const bar = document.querySelector('.navwrap') || $('viewNav'), r = bar?.getBoundingClientRect();
-  b.style.top = `${Math.max(8, Math.round((r ? r.bottom : 0) + 8))}px`;
 }
 function navRestore(s) {
   if (!s) return; NAV.restoring = true;
   const go = () => {
-    if (s.pf && STORE.pf) STORE.pf.sub = s.pf; if (s.se && STORE.se) STORE.se.sub = s.se; if (s.def) (STORE.def ||= {}).sub = s.def;
+    if (s.pf && STORE.pf) STORE.pf.sub = s.pf; if (s.se && STORE.se) STORE.se.sub = s.se; if (s.def) (STORE.def ||= {}).sub = s.def; PF_MU = s.mu || null; if (PF_MU) PF_MU.set = PF_MU.mk || '';
     const evChange = s.view === 'sim' && s.ev && s.ev !== APP.eventId;
     if (s.view === 'sim' && s.ev) APP.eventId = s.ev;
     const b = document.querySelector(`#viewNav [data-view="${s.view}"]`);
@@ -7111,10 +7152,9 @@ function navBack() {
   navRestore(NAV.stack.pop()); navPaint();
 }
 window.addEventListener('popstate', () => { if (NAV.stack.length) { navRestore(NAV.stack.pop()); navPaint(); } });
-window.addEventListener('scroll', () => { if (NAV.cur && !NAV.restoring) NAV.cur.y = Math.round(window.scrollY); navPlace(); }, { passive: true });
-window.addEventListener('resize', navPlace);
+window.addEventListener('scroll', () => { if (NAV.cur && !NAV.restoring) NAV.cur.y = Math.round(window.scrollY); }, { passive: true });
 document.addEventListener('click', e => {   // capture: note the sub-tab before a click changes page, so going back lands on it
-  if (NAV.cur && !NAV.restoring) Object.assign(NAV.cur, { pf: STORE.pf?.sub, se: STORE.se?.sub, def: STORE.def?.sub });
+  if (NAV.cur && !NAV.restoring) Object.assign(NAV.cur, { pf: STORE.pf?.sub, se: STORE.se?.sub, def: STORE.def?.sub, mu: PF_MU });
   if (e.target.closest?.('#navBack')) { e.preventDefault(); navBack(); }
 }, true);
 setTimeout(() => { NAV.ready = true; NAV.cur = navSnap(); }, 2500);   // don't count the start-up restore (lastPlaceRestore) as a step
@@ -7949,7 +7989,7 @@ function mdvHtml(sim) {
       const who = pl[pos].slice(0, 2);
       const nm = who.length ? who.map((x, i) => `<span class="mdv-pl ${i ? 'b' : ''}" data-dcfind="${esc(x.name)}" title="${esc(x.name)}${x.st ? '' : ' (bench)'}: open in Prop Finder">${pfFace({ name: x.name, playerId: x.pid }, i ? 16 : 20)}<b>${esc(mdvShort(x.name))}</b>${x.q ? '<em class="q">Q</em>' : ''}</span>`).join('') : '<span class="mdv-pl b muted">no one listed</span>';
       const cells = cols.map(st => { const c = R[pos]?.[st[0]], o = c?.v[defTid]; if (!o) return '<td class="dvg-c dvg-na">—</td>';
-        const r = c.r[defTid]; return `<td class="dvg-c ${msHeat(c.n + 1 - r, c.n)}" title="${esc(dAb)} allows ${o.v.toFixed(2)} ${st[1]} per game to ${pos} over ${o.g} games · #${r} of ${c.n} (#1 = allows the most)"><b>#${r}</b><i>${o.v.toFixed(mdvDec(st[0]))}</i></td>`; }).join('');
+        const r = c.r[defTid]; return `<td class="dvg-c ${msHeat(c.n + 1 - r, c.n)}" ${muAttr(st[0], defTid, offTid, pos, win)} role="button" tabindex="0" title="${esc(dAb)} allows ${o.v.toFixed(2)} ${st[1]} per game to ${pos} over ${o.g} games · #${r} of ${c.n} (#1 = allows the most)"><b>#${r}</b><i>${o.v.toFixed(mdvDec(st[0]))}</i></td>`; }).join('');
       return `<tr><td class="mdv-pos"><span class="mdv-p">${pos}</span>${nm}</td>${cells}</tr>`; }).join('');
     return `<div class="mdv-blk" style="--tc:${TP[d].c}"><div class="mdv-h">${teamLogo(logo, 22, dAb)}<b>${esc(dAb)} defense</b><span class="muted">vs ${esc(oAb)}'s lineup</span></div>
       <div class="table-wrap"><table class="dvg-t mdv-t"><thead><tr><th class="mdv-pos">${esc(oAb)}</th>${cols.map(st => `<th>${st[1]}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
@@ -7957,7 +7997,7 @@ function mdvHtml(sim) {
   return `<div class="mdv-ctl"><span class="muted xs">What each defense allows to every position, with ${esc(ev.awayAbbr)}'s and ${esc(ev.homeAbbr)}'s players from tonight's depth chart.</span>
       <span class="mdv-wins">${W.map(([v, l]) => `<button type="button" class="pf-chip ${v === win ? 'on' : ''}" data-mdvwin="${v}">${l}</button>`).join('')}</span></div>
     <div class="mdv-leg xs muted"><span class="dvg-leg">Tough <i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><i class="h5"></i> Soft</span> · #1 allows the most · small number = per game${sp === 'NBA' ? ' · FPTS = DraftKings' : ' · FPTS = PPR'}</div>
-    ${block('h')}${block('a')}<div class="xs muted">Tap a player to see his props. Display only: the model already uses tonight's defense in its projections.</div>`;
+    ${block('h')}${block('a')}<div class="xs muted">Tap a number to see the props for that matchup, or a player for just his. Display only: the model already uses tonight's defense in its projections.</div>`;
 }
 function mdvRepaint() { const sim = APP.simCache.get(`${APP.sport}:${APP.eventId}`), el = $('tab-dvp'); if (!sim || !el || APP.view !== 'sim' || APP.tab !== 'dvp') return; el.innerHTML = mdvHtml(sim); }
 
@@ -10311,7 +10351,7 @@ function seStrip(on) {
   return seTabs().map(([k, l]) => { const n = k==='trends'?gtCount():SE.n[k]; return `<button type="button" role="tab" data-sesub="${k}" class="${k === on ? 'on' : ''}" aria-selected="${k === on}">${l}${n || k==='trends' ? `<b class="se-ct">${n}</b>` : ''}</button>`; }).join('');
 }
 function sePaint() {
-  const on = APP.view === 'trap' ? 'traps' : seSub();
+  const on = APP.view === 'trap' ? 'traps' : seSub(); if (APP.view === 'slate') try { navTrack(); } catch {}
   if ($('seSub')) $('seSub').innerHTML = seStrip(on);
   if ($('seSubTr')) $('seSubTr').innerHTML = seStrip('traps');
   document.querySelectorAll('#view-slate [data-sepane]').forEach(p => p.classList.toggle('se-off', p.dataset.sepane !== on));
@@ -11019,7 +11059,7 @@ function gdClick(e) {
 function gdFindPlayer(name, sub) {
   if (!name) return;
   if (sub !== 'props' && SPORTS[APP.sport]?.props) return gdLockStart('',name);
-  STORE.pf = { ...(STORE.pf || {}), sub:'props' }; save();
+  PF_MU = null; STORE.pf = { ...(STORE.pf || {}), sub:'props' }; save();
   document.querySelector('#viewNav [data-view="props"]')?.click();
   setTimeout(() => { try { pfSubPaint(); $('pfSearch').value = name; renderPropFinder(); window.scrollTo({ top: 0, behavior: 'smooth' }); } catch {} }, 80);
 }
@@ -11641,13 +11681,13 @@ function pfSubPaint() {
   if (STORE.pf?.sub === 'owed' && APP.sport !== 'NBA') STORE.pf.sub = 'props';   // Heat Check is NBA only (Dec 20 2026)
   // Fantasy Points Allowed lives inside Defense vs Position (owner, Dec 15 2026: "should be ranked within defense vs position, not its own tab")
   if (STORE.pf?.sub === 'fpa') { STORE.pf.sub = 'dvp'; try { DVP.view = 'fpa'; } catch {} }
-  const sub = ['dvp', 'fpa', 'strong', 'pieces', 'stacked', 'owed'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props';
+  const sub = ['dvp', 'fpa', 'strong', 'pieces', 'stacked', 'owed'].includes(STORE.pf?.sub) ? STORE.pf.sub : 'props'; if (APP.view === 'props') try { navTrack(); } catch {}
   $('pfStrongBar').classList.toggle('hidden', sub !== 'strong');
   $('pfStackBar').classList.toggle('hidden', sub !== 'stacked');
   $('pfOwedBar').classList.toggle('hidden', sub !== 'owed');
   $('pfPiecesBar').classList.toggle('hidden', sub !== 'pieces');
-  for (const id of PF_CTL.props) ($(id).closest('label') || $(id)).classList.toggle('hidden', !PF_CTL[sub]?.includes(id));   // only controls this sub-tab uses
-  if (!PF_CTL[sub]?.includes('pfMoreBtn')) { $('pfMore').classList.add('hidden'); $('pfMoreBtn').setAttribute('aria-expanded', 'false'); }
+  for (const id of PF_CTL.props) ($(id).closest('label') || $(id)).classList.toggle('hidden', !pfCtl(id));   // only controls this sub-tab uses
+  if (!pfCtl('pfMoreBtn')) { $('pfMore').classList.add('hidden'); $('pfMoreBtn').setAttribute('aria-expanded', 'false'); }
   document.querySelectorAll('#view-props [data-pfsub]').forEach(b => { b.classList.toggle('on', b.dataset.pfsub === sub); b.setAttribute('aria-selected', String(b.dataset.pfsub === sub)); });
   const defense = sub === 'dvp' || sub === 'fpa';
   { const w = $('dvpWrap'), pm = document.querySelector('.pf-main'); if (defense && pm && w.parentNode !== pm.parentNode) pm.parentNode.insertBefore(w, pm); }   // back from the NFL Defense tab
@@ -11729,9 +11769,56 @@ function fltEmpty(list, noun, tip = '') {
 }
 // which of the shared controls each sub-tab really uses; the rest are hidden there (before, they showed and did nothing)
 const PF_CTL = { props: ['pfSort', 'pfSide', 'pfPriced', 'pfTop10', 'pfProven', 'pfMoreBtn', 'pfChips'], strong: ['pfProven', 'pfMoreBtn', 'pfChips'], pieces: ['pfSide', 'pfProven', 'pfChips'], stacked: [], owed: [] };
-const pfCtl = id => (PF_CTL[STORE.pf?.sub] || PF_CTL.props).includes(id);
+const pfCtl = id => pfMuOn() ? id === 'pfSort' : (PF_CTL[STORE.pf?.sub] || PF_CTL.props).includes(id);
+/* 🛡️ Defense vs Position → Prop Finder (owner, Dec 22 2026: "if I see that a team is the #1 PG points matchup … clicked and sent to the
+   team that fits point guards"). Any matchup with a game on carries data-mu="stat|defense|offense|position|window"; tapping it opens Prop
+   Finder on that offense's healthy players at the position, on that stat, with a banner of what the defense allows. The usual filters are
+   set aside while it's open (and come back when it closes). Navigation only, 0 credits. */
+const muAttr = (k, def, off, pos, win) => `data-mu="${esc([k, def, off, pos, win].join('|'))}"`;
+const MU_MKT = { pra: 'nba_pra' };
+const muMkt = (sp, k) => MU_MKT[k] || DVE_MKT[sp]?.[k] || '';
+const pfMuOn = () => PF_MU && PF_MU.sp === APP.sport && APP.view === 'props' && (STORE.pf?.sub || 'props') === 'props' ? PF_MU : null;
+function openMatchup(v) {
+  const [k, def, off, pos, win] = String(v).split('|');
+  PF_MU = { sp: APP.sport, k, def, off, pos, win: win || 'S', mk: '', set: muMkt(APP.sport, k) };
+  STORE.pf = { ...(STORE.pf || {}), sub: 'props' }; save(); $('pfSearch').value = ''; $('pfGame').value = '';
+  if (APP.view === 'props') renderPropFinder(); else document.querySelector('#viewNav [data-view="props"]').click();
+  window.scrollTo({ top: 0 });
+}
+function muEmpty(m) {
+  const g = dvgTonight(m.sp).get(String(m.def)), ev = g?.ev;
+  if (ev && Date.parse(ev.start) <= Date.now()) return 'This game has started, so its props moved to Scoreboard → Locked In.';
+  if (ev && !APP.simCache.get(`${m.sp}:${ev.eventId}`)?.players?.length) return 'Loading this game\'s projections… the cards fill in by themselves.';
+  return 'No projections for these players yet.';
+}
+function muClose(draw = true) { if (!PF_MU) return; PF_MU = null; $('pfMarket').value = ''; if (draw) renderPropFinder(); }
+const muStats = (sp, pos) => (sp === 'NBA' ? DVP_COLS.NBA : DVP_COLS.NFL[dvpSlot(pos).grp] ? DVP_COLS.NFL[dvpSlot(pos).grp].map(([k, l]) => [k, l, x => msnVal(x, k)]) : DVG_MK.NFL).filter(([k]) => k !== 'fp' && muMkt(sp, k));
+const MU_WIN = { S: 'this season', L14: 'last 14 days', L5: 'last 5 games', G5: 'last 5 games', G10: 'last 10 games' };
+function pfMuHtml(m, rows) {
+  const sp = m.sp, T = dvpTeams(sp), D = T[m.def]?.abbr || '', O = T[m.off]?.abbr || '', who = dvpFacing(sp, m.off, m.pos, 'pts'), name = m.pos ? DVP_POSNAME[m.pos] || m.pos : 'players';
+  const rk = muStats(sp, m.pos).map(([k, lab, f]) => { const v = dvpAllowed(sp, m.pos, m.win, f), n = Object.keys(v).length; return { k, lab, o: v[m.def], r: dvpRanks(v)[m.def], n, mk: muMkt(sp, k) }; }).filter(x => x.o);
+  const c = rk.find(x => x.mk === m.mk) , dec = v => v >= 10 ? v.toFixed(1) : v.toFixed(2).replace(/0$/, '');
+  const line = !c ? `What ${esc(D)} allows to ${m.pos ? esc(m.pos) : 'everyone'}, ${MU_WIN[m.win] || ''}. #1 = allows the most.` : `<b class="${c.r <= c.n / 3 ? 'green' : c.r > c.n * 2 / 3 ? 'rose' : ''}">#${c.r} of ${c.n}</b>: ${esc(D)} allows ${dec(c.o.v)} ${esc(c.lab)} a game to ${m.pos ? esc(m.pos) : 'everyone'} (${MU_WIN[m.win] || ''})`;
+  const have = new Set(rows.map(r => String(r.playerId))), sh = x => esc(x.name.split(' ').slice(1).join(' ') || x.name), inn = who.filter(x => have.has(String(x.pid)));
+  return `<div class="pfmu"><div class="pfmu-h">${T[m.off]?.logo ? teamLogo(T[m.off].logo, 34, O) : ''}<div><b>${esc(O)} ${esc(name)} <span class="muted">vs</span> ${esc(D)}</b><span>${line}</span></div><button type="button" class="pfmu-x" data-muclose aria-label="Close this matchup">✕</button></div>
+    <div class="pfmu-c"><button type="button" class="pfmu-s ${m.mk ? '' : 'on'}" data-mumk="">All props</button>${rk.map(x => `<button type="button" class="pfmu-s ${x.mk === m.mk ? 'on' : ''}" data-mumk="${x.mk}">${esc(x.lab)} <i class="${msHeat(x.n + 1 - x.r, x.n)}">#${x.r}</i></button>`).join('')}</div>
+    <div class="pfmu-w">${inn.length ? `Showing ${inn.map(sh).join(', ')}` : who.length ? `At this spot: ${who.slice(0, 3).map(sh).join(', ')}` : 'No healthy player listed at this position'} · <button type="button" class="ts-link" data-mudvp>Back to Defense vs Position</button></div></div>`;
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest?.('[data-mu],[data-muclose],[data-mumk],[data-mudvp]'); if (!t) return;
+  if (t.dataset.mu) return openMatchup(t.dataset.mu);
+  if (t.hasAttribute('data-muclose')) return muClose();
+  if (t.hasAttribute('data-mumk')) { if (PF_MU) { PF_MU.set = t.dataset.mumk; renderPropFinder(); } return; }
+  const sp = APP.sport; PF_MU = null; $('pfMarket').value = '';   // back to the matchup board itself
+  if (sp === 'NFL') { STORE.def = { ...(STORE.def || {}), sub: 'pos' }; document.querySelector('#viewNav [data-view="defense"]')?.click(); }
+  else { STORE.pf.sub = 'dvp'; save(); renderPropFinder(); }
+  window.scrollTo({ top: 0 });
+});
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-mu]:not(button)')) { e.preventDefault(); openMatchup(e.target.dataset.mu); } });
+// typing a name or picking a game leaves the matchup
+for (const ev of ['input', 'change']) document.addEventListener(ev, e => { if (PF_MU && ['pfSearch', 'pfGame'].includes(e.target.id)) { PF_MU = null; $('pfMarket').value = ''; } }, true);
 function pfFltOff(k) {
-  const f = STORE.pf, o = ppOpts(), all = k === '*';
+  const f = STORE.pf, o = ppOpts(), all = k === '*'; if (all || k === 'mu') { PF_MU = null; $('pfMarket').value = ''; }
   if (all || k === 'q') $('pfSearch').value = ''; if (all || k === 'gm') $('pfGame').value = ''; if (all || k === 'mk') $('pfMarket').value = '';
   if (all || k === 'side') f.side = 'all'; if (all || k === 'proven') f.proven = false;
   if (all || k === 'hit') { f.minHit = 0; f.minGames = 0; } if (all || k === 'odds') { f.minOdds = null; f.maxOdds = null; }
@@ -11767,21 +11854,24 @@ function renderPropFinder(now = true) {
   // have tipped off (or passed their start time) show only on Locked In; Props, Spotlight, Overload and the rest are pre-game
   if (pfTomorrow() && !pfEarly.busy) setTimeout(pfCheckTomorrow, 0);
   const nextIds = new Set(PF_WEEKLY.has(APP.sport) ? [] : eventsForSport().filter(pfNextGame).map(ev => String(ev.eventId)));
+  const MU = pfMuOn(), muIds = MU ? new Set(dvpFacing(MU.sp, MU.off, MU.pos, 'pts').map(x => String(x.pid))) : null;
   const all = propFinderRows().filter(r => {
-    if (pfStarted(r)) return false;
+    if (pfStarted(r)) return false; if (muIds && !muIds.has(String(r.playerId))) return false;
     if (!nextIds.has(String(r.eventId))) return true;
     if (!pfTomorrow()) return false;
     const bk=STORE.propBook[r.id];
     return r.binary ? !!STORE.tdBook[r.id] : bk?.line!=null && !!(bk.over || bk.under);
   });
   const mk = $('pfMarket'), gm = $('pfGame');
-  const prevM = mk.value, prevG = gm.value;
+  const prevM = MU?.set ?? mk.value, prevG = gm.value;
   const markets = [...new Map(all.map(r => [r.market, r.label])).entries()];
   const games = [...new Set(all.map(r => r.game))];
   mk.innerHTML = `<option value="">All markets</option>${markets.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}`;
   gm.innerHTML = `<option value="">All games</option>${games.map(g => `<option>${esc(g)}</option>`).join('')}`;
   mk.value = markets.some(([k]) => k === prevM) ? prevM : '';
   gm.value = games.includes(prevG) ? prevG : '';
+  if (MU) { if (all.length) delete MU.set; MU.mk = mk.value || (all.length ? '' : MU.set || ''); }   // stat kept until his game's projections are in
+  $('pfMu').innerHTML = MU ? (() => { try { return pfMuHtml(MU, all); } catch (e) { console.warn('matchup', e); return ''; } })() : '';
   const q = $('pfSearch').value.trim().toLowerCase();
   STORE.pf = { sort: 'ev', side: 'all', ...(STORE.pf || {}) };
   if (STORE.pf.sort === 'units') STORE.pf.sort = 'ev';
@@ -11831,7 +11921,7 @@ function renderPropFinder(now = true) {
   const P0 = STORE.pf, FL = [];
   if (q) FL.push({ k: 'q', x: 1, label: `"${$('pfSearch').value.trim()}"`, ok: r => r.name.toLowerCase().includes(q) || r.team.toLowerCase().includes(q) });
   if (gm.value) FL.push({ k: 'gm', x: 1, label: gm.value, ok: r => r.game === gm.value });
-  if (mk.value && pfCtl('pfChips')) FL.push({ k: 'mk', x: 1, label: markets.find(([k]) => k === mk.value)?.[1] || 'Stat', ok: r => r.market === mk.value });
+  if (mk.value && (MU || pfCtl('pfChips'))) FL.push({ k: 'mk', x: 1, label: markets.find(([k]) => k === mk.value)?.[1] || 'Stat', ok: r => r.market === mk.value });
   if (P0.side !== 'all' && pfCtl('pfSide')) FL.push({ k: 'side', x: 1, label: P0.side === 'O' ? 'Overs only' : 'Unders only', ok: r => lean(r).side === P0.side });
   if (P0.sub !== 'pieces') {
     if ((P0.minHit || P0.minGames) && pfCtl('pfMoreBtn')) FL.push({ k: 'hit', x: 1, label: [P0.minHit ? `${olWinLab(P0.hitWin || 'L10')} hit ${P0.minHit}%+` : '', P0.minGames ? `${P0.minGames}+ games` : ''].filter(Boolean).join(', '), ok: r => pfHitOK(r, lean(r).side) });
@@ -11873,7 +11963,8 @@ function renderPropFinder(now = true) {
   if (provenWait && all.length) { fltPaint('pfActive', { n: null }); pfPaint(skel(6, 'card', 'Loading the graded track record that decides which spots are proven…'), now); return; }
   if (!own && pool.length && !rows.length) { pfPaint(fltEmpty(FL, 'props'), now); return; }
   if (strongTab && all.length) { pfPaint(lbView ? slBoard(preStrong, sPct) : pfStrongCards(rows, markets, sGap), now); return; }
-  const pfSig = [STORE.pf.sub, q, mk.value, gm.value, $('pfSort')?.value, STORE.pf.side, STORE.pf.priced, STORE.pf.top10, APP.sport, FL.map(f => f.k + f.label).join()].join('|'), lim = pfLimit(rows, pfSig);
+  if (MU) { fltPaint('pfActive', { n: null }); if (!rows.length) return pfPaint(`<div class="pf-empty">${muEmpty(MU)}</div>`, now); }
+  const pfSig = [STORE.pf.sub, MU ? MU.def + MU.pos : '', q, mk.value, gm.value, $('pfSort')?.value, STORE.pf.side, STORE.pf.priced, STORE.pf.top10, APP.sport, FL.map(f => f.k + f.label).join()].join('|'), lim = pfLimit(rows, pfSig);
   if ((STORE.pf.sub === 'owed' || STORE.pf.sub === 'stacked') && all.length) {
     const owed = STORE.pf.sub === 'owed', html = (owed ? owedHtml : stHtml)(rows), n = (html.match(owed ? /class="ow-card /g : /class="st-card/g) || []).length;
     for (const f of FL) f.hides = null;
@@ -20961,7 +21052,7 @@ function dvpEdgesHtml(sp, evs, win, teams) {
     const chips = x => { if (!rowIdx) return ''; const seen = new Set(); return hits.map(h => { const m = DVE_MKT[sp]?.[h.k], r = m && rowIdx.get(`${x.pid}|${m}`); if (!r || seen.has(m)) return ''; seen.add(m); return dveChip(r); }).join(''); };
     const dA = teams[defTid]?.abbr || defTid, dec = v => v >= 10 ? v.toFixed(1) : v.toFixed(2).replace(/0$/, '');
     const best = Math.min(...hits.map(h => h.r));
-    return `<div class="dve-li ${best <= 3 ? 'hot' : ''}"><div class="dve-tx"><b>${esc(dA)}</b> allows ${hits.map(h => `<span class="${h.r <= 3 ? 'dve-top' : ''}">the ${h.r === 1 ? '<b>most</b>' : ordN(h.r) + ' most'} ${esc(h.lab)}${hits[0] === h ? ` to ${esc(posLab(pos))}` : ''} <i>(${dec(h.v)})</i></span>`).join('<em>/</em>')}</div>
+    return `<div class="dve-li ${best <= 3 ? 'hot' : ''}"><div class="dve-tx"><b>${esc(dA)}</b> allows ${hits.map(h => `<span class="${h.r <= 3 ? 'dve-top' : ''}" ${muAttr(h.k, defTid, offTid, pos, win)} role="button" tabindex="0">the ${h.r === 1 ? '<b>most</b>' : ordN(h.r) + ' most'} ${esc(h.lab)}${hits[0] === h ? ` to ${esc(posLab(pos))}` : ''} <i>(${dec(h.v)})</i></span>`).join('<em>/</em>')}</div>
       <div class="dve-who"><span class="dve-ar">→</span> ${(() => { if (!who.length) return '<span class="muted">no healthy player listed</span>';
         const cs = who.map(chips), any = cs.some(Boolean), nm = x => `<button type="button" class="dve-p" data-dvpfind="${esc(x.name)}" title="Show ${esc(x.name)} in Prop Finder">${esc(x.name.split(' ').slice(1).join(' ') || x.name)}</button>`;
         return any ? who.map((x, i) => `<span class="dve-pl">${nm(x)}${cs[i] ? `<span class="dve-cs">${cs[i]}</span>` : ''}</span>`).join('') : who.map(nm).join('<em>/</em>'); })()}</div></div>`;
@@ -20974,7 +21065,7 @@ function dvpEdgesHtml(sp, evs, win, teams) {
     return `<div class="dve-game"><div class="dvp-gh"><b>${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}</b><span>${new Date(ev.start).toLocaleString([], sp === 'NFL' ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { hour: 'numeric', minute: '2-digit' })}</span></div>
       ${body || `<div class="note">Neither defense ranks top ${N} against any position.</div>`}</div>`;
   }).join('');
-  return `<div class="xs muted" style="margin:-.2rem 0 .5rem">Top ${N} of every defense's "most allowed" ranks by position (#1 = allows the most) → the players at that position tonight who benefit. Tap a name to see his props.</div><div class="dvp-games">${html}</div>`;
+  return `<div class="xs muted" style="margin:-.2rem 0 .5rem">Top ${N} of every defense's "most allowed" ranks by position (#1 = allows the most) → the players at that position tonight who benefit. Tap a stat to see everyone in that matchup, or a name for one player.</div><div class="dvp-games">${html}</div>`;
 }
 const DVP_POSNAME = { PG: 'point guards', SG: 'shooting guards', SF: 'small forwards', PF: 'power forwards', G: 'guards', F: 'forwards', C: 'centers', '': 'all positions',
   QB: 'QB', RB1: 'RB1', RB2: 'RB2', WR1: 'WR1', WR2: 'WR2', WR3: 'WR3', SLOT: 'slot receivers', TE1: 'TE1', TE2: 'TE2', RB: 'running backs', WR: 'wide receivers', TE: 'tight ends' };
@@ -21085,7 +21176,7 @@ function dvgViewRow(view) {
   return `<div class="dvp-ctl-row"><span class="dvp-lbl">View</span>${c('grid', 'Grid')}${c('edges', 'Matchup edges')}${c('pos', 'By position')}${c('fpa', 'Fantasy ranks')}</div>`;
 }
 // Compare ranks within each position. A defense's passing yards and its WR1 points have different scales.
-function dvgLeaders(sp, cols, tn, teams, label, decimals = 1) {
+function dvgLeaders(sp, cols, tn, teams, label, decimals = 1, key = 'fp', win = 'S') {
   const hits = [];
   for (const col of cols) {
     if (!col.pos || !col.live) continue;
@@ -21095,14 +21186,14 @@ function dvgLeaders(sp, cols, tn, teams, label, decimals = 1) {
       const o = col.v[id]; if (!o || !Number.isFinite(o.v)) continue;
       const rank = col.r[id], mid = rank + (vals.filter(x => Math.abs(x-o.v) < 1e-9).length - 1) / 2;
       hits.push({ rank, n, pct: (mid-1)/(n-1), diff: (o.v-avg)/Math.max(.01,Math.abs(avg)), o,
-        pos: col.pos, off: g.opp, def: teams[id]?.abbr || id });
+        pos: col.pos, off: g.opp, offId: g.oppId, defId: id, def: teams[id]?.abbr || id });
     }
   }
   hits.sort((a,b) => a.pct-b.pct || b.diff-a.diff || a.def.localeCompare(b.def) || a.pos.localeCompare(b.pos));
   const strip = worst => {
     const five = (worst ? [...hits].reverse() : hits).filter(h => worst ? h.pct > .5 : h.pct < .5).slice(0,5);
     return `<div class="dvg-best${worst ? ' dvg-worst' : ''}"><div class="dvg-bh">${worst ? 'Worst' : 'Best'} matchups ${sp === 'NFL' ? 'this week' : 'tonight'} <span class="muted">· ${esc(label)} · ${worst ? 'fewest' : 'most'} allowed</span></div>
-      <div class="dvg-bc">${five.map(h => `<div class="dvg-bchip" title="${esc(h.def)} ranks #${h.rank} of ${h.n} in ${esc(label)} allowed to ${esc(h.pos)} over ${h.o.g} games"><b class="rk">#${h.rank}</b><span><b>${esc(h.off)} ${esc(h.pos)}</b> vs ${esc(h.def)}<i class="mono">${h.o.v.toFixed(decimals)}</i></span></div>`).join('') || '<span class="muted xs">No qualifying matchups.</span>'}</div></div>`;
+      <div class="dvg-bc">${five.map(h => `<button type="button" class="dvg-bchip" ${muAttr(key, h.defId, h.offId, h.pos, win)} title="Show ${esc(h.off)}'s ${esc(h.pos)} props · ${esc(h.def)} ranks #${h.rank} of ${h.n} in ${esc(label)} allowed to ${esc(h.pos)} over ${h.o.g} games"><b class="rk">#${h.rank}</b><span><b>${esc(h.off)} ${esc(h.pos)}</b> vs ${esc(h.def)}<i class="mono">${h.o.v.toFixed(decimals)}</i></span><u aria-hidden="true">›</u></button>`).join('') || '<span class="muted xs">No qualifying matchups.</span>'}</div></div>`;
   };
   return hits.length ? `<div class="dvg-pair">${strip(false)}${strip(true)}</div>` : '';
 }
@@ -21121,7 +21212,7 @@ function renderDvpGrid() {
       <button type="button" class="pf-chip dvg-csv" data-dvgcsv title="Download this table as a CSV">⬇ CSV</button></div>
     <div class="dvp-ctl-row"><span class="dvg-leg">Tough <i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><i class="h5"></i> Soft <span class="muted">· #1 allows the most per game · totals by position, not individual projections</span></span></div></div>`;
   if (!n) { $('dvpBody').innerHTML = head + `<div class="note">${prog ? `Loading this season's ${sp} box scores from ESPN: ${prog.d}/${prog.t} games (first time only, then it's saved)…` : MS.loading ? "Loading this season's box scores from ESPN (first time only)…" : 'No box scores yet.'}</div>`; return; }
-  const best = MS.jobs[sp] && !MS.checked[sp] ? '' : dvgLeaders(sp, D, tn, teams, mkLab, ['ptd','td'].includes(mk) ? 2 : 1);
+  const best = MS.jobs[sp] && !MS.checked[sp] ? '' : dvgLeaders(sp, D, tn, teams, mkLab, ['ptd','td'].includes(mk) ? 2 : 1, mk, win);
   // rows
   const sortPos = DVP.gs[sp] !== undefined && D.some(c => c.pos === DVP.gs[sp]) ? DVP.gs[sp] : '', alpha = DVP.gs[sp] === '__team';
   const sc = alpha ? null : D.find(c => c.pos === sortPos);
@@ -21132,10 +21223,10 @@ function renderDvpGrid() {
   const th = (key, lab) => `<th class="${!alpha && key === sortPos ? 'on' : ''}" data-dvgsort="${esc(key)}">${esc(lab)}${!alpha && key === sortPos ? (DVP.gd === -1 ? ' ▼' : ' ▲') : ''}</th>`;
   const body = rows.map(tid => { const t = teams[tid] || { abbr: tid }, g = tn.get(tid);
     return `<tr class="${g ? 'dvg-tn' : ''}"><td class="dvg-tm"><div class="dvg-t">${t.logo ? `<img src="${esc(espnSm(t.logo, 80))}" alt="" loading="lazy">` : ''}<div><b>${esc(t.abbr)}</b>${g ? `<small>${g.home ? 'vs' : '@'} ${esc(g.opp)}</small>` : ''}</div></div></td>
-      ${D.map(c => { const o = c.v[tid]; return o && c.live ? `<td class="dvg-c ${heat(c.r[tid], c.count)}" title="${esc(t.abbr)} allows ${o.v.toFixed(2)} ${esc(mkLab)} per game to ${c.pos || 'all players'} over ${o.g} games · rank ${c.r[tid]} of ${c.count}"><b>${o.v.toFixed(dec(mk))}</b><i>#${c.r[tid]}</i></td>` : '<td class="dvg-c dvg-na">—</td>'; }).join('')}</tr>`; }).join('');
+      ${D.map(c => { const o = c.v[tid]; return o && c.live ? `<td class="dvg-c ${heat(c.r[tid], c.count)}" ${g ? `${muAttr(mk, tid, g.oppId, c.pos, win)} role="button" tabindex="0"` : ''} title="${g ? `Show ${esc(g.opp)}'s ${esc(c.pos || 'players')} · ` : ''}${esc(t.abbr)} allows ${o.v.toFixed(2)} ${esc(mkLab)} per game to ${c.pos || 'all players'} over ${o.g} games · rank ${c.r[tid]} of ${c.count}"><b>${o.v.toFixed(dec(mk))}</b><i>#${c.r[tid]}</i></td>` : '<td class="dvg-c dvg-na">—</td>'; }).join('')}</tr>`; }).join('');
   const lg = D.map(c => c.live ? `<td class="dvg-c dvg-lg"><b>${anAvg(Object.values(c.v).map(o => o.v)).toFixed(dec(mk))}</b><i>avg</i></td>` : '<td class="dvg-c dvg-na">—</td>').join('');
   const note = mk === 'fp' ? `<div class="note xs">${sp === 'NFL' ? 'PPR: 1 per catch, 0.1 per rush / rec yard, 0.04 per pass yard, 4 per pass TD, 6 per rush / rec TD, −2 per interception. Fumbles and 2-point conversions aren\'t in the saved box scores.' : 'DraftKings: 1 per point, 0.5 per 3PM, 1.25 per rebound, 1.5 per assist, 2 per steal / block, −0.5 per turnover, +1.5 double-double, +3 triple-double.'} ${sp === 'NFL' ? 'RB1 / WR1… = depth slots (each game, the opponent\'s players are ranked by their season role).' : 'Position estimates use NBA.com starts, roster positions and season stats. Last 14 days uses the latest 3 games if fewer than 3 are available.'}</div>` : '';
-  $('dvpBody').innerHTML = head + best + `<div class="table-wrap dvg-wrap"><table class="dvg-t"><thead><tr><th class="dvg-tmh ${alpha ? 'on' : ''}" data-dvgsort="__team">Defense${alpha ? (DVP.gd === -1 ? ' ▲' : ' ▼') : ''}</th>${D.map(c => th(c.pos, dvgPosLab(sp, c.pos))).join('')}</tr></thead>
+  $('dvpBody').innerHTML = head + best + (tn.size ? '<div class="dvg-tip">Tap any matchup to see the props of the players facing it.</div>' : '') + `<div class="table-wrap dvg-wrap"><table class="dvg-t"><thead><tr><th class="dvg-tmh ${alpha ? 'on' : ''}" data-dvgsort="__team">Defense${alpha ? (DVP.gd === -1 ? ' ▲' : ' ▼') : ''}</th>${D.map(c => th(c.pos, dvgPosLab(sp, c.pos))).join('')}</tr></thead>
     <tbody>${body || `<tr><td colspan="${D.length + 1}" class="muted" style="padding:.8rem">No games ${sp === 'NFL' ? 'this week' : 'tonight'} — switch to All.</td></tr>`}</tbody>
     <tfoot><tr><td class="dvg-tm"><b>League avg</b></td>${lg}</tr></tfoot></table></div>${note}`
     + (prog ? `<div class="note">Still loading box scores: ${prog.d}/${prog.t}…</div>` : '');
@@ -21166,7 +21257,7 @@ function openDefense() {
   if (!DEF.wait && !schemeGet('NFL')) { DEF.wait = setTimeout(() => { DEF.wait = null; if (APP.view === 'defense') defPaint(); }, 4000); }
 }
 function defPaint() {
-  const sub = defSub();
+  const sub = defSub(); if (APP.view === 'defense') try { navTrack(); } catch {}
   document.querySelectorAll('#defWrap [data-defsub]').forEach(b => { b.classList.toggle('on', b.dataset.defsub === sub); b.setAttribute('aria-selected', String(b.dataset.defsub === sub)); });
   $('dvpWrap').classList.toggle('hidden', sub !== 'pos'); $('defBody').classList.toggle('hidden', sub === 'pos');
   if (sub === 'pos') return openDvp();
@@ -21324,13 +21415,13 @@ function renderDvp() {
     <div class="dvp-ctl-row"><span class="dvp-lbl">Window</span>${wins.map(([v, l]) => chip('data-dvpwin', v, win, l)).join('')}
       <span class="dvp-legend">Tough <i class="h1"></i><i class="h2"></i><i class="h3"></i><i class="h4"></i><i class="h5"></i> Soft · #1 = allows the most</span></div></div>`;
   if (!n) { $('dvpBody').innerHTML = head + `<div class="note">${prog ? `Loading this season's ${sp} box scores from ESPN: ${prog.d}/${prog.t} games (first time only, then it's saved)…` : MS.loading ? 'Loading this season\'s box scores from ESPN (first time only)…' : 'No box scores yet.'}</div>`; return; }
-  const tile = (k, lab, tid) => { const o = data.find(d => d[0] === k)[1][tid], r = data.find(d => d[0] === k)[2][tid];
-    return o ? `<div class="dvp-tile ${heat(r)} ${k === statK ? 'sel' : ''}" title="${o.v.toFixed(2)} per game over ${o.g} games · rank ${r} of ${n}"><span>${lab}</span><b>${o.v.toFixed(dec(k))}</b><i>#${r}</i></div>` : `<div class="dvp-tile"><span>${lab}</span><b>—</b></div>`; };
+  const tile = (k, lab, tid, off) => { const o = data.find(d => d[0] === k)[1][tid], r = data.find(d => d[0] === k)[2][tid];
+    return o ? `<div class="dvp-tile ${heat(r)} ${k === statK ? 'sel' : ''}" ${muAttr(k, tid, off, pos, win)} role="button" tabindex="0" title="Show the props · ${o.v.toFixed(2)} per game over ${o.g} games · rank ${r} of ${n}"><span>${lab}</span><b>${o.v.toFixed(dec(k))}</b><i>#${r}</i></div>` : `<div class="dvp-tile"><span>${lab}</span><b>—</b></div>`; };
   const side = (offTid, defTid, offAb, defAb) => { const off = { abbr: offAb || teams[offTid]?.abbr || offTid }, def = { abbr: defAb || teams[defTid]?.abbr || defTid };
     const ppl = statK === 'fp' ? [] : dvpFacing(sp, offTid, pos, statK).sort((a, b) => (b.v ?? -1) - (a.v ?? -1));   // best at the chosen stat first
     return `<div class="dvp-side"><div class="dvp-side-h"><b>${esc(off.abbr)}</b> ${esc(DVP_POSNAME[pos])} <span class="muted">vs</span> <b>${esc(def.abbr)}</b> <span class="muted">defense</span></div>
-      <div class="dvp-tiles" style="grid-template-columns:repeat(${cols.length},minmax(0,1fr))">${cols.map(([k, l]) => tile(k, l, defTid)).join('')}</div>
-      ${statK === 'fp' ? '' : ppl.length ? `<div class="dvp-list"><div class="dvp-lh"><span>Player</span><span>${esc(statLab)} / game</span></div>${ppl.map(x => `<div class="dvp-li"><span class="dvp-nm">${esc(x.name)}</span><span class="dvp-v">${x.v != null ? x.v.toFixed(dec(statK)) : '—'}</span></div>`).join('')}</div>` : '<div class="note">No healthy players listed at this position.</div>'}</div>`; };
+      <div class="dvp-tiles" style="grid-template-columns:repeat(${cols.length},minmax(0,1fr))">${cols.map(([k, l]) => tile(k, l, defTid, offTid)).join('')}</div>
+      ${statK === 'fp' ? '' : ppl.length ? `<div class="dvp-list"><div class="dvp-lh"><span>Player</span><span>${esc(statLab)} / game</span></div>${ppl.map(x => `<div class="dvp-li"><button type="button" class="dvp-nm" data-dvpfind="${esc(x.name)}">${esc(x.name)}</button><span class="dvp-v">${x.v != null ? x.v.toFixed(dec(statK)) : '—'}</span></div>`).join('')}</div>` : '<div class="note">No healthy players listed at this position.</div>'}</div>`; };
   const evs = [...new Set([...dvgTonight(sp).values()].map(t => t.ev))]
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   const when = ev => new Date(ev.start).toLocaleString([], sp === 'NFL' ? { weekday: 'short', hour: 'numeric', minute: '2-digit' } : { hour: 'numeric', minute: '2-digit' });
@@ -21357,7 +21448,7 @@ function mcFpa(sp) {
   const mean=ids.length?anAvg(ids.map(id=>data[id].v)):0;
   const tn = dvgTonight(sp);
   const cols = !tn.size ? [] : pos ? [{pos, v:data, r:ranks, live:true}] : dvgCompute(sp,'fp',win);
-  const leaders = MS.jobs[sp] && !MS.checked[sp] ? '' : dvgLeaders(sp,cols,tn,teams,'FPTS');
+  const leaders = MS.jobs[sp] && !MS.checked[sp] ? '' : dvgLeaders(sp,cols,tn,teams,'FPTS',1,'fp',win);
 
   $('dvpMeta').textContent=(nba?'NBA · DraftKings':'NFL · PPR')+' · '+ids.length+' defenses'+msStamp(sp);
   $('dvpBody').innerHTML=`<div class="dvp-ctl">${dvgViewRow('fpa')}</div><div class="mc-filter">${['',...DVG_POS[sp].filter(Boolean)].map(p=>chip('p',p,pos===p,p||'All positions')).join('')}</div>
@@ -21366,7 +21457,8 @@ function mcFpa(sp) {
    ${leaders}
    ${ids.length?`<div class="table-wrap"><table class="mc-fpa"><thead><tr><th>Rank</th><th>Defense</th><th>GP</th><th>FPTS/G</th><th>Δ</th></tr></thead><tbody>${ids.map(id=>{
     const v=data[id],delta=v.v-mean;
-    return `<tr><td><b>#${ranks[id]}</b></td><td>${esc(teams[id]?.abbr||id)}</td><td>${v.g}</td><td><b>${v.v.toFixed(1)}</b></td><td class="${delta>0?'green':delta<0?'rose':''}">${delta>0?'+':''}${delta.toFixed(1)}</td></tr>`;
+    const g=tn.get(id);
+    return `<tr ${g?`${muAttr('fp',id,g.oppId,pos,win)} role="button" tabindex="0"`:''}><td><b>#${ranks[id]}</b></td><td>${esc(teams[id]?.abbr||id)}${g?` <small class="muted">vs ${esc(g.opp)} ›</small>`:''}</td><td>${v.g}</td><td><b>${v.v.toFixed(1)}</b></td><td class="${delta>0?'green':delta<0?'rose':''}">${delta>0?'+':''}${delta.toFixed(1)}</td></tr>`;
    }).join('')}</tbody></table></div>`:'<div class="se-empty">'+(MS.loading?'Loading box scores…':'Not enough box scores yet.')+'</div>'}`;
 }
 
@@ -21389,7 +21481,7 @@ function bindDvp() {
     if (e.target.closest('[data-dvgcsv]')) return dvgCsv();
     const t = e.target.closest('[data-dvptop]'); if (t) { DVP.top = +t.dataset.dvptop; return renderDvp(); }
     const f = e.target.closest('[data-dvpfind]'); if (f && APP.view === 'defense') return gdFindPlayer(f.dataset.dvpfind, 'props');
-    if (f) { STORE.pf = { ...(STORE.pf || {}), sub: 'props' }; save(); pfSubPaint(); $('pfSearch').value = f.dataset.dvpfind; renderPropFinder(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    if (f) { PF_MU = null; STORE.pf = { ...(STORE.pf || {}), sub: 'props' }; save(); pfSubPaint(); $('pfSearch').value = f.dataset.dvpfind; renderPropFinder(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   });
 }
 /* =====================================================================
@@ -24285,7 +24377,7 @@ function bind() {
   const teamIdFor = side => { const ev = currentEvent(); return ev && (side === 'away' ? ev.awayTeamId : ev.homeTeamId); };
   // the three Simulator dropdowns remember whether they're open
   $('simSettings').addEventListener('toggle', () => { if ($('simSettings').open) renderSetup(); });
-  document.querySelectorAll('.sim-drop').forEach(d => { const v = (STORE.simDrop ||= {})[d.dataset.drop]; d.open = v === undefined ? ['sched', 'wx'].includes(d.dataset.drop) : Boolean(v);
+  document.querySelectorAll('.sim-drop').forEach(d => { const v = (STORE.simDrop ||= {})[d.dataset.drop]; d.open = v === undefined ? ['sched', 'wx', ...(innerWidth >= 1300 ? ['lineup'] : [])].includes(d.dataset.drop) : Boolean(v);
     d.addEventListener('toggle', () => { STORE.simDrop[d.dataset.drop] = d.open; save(); if (d.id === 'slateSched' && d.open) openSched(); }); });
   for (const panel of [$('teamAway'), $('teamHome'), $('lineAway'), $('lineHome')]) {
     panel.addEventListener('input', e => {
