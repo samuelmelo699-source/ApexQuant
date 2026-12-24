@@ -3300,7 +3300,16 @@ try {
       <div id="pfStackBar" class="pf-strongbar hidden"><span>Players the model has over on several stats tonight: the more of their lines it likes, the higher they rank.</span>
         <label>Model at least <select id="stMinP"><option value="58">56%</option><option value="60">58%</option><option value="65">61%</option></select> on the over</label>
         <label>on at least <select id="stMinN"><option value="3">3 stats</option><option value="4">4 stats</option><option value="5">5 stats</option></select></label></div>
-      <div id="pfPiecesBar" class="pf-strongbar hidden"><span>Favorites the model projects well past the line, main and alternate lines. Pick one book to build a slip you can place there.</span>
+      <div id="pfPiecesBar" class="pf-strongbar hidden">
+        <label>Pieces <select id="ppKind"><option value="players">Player props</option><option value="alt">Alternate lines</option><option value="games">Game lines</option></select></label>
+        <label class="hidden">Market <select id="ppGameMarket"><option value="all">All game lines</option><option value="h2h">Moneylines</option><option value="spreads">Spreads</option><option value="totals">Totals</option></select></label>
+        <label class="hidden">Book <select id="ppGameBook"><option value="best">Best price</option></select></label>
+        <label class="hidden">Matchup <select id="ppAltGame" style="max-width: min(74vw,22rem)"></select></label>
+        <label class="hidden">Market <select id="ppAltType"><option value="both">Both</option><option value="spread">Alt spreads</option><option value="total">Alt totals</option></select></label>
+        <label class="hidden">Book <select id="ppAltBook"><option value="best">Best price</option></select></label>
+        <label class="hidden">Price <select id="ppAltRange"><option value="target">−400 to −175</option><option value="all">All prices</option></select></label>
+        <button type="button" class="hidden" id="ppAltLoad">Load alternates</button>
+        <span id="ppPlayerHelp">Favorites the model projects well past the line, main and alternate lines. Pick one book to build a slip you can place there.</span>
         <label>Book <select id="ppBook"></select></label>
         <label>Odds <select id="ppLo"><option value="-600">−600</option><option value="-500">−500</option><option value="-400">−400</option><option value="-350">−350</option><option value="-300">−300</option></select> to <select id="ppHi"><option value="-250">−250</option><option value="-200">−200</option><option value="-175">−175</option><option value="-150">−150</option></select></label>
         <label>Projection past the line <select id="ppMinCush"><option value="10">10%+</option><option value="15">15%+</option><option value="20">20%+</option><option value="30">30%+</option><option value="50">50%+</option></select></label>
@@ -7616,7 +7625,7 @@ function nbaGameRoles(ev,tid) {
   if (cached?.tid===String(tid)) return cached.roles;
   const roster=teamRoster('NBA',String(tid)), roles=new Map();
   for (const p of t.players) {
-    const candidates=roster.filter(r=>normName(r.playerName)===normName(p.name));
+    const candidates=roster.filter(r=>nbpNorm(r.playerName).replace(/ /g,'')===nbpNorm(p.name).replace(/ /g,''));
     if (candidates.length!==1 || !LU_FIVE.includes(p.pos)) return null;
     roles.set(String(candidates[0].playerId),p.pos);
   }
@@ -7636,11 +7645,11 @@ const NBA_FEED = {};   // NBA.com confirmed-fives feed status per day (admins se
 function nbaFeedNote(ev) { const I = NBP.info, pos = I ? `<div class="xs muted">NBA.com positions: ${I.games ? `${I.games} games read${I.left ? ` (${I.left} to go)` : ''}` : 'none yet'}${I.why ? ' · ' + esc(I.why) : ''}</div>` : '';
   const f = NBA_FEED[nbaEventDay(ev)]; if (!f) return pos; const t = new Date(f.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return `<div class="xs muted">NBA.com confirmed fives: ${f.ok ? `${f.n} team${f.n === 1 ? '' : 's'} confirmed` : `unavailable${f.why ? ' (' + esc(f.why) + ')' : ''}, using ESPN`} · checked ${t}</div>` + pos; }
-async function nbaRefresh(ev) {
-  if (ev?.sport!=='NBA' || !(APP.view==='sim' || APP.view==='slate' && seSub()==='gameday') || document.hidden) return;
+async function nbaRefresh(ev,review=false) {
+  if (ev?.sport!=='NBA' || !(review || APP.view==='sim' || APP.view==='slate' && seSub()==='gameday') || document.hidden) return;
   const day=nbaEventDay(ev);
   if (!/^\d{8}$/.test(day) || Math.abs(Date.parse(scDay(ev.start))-Date.parse(ovToday()))>864e5 ||
-      Date.now()-(nbaRequests.get(day)||0)<300000) return;
+      Date.now()-(nbaRequests.get(day)||0)<(review?90000:300000)) return;
   nbaRequests.set(day,Date.now());
   try {
     const r=await fetch('/api/nbainj?lineups='+day,{signal:AbortSignal.timeout(7500)});
@@ -7668,14 +7677,63 @@ function nbaOverride(r,ev) {
   const v=ev && LSRV.positions?.[nbaId(ev,r)];
   return LU_FIVE.includes(v) && LSRV.posDay===ovToday() ? v : '';
 }
-function nbaAutoPos(r,ev) {
-  // NBA.com's confirmed role for tonight, else his position from how he plays (ESPN's G / F split into PG/SG/SF/PF/C), else ESPN's letter
-  return nbaGameRoles(ev,r.teamId)?.get(String(r.playerId)) || (()=>{ try { return dvpNbaPos(String(r.playerId), r.posAbbr, r.group); } catch { return ''; } })() || r.posAbbr || r.group || '';
+// Prefer a confirmed role tonight. Otherwise use specific positions and recent rotation evidence.
+function nbaProjectedRole(r,ev){
+  const id=String(r.playerId), name=nbpNorm(r.playerName),tid=String(r.teamId);
+  const code=ev && (tid===String(ev.homeTeamId)?ev.homeAbbr:tid===String(ev.awayTeamId)?ev.awayAbbr:'');
+  if(code==='LAL' && name==='austin reaves')return 'SG';
+  if(code==='TOR' && /^(collin|c) murray ?boyles$/.test(name)){
+    const jakob=teamRoster('NBA',tid).find(a=>/^jakob (poeltl|poltl)$/.test(nbpNorm(a.playerName)));
+    if(jakob && ['out','inactive'].includes(effStatus(jakob)))return 'C';
+    return 'PF';
+  }
+  const hist=NBP.m?.[name],same=hist && (!hist.tm || !code || nbaCode(hist.tm)===nbaCode(code));
+  const raw=String(r.posAbbr||'').toUpperCase();
+  if(same && LU_FIVE.includes(hist.last)){
+    const latest=hist.last, starts=hist.c[latest]||0, top=Math.max(...Object.values(hist.c),0);
+    if(starts>=2 && starts>=top*.6) return latest;
+    if(top<2 && LU_FIVE.includes(raw))return raw;
+  }
+  if(!same && LU_FIVE.includes(raw))return raw;
+  try{return dvpNbaPos(id,r.posAbbr,r.group);}catch{return '';}
 }
-function nbaPosOf(r,ev) { return nbaOverride(r,ev) || nbaAutoPos(r,ev); }
-function nbaLineupView(slots,ev) {
-  const list=re=>slots.filter(s=>re.test(s.slot)).map(s=>({s,pos:s.player?((s.source==='fill'&&s.forPos&&!nbaOverride(s.player,ev))?s.forPos:nbaPosOf(s.player,ev)):''}));
-  return {st:list(/^S/).sort((a,b)=>(LU_IDX[a.pos]??5)-(LU_IDX[b.pos]??5)),bn:list(/^B/)};
+function nbaAutoPos(r,ev){
+  return nbaGameRoles(ev,r.teamId)?.get(String(r.playerId)) || nbaProjectedRole(r,ev) || r.posAbbr || r.group || '';
+}
+function nbaPosOf(r,ev){return nbaOverride(r,ev)||nbaAutoPos(r,ev);}
+function nbaLineupView(slots,ev){
+  const list=re=>slots.filter(s=>re.test(s.slot)).map(s=>{
+    const r=s.player;if(!r)return {s,pos:''};
+    const fixed=nbaOverride(r,ev)||nbaGameRoles(ev,r.teamId)?.get(String(r.playerId));
+    const auto=fixed||nbaAutoPos(r,ev);
+    const fill=s.source==='fill'&&LU_FIVE.includes(s.forPos)&&Math.abs(LU_IDX[s.forPos]-LU_IDX[auto])<=1;
+    return {s,pos:fixed||(fill && !/austin reaves|murray ?boyles/.test(nbpNorm(r.playerName))?s.forPos:auto)};
+  });
+  const st=list(/^S/),bn=list(/^B/);
+  // Use prior rotations only as a supporting signal. Minutes played cannot by themselves prove a position.
+  const vacated=new Set(st.filter(x=>x.s.source==='fill').map(x=>x.s.forPos));
+  const splits=ev && nbaMayEdit() ? nbaReadSplits(ev) : null;
+  // Preserve real multi-position depth without relabeling a starter to fit an empty slot.
+  for(const row of bn){
+    const r=row.s.player;
+    if(!r || nbaOverride(r,ev) || nbaGameRoles(ev,r.teamId)?.has(String(r.playerId)))continue;
+    const info=NBP.m?.[nbpNorm(r.playerName)];
+    const code=nbaCode(String(r.teamId)===String(ev?.homeTeamId)?ev?.homeAbbr:ev?.awayAbbr);
+    if(code==='TOR' && /murray ?boyles/.test(nbpNorm(r.playerName))){row.secondary=row.pos==='C'?'PF':'C';continue;}
+    const estimate=splits?.[code]?.[String(r.playerId)];
+    if(estimate?.total>=100 && Array.isArray(estimate.minutes)){
+      const alt=LU_FIVE.filter((p,i)=>p!==row.pos && estimate.minutes[i]>=.2*estimate.total)
+        .sort((a,b)=>estimate.minutes[LU_IDX[b]]-estimate.minutes[LU_IDX[a]])[0];
+      if(alt){row.secondary=alt;continue;}
+    }
+    if(info?.tm && nbaCode(info.tm)!==code)continue;
+    const hist=info?.c;
+    if(!hist)continue;
+    const count=Object.values(hist).reduce((s,n)=>s+n,0);
+    const alt=LU_FIVE.filter(p=>p!==row.pos && hist[p]>=2 && hist[p]>=.2*count).sort((a,b)=>Number(vacated.has(b))-Number(vacated.has(a))||hist[b]-hist[a])[0];
+    if(alt)row.secondary=alt;
+  }
+  return {st:st.sort((a,b)=>(LU_IDX[a.pos]??5)-(LU_IDX[b.pos]??5)),bn};
 }
 function nbaSource(ev,tid,slots) {
   const st=slots.filter(s=>/^S/.test(s.slot) && s.player);
@@ -7771,7 +7829,7 @@ function nbaSplitHtml(ev) {
     }).join('')}</tbody></table><button type="button" data-splitclear="${esc(code)}">Clear ${esc(code)}</button>`:'';
     return `<div class="mc-mins"><label><b>${esc(code)}</b> · Import CSV <input type="file" accept=".csv,text/csv" data-splitfile="${esc(code)}" data-tid="${esc(tid)}" data-event="${esc(ev.eventId)}"></label>${table}</div>`;
   }).join('');
-  return `<details class="mc-est xs" id="mcEst"><summary>Estimated minutes by position · Admin</summary><p>Use this season’s Basketball Reference team Play-by-Play CSV. Total minutes × each position’s estimated share, adjusted for rounding. For reference on this browser only. Does not change projections.</p><div role="status" class="amber" id="mcEstMsg"></div>${panels}</details>`;
+  return `<details class="mc-est xs" id="mcEst"><summary>Estimated minutes by position · Admin</summary><p>Use this season’s Basketball Reference team Play-by-Play CSV. Total minutes × each position’s estimated share, adjusted for rounding. May show a secondary bench position on this browser. Does not change projections.</p><div role="status" class="amber" id="mcEstMsg"></div>${panels}</details>`;
 }
 async function nbaUpdateSplits(el,reset) {
   if (!nbaMayEdit()) return;
@@ -8215,7 +8273,7 @@ function dcTeam(sim, ev, side) {
   if (!roster.length) body = '<div class="muted xs" style="padding:.6rem">Lineup not loaded yet.</div>';
   else if (sp === 'NBA') {
     // by position (owner, Dec 14 2026): starters labeled PG → C, bench with his own position (nbaLineupView; display only)
-    const sect = (lab, list) => list.length ? `<div class="dc-g">${lab}</div>${dcHead(DC_NBA, 'PROJ')}${list.map(x => dcRow(x.s.player, x.pos, DC_NBA, P[x.s.player.playerId], rows.get(`${x.s.player.playerId}|nba_pts`))).join('')}` : '';
+    const sect = (lab, list) => list.length ? `<div class="dc-g">${lab}</div>${dcHead(DC_NBA, 'PROJ')}${list.map(x => dcRow(x.s.player, x.secondary ? x.pos+"/"+x.secondary : x.pos, DC_NBA, P[x.s.player.playerId], rows.get(`${x.s.player.playerId}|nba_pts`))).join('')}` : '';
     const V = nbaLineupView(slots,ev), st = V.st.filter(x => x.s.player), bn = V.bn.filter(x => x.s.player), used = new Set([...st, ...bn].map(x => x.s.player.playerId));
     const outs = roster.filter(r => hurt(r) && !used.has(r.playerId) && P[r.playerId]?.g >= 3).sort((a, b) => (P[b.playerId].min / P[b.playerId].g) - (P[a.playerId].min / P[a.playerId].g)).slice(0, 5);
     body = sect('Starters', st) + sect('Bench', bn) + (outs.length ? `<div class="dc-g">Out · missing from the rotation</div>${outs.map(r => dcRow(r, nbaPosOf(r,ev), DC_NBA, P[r.playerId], null, true)).join('')}` : '');
@@ -12016,6 +12074,7 @@ function pfSubPaint() {
   $('pfStackBar').classList.toggle('hidden', sub !== 'stacked');
   $('pfOwedBar').classList.toggle('hidden', sub !== 'owed');
   $('pfPiecesBar').classList.toggle('hidden', sub !== 'pieces');
+  document.querySelector('.pf-main .pf-bar')?.classList.toggle('hidden',sub==='pieces'&&$('ppKind').value==='alt');
   for (const id of PF_CTL.props) ($(id).closest('label') || $(id)).classList.toggle('hidden', !pfCtl(id));   // only controls this sub-tab uses
   if (!pfCtl('pfMoreBtn')) { if($('pfMore').hasAttribute('popover')) mvDismiss(); $('pfMore').classList.add('hidden'); $('pfMoreBtn').setAttribute('aria-expanded', 'false'); }
   document.querySelectorAll('#view-props [data-pfsub]').forEach(b => { b.classList.toggle('on', b.dataset.pfsub === sub); b.setAttribute('aria-selected', String(b.dataset.pfsub === sub)); });
@@ -12341,6 +12400,10 @@ function renderPropFinder(now = true) {
   pfSubPaint();
   setTimeout(() => plEnsure().catch(() => {}), 0);   // started games: fill missing pre-game lines from the server's copy (free)
   if (dvpShown()) return openDvp();
+  if (STORE.pf?.sub==='pieces' && $('ppKind').value==='alt'){
+    $('pfSummary').innerHTML='';
+    pfPaint(ppAltBoard(),now);return;
+  }
   PF_HITC.clear();
   setTimeout(renderAfStatus, 0);
   // owner, Dec 12 2026: "the live props are showing up in the main props tab … keep them only in the Locked In tab" — games that
@@ -12463,6 +12526,15 @@ function renderPropFinder(now = true) {
     for (const f of FL) f.hides = null;
     fltPaint('pfActive', { n, total: null, noun: owed ? 'heat checks' : 'players', list: FL, scope: `${APP.sport}|${STORE.pf.sub}` }); pfPaint(html, now); return; }
   if (all.length) setTimeout(() => pvrLog(all), 0);   // lock tonight's proven picks before tip-off
+  if (STORE.pf.sub === 'pieces' && $('ppKind').value === 'games') {
+    const books=$('ppGameBook'), current=books.value;
+    const options=new Map([['best','Best price']]);
+    for(const game of GL.data[APP.sport]?.list || []) for(const b of game.bookmakers||[]) options.set(b.key,b.title||b.key);
+    if(current && !options.has(current)) options.set(current,books.selectedOptions[0]?.textContent || current);
+    const opts=[...options].map(([k,t])=>`<option value="${esc(k)}">${esc(t)}</option>`).join('');
+    if(books.innerHTML!==opts){books.innerHTML=opts;books.value=current||'best';}
+    pfPaint(ppGameBoard(all),now); return;
+  }
   if (STORE.pf.sub === 'pieces' && !all.length && pvrHtml()) { fltPaint('pfActive', { n: null }); pfPaint(pvrHtml(), now); return; }
   if (STORE.pf.sub === 'pieces' && all.length) { pfPaint(pvrHtml() + ppHtml(all, FL.filter(f => f.k !== 'side')), now); return; }
   pfPaint(!all.length ? `<div class="pf-empty">${APP.loading || !eventsForSport().length ? skel(6,'card','Loading tonight\'s slate…') : 'No games with loaded rosters yet. They fill in by themselves as the rosters load.'}</div>` : view === 'table' ? propTable(lim.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(lim.filter(r => r.binary), true)}` : '') + pfMoreHtml(rows.length) : t10 ? propCardsByStat(rows, markets) : propCards(lim) + pfMoreHtml(rows.length), now);
@@ -12818,7 +12890,7 @@ function pfStrongCards(rows, markets, gap) {   // owner, Dec 10 2026: one Spotli
     return `<section class="sg-sec"><div class="sg-hd"><b>${esc(l)}</b><span>top ${g.length}${all.length > g.length ? ` of ${all.length}` : ''} · all games</span></div>${g.map((r, i) => { const v = gap(r);
       return `<div class="sg-card ${i < 3 ? 'sg-top' : ''}">${pfCard(r).replace('<div class="pf-who">', `<div class="pf-who"><span class="sg-tags"><span class="sg-rk">${i + 1}</span><span class="sg-gap ${v < 0 ? 'dn' : ''}">${v > 0 ? '+' : ''}${Math.round(v * 100)}% vs line</span></span>`)}</div>`; }).join('')}</section>`; }).join('');
 }
-// 🧱 Parlay Pieces (Prop Finder sub-tab, owner Nov 2026): heavy favorites (−400 to −200 by default) the model rates
+// 🧱 Parlay Pieces (Prop Finder sub-tab, owner Nov 2026): heavy favorites (−400 to −175 by default) the model rates
 // above the price, for bankroll-builder parlays. Every line the books post (main + alternates, best book, via pbLegs) at
 // 0 credits. A piece needs: price in range, model % ≥ the minimum and ≥ the price's implied % + 2, the model within 15 pts
 // of the market (else it's usually news), and the L10 at that line if asked. One piece per player + stat (best one).
@@ -12826,7 +12898,8 @@ const PP = { list: [] };
 // owner, Dec 4 2026: after the honest re-map almost no −400…−200 leg reached "model 70%+ and above the price", so the tab
 // was empty. Pieces are now picked by how far the projection clears the line (`minCush`, default 15%) and the L10, with the
 // model % shown but only required to lean the same way (≥ 50%); sorted by cushion by default.
-const ppOpts = () => { const o = STORE.pf.pp = { lo: -400, hi: -200, minCush: 15, minHit: 0, sort: 'cush', book: 'best', ...(STORE.pf.pp || {}) };
+const ppOpts = () => { const o = STORE.pf.pp = { lo: -400, hi: -175, minCush: 15, minHit: 0, sort: 'cush', book: 'best', ...(STORE.pf.pp || {}) };
+  if (!o.v3) { if(o.lo===-400 && o.hi===-200)o.hi=-175; o.v3=1; }
   if (!o.v2) { o.v2 = 1; o.sort = 'cush'; o.minCush ??= 15; delete o.minP; } return o; };
 function ppHit(r, line, ou) {
   try { const lg = logAll(APP.sport, r.playerId, r.market); if (!lg?.length || line == null) return null;
@@ -12845,7 +12918,7 @@ function ppPieces(rows, rowFl = [], fixed = null) {   // fixed = {o, P}: the rec
   if (P.side && P.side !== 'all') FL.push({ k: 'side', x: 1, label: P.side === 'O' ? 'Overs only' : 'Unders only', ok: x => (x.ou === 'o' ? 'O' : 'U') === P.side });
   if (P.proven) FL.push({ k: 'proven', x: 1, label: 'Proven only', ok: x => Boolean(proven(x)) });
   if (bk !== 'best') FL.push({ k: 'ppbook', x: 1, label: ppBookName(bk), book: 1, ok: x => ppBookIs(x.book, bk) });
-  FL.push({ k: 'ppodds', x: o.lo !== -600 || o.hi !== -150, dflt: o.lo === -400 && o.hi === -200, label: `Odds ${fmtOdds(o.lo)} to ${fmtOdds(o.hi)}`, ok: x => x.price >= o.lo && x.price <= o.hi });
+  FL.push({ k: 'ppodds', x: o.lo !== -600 || o.hi !== -150, dflt: o.lo === -400 && o.hi === -175, label: `Odds ${fmtOdds(o.lo)} to ${fmtOdds(o.hi)}`, ok: x => x.price >= o.lo && x.price <= o.hi });
   FL.push({ k: 'ppcush', x: o.minCush > 10, dflt: o.minCush === 15, label: `${o.minCush}%+ past the line`, ok: x => x.cush * 100 >= o.minCush - 1e-9 });
   if (o.minHit) FL.push({ k: 'pphit', x: 1, label: `L10 ${o.minHit / 10}/10+`, ok: x => { const h = x.hit === undefined ? (x.hit = ppHit(x.r, x.line, x.ou)) : x.hit; return Boolean(h) && h.rate * 100 >= o.minHit - 1e-9; } });
   const only = new Map(FL.map(f => [f, new Set()]));
@@ -12896,21 +12969,89 @@ function ppCard(x, i) {
   </article>`;
 }
 /* 📒 Proven record (owner, Dec 21 2026: "at the end of the slate or game by game, there is a record … And also make a shareable image").
-   What counts (since Dec 24 2026, proven = the player, `pvPlayer`): every Proven piece at the tab's DEFAULT settings (best price, −400 to −200, 15%+ cushion), never a user's own filters.
-   The first line + price seen before tip-off is kept for good; the server refuses a pick once its game has started. DNP / push = void.
+   What counts (since Dec 24 2026, proven = the player, `pvPlayer`): every Proven piece at the tab's DEFAULT settings (best price, −400 to −175, 15%+ cushion), never a user's own filters.
+   A confirmed late starter change can replace the affected game before tip-off; the server refuses a pick once its game has started. DNP / push = void.
    Blobs pieces/<ET day> through /api/data/pieces. Graded from ESPN box scores (getFinal / gradeOne). 0 Odds API credits. */
 const PVR = { days: {}, sum: {}, at: {}, day: null, open: null, games: new Set(), busy: false, logAt: 0, known: new Set(), chk: 0 };
-const PVR_SET = { o: { lo: -400, hi: -200, minCush: 15, minHit: 0, sort: 'cush', book: 'best' }, P: { side: 'all', proven: true } };
+const PVR_SET = { o: { lo: -400, hi: -175, minCush: 15, minHit: 0, sort: 'cush', book: 'best' }, P: { side: 'all', proven: true } };
 const pvrPost = body => serverJSON('/api/data/pieces', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-async function pvrLog(rows) {
-  const sp = APP.sport; if (!['NBA', 'NFL'].includes(sp) || !SERVER.on || !PV.d?.now || Date.now() - PVR.logAt < 60e3) return; PVR.logAt = Date.now();
-  try {
-    const live = rows.filter(r => !r.quick); if (!live.length) return;
-    const picks = ppPieces(live, [], PVR_SET).filter(x => x.hit && x.hit.n >= 5).map(x => ({ id: `${sp}|${x.r.eventId}|${x.r.playerId}|${x.r.market}`, sport: sp, eid: String(x.r.eventId), pid: String(x.r.playerId), name: x.r.name, team: x.r.team, game: x.game,
-      mk: x.r.market, lab: String(x.r.label || '').replace(/^(NBA|NFL) /, ''), ou: x.ou, line: x.line, price: x.price, book: x.book || '', p: +x.p.toFixed(4), mu: +x.r.mean.toFixed(2), start: new Date(x.ev.start).toISOString() })).filter(x => !PVR.known.has(x.id));
-    if (!picks.length) return;
-    await pvrPost({ picks }); for (const x of picks) PVR.known.add(x.id); await pvrLoad(etDayOf(Date.now()), true);
-  } catch {}
+// Canonicalize names and ignore position changes or a different ordering of the same five.
+function pvrFive(ev,confirmed=false){
+  const out=[];
+  for(const side of ['away','home']){
+    const tid=String(ev[side+'TeamId']);
+    const roles=nbaGameRoles(ev,tid);
+    if(confirmed && !roles)return '';
+    if(roles){
+      const code=nbaCode(ev[side+'Abbr']), opp=nbaCode(ev[side==='away'?'homeAbbr':'awayAbbr']);
+      const t=nbaDays.get(nbaEventDay(ev))?.find(t=>t.confirmed&&t.team===code&&t.opp===opp);
+      if(!t||t.players.length!==5)return '';
+      out.push(code+':'+t.players.map(p=>nbpNorm(p.name)).sort().join(','));continue;
+    }
+    const players=buildSlots('NBA',tid,ev).filter(s=>/^S\d/.test(s.slot)).map(s=>s.player);
+    const names=players.map(r=>nbpNorm(r?.playerName)).sort();
+    if(names.length!==5||!names[0]||new Set(names).size!==5)return '';
+    out.push(nbaCode(ev[side+'Abbr'])+':'+names.join(','));
+  }
+  return out.join('|');
+}
+async function pvrReview(day,sp,robot=false){
+  if(!robot&&!nbaMayEdit())return;
+  if(sp!=='NBA'||APP.sport!==sp||!SERVER.on||!PV.d?.now||PVR.reviewing||document.hidden)return;
+  const old=PVR.days[day]||[], now=Date.now();
+  const games=eventsForSport().filter(ev=>ev.state==='pre'&&Date.parse(ev.start)>now&&Date.parse(ev.start)-now<=20*60000 &&
+    old.some(x=>x.sport==='NBA'&&x.eid===String(ev.eventId)&&x.y===undefined&&x.five));
+  if(!games.length)return;
+  PVR.reviewing=true;
+  try{
+    await nbaRefresh(games[0],true);
+    for(const ev of games){
+      if(APP.sport!==sp || ev.state!=='pre'||Date.parse(ev.start)<=Date.now())continue;
+      const eid=String(ev.eventId), prior=old.filter(x=>x.sport===sp&&x.eid===eid), five=pvrFive(ev,true);
+      if(!five || prior.every(x=>x.five===five) || prior.some(x=>x.y!==undefined))continue;
+      const key='NBA:'+eid,base=APP.simCache.get(key);
+      if(!base?.players?.length || AF.busy)continue;
+      const start=performance.now(),P=paramsFor(ev,10000),pr=projection(ev,P);
+      const scores=await mcAsyncScores(hashStr(eid),SPORTS.NBA,pr,P);
+      if(APP.sport!==sp||ev.state!=='pre'||Date.parse(ev.start)<=Date.now()||five!==pvrFive(ev,true))continue;
+      const sim=mcFinish(ev,P,pr,scores,start);
+      if(!sim.players?.length)continue;
+      APP.simCache.set(key,sim);
+      // A missing book or unavailable logs must not erase the earlier card.
+      const legs=pbLegs(sim,'best',true,-400).legs;
+      if(!legs.length || prior.some(x=>!legs.some(l=>String(l.r.playerId)===x.pid && l.r.market===x.mk) &&
+        !teamRoster('NBA',String(ev.awayTeamId)).concat(teamRoster('NBA',String(ev.homeTeamId))).some(r=>String(r.playerId)===x.pid && ['out','inactive'].includes(effStatus(r))))) continue;
+      const picks=pvrCandidates(sim.players.filter(r=>!PF_HIDE.has(r.market)),sp).filter(x=>x.eid===eid);
+      if(!picks.length && !prior.every(x=>!five.includes(nbpNorm(x.name)) || legs.some(l=>String(l.r.playerId)===x.pid&&l.r.market===x.mk&&ppHit(l.r,l.line,l.ou)?.n>=5)))continue;
+      const d=await pvrPost({review:{day,eid,five,before:prior[0].five},picks});
+      if(d?.updated)await pvrLoad(day,true);
+    }
+  }catch(e){console.warn('Keeping prior locks until a complete lineup review is available',e.message);}
+  finally{PVR.reviewing=false;}
+}
+
+function pvrCandidates(live,sp){
+  return ppPieces(live, [], PVR_SET).filter(x => x.hit && x.hit.n >= 5).map(x => ({ id: `${sp}|${x.r.eventId}|${x.r.playerId}|${x.r.market}`, sport: sp, eid: String(x.r.eventId), pid: String(x.r.playerId), name: x.r.name, team: x.r.team, game: x.game,
+      mk: x.r.market, lab: String(x.r.label || '').replace(/^(NBA|NFL) /, ''), ou: x.ou, line: x.line, price: x.price, book: x.book || '', p: +x.p.toFixed(4), mu: +x.r.mean.toFixed(2), start: new Date(x.ev.start).toISOString() }));
+}
+async function pvrLog(rows){
+  const sp=APP.sport;
+  if(!['NBA','NFL'].includes(sp)||!SERVER.on||!PV.d?.now||Date.now()-PVR.logAt<60000)return;
+  PVR.logAt=Date.now();
+  try{
+    const live=rows.filter(r=>!r.quick && !PF_HIDE.has(r.market));
+    if(!live.length)return;
+    const day=etDayOf(Date.now()), seen=new Set((PVR.days[day]||[]).filter(x=>x.sport===sp).map(x=>x.eid));
+    const fives=new Map(), picks=pvrCandidates(live,sp).filter(x=>!PVR.known.has(x.id)&&!seen.has(x.eid));
+    if(sp==='NBA')for(const x of picks){
+      const ev=APP.simCache.get('NBA:'+x.eid)?.ev;
+      if(ev&&!fives.has(x.eid))fives.set(x.eid,pvrFive(ev));
+      x.five=fives.get(x.eid)||'';
+    }
+    if(picks.length){await pvrPost({picks});for(const x of picks)PVR.known.add(x.id);await pvrLoad(day,true);}
+    if(!PVR.days[day])await pvrLoad(day,true);
+    await pvrReview(day,sp);
+  }catch(e){console.warn('Citizen Locks save pending',e.message);}
 }
 async function pvrLoad(day, force = false) {
   if (!SERVER.on || (!force && Date.now() - (PVR.at[day] || 0) < 90e3)) return; PVR.at[day] = Date.now();
@@ -12952,7 +13093,7 @@ function pvrHtml() {
   const row = x => `<li class="${x.y === 1 ? 'w' : x.y === 0 ? 'l' : ''}"><span><b>${esc(x.name)}</b><small>${x.ou === 'o' ? 'Over' : 'Under'} ${x.line} ${esc(x.lab)} · ${fmtOdds(x.price)} ${esc(x.book)}</small></span><em>${x.y === 1 ? `Hit · ${x.act}` : x.y === 0 ? `Missed · ${x.act}` : x.y === null ? 'Void' : Date.parse(x.start) < Date.now() ? 'Playing' : 'Locked'}</em></li>`;
   return `<section class="pvr"><div class="pvr-h"><div><small>Citizen Locks</small><b class="pvr-wl">${done ? `${T.w}-${T.l}` : L.length ? `${L.length} pick${L.length === 1 ? '' : 's'}` : '—'}</b></div>
       <div class="pvr-mid"><div class="pvr-nav">${btn('prev', '‹', 'aria-label="Day before"')}<span>${day === today ? 'Tonight' : pvrLab(day)}</span>${btn('next', '›', `aria-label="Day after" ${day >= today ? 'disabled' : ''}`)}</div>
-        <span>${done ? `${pct(T.w / T.n, 0)} hit · prices needed ${pct(T.need, 0)}${uOn ? ` · <b class="${T.u >= 0 ? 'green' : 'rose'}">${pvrUn(T.u)}</b>` : ''}${T.wait ? ` · ${T.wait} still to finish` : ''}${T.v ? ` · ${T.v} void` : ''}` : L.length ? `Locked before tip-off, average price ${fmtOdds(T.avg)}. Results fill in game by game.` : 'Every Proven pick is locked here before its game starts, then graded when it ends.'}</span>${day <= '2026-12-23' ? '<span class="xs muted" style="display:block;margin-top:.25rem">Re-scored with the Proven player rule picked on Dec 23.</span>' : ''}</div>
+        <span>${done ? `${pct(T.w / T.n, 0)} hit · prices needed ${pct(T.need, 0)}${uOn ? ` · <b class="${T.u >= 0 ? 'green' : 'rose'}">${pvrUn(T.u)}</b>` : ''}${T.wait ? ` · ${T.wait} still to finish` : ''}${T.v ? ` · ${T.v} void` : ''}` : L.length ? `Pregame · starter changes checked near tip · average price ${fmtOdds(T.avg)}. Results fill in game by game.` : 'Every Proven pick is locked here before its game starts, then graded when it ends.'}</span>${day <= '2026-12-23' ? '<span class="xs muted" style="display:block;margin-top:.25rem">Re-scored with the Proven player rule picked on Dec 23.</span>' : ''}</div>
       <div class="pvr-r">${[['7 days', wk], ['All time', all]].map(([l, t]) => `<div><small>${l}</small><b>${t.w + t.l ? `${t.w}-${t.l}` : '—'}</b>${uOn && t.w + t.l ? `<i class="${t.u >= 0 ? 'green' : 'rose'}">${pvrUn(t.u)}</i>` : ''}</div>`).join('')}${all.w + all.l || done ? btn('units', 'Units', `class="pvr-u ${uOn ? 'on' : ''}" aria-pressed="${uOn}" title="Show units, every pick sized to win 1u: at -280 that risks 2.8u, so a miss costs 2.8u"`) : ''}</div>${uOn ? '<div class="xs muted pvr-un">To win 1u per pick. At −280, a hit is +1u and a miss is −2.8u.</div>' : ''}
       ${L.length ? `<div class="pvr-b">${btn('open', open ? 'Hide games' : 'Game by game', `aria-expanded="${open}"`)}${btn('share', 'Share image', 'class="go"')}</div>` : ''}</div>
     ${open && L.length ? `<div class="pvr-g">${games.map(({ eid, g, t }) => `<div><div class="pvr-gh"><b>${esc(g[0].game)}</b><span>${t.n ? `<b class="${t.w >= t.l ? 'green' : 'rose'}">${t.w}-${t.l}</b>` : Date.parse(g[0].start) < Date.now() ? 'In progress' : new Date(g[0].start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) + ' ET'}</span>${btn('shareg', 'Share', `data-eid="${esc(eid)}"`)}</div><ul>${g.slice().sort((a, b) => (b.y ?? -1) - (a.y ?? -1)).map(row).join('')}</ul></div>`).join('')}</div>` : ''}</section>`;
@@ -12964,8 +13105,8 @@ function pvrClick(b) {
   renderPropFinder();
 }
 // share image: the night or one game. Misses always count in the record and are shown; before tip-off it's the locked list.
-async function pvrImage(day, eid, style = STORE.pf?.pvrStyle || 'record') {
-  if (style === 'record') return pvrRecordImage(day, eid);
+async function pvrImage(day, eid, style = 'record') {
+  if (style !== 'picks') return pvrRecordImage(day, eid, style === 'units');
   const L = pvrList(day, eid), T = pvrTally(L); if (!L.length) return;
   await clipFonts().catch(() => {});
   // Group by game while retaining the full record and accounting for overflow.
@@ -12999,7 +13140,6 @@ async function pvrImage(day, eid, style = STORE.pf?.pvrStyle || 'record') {
   const summary = T.n ? (T.wait ? 'In progress' : !T.l && !T.v ? 'Perfect night' : 'Final')+'  /  '+pct(T.w/T.n,0)+' hit rate'
     : T.wait ? (L.length===1?'Pick':'Picks')+' locked before tip-off' : 'All picks void';
   text(summary,tx,267,34,T.n && T.w>T.l ? '#62e5bc' : gold,'left',1020-tx);
-  if (day <= '2026-12-23') text('Re-scored with the player rule picked on Dec 23',tx,302,22,'#aeb8c6','left',1020-tx,500);
   let y=322;
   rows.forEach((x,i) => {
     if (!i || rows[i-1].eid !== x.eid) {
@@ -13032,52 +13172,317 @@ async function pvrImage(day, eid, style = STORE.pf?.pvrStyle || 'record') {
   shotModal(cv, `citizen-locks-${day}${eid ? '-' + L[0].game.replace(/\W+/g, '') : ''}.png`); pvrStyles(day, eid, 'picks');
 }
 // 🖼 the two share styles (owner, Dec 23 2026: "another version of the card that is more focused on the record for the night and the unit
-// count … select either one"): Record = pvrRecordImage, Picks = pvrImage. The last one picked is remembered.
-function pvrStyles(day, eid, on) {
+// count … select either one"): Record = pvrRecordImage, Picks = pvrImage. Record always opens without units.
+function pvrStyles(day, eid, on, round=0) {
   const h = document.querySelector('#shotModal .shot-in > .row'); if (!h) return;
-  h.insertAdjacentHTML('afterend', `<div class="fb-tabs" role="tablist" aria-label="Image style">${[['record', 'Record'], ['picks', 'Every pick']].map(([k, t]) => `<button type="button" role="tab" data-pvrstyle="${k}" class="${k === on ? 'on' : ''}" aria-selected="${k === on}">${t}</button>`).join('')}</div>`);
-  h.nextElementSibling.addEventListener('click', e => { const k = e.target.closest('[data-pvrstyle]')?.dataset.pvrstyle; if (!k || k === on) return; STORE.pf = { ...(STORE.pf || {}), pvrStyle: k }; save(); pvrImage(day, eid, k); });
+  h.insertAdjacentHTML('afterend', `<div class="fb-tabs" style="flex-wrap:wrap" role="tablist" aria-label="Image style">${[['record', 'Record'], ...(pvrList(day,eid).some(x=>x.y===1 || x.y===0) ? [['units', 'With units']] : []), ['picks', 'Every pick']].map(([k, t]) => `<button type="button" role="tab" data-pvrstyle="${k}" class="${k === on ? 'on' : ''}" aria-selected="${k === on}">${t}</button>`).join('')}</div>`);
+  h.nextElementSibling.addEventListener('click', e => { const k = e.target.closest('[data-pvrstyle]')?.dataset.pvrstyle; if (!k || k === on) return; if(k==='picks'){pvrSeq++;pvrImage(day,eid,k);}else pvrRecordImage(day,eid,k==='units',round); });
 }
-async function pvrRecordImage(day, eid) {
-  const L = pvrList(day, eid), T = pvrTally(L); if (!L.length) return;
-  await clipFonts().catch(() => {});
-  const lg = APP.sport === 'NFL' ? 'nfl' : 'nba', hits = L.filter(x => x.y === 1), seen = new Set(), who = (hits.length ? hits : T.n ? [] : L).filter(x => !seen.has(x.pid) && seen.add(x.pid)).slice(0, 7);
-  const img = await Promise.all(who.map(x => shotImg(`https://a.espncdn.com/i/headshots/${lg}/players/full/${encodeURIComponent(x.pid)}.png`).catch(() => null))), logo = await shotImg('img/logo-192.png').catch(() => null);
-  const W = 1080, H = 1080, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const X = cv.getContext('2d'), gold = '#efc371', green = '#4fe0b0', red = '#ff7b8a', dim = '#93a1b5';
-  const text = (t, x, y, size, color = 'white', align = 'center', max = 980, weight = 800, sp = 0) => { X.font = `${weight} ${size}px ${CLIP_FONT}`; try { X.letterSpacing = sp + 'px'; } catch {} X.fillStyle = color; X.textAlign = align; X.fillText(String(t), x + (align === 'center' ? sp / 2 : 0), y, max); };
-  let g = X.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0b111d'); g.addColorStop(1, '#131f33'); X.fillStyle = g; X.fillRect(0, 0, W, H);
-  g = X.createRadialGradient(W / 2, 400, 20, W / 2, 400, 560); g.addColorStop(0, 'rgba(239,195,113,.24)'); g.addColorStop(1, 'rgba(239,195,113,0)'); X.fillStyle = g; X.fillRect(0, 0, W, H);
-  X.strokeStyle = 'rgba(239,195,113,.10)'; X.lineWidth = 2; for (const rr of [300, 390, 480]) { X.beginPath(); X.arc(W / 2, 400, rr, 0, Math.PI * 2); X.stroke(); }
-  X.fillStyle = gold; X.fillRect(0, 0, W, 8);
-  if (logo) X.drawImage(logo, 56, 46, 64, 64); text('MODELCITIZENS', logo ? 136 : 60, 89, 30, gold, 'left'); text(`${APP.sport}  /  ${pvrLab(day).toUpperCase()}`, 1020, 89, 28, 'white', 'right', 480);
-  text('CITIZEN LOCKS', W / 2, 208, 36, gold, 'center', 900, 800, 10);
-  if (eid) text(L[0].game, W / 2, 252, 28, dim, 'center', 800, 600);
-  g = X.createLinearGradient(0, 250, 0, 520); g.addColorStop(0, '#fff3d6'); g.addColorStop(.55, '#f3cd83'); g.addColorStop(1, '#c9963f');
-  X.save(); X.shadowColor = 'rgba(0,0,0,.45)'; X.shadowBlur = 26; X.shadowOffsetY = 10; text(T.n ? `${T.w}–${T.l}` : L.length, W / 2, 512, T.n ? 300 : 280, g, 'center', 940, 900); X.restore();
-  // one bar per graded pick, hits first
-  if (T.n) { const gap = T.n > 40 ? 3 : 8, bw = Math.min(46, (900 - gap * (T.n - 1)) / T.n), x0 = W / 2 - (bw * T.n + gap * (T.n - 1)) / 2;
-    for (let i = 0; i < T.n; i++) { X.fillStyle = i < T.w ? green : red; X.beginPath(); X.roundRect(x0 + i * (bw + gap), 566, bw, 14, Math.min(7, bw / 2)); X.fill(); } }
-  else text(L.length === 1 ? 'pick locked before tip-off' : 'picks locked before tip-off', W / 2, 580, 34, 'white', 'center', 900, 600);
-  const cells = T.n ? [[pct(T.w / T.n, 0), 'HIT RATE', 'white'], [pvrUn(T.u), 'UNITS', T.u >= 0 ? green : red], [new Set(L.map(x => x.eid)).size, eid ? 'GAME' : 'GAMES', 'white']] : [[fmtOdds(T.avg), 'AVERAGE PRICE', 'white'], [new Set(L.map(x => x.eid)).size, 'GAMES', 'white']];
-  if (eid && T.n) cells.pop(); const cw = 960 / cells.length;
-  X.fillStyle = 'rgba(255,255,255,.05)'; X.beginPath(); X.roundRect(60, 622, 960, 160, 26); X.fill(); X.strokeStyle = 'rgba(255,255,255,.10)'; X.stroke();
-  cells.forEach(([v, l, c], i) => { const cx = 60 + cw * (i + .5); text(v, cx, 706, 66, c, 'center', cw - 30, 900); text(l, cx, 752, 22, dim, 'center', cw - 30, 700, 3); if (i) { X.fillStyle = 'rgba(255,255,255,.12)'; X.fillRect(60 + cw * i, 652, 1, 100); } });
-  if (who.length) { const R = 52, step = 118, x0 = W / 2 - step * (who.length - 1) / 2;
-    who.forEach((x, i) => { const cx = x0 + i * step, cy = 868; X.save(); X.beginPath(); X.arc(cx, cy, R, 0, Math.PI * 2); X.fillStyle = '#22314a'; X.fill(); X.clip();
-      if (img[i]) { const w = 150, h = w * img[i].naturalHeight / img[i].naturalWidth; X.drawImage(img[i], cx - w / 2, cy + R - h, w, h); } else text(x.name.split(/\s+/).slice(0, 2).map(a => a[0]).join(''), cx, cy + 12, 34);
-      X.restore(); X.strokeStyle = T.n ? green : gold; X.lineWidth = 4; X.beginPath(); X.arc(cx, cy, R, 0, Math.PI * 2); X.stroke();
-      text(fbShort(x.name), cx, cy + 86, 21, 'white', 'center', step - 8, 600); });
-    if (T.n && hits.length > who.length) text(`+ ${hits.length - who.length} more hits`, W / 2, 996, 22, dim, 'center', 600, 600); }
-  X.fillStyle = 'rgba(255,255,255,.12)'; X.fillRect(60, 1014, 960, 1);
-  const note = [T.n ? 'To win 1u per pick' : '', T.wait && T.n ? `${T.wait} still to finish` : '', T.v ? `${T.v} void` : '', day <= '2026-12-23' ? 'Re-scored with the rule picked Dec 23' : ''].filter(Boolean).join('  ·  ');
-  text('modelcitizensapp.com', 60, 1054, 24, 'white', 'left', 330); text(note, 1020, 1054, 20, dim, 'right', 640, 600);
-  shotModal(cv, `citizen-locks-record-${day}${eid ? '-' + L[0].game.replace(/\W+/g, '') : ''}.png`); pvrStyles(day, eid, 'record');
+function pvrFaces(L,T,seed,round=0){
+  const map=new Map();
+  for(const x of L){
+    if(T.n?x.y!==1:x.y!==undefined) continue;
+    const key=String(x.pid||x.name);
+    if(!map.has(key))map.set(key,{...x,count:0,beat:-Infinity,tie:hashStr(seed+'|'+key)});
+    const f=map.get(key); f.count++;
+    if(Number.isFinite(x.act)&&Number.isFinite(x.mu))f.beat=Math.max(f.beat,(x.act-x.mu)*(x.ou==='u'?-1:1)/Math.max(1,Math.abs(x.mu)));
+  }
+  const pool=[...map.values()].sort((a,b)=>b.count-a.count||b.beat-a.beat||a.tie-b.tie);
+  const offset=round%Math.max(pool.length,1), group=pool.slice(offset).concat(pool.slice(0,offset)).slice(0,3);
+  if(group.length===3)group.unshift(group.splice(1,1)[0]);
+  return group;
+}
+function pvrTeam(x){
+  const sp=x.sport||APP.sport,team=sp==='NBA'?nbaCode(x.team):x.team;
+  const code=s=>sp==='NBA'?nbaCode(s):s;
+  const match=e=>e?.sport===sp && team && [code(e.homeAbbr),code(e.awayAbbr)].includes(team);
+  let ev=REG.events.get(sp+':'+x.eid);
+  if(!match(ev))ev=[...REG.events.values()].find(match);
+  const side=ev&&code(ev.homeAbbr)===team?'home':'away';
+  const color=(ev?.[side+'Colors']||[]).find(s=>/^#?[a-f0-9]{6}$/i.test(s)&&!/^#?(fff[fff]*|000000)$/i.test(s));
+  const nba={ATL:'E03A3E',BOS:'007A33',BKN:'525860',CHA:'00788C',CHI:'CE1141',CLE:'860038',DAL:'00538C',DEN:'0E2240',DET:'C8102E',GSW:'1D428A',HOU:'CE1141',IND:'002D62',LAC:'1D428A',LAL:'552583',MEM:'5D76A9',MIA:'98002E',MIL:'00471B',MIN:'236192',NOP:'0C2340',NYK:'006BB6',OKC:'007AC1',ORL:'0077C0',PHI:'006BB6',PHX:'E56020',POR:'E03A3E',SAC:'5A2D81',SAS:'737C80',TOR:'CE1141',UTA:'4E2699',WAS:'E31837'};
+  return {color:'#'+(color?.replace('#','')||(sp==='NBA'&&nba[team])||'385679'),logo:ev?.[side+'Logo']||'',team:team||''};
+}
+let pvrSeq=0;
+async function pvrRecordImage(day,eid,withUnits=false,round=0){
+  const seq=++pvrSeq,L=pvrList(day,eid),T=pvrTally(L);if(!L.length)return;
+  const who=pvrFaces(L,T,day,round),teams=who.map(pvrTeam),lg=L[0].sport==='NFL'?'nfl':'nba';
+  const [logo,img,marks]=await Promise.all([shotImg('img/logo-192.png'),Promise.all(who.map(x=>shotImg('https://a.espncdn.com/i/headshots/'+lg+'/players/full/'+encodeURIComponent(x.pid)+'.png'))),Promise.all(teams.map(t=>t.logo?shotImg(t.logo):null)),clipFonts().catch(()=>{})]);
+  if(seq!==pvrSeq)return;
+  const cv=document.createElement('canvas');cv.width=cv.height=1080;
+  const X=cv.getContext('2d'),gold='#f9ce7d',navy='#0d1b30',paper='#fcf7ed',mint='#8bf2cc',units=withUnits&&T.n>0;
+  const sweep=T.n>0&&!T.l&&!T.wait,accent=sweep?gold:mint;
+  function box(x,y,w,h,c){X.fillStyle=c;X.fillRect(x,y,w,h);}
+  function txt(s,x,y,size,color=paper,align='left',width=960,w=800){
+    X.font=w+' '+size+'px '+CLIP_FONT;X.textAlign=align;X.fillStyle=color;X.fillText(String(s),x,y,width);
+  }
+  function fade(x,y,x2,y2,colors){const g=X.createLinearGradient(x,y,x2,y2);colors.forEach((s,i)=>g.addColorStop(i/(colors.length-1),s));return g;}
+  box(0,0,1080,1080,navy);box(0,0,1080,9,gold);
+  const step=984/Math.max(3,who.length),cx=i=>540+(i-(who.length-1)/2)*step;
+  X.save();X.beginPath();X.rect(0,9,1080,672);X.clip();
+  teams.forEach((t,i)=>{
+    const g=X.createRadialGradient(cx(i),440,5,cx(i),440,430);
+    g.addColorStop(0,t.color);g.addColorStop(.52,t.color+'cc');g.addColorStop(1,t.color+'00');
+    box(0,8,1080,685,g);
+  });
+  if(sweep)box(0,8,1080,675,fade(0,30,0,680,['#e7ab3f63','#ffdf9100','#ffcc5577']));
+  X.strokeStyle=sweep?'#ffdc8a55':'#ffffff1a';X.lineWidth=3;
+  for(const r of [258,428,477]){X.beginPath();X.arc(540,545,r,0,Math.PI*2);X.stroke();}
+  teams.forEach((t,i)=>{
+    X.save();X.globalAlpha=.24;
+    if(marks[i])X.drawImage(marks[i],cx(i)-165,224,330,330);
+    else txt(t.team,cx(i),442,173,'white','center',306,900);
+    X.restore();
+  });
+  const order=who.length===3?[0,2,1]:who.map((_,i)=>i);
+  for(const i of order){
+    const x=cx(i),middle=who.length===3&&i===1,w=middle?512:454;
+    X.save();X.shadowColor='#00000052';X.shadowBlur=22;
+    if(img[i]){
+      const h=w*img[i].naturalHeight/img[i].naturalWidth;
+      X.drawImage(img[i],x-w/2,625-h,w,h);
+    }else txt(who[i].name.split(/\s+/).slice(0,2).map(a=>a[0]).join(''),x,493,92,paper,'center',275);
+    X.restore();
+  }
+  box(0,464,1080,218,fade(0,464,0,670,['#08132500','#081325dc','#081325']));
+  X.restore();
+  if(logo)X.drawImage(logo,52,44,62,62);
+  txt('MODELCITIZENS',logo?131:54,86,30,gold);
+  txt((L[0].sport||APP.sport)+'   /   '+pvrLab(day).toUpperCase(),1026,85,28,paper,'right',463);
+  txt('CITIZEN LOCKS',54,208,76,paper,'left',690,900);
+  const status=T.wait?(T.n?'IN PROGRESS':'PREGAME'):!T.n?'VOID':sweep?'UNDEFEATED':'FINAL';
+  txt(status,1026,199,30,accent,'right',260);
+  who.forEach((x,i)=>{
+    txt(fbShort(x.name).toUpperCase(),cx(i),589,36,paper,'center',301,900);
+    txt([teams[i].team,x.count+(T.n?(x.count===1?' HIT':' HITS'):(x.count===1?' PICK':' PICKS'))].filter(Boolean).join('  /  '),cx(i),630,24,gold,'center',285);
+  });
+  if(!who.length)txt(T.n?'No winning picks':'No graded picks',540,453,54,paper,'center');
+  box(0,673,1080,304,sweep?fade(0,680,1080,927,['#ffe3a0','#fff6da','#e9b960']):paper);
+  const games=new Set(L.map(x=>x.eid)).size;
+  txt(T.n?T.w+'–'+T.l:L.length,43,874,202,navy,'left',units?438:540,900);
+  const stat=(value,lab,x,width,color=navy)=>{txt(value,x,821,units?77:103,color,'center',width,900);txt(lab,x,872,24,navy,'center',width);};
+  stat(T.n?pct(T.w/T.n,0):games,T.n?'HIT RATE':games===1?'GAME':'GAMES',units?635:848,units?235:330);
+  if(units)stat(pvrUn(T.u),'NET UNITS',902,242,T.u<0?'#9a2333':'#06553c');
+  txt([eid?L[0].game:games+(games===1?' game':' games'),T.n+' graded',T.wait?T.wait+' pending':'',T.v?T.v+' void':''].filter(Boolean).join('   /   '),54,938,28,navy,'left',970,700);
+  txt('modelcitizensapp.com',units?54:540,1042,30,paper,units?'left':'center',456);
+  if(units)txt('To win 1u per pick',1026,1040,23,gold,'right',440);
+  shotModal(cv,'citizen-locks-record'+(units?'-units':'')+'-'+day+(eid?'-'+L[0].game.replace(/\W+/g,''):'')+'.png');
+  pvrStyles(day,eid,units?'units':'record',round);
+  const tabs=document.querySelector('#shotModal [aria-label="Image style"]');
+  if(tabs && new Set(L.filter(x=>T.n?x.y===1:x.y===undefined).map(x=>x.pid)).size>1){
+    const b=document.createElement('button');b.type='button';b.textContent='Shuffle faces';
+    b.className='btn-ghost';b.onclick=()=>{b.disabled=true;pvrRecordImage(day,eid,units,round+1);};tabs.after(b);
+  }
+}
+// Parlay Pieces: read only the current game's cached, paired pregame offers.
+// Keep these separate from PP.list, the player stacks and Citizen Locks grading.
+function ppGameOffers(events, snapshot, sport, book, market, now, ttl, sims) {
+  if (!snapshot?.list?.length || !(snapshot.t > now-ttl) || snapshot.t > now+60000) return [];
+  const best = new Map(), priceOK = x => Number.isFinite(x) && Math.abs(x)>=100;
+  for (const ev of events) {
+    if (ev.sport!==sport || ev.state!=='pre' || !(Date.parse(ev.start)>now)) continue;
+    const match=glMatch(ev,snapshot.list);
+    if (!match || !(Date.parse(match.oe.commence_time)>now)) continue;
+    const {oe,swap}=match, sim=sims.get(sport+':'+ev.eventId);
+    const home=swap?oe.away_team:oe.home_team, away=swap?oe.home_team:oe.away_team;
+    for (const bm of oe.bookmakers||[]) {
+      if (book!=='best' && bm.key!==book) continue;
+      for (const m of bm.markets||[]) {
+        const ml=m.key==='h2h', total=m.key==='totals';
+        if ((!ml && !total && m.key!=='spreads') || (market!=='all' && market!==m.key)) continue;
+        if (m.outcomes?.length!==2) continue;
+        const stamp=Date.parse(m.last_update||bm.last_update||'') || snapshot.t;
+        if (stamp<=now-ttl || stamp>now+60000) continue;
+        const a=m.outcomes.find(x=>x.name===(total?'Over':home));
+        const b=m.outcomes.find(x=>x.name===(total?'Under':away));
+        if (!a || !b || a===b || !priceOK(a.price) || !priceOK(b.price)) continue;
+        if (!ml && (!Number.isFinite(a.point)||!Number.isFinite(b.point)||
+          (total ? a.point!==b.point || a.point<=0 : a.point!==-b.point))) continue;
+        const exact=ml || (total ? sim?.P?.lines?.total : sim?.P?.lines?.spread)===a.point;
+        const probs=ml?[sim?.pHome,sim?.pAway]:total?[sim?.pOver,sim?.pUnder]:[sim?.pHomeCover,sim?.pAwayCover];
+        const sum=probs[0]+probs[1];
+        for(const [side,outcome] of [a,b].entries()) {
+          const team=side?ev.awayAbbr:ev.homeAbbr;
+          const pick=total?outcome.name+' '+outcome.point:team+(ml?' ML':' '+(outcome.point>0?'+':'')+outcome.point);
+          const id=[ev.eventId,m.key,side,ml?'':outcome.point].join('|');
+          const model=exact && probs.every(p=>Number.isFinite(p)&&p>=0&&p<=1) && sum>0 ? probs[side]/sum : null;
+          const price=outcome.price, need=implied(price);
+          const val={ev,side,pick,market:m.key,book:bm.title||bm.key,price,need,model,stamp,
+            fair:model==null?null:toAmerican(model), edge:model==null?null:model-need};
+          const prev=best.get(id);
+          if(!prev || payout(price)>payout(prev.price) || (price===prev.price && stamp>prev.stamp)) best.set(id,val);
+        }
+      }
+    }
+  }
+  return [...best.values()].sort((a,b)=>(b.edge??-2)-(a.edge??-2)||Date.parse(a.ev.start)-Date.parse(b.ev.start));
+}
+function ppGameBoard(rows) {
+  const sp=APP.sport, now=Date.now(), book=$('ppGameBook').value||'best', market=$('ppGameMarket').value||'all';
+  const snapshot=STORE.ol.gameLines===false?null:GL.data[sp];
+  const filter=$('pfGame').value, search=$('pfSearch').value.trim().toLowerCase();
+  const ids=new Set(rows.filter(r=>r.game===filter).map(r=>String(r.eventId)));
+  const events=eventsForSport().filter(e=>(!filter||ids.has(String(e.eventId))) &&
+    [e.awayAbbr,e.homeAbbr,e.awayName,e.homeName].join(' ').toLowerCase().includes(search));
+  const list=ppGameOffers(events,snapshot,sp,book,market,now,glTtl(sp),APP.simCache);
+  fltPaint('pfActive',{n:null});
+  const labels={h2h:'Moneyline',spreads:'Spread',totals:'Total'};
+  const head='<div class="xs muted" style="padding:.6rem 0">Game lines · '+list.length+' sides · Pregame only. Book, market, matchup and team search apply. Model and fair odds exclude pushes. Edge is model probability minus break-even.</div>';
+  if(!list.length) return head+'<div class="pf-empty">No current game prices match. Check the selected book, game or team. New lines appear on the next normal refresh.</div>';
+  return head+'<div class="pc-grid">'+list.map(x=>{
+    const e=x.ev, total=x.market==='totals', side=x.side?'a':'h', palette=teamPal(e);
+    const tint=total?'#c9a861':palette[side].c, time=new Date(e.start).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'});
+    const cells=[['Model',x.model==null?'—':pct(x.model,1)],['Fair odds',x.fair==null?'—':fmtOdds(x.fair)],['Needs',pct(x.need,1)],['Edge',x.edge==null?'—':(x.edge>0?'+':'')+(100*x.edge).toFixed(1)+' pp']];
+    return `<article class="pc" style="--pc-team:${tint};--pc-glow:${tint}30">
+      <div class="pc-h"><div class="pc-who"><b>${esc(x.pick)}</b><small>${esc(e.awayAbbr+' @ '+e.homeAbbr)} · ${esc(time)} ET</small></div>
+      <div class="pc-px"><b>${fmtOdds(x.price)}</b><small>${esc(x.book)}</small></div></div>
+      <div class="row between xs"><b>${labels[x.market]}</b><span class="muted">${Math.floor((now-Math.min(now,x.stamp))/60000)}m ago</span></div>
+      <div class="pc-st">${cells.map(([label,value])=>`<div><small>${label}</small><b>${esc(String(value))}</b></div>`).join('')}</div>
+      ${x.model==null?'<small>No model at this line</small>':''}</article>`;
+  }).join('')+'</div>';
+}
+// Separate opt-in alternate markets. Never poll or prefetch this paid endpoint.
+const ppAlt = {timer:0,boards:new Map(),pending:new Set(),errors:new Map(),legs:new Map(),dist:new WeakMap(),ttl:1800000};
+const ppKey = ev => ev.sport+':'+ev.eventId;
+function ppAltEvents(){
+  return eventsForSport().filter(e=>e.state==='pre' && Date.parse(e.start)>Date.now() && Date.parse(e.start)<Date.now()+864e5*(OL_SPORTS[e.sport]?.days||1));
+}
+function ppAltRefresh(){
+  if(STORE.pf?.sub==='pieces' && $('ppKind')?.value==='alt') renderPropFinder(true);
+}
+async function ppLoadAlt(ev){
+  if(!ev || !GL_KEYS[ev.sport] || ev.state!=='pre' || !(Date.parse(ev.start)>Date.now())) return;
+  const k=ppKey(ev), sp=ev.sport;
+  if(ppAlt.pending.has(k) || ppAlt.boards.get(k)?.until>Date.now()) return;
+  ppAlt.pending.add(k); ppAlt.errors.delete(k);
+  try {
+    ppAltRefresh();
+    if(!hasOdds() || STORE.ol.gameLines===false) throw Error('disabled');
+    const ref=matchOddsEvent(ev,await oddsEventList(sp));
+    if(!ref?.id || !(Date.parse(ref.commence_time)>Date.now())) throw Error('missing');
+    if(APP.sport!==sp || ev.state!=='pre' || !(Date.parse(ev.start)>Date.now())) return;
+    const data=await olOddsGet(GL_KEYS[sp]+'/events/'+ref.id+'/odds',
+      {bookmakers:SHARP_SET,markets:'alternate_spreads,alternate_totals',oddsFormat:'american'},ppAlt.ttl/1000);
+    const hit=data && glMatch(ev,[data]);
+    if(!hit || data.id!==ref.id || !Array.isArray(data.bookmakers)) throw Error('missing');
+    const stamp=olT(data);
+    ppAlt.boards.set(k,{data,swap:hit.swap,stamp,until:Math.min(stamp+ppAlt.ttl,Date.parse(ev.start),Date.parse(data.commence_time))});
+  } catch(err) {
+    ppAlt.errors.set(k,err.message==='disabled'?'Game odds are disabled or unavailable.':err.message==='missing'?'No matching pregame board.':'Could not load alternate lines. Check your connection or odds access.');
+  } finally { ppAlt.pending.delete(k); ppAltRefresh(); }
+}
+// Sorted margins and totals are reused for every threshold and book in this simulation.
+function ppAltProb(sim,total,point,first){
+  if(!sim?.simH?.length || sim.simH.length!==sim.simA?.length) return null;
+  let dist=ppAlt.dist.get(sim);
+  if(!dist){
+    const margins=new Float64Array(sim.simH.length), totals=new Float64Array(margins.length);
+    for(let i=0;i<margins.length;i++){
+      const h=sim.simH[i],a=sim.simA[i];
+      if(!Number.isFinite(h)||!Number.isFinite(a)) return null;
+      margins[i]=h-a; totals[i]=h+a;
+    }
+    dist=[margins.sort(),totals.sort()]; ppAlt.dist.set(sim,dist);
+  }
+  const xs=dist[total?1:0], threshold=total?point:first?-point:point;
+  function count(equal){
+    let lo=0, hi=xs.length;
+    while(lo<hi){const i=(lo+hi)>>>1; if(xs[i]<threshold || (equal && xs[i]===threshold)) lo=i+1; else hi=i;}
+    return lo;
+  }
+  const below=count(false),above=xs.length-count(true);
+  if(!above&&!below)return null;
+  const sp=sim.ev.sport, label=MARKET_NAMES[sp]?.[total?1:0];
+  let p=above/(above+below);
+  if(HON.on && label && !SPORTS[sp].draws) p=honP(sp,'game',label,p);
+  return {p:first?p:1-p,push:1-(above+below)/xs.length};
+}
+function ppAltRows(ev,board,now){
+  if(!board || !(board.until>now) || ev.state!=='pre' || !(Date.parse(ev.start)>now)) return [];
+  const sim=APP.simCache.get(ppKey(ev)), rows=new Map(), {data,swap}=board;
+  const home=swap?data.away_team:data.home_team, away=swap?data.home_team:data.away_team;
+  for(const b of data.bookmakers)for(const m of b.markets||[]){
+    const total=m.key==='alternate_totals';
+    if(!total && m.key!=='alternate_spreads')continue;
+    const stamp=Date.parse(m.last_update||b.last_update||'')||board.stamp;
+    if(stamp<=now-ppAlt.ttl || stamp>now+60000)continue;
+    for(const q of m.outcomes||[]){
+      if(!Number.isFinite(q.price)||Math.abs(q.price)<100||!Number.isFinite(q.point)||!Number.isInteger(q.point*2)||(total&&q.point<=0)) continue;
+      const first=q.name===(total?'Over':home);
+      if(!first && q.name!==(total?'Under':away))continue;
+      const name=total?q.name:first?ev.homeAbbr:ev.awayAbbr;
+      const id=[ppKey(ev),m.key,first,q.point].join('|'), key=id+'|'+b.key;
+      const p=ppAltProb(sim,total,q.point,first), need=implied(q.price);
+      rows.set(key,{id,key,ev,total,first,pick:name+' '+(!total&&q.point>0?'+':'')+q.point,price:q.price,
+        book:b.title||b.key,bk:b.key,need,stamp,until:Math.min(board.until,stamp+ppAlt.ttl),
+        model:p?.p??null,push:p?.push??null,edge:p?p.p-need:null});
+    }
+  }
+  return [...rows.values()];
+}
+function ppAltCurrent(){
+  const now=Date.now(), valid=new Map(ppAltEvents().map(e=>[ppKey(e),e]));
+  for(const [k,b] of ppAlt.boards) if(b.until<=now || Date.parse(b.data.commence_time)<=now) ppAlt.boards.delete(k);
+  for(const [k,x] of ppAlt.legs) if(x.until<=now || (x.ev.sport===APP.sport&&!valid.has(k))) ppAlt.legs.delete(k);
+  return [...ppAlt.legs.values()].filter(x=>x.ev.sport===APP.sport);
+}
+function ppAltBoard(){
+  clearTimeout(ppAlt.timer);
+  const events=ppAltEvents(), select=$('ppAltGame'), prev=select.value, legs=ppAltCurrent();
+  const choices=events.map(e=>`<option value="${esc(ppKey(e))}">${esc(e.awayAbbr+' @ '+e.homeAbbr+' · '+new Date(e.start).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}))} ET</option>`).join('');
+  if(select.innerHTML!==choices){ select.innerHTML=choices; if(events.some(e=>ppKey(e)===prev))select.value=prev; }
+  const ev=events.find(e=>ppKey(e)===select.value), k=select.value, board=ppAlt.boards.get(k), busy=ppAlt.pending.has(k);
+  const expiry=Math.min(board?.until??Infinity,...legs.map(l=>l.until));
+  if(Number.isFinite(expiry))ppAlt.timer=setTimeout(ppAltRefresh,Math.max(1000,expiry-Date.now()+50));
+  $('ppAltBook').disabled=!!legs.length;
+  const btn=$('ppAltLoad');btn.disabled=!ev||!!board||busy;btn.textContent=busy?'Loading…':board?'Loaded':'Load alternates';
+  fltPaint('pfActive',{n:null});
+  const slip=legs.length?`<section class="inset"><b>${esc(legs[0].book)} · ${legs.length} leg${legs.length===1?'':'s'}</b>
+    ${legs.map(x=>`<div class="row between"><span>${esc(x.ev.awayAbbr+' @ '+x.ev.homeAbbr+' · '+x.pick)} ${fmtOdds(x.price)}</span><button type="button" data-altremove="${esc(ppKey(x.ev))}">Remove</button></div>`).join('')}
+    <small>Estimated decimal odds ${legs.reduce((v,x)=>v*(1+payout(x.price)),1).toFixed(2)} · One pick per game. Verify prices and eligibility at the book.</small></section>`:'';
+  const note='<div class="xs muted" style="padding:.6rem 0">Load both markets for one game · up to 2 API credits on a cache miss. Prices expire within 30 minutes. Filter and build a single-book slip locally.</div>';
+  if(!board)return slip+note+'<div class="pf-empty">'+(ppAlt.errors.get(k)||(!ev?'No upcoming matchups.':busy?'Loading the selected game…':'Select a matchup and load its alternate spreads and totals.'))+'</div>';
+  const book=$('ppAltBook'), prior=book.value||'best', fixed=legs[0]?.bk, now=Date.now();
+  const opts=new Map([['best','Best price'],...board.data.bookmakers.map(b=>[b.key,b.title||b.key])]);
+  if(fixed)opts.set(fixed,legs[0].book);
+  if(!opts.has(prior))opts.set(prior,book.selectedOptions[0]?.textContent||prior);
+  book.innerHTML=[...opts].map(([id,t])=>`<option value="${esc(id)}">${esc(t)}</option>`).join('');
+  book.value=fixed||prior; book.disabled=!!fixed;
+  const market=$('ppAltType').value, range=$('ppAltRange').value, best=new Map();
+  for(const x of ppAltRows(ev,board,now)){
+    if(book.value!=='best' && book.value!==x.bk)continue;
+    if(market!=='both' && (market==='total')!==x.total)continue;
+    if(!best.has(x.id)||payout(x.price)>payout(best.get(x.id).price))best.set(x.id,x);
+  }
+  const list=[...best.values()].filter(x=>range==='all'||(x.price>=-400&&x.price<=-175)).sort((a,b)=>(b.edge??-2)-(a.edge??-2)||a.price-b.price);
+  const empty='<div class="pf-empty">No fresh alternate prices match. Try all prices or check the selected sportsbook.</div>';
+  const soonest=Math.min(...list.map(x=>x.until));
+  if(soonest<expiry){clearTimeout(ppAlt.timer);ppAlt.timer=setTimeout(ppAltRefresh,Math.max(1000,soonest-now+50));}
+  const summary='<div class="xs muted">'+list.length+' lines · Model and fair odds exclude pushes. Edge is model probability minus break-even.</div>';
+  return slip+note+(list.length?summary+'<div class="pc-grid">'+list.map(x=>{
+    const tint=x.total?'#efc371':teamPal(ev)[x.first?'h':'a'].c;
+    const cells=[['Model',x.model==null?'—':pct(x.model,1)],['Fair',x.model==null?'—':fmtOdds(toAmerican(x.model))],['Needs',pct(x.need,1)],['Edge',x.model==null?'—':(x.edge>0?'+':'')+(100*x.edge).toFixed(1)+' pp']];
+    return `<article class="pc" style="--pc-team:${tint};--pc-glow:${tint}30"><div class="pc-h"><div class="pc-who"><b>${esc(x.pick)}</b><small>${x.total?'Alt total':'Alt spread'} · ${esc(ev.awayAbbr+' @ '+ev.homeAbbr)}</small></div>
+      <div class="pc-px"><b>${fmtOdds(x.price)}</b><small>${esc(x.book)}</small></div></div>
+      <div class="pc-st">${cells.map(([l,v])=>`<div><small>${l}</small><b>${esc(String(v))}</b></div>`).join('')}</div>
+      <small>${Math.max(0,Math.floor((now-x.stamp)/60000))}m ago · ${x.model==null?'No simulation':x.push>0.00001?'Push '+pct(x.push,1):'No simulated pushes'}</small>
+      <footer><button type="button" data-altadd="${esc(x.key)}">${ppAlt.legs.has(k)?'Replace game pick':'+ Parlay'}</button></footer></article>`;
+  }).join('')+'</div>':empty);
+}
+function ppAltAction(e){
+  const b=e.target.closest('[data-altadd],[data-altremove]');if(!b)return;
+  const legs=ppAltCurrent(),ev=ppAltEvents().find(x=>ppKey(x)===$('ppAltGame').value);
+  if(b.dataset.altremove) ppAlt.legs.delete(b.dataset.altremove);
+  else if(ev){
+    const x=ppAltRows(ev,ppAlt.boards.get(ppKey(ev)),Date.now()).find(r=>r.key===b.dataset.altadd);
+    if(x && (!legs.length || legs[0].bk===x.bk))ppAlt.legs.set(ppKey(ev),x);
+  }
+  ppAltRefresh();
 }
 function ppHtml(rows, rowFl) {
   const o = ppOpts();
   if ($('ppBook') && !$('ppBook').options.length) $('ppBook').innerHTML = [PB_BOOKS.find(b => b[0] === 'best'), ...PB_BOOKS.filter(b => b[0] !== 'best')].map(([k, l]) => `<option value="${k}">${esc(k === 'best' ? 'Best price (any book)' : l)}</option>`).join('');
-  for (const [id, v, d] of [['ppBook', o.book || 'best', 'best'], ['ppLo', o.lo, -400], ['ppHi', o.hi, -200], ['ppMinCush', o.minCush, 15], ['ppMinHit', o.minHit, 0], ['ppSort', o.sort]]) if ($(id)) { $(id).value = String(v); $(id).classList.toggle('flt-on', d !== undefined && v !== d); }
+  for (const [id, v, d] of [['ppBook', o.book || 'best', 'best'], ['ppLo', o.lo, -400], ['ppHi', o.hi, -175], ['ppMinCush', o.minCush, 15], ['ppMinHit', o.minHit, 0], ['ppSort', o.sort]]) if ($(id)) { $(id).value = String(v); $(id).classList.toggle('flt-on', d !== undefined && v !== d); }
   const all = ppPieces(rows, rowFl), list = PP.list = all.slice(0, 60);
   fltPaint('pfActive', { n: all.length, total: PP.total, noun: 'pieces', list: PP.fl, scope: `${APP.sport}|pieces`, key: all.map(x => x.r.id + x.ou + x.line).sort().join() });
   if (!list.length) return PP.total ? fltEmpty(PP.fl, 'pieces', STORE.pf.proven ? 'Proven needs a player the model has hit 60%+ on over 6+ games this season, so some nights have few or none.' : '') : `<div class="pf-empty"><b>No favorites loaded yet.</b><div style="margin-top:.35rem">Tap ↻ Refresh book lines. Alternate lines give the most pieces.</div></div>`;
@@ -18645,7 +19050,7 @@ function nbpSet(m, t) {
   const al = {}, n = {};
   for (const k of Object.keys(m)) { const w = k.split(' '); if (w.length < 2) continue; const a = w[0][0] + ' ' + w.slice(1).join(' '); n[a] = (n[a] || 0) + 1; al[a] = k; }
   for (const a of Object.keys(n)) if (n[a] > 1) delete al[a];
-  NBP.alias = al;
+  NBP.alias = al; LINEUP_VER++;
   try { DVP_PC.clear(); MDV_M.clear(); } catch {}
 }
 function nbpLoad() {
@@ -18659,7 +19064,7 @@ function nbpLoad() {
     const m = {}; for (const [k, e] of Object.entries(d.players)) m[k] = { c: e.c || {}, last: e.last || null, tm: e.tm || '' };
     nbpSet(m, Date.now()); try { localStorage.setItem(NBP_KEY, JSON.stringify({ t: NBP.t, m })); } catch {}
     try {
-      if (APP.view === 'sim') { renderSetup(); mdvRepaint(); }
+      if (APP.view === 'sim') { repaintPositions(); }
       else if (dvpShown()) renderDvp();
       else if (APP.view === 'outliers') renderOutliers(true);
     } catch {}
@@ -25230,6 +25635,17 @@ function bind() {
     if (PF_MERGED[b.dataset.pfsub]) { document.querySelector(`#viewNav [data-view="${PF_MERGED[b.dataset.pfsub]}"]`).click(); return; }
     STORE.pf = { ...(STORE.pf || {}), sub: b.dataset.pfsub }; save(); pfSubPaint(); if (b.dataset.pfsub === 'dvp') openDvp(); else renderPropFinder(); });
   $('pbWrap').addEventListener('click', pbClick); $('pbWrap').addEventListener('change', pbChange);
+  $('ppAltLoad').addEventListener('click',()=>ppLoadAlt(ppAltEvents().find(e=>ppKey(e)===$('ppAltGame').value)));
+  $('pfBody').addEventListener('click',ppAltAction);
+  for(const id of ['ppKind','ppGameMarket','ppGameBook','ppAltGame','ppAltType','ppAltBook','ppAltRange']) $(id).addEventListener('change',()=>{
+    const games=$('ppKind').value==='games',alt=$('ppKind').value==='alt';
+    for(const key of ['ppAltGame','ppAltBook','ppAltType','ppAltRange']) $(key).closest('label').classList.toggle('hidden',!alt);
+    $('ppAltLoad').classList.toggle('hidden',!alt);
+    for(const key of ['ppBook','ppLo','ppMinCush','ppMinHit','ppSort']) $(key).closest('label').classList.toggle('hidden',games||alt);
+    for(const key of ['ppGameMarket','ppGameBook']) $(key).closest('label').classList.toggle('hidden',!games);
+    $('ppPlayerHelp').classList.toggle('hidden',games||alt);
+    renderPropFinder();
+  });
   for (const [id, k] of [['ppBook', 'book'], ['ppLo', 'lo'], ['ppHi', 'hi'], ['ppMinCush', 'minCush'], ['ppMinHit', 'minHit'], ['ppSort', 'sort']])
     $(id).addEventListener('change', e => { ppOpts()[k] = k === 'sort' || k === 'book' ? e.target.value : +e.target.value; save(); renderPropFinder(); });
   $('pfSort').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), sort: e.target.value }; save(); renderPropFinder(); });
