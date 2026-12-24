@@ -3305,14 +3305,13 @@ try {
         <label>Pieces <select id="ppKind"><option value="players">Player props</option><option value="alt">Alternate lines</option></select></label>
         <label class="hidden">Game <select id="ppAltGame" style="max-width: min(74vw,22rem)"><option value="all">All games</option></select></label>
         <label class="hidden">Lines <select id="ppAltType"><option value="both">Spreads &amp; totals</option><option value="spread">Alternate spreads</option><option value="total">Alternate totals</option></select></label>
-        <label class="hidden">Projection past the line <select id="ppAltCush"><option value="0">any</option><option value="3">3+ pts</option><option value="5">5+ pts</option><option value="8">8+ pts</option><option value="10">10+ pts</option><option value="15">15+ pts</option></select></label>
         <button type="button" class="hidden" id="ppAltLoad">Load alternate lines</button>
         <span id="ppPlayerHelp">Favorites the model projects well past the line, main and alternate lines. Pick one book to build a slip you can place there.</span>
         <label>Book <select id="ppBook"></select></label>
         <label>Odds <select id="ppLo"><option value="-600">−600</option><option value="-500">−500</option><option value="-400">−400</option><option value="-350">−350</option><option value="-300">−300</option></select> to <select id="ppHi"><option value="-250">−250</option><option value="-200">−200</option><option value="-175">−175</option><option value="-150">−150</option></select></label>
-        <label>Projection past the line <select id="ppMinCush"><option value="10">10%+</option><option value="15">15%+</option><option value="20">20%+</option><option value="30">30%+</option><option value="50">50%+</option></select></label>
-        <label>L10 at least <select id="ppMinHit"><option value="0">any</option><option value="60">6/10</option><option value="70">7/10</option><option value="80">8/10</option><option value="90">9/10</option></select></label>
-        <label>Sort <select id="ppSort"><option value="safe">Safest (careful %)</option><option value="edge">Biggest edge</option><option value="cush">Projection cushion</option></select></label></div>
+        <button type="button" class="arb-chip" id="ppMore" aria-expanded="false">More filters</button>
+        <label class="hidden">Projection past the line <select id="ppMinCush"><option value="10">10%+</option><option value="15">15%+</option><option value="20">20%+</option><option value="30">30%+</option><option value="50">50%+</option></select></label>
+        <label class="hidden">L10 at least <select id="ppMinHit"><option value="0">any</option><option value="60">6/10</option><option value="70">7/10</option><option value="80">8/10</option><option value="90">9/10</option></select></label></div>
       <div id="dvpWrap" class="hidden"><div class="row between" style="flex-wrap:wrap;gap:.4rem"><span class="xs muted">What each defense allows per game to a position, from this season's ESPN box scores — tonight's games first.</span><span class="xs muted" id="dvpMeta"></span></div><div id="dvpBody"></div></div>
       <div class="pf-main">
       <div class="pf-bar">
@@ -12373,7 +12372,7 @@ function pfFltOff(k) {
   if (all || k === 'side') f.side = 'all'; if (all || k === 'proven') f.proven = false;
   if (all || k === 'hit') { f.minHit = 0; f.minGames = 0; } if (all || k === 'odds') { f.minOdds = null; f.maxOdds = null; }
   if (k === 'priced') f.priced = false; if (k === 'top10') f.top10 = false; if (all) { f.priced = true; f.top10 = true; }
-  if (k === 'ppodds') { o.lo = -600; o.hi = -150; } if (k === 'ppcush') o.minCush = 10; if (all || k === 'altcush') o.altCush = 0; if (all || k === 'altgame') $('ppAltGame').value = 'all'; if (all || k === 'alttype') $('ppAltType').value = 'both'; if (all || k === 'pphit') o.minHit = 0; if (all || k === 'ppbook') o.book = 'best';
+  if (k === 'ppodds') { o.lo = -600; o.hi = -150; } if (k === 'ppcush') o.minCush = 10; if (all || k === 'altgame') $('ppAltGame').value = 'all'; if (all || k === 'alttype') $('ppAltType').value = 'both'; if (all || k === 'pphit') o.minHit = 0; if (all || k === 'ppbook') o.book = 'best';
   if (all) { o.lo = -400; o.hi = -175; o.minCush = 15; }
   save(); renderPropFinder();
 }
@@ -12887,9 +12886,19 @@ const PP = { list: [] };
 // owner, Dec 4 2026: after the honest re-map almost no −400…−200 leg reached "model 70%+ and above the price", so the tab
 // was empty. Pieces are now picked by how far the projection clears the line (`minCush`, default 15%) and the L10, with the
 // model % shown but only required to lean the same way (≥ 50%); sorted by cushion by default.
-const ppOpts = () => { const o = STORE.pf.pp = { lo: -400, hi: -175, minCush: 15, minHit: 0, sort: 'cush', book: 'best', ...(STORE.pf.pp || {}) };
+const ppOpts = () => { const o = STORE.pf.pp = { lo: -400, hi: -175, minCush: 15, minHit: 0, book: 'best', ...(STORE.pf.pp || {}) }; delete o.sort; delete o.altCush; delete o.v4;
   if (!o.v3) { if(o.lo===-400 && o.hi===-200)o.hi=-175; o.v3=1; }
-  if (!o.v2) { o.v2 = 1; o.sort = 'cush'; o.minCush ??= 15; delete o.minP; } return o; };
+  if (!o.v2) { o.v2 = 1; o.minCush ??= 15; delete o.minP; } return o; };
+// Best overall, the only order (no Sort menu; owner, Dec 24 2026: "safe careful and edge should be combined"): how each pick ranks in the list on careful %, edge and
+// projection cushion, the three counted equally. Cushion is ranked inside its own kind (`kind`), since points on a total aren't points on a spread.
+const PP_KEY = { safe: x => x.careful, edge: x => x.edge, cush: x => x.cush };
+function ppOrder(list, sort, kind = () => '') {
+  if (PP_KEY[sort]) return list.sort((a, b) => PP_KEY[sort](b) - PP_KEY[sort](a));
+  const part = (L, f) => { const v = L.map(f); return x => L.length < 2 ? 1 : v.reduce((n, y) => n + (y < f(x) - 1e-9 ? 1 : Math.abs(y - f(x)) <= 1e-9 ? .5 : 0), -.5) / (L.length - 1); };
+  const S = part(list, PP_KEY.safe), E = part(list, PP_KEY.edge), C = new Map(); for (const x of list) { const k = kind(x); if (!C.has(k)) C.set(k, part(list.filter(y => kind(y) === k), PP_KEY.cush)); }
+  for (const x of list) x.score = (S(x) + E(x) + C.get(kind(x))(x)) / 3;
+  return list.sort((a, b) => b.score - a.score || b.edge - a.edge);
+}
 function ppHit(r, line, ou) {
   try { const lg = logAll(APP.sport, r.playerId, r.market); if (!lg?.length || line == null) return null;
     const xs = lg.slice(0, 10).map(g => g.v).filter(v => v !== line), h = xs.filter(v => ou === 'o' ? v > line : v < line).length;
@@ -12926,8 +12935,7 @@ function ppPieces(rows, rowFl = [], fixed = null) {   // fixed = {o, P}: the rec
     }
   }
   for (const f of FL) f.hides = f.book ? null : [...only.get(f)].filter(id => !best.has(id)).length;   // the book's own pull leaves other books out, so there's no count
-  const key = { safe: x => x.careful, edge: x => x.edge, cush: x => x.cush }[o.sort] || (x => x.cush);
-  const list = [...best.values()].sort((a, b) => key(b) - key(a));
+  const list = ppOrder([...best.values()], fixed ? o.sort : 'best', x => x.r.market);   // the record keeps its own order
   for (const x of list) { if (x.hit === undefined) x.hit = ppHit(x.r, x.line, x.ou); x.proven = proven(x); }
   if (!fixed) { PP.fl = FL; PP.total = pool.size; }
   return list;
@@ -13369,13 +13377,11 @@ function ppAltMain(sim,total,rows){
   return m?{first:m.p>=.5,fair:toAmerican(Math.max(m.p,1-m.p))}:null;
 }
 function ppAltPieces(){
-  const o=ppOpts(), bk=o.book||'best', type=$('ppAltType').value, pick=$('ppAltGame').value, cushMin=+o.altCush||0, FL=[], list=[];
+  const o=ppOpts(), bk=o.book||'best', type=$('ppAltType').value, pick=$('ppAltGame').value, FL=[], list=[];
   if(pick!=='all') FL.push({k:'altgame',x:1,label:$('ppAltGame').selectedOptions[0]?.textContent.split(' · ')[0]||'One game',ok:x=>ppKey(x.ev)===pick});
   if(type!=='both') FL.push({k:'alttype',x:1,label:type==='total'?'Totals only':'Spreads only',ok:x=>x.total===(type==='total')});
   if(bk!=='best') FL.push({k:'ppbook',x:1,label:ppBookName(bk),ok:x=>!x.noBook});
   FL.push({k:'ppodds',x:o.lo!==-600||o.hi!==-150,dflt:o.lo===-400&&o.hi===-175,label:`Odds ${fmtOdds(o.lo)} to ${fmtOdds(o.hi)}`,ok:x=>x.noBook||x.price>=o.lo&&x.price<=o.hi});
-  if(cushMin) FL.push({k:'altcush',x:1,label:`${cushMin}+ pts past the line`,ok:x=>x.cush>=cushMin-1e-9});
-  if(o.minHit) FL.push({k:'pphit',x:1,label:`L10 ${o.minHit/10}/10+`,ok:x=>{const h=ppAltPast(x).hit;return !!h&&h.hits/h.n*100>=o.minHit-1e-9;}});
   let total=0; for(const f of FL) f.hides=0;
   // one spread and one total per game (owner, Dec 24 2026: "closer to a median between the fair odds in the gameday tab and the -400 max"):
   // the model's side of the main line, at the posted line priced nearest halfway between Gameday's fair odds and the odds filter's max.
@@ -13392,9 +13398,8 @@ function ppAltPieces(){
       x.aim=aim; x.mainFair=main.fair; x.imp=implied(x.price); x.careful=x.cons+.5*(x.p-x.cons); x.edge=x.careful-x.imp; x.game=ppKey(ev);
       const bad=FL.filter(f=>!f.ok(x)); if(!bad.length) list.push(x); else if(bad.length===1) bad[0].hides++;
     } }
-  const key={safe:x=>x.careful,edge:x=>x.edge,cush:x=>x.cush}[o.sort]||(x=>x.cush);
   ppAlt.fl=FL; ppAlt.total=total;
-  return ppAlt.list=list.sort((a,b)=>key(b)-key(a));
+  return ppAlt.list=ppOrder(list,'best',x=>x.total?'t':'s');
 }
 const ppAltName = x => x.total ? `${x.first?'Over':'Under'} ${x.line}` : `${x.first?x.ev.homeAbbr:x.ev.awayAbbr} ${x.line>0?'+':''}${x.line||'PK'}`;
 function ppAltCard(x,i){
@@ -13440,7 +13445,7 @@ function ppAltBoard(){
   if(!list.length) return ppAlt.total?fltEmpty(ppAlt.fl,'alternate lines'):msg('Nothing the model likes yet.',note||'No alternate line between −600 and −150 is on the model\'s side of these games.');
   const st=ppStacks(all,ppAltName);
   return `${st?`<div class="pc-stks">${st}</div>`:''}<div class="pc-grid">${list.map(ppAltCard).join('')}</div>
-    <div class="xs muted" style="padding:.6rem .2rem">${note?note+' ':''}One spread and one total per game, on the model's side: the line priced nearest halfway between Gameday's fair odds and your odds limit (${fmtOdds(ppOpts().lo)}). Model = how often its simulations clear that exact line; it never uses the price. Careful = halfway between the model and the books' no-vig %. Needs = the price's break-even.</div>`;
+    <div class="xs muted" style="padding:.6rem .2rem">${note?note+' ':''}One spread and one total per game, on the model's side, best legs first (Careful, value and projection count equally): the line priced nearest halfway between Gameday's fair odds and your odds limit (${fmtOdds(ppOpts().lo)}). Model = how often its simulations clear that exact line; it never uses the price. Careful = halfway between the model and the books' no-vig %. Needs = the price's break-even.</div>`;
 }
 // ready-made stacks: the top pieces from different games, chances multiplied (different games ≈ independent)
 function ppStacks(all, name) {
@@ -13451,11 +13456,13 @@ function ppStacks(all, name) {
 // the bar under the tabs: which controls each kind uses, and their saved values
 function ppSync(o) {
   if ($('ppBook') && !$('ppBook').options.length) $('ppBook').innerHTML = [PB_BOOKS.find(b => b[0] === 'best'), ...PB_BOOKS.filter(b => b[0] !== 'best')].map(([k, l]) => `<option value="${k}">${esc(k === 'best' ? 'Best price (any book)' : l)}</option>`).join('');
-  for (const [id, v, d] of [['ppBook', o.book || 'best', 'best'], ['ppLo', o.lo, -400], ['ppHi', o.hi, -175], ['ppMinCush', o.minCush, 15], ['ppAltCush', o.altCush || 0, 0], ['ppMinHit', o.minHit, 0], ['ppSort', o.sort]]) if ($(id)) { $(id).value = String(v); $(id).classList.toggle('flt-on', d !== undefined && v !== d); }
+  for (const [id, v, d] of [['ppBook', o.book || 'best', 'best'], ['ppLo', o.lo, -400], ['ppHi', o.hi, -175], ['ppMinCush', o.minCush, 15], ['ppMinHit', o.minHit, 0]]) if ($(id)) { $(id).value = String(v); $(id).classList.toggle('flt-on', d !== undefined && v !== d); }
   const alt = $('ppKind').value === 'alt';
-  for (const id of ['ppAltGame', 'ppAltType', 'ppAltCush']) $(id).closest('label').classList.toggle('hidden', !alt);
-  $('ppAltLoad').classList.toggle('hidden', !alt); $('ppMinCush').closest('label').classList.toggle('hidden', alt);
-  $('ppPlayerHelp').textContent = alt ? 'Alternate spreads and totals the model projects well past the line, for every upcoming game.' : 'Favorites the model projects well past the line, main and alternate lines. Pick one book to build a slip you can place there.';
+  for (const id of ['ppAltGame', 'ppAltType']) $(id).closest('label').classList.toggle('hidden', !alt);
+  $('ppAltLoad').classList.toggle('hidden', !alt);
+  const more = !alt && (PP.more ?? (o.minHit > 0 || o.minCush !== 15)); $('ppMore').classList.toggle('hidden', alt); $('ppMore').setAttribute('aria-expanded', String(more)); $('ppMore').classList.toggle('on', more);
+  for (const id of ['ppMinCush', 'ppMinHit']) $(id).closest('label').classList.toggle('hidden', !more);
+  $('ppPlayerHelp').textContent = alt ? 'Alternate spreads and totals, best legs first: safety, value and projection combined.' : 'Favorites the model projects well past the line, best legs first: safety, value and projection combined.';
 }
 function ppHtml(rows, rowFl) {
   const o = ppOpts();
@@ -25629,9 +25636,10 @@ function bind() {
     if (PF_MERGED[b.dataset.pfsub]) { document.querySelector(`#viewNav [data-view="${PF_MERGED[b.dataset.pfsub]}"]`).click(); return; }
     STORE.pf = { ...(STORE.pf || {}), sub: b.dataset.pfsub }; save(); pfSubPaint(); if (b.dataset.pfsub === 'dvp') openDvp(); else renderPropFinder(); });
   $('pbWrap').addEventListener('click', pbClick); $('pbWrap').addEventListener('change', pbChange);
+  $('ppMore').addEventListener('click',()=>{ PP.more=$('ppMore').getAttribute('aria-expanded')!=='true'; ppSync(ppOpts()); });
   $('ppAltLoad').addEventListener('click',ppAltLoadAll);
   for(const id of ['ppKind','ppAltGame','ppAltType']) $(id).addEventListener('change',()=>{ ppSync(ppOpts()); renderPropFinder(); });
-  for (const [id, k] of [['ppBook', 'book'], ['ppLo', 'lo'], ['ppHi', 'hi'], ['ppMinCush', 'minCush'], ['ppAltCush', 'altCush'], ['ppMinHit', 'minHit'], ['ppSort', 'sort']])
+  for (const [id, k] of [['ppBook', 'book'], ['ppLo', 'lo'], ['ppHi', 'hi'], ['ppMinCush', 'minCush'], ['ppMinHit', 'minHit']])
     $(id).addEventListener('change', e => { ppOpts()[k] = k === 'sort' || k === 'book' ? e.target.value : +e.target.value; save(); renderPropFinder(); });
   $('pfSort').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), sort: e.target.value }; save(); renderPropFinder(); });
   $('pfSide').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), side: e.target.value }; save(); renderPropFinder(); });
