@@ -13361,30 +13361,40 @@ function ppAltPast(x){
   const n=last.filter(r=>r.w!=null), sz=all.map(r=>won(val(r))).filter(w=>w!=null);
   return x.past={last,hit:n.length?{hits:n.filter(r=>r.w).length,n:n.length}:null,season:sz.length?sz.filter(Boolean).length/sz.length:null};
 }
+// the model's fair odds on the main line, as Gameday shows them: {first: home / over side?, fair}. No main line yet = the posted line nearest a coin flip
+function ppAltMain(sim,total,rows){
+  const L=sim.P?.lines||{}, a=total?sim.pOver:sim.pHomeCover, b=total?sim.pUnder:sim.pAwayCover;
+  if((total?L.total:L.spread)!=null && a+b>0) return {first:a>=b,fair:toAmerican(Math.max(a,b)/(a+b))};
+  const m=rows.filter(x=>x.total===total&&x.first).sort((x,y)=>Math.abs(x.cons-.5)-Math.abs(y.cons-.5))[0];
+  return m?{first:m.p>=.5,fair:toAmerican(Math.max(m.p,1-m.p))}:null;
+}
 function ppAltPieces(){
-  const o=ppOpts(), bk=o.book||'best', type=$('ppAltType').value, pick=$('ppAltGame').value, best=new Map(), pool=new Set(), cushMin=+o.altCush||0;
-  const FL=[];
+  const o=ppOpts(), bk=o.book||'best', type=$('ppAltType').value, pick=$('ppAltGame').value, cushMin=+o.altCush||0, FL=[], list=[];
   if(pick!=='all') FL.push({k:'altgame',x:1,label:$('ppAltGame').selectedOptions[0]?.textContent.split(' · ')[0]||'One game',ok:x=>ppKey(x.ev)===pick});
   if(type!=='both') FL.push({k:'alttype',x:1,label:type==='total'?'Totals only':'Spreads only',ok:x=>x.total===(type==='total')});
-  if(bk!=='best') FL.push({k:'ppbook',x:1,label:ppBookName(bk),ok:x=>x.price!=null});
-  FL.push({k:'ppodds',x:o.lo!==-600||o.hi!==-150,dflt:o.lo===-400&&o.hi===-175,label:`Odds ${fmtOdds(o.lo)} to ${fmtOdds(o.hi)}`,ok:x=>x.price==null||x.price>=o.lo&&x.price<=o.hi});
+  if(bk!=='best') FL.push({k:'ppbook',x:1,label:ppBookName(bk),ok:x=>!x.noBook});
+  FL.push({k:'ppodds',x:o.lo!==-600||o.hi!==-150,dflt:o.lo===-400&&o.hi===-175,label:`Odds ${fmtOdds(o.lo)} to ${fmtOdds(o.hi)}`,ok:x=>x.noBook||x.price>=o.lo&&x.price<=o.hi});
   if(cushMin) FL.push({k:'altcush',x:1,label:`${cushMin}+ pts past the line`,ok:x=>x.cush>=cushMin-1e-9});
   if(o.minHit) FL.push({k:'pphit',x:1,label:`L10 ${o.minHit/10}/10+`,ok:x=>{const h=ppAltPast(x).hit;return !!h&&h.hits/h.n*100>=o.minHit-1e-9;}});
-  const only=new Map(FL.map(f=>[f,new Set()])), key={safe:x=>x.careful,edge:x=>x.edge,cush:x=>x.cush}[o.sort]||(x=>x.cush);
-  for(const ev of ppAltEvents())for(const x of ppAltRows(ev,ppAlt.boards.get(ppKey(ev)))){
-    if(!(x.p>=.5) || !(x.cush>0)) continue;   // the model's side only
-    const qs=[...x.qs].filter(([k,q])=>bk==='best'||k===bk||ppBookIs(q.book,bk)).map(([,q])=>q).sort((a,b)=>payout(b.price)-payout(a.price))[0];
-    x.price=qs?.price??null; x.book=qs?.book; const any=Math.max(...[...x.qs.values()].map(q=>q.price));
-    if(!((x.price??any)>=-600 && (x.price??any)<=-150)) continue;
-    const g=ppKey(ev)+(x.total?'t':'s'); pool.add(g);
-    let bad=null,two=false; for(const f of FL)if(!f.ok(x)){if(bad){two=true;break;}bad=f;}
-    if(two)continue; if(bad){only.get(bad).add(g);continue;}
-    x.imp=implied(x.price); x.careful=x.cons+.5*(x.p-x.cons); x.edge=x.careful-x.imp; x.game=ppKey(ev);
-    if(!best.has(g)||key(x)>key(best.get(g)))best.set(g,x);   // one spread and one total per game: the best line by the chosen sort
-  }
-  for(const f of FL)f.hides=[...only.get(f)].filter(g=>!best.has(g)).length;
-  ppAlt.fl=FL; ppAlt.total=pool.size;
-  return ppAlt.list=[...best.values()].sort((a,b)=>key(b)-key(a));
+  let total=0; for(const f of FL) f.hides=0;
+  // one spread and one total per game (owner, Dec 24 2026: "closer to a median between the fair odds in the gameday tab and the -400 max"):
+  // the model's side of the main line, at the posted line priced nearest halfway between Gameday's fair odds and the odds filter's max.
+  // The other filters judge that card, they never move it to another line.
+  for(const ev of ppAltEvents()){ const rows=ppAltRows(ev,ppAlt.boards.get(ppKey(ev)));
+    for(const tot of [false,true]){
+      const main=rows.length&&ppAltMain(rows[0].sim,tot,rows); if(!main) continue;
+      const aim=(Math.min(main.fair,-100)+o.lo)/2, C=[]; let all=false;
+      for(const x of rows){ if(x.total!==tot||x.first!==main.first||!(x.p>=.5)||!(x.cush>0)) continue;
+        const top=qs=>qs.sort((a,b)=>payout(b.price)-payout(a.price))[0], mine=top([...x.qs].filter(([k,q])=>bk==='best'||k===bk||ppBookIs(q.book,bk)).map(([,q])=>q)), q=mine||top([...x.qs.values()]);
+        if(!(q.price>=-600&&q.price<=-150)) continue; all=true; x.price=q.price; x.book=q.book; x.noBook=!mine; C.push(x); }
+      if(!all) continue; total++;
+      const off=x=>(x.noBook?1e6:0)+(x.price<o.lo||x.price>o.hi?1e4:0)+Math.abs(x.price-aim), x=C.sort((a,b)=>off(a)-off(b)||b.cush-a.cush)[0];
+      x.aim=aim; x.mainFair=main.fair; x.imp=implied(x.price); x.careful=x.cons+.5*(x.p-x.cons); x.edge=x.careful-x.imp; x.game=ppKey(ev);
+      const bad=FL.filter(f=>!f.ok(x)); if(!bad.length) list.push(x); else if(bad.length===1) bad[0].hides++;
+    } }
+  const key={safe:x=>x.careful,edge:x=>x.edge,cush:x=>x.cush}[o.sort]||(x=>x.cush);
+  ppAlt.fl=FL; ppAlt.total=total;
+  return ppAlt.list=list.sort((a,b)=>key(b)-key(a));
 }
 const ppAltName = x => x.total ? `${x.first?'Over':'Under'} ${x.line}` : `${x.first?x.ev.homeAbbr:x.ev.awayAbbr} ${x.line>0?'+':''}${x.line||'PK'}`;
 function ppAltCard(x,i){
@@ -13430,7 +13440,7 @@ function ppAltBoard(){
   if(!list.length) return ppAlt.total?fltEmpty(ppAlt.fl,'alternate lines'):msg('Nothing the model likes yet.',note||'No alternate line between −600 and −150 is on the model\'s side of these games.');
   const st=ppStacks(all,ppAltName);
   return `${st?`<div class="pc-stks">${st}</div>`:''}<div class="pc-grid">${list.map(ppAltCard).join('')}</div>
-    <div class="xs muted" style="padding:.6rem .2rem">${note?note+' ':''}One spread and one total per game, on the side the model projects: the line furthest from its projection, or the best value with Sort: Biggest edge. Model = how often its simulations clear that exact line; it never uses the price. Careful = halfway between the model and the books' no-vig %. Needs = the price's break-even.</div>`;
+    <div class="xs muted" style="padding:.6rem .2rem">${note?note+' ':''}One spread and one total per game, on the model's side: the line priced nearest halfway between Gameday's fair odds and your odds limit (${fmtOdds(ppOpts().lo)}). Model = how often its simulations clear that exact line; it never uses the price. Careful = halfway between the model and the books' no-vig %. Needs = the price's break-even.</div>`;
 }
 // ready-made stacks: the top pieces from different games, chances multiplied (different games ≈ independent)
 function ppStacks(all, name) {
