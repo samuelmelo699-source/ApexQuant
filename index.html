@@ -10100,7 +10100,7 @@ const HELP = [
     <li><b>Injuries</b> (who benefits when a starter sits), <b>Line moves</b>, <b>Schedule &amp; rest</b> (NBA) and <b>Weather</b> (football).</li></ul>`, 'slate'],
   ['ue', 'UnderEdge', `<ul><li>Open it with the red <b>UnderEdge</b> button at the end of the sport row (it switches to NCAAB), or the UnderEdge tab under NCAAB.</li><li>Live college and NBA games, looking for unders once the score runs ahead of the game's real pace.</li>
     <li><b>TAKE NOW</b> = model 57%+ for men's college (60% for the NBA and women's college; NBA tops out at 75%) with a reason (blowout, scoring flurry) and no trap. <b>WATCH</b> = close. <b>PASS / TRAP</b> = stay away.</li>
-    <li><b>College blowouts wait</b> until 6:00 left (men) or 4:00 into the 3rd quarter (women), and an NBA blowout alone is never a play: early blowout plays won about half the time while the model said ~75%. The ones skipped are graded quietly as <b>Shadow</b> plays in the Model Report.</li>
+    <li><b>College blowouts</b> count as soon as they form after halftime. A game that was already a blowout play at halftime is skipped, and an NBA blowout alone is never a play: those won about half the time while the model said ~75%. The ones skipped are graded quietly as <b>Shadow</b> plays in the Model Report.</li>
     <li><b>Wait for</b> = the live total you'd need. Use the <b>alerts button at the top of the tab</b> to get a phone ping on every TAKE NOW, with an optional minimum % per phone.</li><li><b>Better number</b> (top of the tab) shows how to ask for 2 to 4 extra points with a Novig limit order.</li>
     <li><b>Today's plays</b> (gold bar) lists every TAKE NOW so far, live ones included, with the line and price. Games already taken stay pinned while live. Tempo (points per minute, seconds per possession) shows on each note.</li></ul>`, 'ue'],
   ['more', 'More menu', `<ul><li><b>First Basket</b> (its own NBA tab): who scores first tonight. Games where one jumper is over 57% to win the tip are in their own list, the rest are under Other games. <b>First 3 minutes</b> shows each starter's chance to score 1+ point before the 9:00 mark.</li>
@@ -16120,10 +16120,10 @@ function renderTrap() {
    ===================================================================== */
 const UE_CFG = {
   FIBA: { label: 'EuroLeague', icon: '🇪🇺', min: 40, per: 4, plen: 10, ot: 5, inf: [7, 11], blowHome: 18, blowRoad: 20, dead: 4, deadQ4: false, buf: 5.0, sdK: 2.9, K: 20, last: 10 },
-  // men's blowout trigger waits too (owner, Dec 16 2026): halftime blowout plays went 12-12 (model said 73%), later ones 32-10
-  NCAA: { label: 'NCAA', icon: '🎓', blowMinEl: 34, bleedMinEl: 30, min: 40, per: 2, plen: 20, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 3.0, K: 24, last: 8 },
+  // college blowouts: from the 2nd half's first minute on, never the ones already there at halftime (owner, Dec 24 2026; see ueEval)
+  NCAA: { label: 'NCAA', icon: '🎓', blowMinEl: 21, bleedMinEl: 30, min: 40, per: 2, plen: 20, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 3.0, K: 24, last: 8 },
   // women's college (owner, Dec 3 2026): 4 × 10-min quarters; same college rules as the men (tier rule, home/road blowout, deadlock)
-  WNCAA: { label: 'NCAA W', icon: '🎓', take: 0.60, blowMinEl: 24, noBleed: true, min: 40, per: 4, plen: 10, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 2.9, K: 24, last: 10 },
+  WNCAA: { label: 'NCAA W', icon: '🎓', take: 0.60, blowMinEl: 21, noBleed: true, min: 40, per: 4, plen: 10, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 2.9, K: 24, last: 10 },
   // NBA retune (owner, Dec 14 2026): TAKE at 60%, inflation +14…+20, blowout 25+ at the half / 22+ entering the 4th, deadlock ≤12 in
   // the 4th, buffer 8.0, under % capped at 75% (70% after a 110+ point 1st half), pace bleed capped at 6% in deep-bench garbage time
   // (25+ lead, last 4 min). `foul` keeps the late-foul allowance on the old ≤8 margin, so only the trap widened.
@@ -16204,13 +16204,14 @@ function ueEval(g, opt) {   // opt.noWait: ignore blowMinEl (the shadow log's "w
   const band = tier1 ? C.inf : C.infLow;
   if (delta != null && delta >= band[0] && delta <= band[1]) out.trig.push({ k: 'inf', t: `Peak Inflation Fade ${signed(delta)}` });
   const blowThr = g.lg === 'NBA' ? (enter4 ? C.blow4 : C.blowHT) : homeLeads ? C.blowHome : C.blowRoad;
-  // NCAA W (owner, Dec 11 2026): halftime blowouts went 7-10 (benches, fouls → hotter 2nd halves), every other play 8-0: wait until 4:00 into the 3rd
-  // men wait until 6:00 left, NBA blowouts alone are shadow only (owner, Dec 22 2026: 10:00–6:00 went 9-7, NBA 4-4, while inflation went 40-5)
-  const blowEarly = !opt?.noWait && !!C.blowMinEl && el < C.blowMinEl;
+  // College (owner, Dec 24 2026): a blowout counts as soon as it forms after halftime (first look, Dec 3–23: 53-20); one that was already a
+  // bet at halftime (its shadow row is from before blowMinEl) is skipped for the whole game (28-30, and 8-6 when taken later). NBA: shadow only.
+  const blowHT = !!C.blowMinEl && el >= C.blowMinEl && (st.shadow || []).some(x => x.id === g.id && x.el < C.blowMinEl);
+  const blowEarly = !opt?.noWait && !!C.blowMinEl && (el < C.blowMinEl || blowHT);
   out.blowWait = tier1 && secondHalf && margin >= blowThr && blowEarly;
   const blow = tier1 && secondHalf && margin >= blowThr && !blowEarly;
-  if (tier1 && secondHalf && margin >= blowThr && blowEarly) out.notes.push(`Blowout +${margin}: waits until ${g.lg === 'NBA' ? 'an inflation spike too (NBA blowouts alone are only tracked)' : g.lg === 'WNCAA' ? '4:00 into the 3rd (2nd halves run hot)' : '6:00 left (blowouts alone did best late)'}`);
-  if (blow) out.trig.push({ k: 'blow', t: `${enter4 ? 'Entering 4Q' : 'Halftime'} Blowout +${margin}${g.lg === 'NBA' ? '' : homeLeads ? ' (home)' : ' (road)'}` });
+  if (tier1 && secondHalf && margin >= blowThr && blowEarly) out.notes.push(`Blowout +${margin}: ${g.lg === 'NBA' ? 'NBA blowouts alone are only tracked, needs an inflation spike too' : blowHT ? 'was already a blowout bet at halftime, those win about half the time: skipped' : 'halftime blowouts are only tracked, plays start once the 2nd half is under way'}`);
+  if (blow) out.trig.push({ k: 'blow', t: `${enter4 ? 'Entering 4Q' : g.lg !== 'NBA' && el >= 21 ? '2nd-half' : 'Halftime'} Blowout +${margin}${g.lg === 'NBA' ? '' : homeLeads ? ' (home)' : ' (road)'}` });
   if (!tier1) out.notes.push('Lower-tier: blowout rule off, needs a +12 spike');
   else if (g.lg !== 'NBA' && secondHalf && !homeLeads && margin >= C.blowHome && margin < C.blowRoad) out.notes.push(`Road lead +${margin}: needs 20+`);
   // pace bleed: a blowout's 2nd half slows down (bench minutes, clock running, no fouling)
@@ -16272,7 +16273,7 @@ function ueEval(g, opt) {   // opt.noWait: ignore blowMinEl (the shadow log's "w
   const now = Date.now(), f = UE.fresh?.[g.id], auto = num(L.live) == null && g.liveAuto?.line != null;
   if (g.liveAuto?.t) out.age = Math.max(0, Math.round((now - g.liveAuto.t) / 1000));
   if (out.status === 'TAKE' && auto && !g.sim && st.mode !== 'sim' && !opt?.noWait && !st.log.some(x => x.id === g.id)) {
-    if (!(f && now - f.at < UE_FRESH_MS && f.line === live)) { out.status = 'WATCH'; out.checking = true; out.notes.push('Checking the live line at the books before TAKE NOW…'); (UE.wantFresh ||= new Set()).add(g.lg); }
+    if (!(f && now - f.at < UE_FRESH_MS && f.line === live) || (UE.shWait && now - UE.shWait < 15e3 && out.trig.every(x => x.k === 'blow'))) { out.status = 'WATCH'; out.checking = true; out.notes.push('Checking the live line at the books before TAKE NOW…'); (UE.wantFresh ||= new Set()).add(g.lg); }
     else out.fresh = true;
   }
   if (f && f.old != null && f.line < f.old - 0.25 && now - f.at < 5 * 60e3 && out.status !== 'TAKE') {   // the stale line was higher than the books' real one
@@ -16656,11 +16657,17 @@ function ueLogRow(e, now) {
     ...(T => T ? { ap: +T.ap.toFixed(2), hp: +T.hp.toFixed(2), sp: +T.spp.toFixed(1), xs: T.expSpp ? +T.expSpp.toFixed(1) : null } : {})(ueTempo(e)),
     ...(P => P?.a && P?.h ? { as: +P.a.s.toFixed(1), hs2: +P.h.s.toFixed(1) } : {})(UE.tempo?.[e.g.id]) };
 }
+// a blowout the rules don't take, saved as it would have been taken (page and server watcher)
+function ueShadowRow(e, now) {
+  const g = e.g; return { id: g.id, lg: g.lg, m: `${g.a} @ ${g.h}`, line: e.live, price: e.price, p: +e.p.toFixed(3), trig: e.trig.map(x => x.k).join('+'), at: now, score: e.pts, el: +e.el.toFixed(1), y: null, mg: e.margin, ld: (g.hs || 0) > (g.as || 0) ? 'h' : 'a', hc: g.hc ?? null, ac: g.ac ?? null };
+}
 // remember pre-game totals ESPN shows before tip, log signals, chime on new ones, grade finished games
 function ueAfterData(quiet = false) {
   const st = ueSt(), now = Date.now();
   for (const g of UE.games) { const L = st.lines[g.id] ||= {}; if (g.pre != null && L.preAuto == null) L.preAuto = g.pre; if (g.pre == null && L.preAuto != null) g.pre = L.preAuto; }
-  const evs = UE.games.map(ueEval);
+  // just opened or back after a while: hold a blowout play up to 15 s until the list of halftime blowouts is in
+  if (st.mode !== 'sim' && /^https?:$/.test(location.protocol) && now - (UE.shAt || 0) > 6 * 60e3) UE.shWait ||= now; else UE.shWait = 0;
+  const evs = UE.games.map(g => ueEval(g));
   let chime = false;
   for (const e of evs) {
     const was = UE.prev[e.g.id]; UE.prev[e.g.id] = e.status;
@@ -16678,7 +16685,7 @@ function ueAfterData(quiet = false) {
     // shadow log (owner, Dec 16 2026): a halftime blowout the wait rule held back that would have been TAKE NOW → logged apart, never shown or pushed
     if (e.status !== 'TAKE' && !e.checking && e.blowWait && st.mode !== 'sim' && !e.g.sim && !st.log.some(x => x.id === e.g.id) && !(st.shadow ||= []).some(x => x.id === e.g.id)) {
       const s0 = ueEval(e.g, { noWait: true });
-      if (s0.status === 'TAKE') { st.shadow.push({ id: e.g.id, lg: e.g.lg, m: `${e.g.a} @ ${e.g.h}`, line: s0.live, price: s0.price, p: +s0.p.toFixed(3), trig: s0.trig.map(x => x.k).join('+'), at: now, score: s0.pts, el: +s0.el.toFixed(1), y: null, mg: s0.margin, ld: (e.g.hs || 0) > (e.g.as || 0) ? 'h' : 'a', hc: e.g.hc ?? null, ac: e.g.ac ?? null });
+      if (s0.status === 'TAKE') { st.shadow.push(ueShadowRow(s0, now));
         if (st.shadow.length > 600) st.shadow.splice(0, st.shadow.length - 600); UE.shDirty = true; }
     }
     try { ueCheckStep(e, st, now); } catch (x) { console.warn('OverEdge log', x); }   // an error here must never stop UnderEdge
@@ -16730,7 +16737,7 @@ async function ueSync(pull = false) {
     }
     if (pull || now - (UE.pullAt || 0) > 300e3) {
       UE.pullAt = now;
-      serverJSON('/api/data/ueshadow').then(list => { if (!Array.isArray(list)) return; const S = st.shadow ||= []; let ch = false;
+      serverJSON('/api/data/ueshadow').then(list => { if (!Array.isArray(list)) return; UE.shAt = Date.now(); UE.shWait = 0; const S = st.shadow ||= []; let ch = false;
         for (const r of list) { if (!r?.id) continue; const o = S.find(x => x.id === r.id); if (!o) { S.push({ ...r }); ch = true; } else if (o.y == null && r.y != null) { Object.assign(o, { y: r.y, fin: r.fin, push: r.push }); ch = true; } }
         if (ch) { S.sort((a, b) => a.at - b.at); save(); if ($('ueRecCard')) ueRecPaint(); } }).catch(() => {});
       const list = await serverJSON('/api/data/ue').catch(() => null);
@@ -17043,8 +17050,8 @@ function ueShadowHtml(sum, uTxt, cls) {
   const S = (ueSt().shadow || []).filter(x => x.lg !== 'FIBA'), gr = S.filter(x => x.y === 0 || x.y === 1), pend = S.filter(x => x.y == null && !x.push).length;
   const s = sum(gr), mp = gr.length ? gr.reduce((a, x) => a + (x.p || 0), 0) / gr.length : null;
   const last = gr.slice(-8).reverse().map(x => `<div class="uep-r"><span class="uep-c ${x.y ? 'w' : 'l'}">${x.y ? 'W' : 'L'}</span><span class="uep-m"><b>${esc(x.m)}</b><span>${esc(x.lg === 'WNCAA' ? 'NCAA W' : x.lg)} · ${esc(scDay(new Date(x.at)))} · ${Math.round((x.p || 0) * 100)}%</span></span><span class="uep-l">U${x.line}<span>final ${x.fin ?? '—'}</span></span></div>`).join('');
-  return `<details class="ue-shadow"><summary><b>Shadow · early blowouts skipped</b> <span class="muted">${S.length ? `${s.w}-${s.l} if taken${gr.length ? ` · <span class="${cls(-s.u)}">skipping ${s.u <= 0 ? 'saved' : 'cost'} ${Math.abs(s.u).toFixed(2)}u</span>` : ''}${pend ? ` · ${pend} pending` : ''}` : 'none yet'}</span></summary>
-    <p class="note" style="margin:.35rem 0">Blowouts that aren't plays yet: men before 6:00 left, women before 4:00 into the 3rd, NBA any time (before Dec 22: men before 10:00 left). Saved at the first moment they would have been taken, so most are from halftime. Not counted above and never sent as TAKE NOW. A losing record here means skipping them is paying off.${mp != null ? ` Model said ${Math.round(mp * 100)}% on these; they won ${Math.round(s.hit * 100)}%.` : ''}</p>
+  return `<details class="ue-shadow"><summary><b>Shadow · blowouts skipped</b> <span class="muted">${S.length ? `${s.w}-${s.l} if taken${gr.length ? ` · <span class="${cls(-s.u)}">skipping ${s.u <= 0 ? 'saved' : 'cost'} ${Math.abs(s.u).toFixed(2)}u</span>` : ''}${pend ? ` · ${pend} pending` : ''}` : 'none yet'}</span></summary>
+    <p class="note" style="margin:.35rem 0">Since Dec 24: college blowouts that were already there at halftime, and NBA blowouts any time. Before that, also 2nd-half blowouts the old wait rule held back. Saved at the first moment they would have been taken, so most are from halftime. Not counted above and never sent as TAKE NOW. A losing record here means skipping them is paying off.${mp != null ? ` Model said ${Math.round(mp * 100)}% on these; they won ${Math.round(s.hit * 100)}%.` : ''}</p>
     ${last ? `<div class="uep-list">${last}</div>` : ''}</details>`;
 }
 function ueConfHtml(gr, sum, uTxt, cls) {

@@ -296,7 +296,9 @@ export default async (req) => {
       }
       return json({ ok: true, merged: n });
     }
-    return json(Object.values(await getJSON(st, LOGK, {})));
+    const all = await getJSON(st, LOGK, {});
+    if (what === 'ueshadow') for (const r of Object.values(await getJSON(st, 'ue/watch/shadow', {}))) { const o = all[r.id]; if (!o || r.at < o.at) all[r.id] = { ...r, ...(r.y == null && !r.push && o?.fin != null ? { fin: o.fin, y: o.fin < r.line ? 1 : o.fin > r.line ? 0 : null, ...(o.fin === r.line ? { push: true } : {}) } : {}) }; }   // the server's own halftime looks, earlier one counts
+    return json(Object.values(all));
   }
   // 📒 pieces (owner, Dec 21 2026): the Parlay Pieces proven record. A pick is accepted only before its game starts and its first line and
   // price stay fixed except for a confirmed change of starters before tip; a grade is taken once, after the game could have ended. pieces/<ET day> + pieces/sum = {day: {sport: {n, w, l, v, u}}}

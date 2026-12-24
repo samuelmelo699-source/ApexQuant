@@ -4,13 +4,13 @@ Code: `ue*`, `UE_CFG`, `oe*`, `_ue_rules.mjs`, `_uewatch.mjs`, `push.mjs`
 
 History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run oldest to newest: when two notes disagree, the later date wins, and the code beats any note. Notes from before Dec 21 use the old tab names (table in CLAUDE.md). "Hard rule n" means the list in CLAUDE.md.
 
-## Rules in force (read from `UE_CFG`, Dec 22 2026; check the code before quoting them)
+## Rules in force (read from `UE_CFG`, Dec 24 2026; check the code before quoting them)
 | | NBA | NCAA men | NCAA W |
 |---|---|---|---|
 | TAKE NOW at | 60% | 57% | 60% |
 | Inflation trigger | +14 to +20 | +8 to +12 (lower tier +12 to +16) | same as men |
 | Blowout lead | 25 at the half, 22 entering the 4th | 18 home, 20 road, high-major leader | same as men |
-| Blowout alone counts from | never (shadow log only) | 6:00 left | 4:00 into the 3rd |
+| Blowout alone counts from | never (shadow log only) | 1:00 into the 2nd half, unless it was already a bet at halftime | same as men |
 | Deadlock trap | 12 or less in the 4th | 7 or less in the 2nd half | same as men |
 | Buffer | 8.0 | 5.0 | 5.0 |
 
@@ -94,3 +94,10 @@ EuroLeague is off (`UE_EURO = false`). After changing any rule: `node tools/buil
 - Dec 3-21 log (160 plays): inflation plays (alone or with a blowout) 40-5 +31.7u. Blowout-only plays the rules still allowed: women 7-1; men 6:00 left or later 6-2 (both losses were the clock bug below); men 10:00-6:00 left 9-7; NBA 4-4. So `UE_CFG.NCAA.blowMinEl` 30 → **34** (6:00 left) and `UE_CFG.NBA.blowMinEl` 99 = an NBA blowout alone is never a TAKE NOW, only a shadow play. Women's rule and every inflation rule unchanged. Picked on the same games it was graded on: judge it on later games (estimate 62-78%, not the replay's 90%).
 - `bleedMinEl` (NCAA 30, NBA 0) keeps the pace bleed where it was, so no model % moved. Checked old vs new on 600,000 random game states: only blowout-only TAKE NOWs in those two groups change (to WATCH).
 - Shadow log: a play waiting on the fresh-line check (`e.checking`) is no longer saved as a skipped blowout. Each shadow play is saved the first moment it would have been taken, so most are from halftime; to judge the 10:00 group use the OverEdge log's "10:00 left" rows with `bl` 1.
+
+## 📉 UnderEdge: blowouts that form after halftime (owner, Dec 24 2026: "let's incorporate everything", after the shadow log beat the record)
+- **Rule**: `blowMinEl` 21 for men and women. A blowout counts the moment it forms after halftime. If the game already qualified before 21:00 played (a shadow row with `el` < 21), its blowout trigger is off for the whole game (`blowHT` in `ueEval`); an inflation spike still counts. NBA unchanged (shadow only).
+- **Why**: every blowout-only play at first look, record + shadow, Dec 3-23, college, without the two clock-bug games: formed after halftime 53-20 +28.3u (33-9 before Dec 16, 20-11 after; men 43-20, women 10-0); there at halftime 28-30 -5.0u, and 8-6 when taken later. Waiting to 24 / 30 / 34 min cost about 1.6 points of line: in the 27 games both logs took, shadow 19-8, record 15-12.
+- **Not a halftime-lead rule**: skipping every game with an 18+ halftime lead would also drop plays that went 15-4 (big lead, but the line wasn't a bet at the half).
+- **Expect less than the replay**: the rule was found on these games. Inflation + these blowouts: 92-26 on the logged lines, 80-38 with a line 1 point worse, 63-55 with 2 points worse. FROZEN for 50 new plays from Dec 24.
+- **Halftime list**: the page saves it in the shadow log; the server job looks at college halftimes too (at most one look per game every 5 min) and keeps its own in `ue/watch/shadow`, merged by `/api/data/ueshadow`. A page that just opened holds a blowout-only play up to 15 s until that list is in (`UE.shWait`), never an inflation play. Nobody looked at halftime = the blowout counts as usual.

@@ -6,7 +6,7 @@
 //   4. The page's own rules (_ue_rules.mjs, copied from index.html) decide. The model still never uses lines for its projection.
 // Modes (Blobs ue/watch/mode, admin card in Model Report): 'off' · 'silent' (default: only its own log, ue/watch/log) ·
 // 'live' (also the real record, phone alerts and Discord; an open screen and the watcher never send the same play twice).
-import { UE, useState, UE_ODDS_KEY, SHARP_SET, UE_LN_SPORT, ueBoard, ueClock, ueEval, ueFindEv, ueTotals, ueLogRow, ueAlertItem, ueKalMatch, ueProf, UE_CFG, OE_LG, ueCheckCp, ueCheckRow } from './_ue_rules.mjs';
+import { UE, useState, UE_ODDS_KEY, SHARP_SET, UE_LN_SPORT, ueBoard, ueClock, ueEval, ueFindEv, ueTotals, ueLogRow, ueShadowRow, ueAlertItem, ueKalMatch, ueProf, UE_CFG, OE_LG, ueCheckCp, ueCheckRow } from './_ue_rules.mjs';
 import { logUsage, etDayOf } from './_shared.mjs';
 import { store, getJSON, keys, sendAlerts } from './_alerts.mjs';
 export const WATCH = { tol: 6, tolNear: 4, nearMs: 3 * 60e3, noLineMs: 5 * 60e3, shareMs: 15e3, coldMs: 30 * 60e3, preMs: 3 * 60e3, dayCap: +(process.env.UE_WATCH_DAY_CAP || 900), floor: 5000,
@@ -22,12 +22,12 @@ export function guessLine(g) {
   const { el } = ueClock(g.lg, g.period, g.clock, g.state), x = Math.min(1, el / UE_CFG[g.lg].min), a = (g.as || 0) + (g.hs || 0) - g.pre * ueProf(g.lg, x), b = FIT[g.lg];
   return g.pre + b[0] * a + b[1] * a * x + b[2];
 }
-const evalAt = (g, line, under = -110) => { const G = { ...g, liveAuto: { line, under, t: Date.now() } }; UE.fresh[g.id] = { at: Date.now(), line }; return ueEval(G); };
+const evalAt = (g, line, under = -110, opt) => { const G = { ...g, liveAuto: { line, under, t: Date.now() } }; UE.fresh[g.id] = { at: Date.now(), line }; return ueEval(G, opt); };
 // could any total near the expected one be a TAKE NOW?
-export function gated(g, last, now) {
+export function gated(g, last, now, opt) {
   if (g.state !== 'in' || g.pre == null) return false;
   const q = guessLine(g), near = last && now - last.t < WATCH.nearMs, mid = near ? q + last.off : q, tol = near ? WATCH.tolNear : WATCH.tol;
-  for (let L = Math.floor(mid - tol) + 0.5; L <= mid + tol; L++) if (evalAt(g, L).status === 'TAKE') return true;
+  for (let L = Math.floor(mid - tol) + 0.5; L <= mid + tol; L++) if (evalAt(g, L, -110, opt).status === 'TAKE') return true;
   return false;
 }
 async function preTotals(st, games, S, now) {
@@ -95,7 +95,9 @@ export async function runWatch(now = Date.now()) {
   if (S.day !== day) { S.day = day; S.credits = 0; S.checks = 0; S.pulls = 0; S.fails = 0; }
   const due = Object.keys(LEAGUES).filter(lg => (S.lg[lg]?.next || 0) <= now); if (!due.length) return 'idle';
   const t0 = Date.now(), logMap = await getJSON(st, 'ue/watch/log', {}), log = Object.values(logMap), errs = [];
-  useState({ lines: {}, log });
+  // halftime blowouts already seen by a screen or by this job: ueEval skips them for the rest of the game
+  const [shS, shW] = await Promise.all([getJSON(st, 'ue/shadow', {}), getJSON(st, 'ue/watch/shadow', {})]), shadow = [...Object.values(shS), ...Object.values(shW)].filter(r => now - r.at < 2 * 864e5); let shNew = false; S.htTry ||= {};
+  useState({ lines: {}, log, shadow });
   const etH = +new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(now) % 24, days = [day]; if (etH < 5) days.push(etDayOf(now - 864e5));
   const games = []; let ok = 0;
   await Promise.all(due.map(async lg => {
@@ -111,6 +113,9 @@ export async function runWatch(now = Date.now()) {
   const changed = []; for (const g of games) if (g.state === 'post') { const x = logMap[g.id], fin = (g.as || 0) + (g.hs || 0); if (x && x.y == null && !x.push && fin > 0) { x.fin = fin; x.y = fin < x.line ? 1 : fin > x.line ? 0 : null; if (fin === x.line) x.push = true; changed.push(x); } }
   const live = games.filter(g => g.state === 'in'), want = new Set(), alerts = [];
   for (const g of live) if (!logMap[g.id] && now - (S.noLine[g.id] || 0) > WATCH.noLineMs && gated(g, S.last[g.id], now)) want.add(g.lg);
+  // college halftime: is this blowout already a bet? looked at every 5 min at most, kept apart, never alerted
+  const atHalf = g => { const C = UE_CFG[g.lg]; if (g.lg === 'NBA' || g.pre == null || logMap[g.id] || shadow.some(x => x.id === g.id)) return false; const e = ueEval(g); return !!e.blowWait && e.el < C.blowMinEl; };
+  for (const g of live) if (atHalf(g) && now - (S.noLine[g.id] || 0) > WATCH.noLineMs && now - (S.htTry[g.id] || 0) >= 5 * 60e3 && gated(g, null, now, { noWait: true })) { S.htTry[g.id] = now; want.add(g.lg); }
   const boards = {};   // the pulls of this run, reused by the OverEdge log after everything UnderEdge is saved
   for (const lg of want) {
     try {
@@ -119,13 +124,15 @@ export async function runWatch(now = Date.now()) {
         const ev = ueFindEv(list, g), T = ev && ueTotals(ev); if (!T) { S.noLine[g.id] = now; continue; } delete S.noLine[g.id];
         if (g.pre != null) S.last[g.id] = { t: now, off: T.line - guessLine(g) };
         g.liveAuto = T; UE.fresh[g.id] = { at: Date.now(), line: T.line };
-        const e = ueEval(g); if (e.status !== 'TAKE') continue;
+        const e = ueEval(g); if (e.status !== 'TAKE' && atHalf(g)) { const s0 = ueEval(g, { noWait: true }); if (s0.status === 'TAKE') { const r = { ...ueShadowRow(s0, Date.now()), w: 1 }; shW[g.id] = r; shadow.push(r); shNew = true; } }
+        if (e.status !== 'TAKE') continue;
         const step = STEPS.filter(v => e.p * 100 >= v).pop() || 0;
         if (!logMap[g.id]) { const r = ueLogRow(e, Date.now()); r.w = 1; logMap[g.id] = r; log.push(r); changed.push(r); S.steps[g.id] = step; alerts.push(ueAlertItem(e)); }
         else if (step > (S.steps[g.id] ?? 0)) { S.steps[g.id] = step; alerts.push(ueAlertItem(e, step)); }   // climbed past a phone's minimum %
       }
     } catch (e) { errs.push(`${UE_CFG[lg].label} lines: ${e.name === 'TimeoutError' ? 'timeout' : e.message}`); }
   }
+  for (const g of games) if (g.state === 'post') { const x = shW[g.id], fin = (g.as || 0) + (g.hs || 0); if (x && x.y == null && !x.push && fin > 0) { x.fin = fin; x.y = fin < x.line ? 1 : fin > x.line ? 0 : null; if (fin === x.line) x.push = true; shNew = true; } }
   if (changed.length) await st.setJSON('ue/watch/log', Object.fromEntries(Object.values(logMap).filter(r => now - r.at < 60 * 864e5).map(r => [r.id, r])));
   if (mode === 'live') {
     if (changed.length) await toRecord(st, changed.filter(r => r.at >= (S.liveAt || now)).map(({ w, ...r }) => r)).catch(e => errs.push(`record: ${e.message}`));
@@ -134,8 +141,9 @@ export async function runWatch(now = Date.now()) {
   } else S.liveAt = null;
   // keep only games still on a board (leagues that failed or weren't due keep theirs)
   const on = new Set(games.map(g => g.id)), seen = new Set(due.filter(lg => !errs.some(e => e.startsWith(lg + ' scores'))));
-  for (const o of [S.pre, S.preTry, S.last, S.noLine, S.steps]) for (const id of Object.keys(o)) if (seen.has(id.split(':')[0]) && !on.has(id)) delete o[id];
+  for (const o of [S.pre, S.preTry, S.last, S.noLine, S.steps, S.htTry]) for (const id of Object.keys(o)) if (seen.has(id.split(':')[0]) && !on.has(id)) delete o[id];
   for (const k of Object.keys(S.oe || {})) if (seen.has(k.split(':')[0]) && !on.has(k.split('|')[0])) delete S.oe[k];
+  if (shNew) await st.setJSON('ue/watch/shadow', Object.fromEntries(Object.values(shW).filter(r => now - r.at < 60 * 864e5).map(r => [r.id, r]))).catch(e => errs.push(`halftime list: ${e.message}`));
   Object.assign(S, { at: now, ms: Date.now() - t0, live: live.length, noPre: live.filter(g => g.pre == null).length, err: errs.join(' · ').slice(0, 300), checks: S.checks + 1, fails: S.fails + (ok < due.length ? 1 : 0) }); if (ok) S.okAt = now;
   await st.setJSON('ue/watch/state', S);
   // everything UnderEdge is saved and sent by now, its memory included: an error or a freeze in here can't touch it

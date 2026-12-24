@@ -38,7 +38,7 @@ const under = page => page.evaluate(() => {
   const g = (lg, period, clock, as, hs, pre, live, x = {}) => ({ id: 'x' + Math.random(), lg, state: 'in', period, clock, as, hs, pre, liveAuto: { line: live, under: -110, t: Date.now() }, hc: '2', ac: '2', hq: [], aq: [], ...x });
   const s = (n, G) => { (UE.fresh ||= {})[G.id] = { at: Date.now(), line: G.liveAuto.line }; const e = ueEval(G); return `${n}: ${e.status} ${e.trig.map(x => x.k)} ${e.traps.map(x => x.k)}`; };
   return [s('college spike +10', g('NCAA', 1, 6, 24, 25, 140, 150)), s('no pregame total', g('NCAA', 1, 6, 28, 33, null, 150)), s('close 2nd half', g('NCAA', 2, 9, 55, 56, 140, 150)),
-    s('blowout with 14 left waits', g('NCAA', 2, 14, 30, 52, 140, 146)), s('blowout with 8 left', g('NCAA', 2, 8, 42, 66, 140, 146)), s('small-school blowout', g('NCAA', 2, 8, 42, 66, 140, 146, { hc: '99', ac: '99' })),
+    s('blowout with 14 left', g('NCAA', 2, 14, 30, 52, 140, 146)), s('blowout with 8 left', g('NCAA', 2, 8, 42, 66, 140, 146)), s('small-school blowout', g('NCAA', 2, 8, 42, 66, 140, 146, { hc: '99', ac: '99' })),
     s('blowout with 5 left', g('NCAA', 2, 5, 47, 72, 140, 146)), s('NBA blowout alone', g('NBA', 4, 11, 70, 100, 228, 230)), s('women 5 into the 3rd', g('WNCAA', 3, 5, 24, 48, 125, 128)),
     s('stuck halftime clock (SC Upstate-Miami)', ueFixClock(g('NCAA', 2, 0, 34, 54, 150.5, 165.5, { hq: [54], aq: [34] })))];
 });

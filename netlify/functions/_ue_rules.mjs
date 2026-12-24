@@ -18,10 +18,10 @@ const fmtOdds = o => (o === null || o === undefined || !Number.isFinite(+o)) ? '
 const SHARP_SET = 'draftkings,fanduel,betmgm,williamhill_us,espnbet,fanatics,betrivers,bovada,betonlineag,pinnacle';
 const UE_CFG = {
   FIBA: { label: 'EuroLeague', icon: '🇪🇺', min: 40, per: 4, plen: 10, ot: 5, inf: [7, 11], blowHome: 18, blowRoad: 20, dead: 4, deadQ4: false, buf: 5.0, sdK: 2.9, K: 20, last: 10 },
-  // men's blowout trigger waits too (owner, Dec 16 2026): halftime blowout plays went 12-12 (model said 73%), later ones 32-10
-  NCAA: { label: 'NCAA', icon: '🎓', blowMinEl: 34, bleedMinEl: 30, min: 40, per: 2, plen: 20, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 3.0, K: 24, last: 8 },
+  // college blowouts: from the 2nd half's first minute on, never the ones already there at halftime (owner, Dec 24 2026; see ueEval)
+  NCAA: { label: 'NCAA', icon: '🎓', blowMinEl: 21, bleedMinEl: 30, min: 40, per: 2, plen: 20, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 3.0, K: 24, last: 8 },
   // women's college (owner, Dec 3 2026): 4 × 10-min quarters; same college rules as the men (tier rule, home/road blowout, deadlock)
-  WNCAA: { label: 'NCAA W', icon: '🎓', take: 0.60, blowMinEl: 24, noBleed: true, min: 40, per: 4, plen: 10, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 2.9, K: 24, last: 10 },
+  WNCAA: { label: 'NCAA W', icon: '🎓', take: 0.60, blowMinEl: 21, noBleed: true, min: 40, per: 4, plen: 10, ot: 5, inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, dead: 7, deadQ4: false, buf: 5.0, sdK: 2.9, K: 24, last: 10 },
   // NBA retune (owner, Dec 14 2026): TAKE at 60%, inflation +14…+20, blowout 25+ at the half / 22+ entering the 4th, deadlock ≤12 in
   // the 4th, buffer 8.0, under % capped at 75% (70% after a 110+ point 1st half), pace bleed capped at 6% in deep-bench garbage time
   // (25+ lead, last 4 min). `foul` keeps the late-foul allowance on the old ≤8 margin, so only the trap widened.
@@ -70,13 +70,14 @@ function ueEval(g, opt) {   // opt.noWait: ignore blowMinEl (the shadow log's "w
   const band = tier1 ? C.inf : C.infLow;
   if (delta != null && delta >= band[0] && delta <= band[1]) out.trig.push({ k: 'inf', t: `Peak Inflation Fade ${signed(delta)}` });
   const blowThr = g.lg === 'NBA' ? (enter4 ? C.blow4 : C.blowHT) : homeLeads ? C.blowHome : C.blowRoad;
-  // NCAA W (owner, Dec 11 2026): halftime blowouts went 7-10 (benches, fouls → hotter 2nd halves), every other play 8-0: wait until 4:00 into the 3rd
-  // men wait until 6:00 left, NBA blowouts alone are shadow only (owner, Dec 22 2026: 10:00–6:00 went 9-7, NBA 4-4, while inflation went 40-5)
-  const blowEarly = !opt?.noWait && !!C.blowMinEl && el < C.blowMinEl;
+  // College (owner, Dec 24 2026): a blowout counts as soon as it forms after halftime (first look, Dec 3–23: 53-20); one that was already a
+  // bet at halftime (its shadow row is from before blowMinEl) is skipped for the whole game (28-30, and 8-6 when taken later). NBA: shadow only.
+  const blowHT = !!C.blowMinEl && el >= C.blowMinEl && (st.shadow || []).some(x => x.id === g.id && x.el < C.blowMinEl);
+  const blowEarly = !opt?.noWait && !!C.blowMinEl && (el < C.blowMinEl || blowHT);
   out.blowWait = tier1 && secondHalf && margin >= blowThr && blowEarly;
   const blow = tier1 && secondHalf && margin >= blowThr && !blowEarly;
-  if (tier1 && secondHalf && margin >= blowThr && blowEarly) out.notes.push(`Blowout +${margin}: waits until ${g.lg === 'NBA' ? 'an inflation spike too (NBA blowouts alone are only tracked)' : g.lg === 'WNCAA' ? '4:00 into the 3rd (2nd halves run hot)' : '6:00 left (blowouts alone did best late)'}`);
-  if (blow) out.trig.push({ k: 'blow', t: `${enter4 ? 'Entering 4Q' : 'Halftime'} Blowout +${margin}${g.lg === 'NBA' ? '' : homeLeads ? ' (home)' : ' (road)'}` });
+  if (tier1 && secondHalf && margin >= blowThr && blowEarly) out.notes.push(`Blowout +${margin}: ${g.lg === 'NBA' ? 'NBA blowouts alone are only tracked, needs an inflation spike too' : blowHT ? 'was already a blowout bet at halftime, those win about half the time: skipped' : 'halftime blowouts are only tracked, plays start once the 2nd half is under way'}`);
+  if (blow) out.trig.push({ k: 'blow', t: `${enter4 ? 'Entering 4Q' : g.lg !== 'NBA' && el >= 21 ? '2nd-half' : 'Halftime'} Blowout +${margin}${g.lg === 'NBA' ? '' : homeLeads ? ' (home)' : ' (road)'}` });
   if (!tier1) out.notes.push('Lower-tier: blowout rule off, needs a +12 spike');
   else if (g.lg !== 'NBA' && secondHalf && !homeLeads && margin >= C.blowHome && margin < C.blowRoad) out.notes.push(`Road lead +${margin}: needs 20+`);
   // pace bleed: a blowout's 2nd half slows down (bench minutes, clock running, no fouling)
@@ -138,7 +139,7 @@ function ueEval(g, opt) {   // opt.noWait: ignore blowMinEl (the shadow log's "w
   const now = Date.now(), f = UE.fresh?.[g.id], auto = num(L.live) == null && g.liveAuto?.line != null;
   if (g.liveAuto?.t) out.age = Math.max(0, Math.round((now - g.liveAuto.t) / 1000));
   if (out.status === 'TAKE' && auto && !g.sim && st.mode !== 'sim' && !opt?.noWait && !st.log.some(x => x.id === g.id)) {
-    if (!(f && now - f.at < UE_FRESH_MS && f.line === live)) { out.status = 'WATCH'; out.checking = true; out.notes.push('Checking the live line at the books before TAKE NOW…'); (UE.wantFresh ||= new Set()).add(g.lg); }
+    if (!(f && now - f.at < UE_FRESH_MS && f.line === live) || (UE.shWait && now - UE.shWait < 15e3 && out.trig.every(x => x.k === 'blow'))) { out.status = 'WATCH'; out.checking = true; out.notes.push('Checking the live line at the books before TAKE NOW…'); (UE.wantFresh ||= new Set()).add(g.lg); }
     else out.fresh = true;
   }
   if (f && f.old != null && f.line < f.old - 0.25 && now - f.at < 5 * 60e3 && out.status !== 'TAKE') {   // the stale line was higher than the books' real one
@@ -215,6 +216,9 @@ function ueLogRow(e, now) {
     ...(T => T ? { ap: +T.ap.toFixed(2), hp: +T.hp.toFixed(2), sp: +T.spp.toFixed(1), xs: T.expSpp ? +T.expSpp.toFixed(1) : null } : {})(ueTempo(e)),
     ...(P => P?.a && P?.h ? { as: +P.a.s.toFixed(1), hs2: +P.h.s.toFixed(1) } : {})(UE.tempo?.[e.g.id]) };
 }
+function ueShadowRow(e, now) {
+  const g = e.g; return { id: g.id, lg: g.lg, m: `${g.a} @ ${g.h}`, line: e.live, price: e.price, p: +e.p.toFixed(3), trig: e.trig.map(x => x.k).join('+'), at: now, score: e.pts, el: +e.el.toFixed(1), y: null, mg: e.margin, ld: (g.hs || 0) > (g.as || 0) ? 'h' : 'a', hc: g.hc ?? null, ac: g.ac ?? null };
+}
 function ueAlertItem(e, step = 0) {   // shared with the server watcher
   const g = e.g, C = UE_CFG[g.lg] || {}, clk = g.detail || '';
   return { id: `ue:${g.id}${step ? ':' + step : ''}`, g: g.id, p: +e.p.toFixed(3), sport: g.lg, kind: 'ue', url: '/?view=ue',
@@ -260,4 +264,4 @@ function ueCheckRow(e, C, cp, now) {
     line: g.liveAuto.line, un: g.liveAuto.under ?? null, pre: e.pre ?? null, mt: Number.isFinite(e.proj) ? +e.proj.toFixed(1) : null, pu: Number.isFinite(e.p) ? +e.p.toFixed(3) : null, hc: g.hc ?? null, ac: g.ac ?? null, y: null,
     ...(O ? { pr: +e.pRaw.toFixed(3), po: +O.po.toFixed(3), pot: +O.pot.toFixed(3), dl: e.delta != null ? +e.delta.toFixed(1) : null, sg: O.sg.join(' '), bl: O.blow ? 1 : 0, oe: O.pick ? 1 : 0, oe1: O.pick1 ? 1 : 0, oed: O.pickD ? 1 : 0, oev: 2, ov: g.liveAuto.over ?? null, ovb: g.liveAuto.overBook ?? null } : {}) };
 }
-export { UE, UE_ODDS_KEY, num, clamp, signed, normCdf, invNorm, implied, fmtOdds, SHARP_SET, UE_CFG, UE_HIGH_MAJOR, ueProf, UE_RATE_SD, UE_ODDS_S, ueUpHalf, ueClock, ueParseClock, ueEval, UE_PPP, ueTempo, ueBoard, ueFixClock, ueTok, ueSim, UE_NAME_MIN, ueFindEv, ueTotals, UE_FRESH_MS, ueLogRow, ueAlertItem, UE_LN_SPORT, ueKalKey, ueKalOne, ueKalMatch, UE_CK, OE_MIN, OE_LG, OE_DEF, oeDeflate, oeEval, ueCkAt, ueCheckCp, ueCheckRow };
+export { UE, UE_ODDS_KEY, num, clamp, signed, normCdf, invNorm, implied, fmtOdds, SHARP_SET, UE_CFG, UE_HIGH_MAJOR, ueProf, UE_RATE_SD, UE_ODDS_S, ueUpHalf, ueClock, ueParseClock, ueEval, UE_PPP, ueTempo, ueBoard, ueFixClock, ueTok, ueSim, UE_NAME_MIN, ueFindEv, ueTotals, UE_FRESH_MS, ueLogRow, ueShadowRow, ueAlertItem, UE_LN_SPORT, ueKalKey, ueKalOne, ueKalMatch, UE_CK, OE_MIN, OE_LG, OE_DEF, oeDeflate, oeEval, ueCkAt, ueCheckCp, ueCheckRow };

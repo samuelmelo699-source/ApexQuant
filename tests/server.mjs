@@ -97,6 +97,13 @@ await t('the server runs the same UnderEdge rules as the page', async () => {
     let C = Object.values(get('ue/watch/check') || {}); assert.equal(C.length, 1); assert.equal(C[0].id, 'NCAA:9|10'); assert.equal(C[0].mg, 10); assert.equal(C[0].line, 141); assert.equal(C[0].w, 1); assert.ok(C[0].po > 0 && C[0].po < 1); assert.ok(get('ue/watch/state').oeCr <= 1); assert.equal(get('ue/check'), null); assert.equal(posts.length, 0);
     await step({ st: 'post', p: 2, c: '0:00', as: 70, hs: 80 }); C = Object.values(get('ue/watch/check')); assert.equal(C[0].y, 1); assert.equal(C[0].fin, 150);
   });
+  await t('watcher: a blowout already a bet at halftime is skipped, one that forms after counts', async () => {
+    await start('silent', { p: 2, c: '20:00', as: 20, hs: 42, st: 'in' }, 146.5); await step(); let sh = get('ue/watch/shadow') || {}; assert.equal(Object.keys(sh).length, 1); assert.equal(sh['NCAA:9'].el, 20);
+    await step({ c: '12:00', as: 33, hs: 57 }, 146.5); await step({ c: '5:00', as: 44, hs: 68 }, 140.5); assert.deepEqual(get('ue/watch/log') || {}, {}); assert.equal(posts.length, 0);
+    await step({ c: '0:00', as: 50, hs: 78, st: 'post' }); assert.equal(get('ue/watch/shadow')['NCAA:9'].y, 1);
+    await start('silent', { p: 2, c: '20:00', as: 27, hs: 36, st: 'in' }, 146.5); await step(); assert.equal(get('ue/watch/shadow'), null);
+    await step({ c: '15:00', as: 30, hs: 50 }, 146.5); const L = Object.values(get('ue/watch/log') || {}); assert.equal(L.length, 1); assert.equal(L[0].trig, 'blow'); assert.equal(L[0].el, 25);
+  });
   await t('watcher: pays nothing for OverEdge when the lead is out of range, the mark has passed or its cap is used', async () => {
     for (const g of [{ c: '9:40', as: 40, hs: 70 }, { c: '9:40', as: 60, hs: 60 }, { c: '7:30', as: 50, hs: 60 }]) { await start(null, { st: 'in', p: 2, ...g }, 141); const before = paid; await step(); assert.ok(!Object.keys(get('ue/watch/check') || {}).some(k => g.c === '7:30'), g.c); if (g.as === g.hs) assert.equal(paid, before); }
     await start(null, { st: 'in', p: 2, c: '9:40', as: 50, hs: 60 }, 141); mem.set('ue/watch/state', JSON.stringify({ day: '2026-12-21', oeDay: '2026-12-21', oeCr: 150, credits: 0 })); await step(); assert.equal(paid, 0);
