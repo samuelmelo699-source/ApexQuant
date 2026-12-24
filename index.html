@@ -9708,7 +9708,7 @@ const OLD_TRUE = (t, L) => (t => t ? `<span class="pf-true" title="Track record:
 // "real ≈ %" under the pick pill: v2 (server log, by stat × line size × role, rcP) when it's loaded, else the old browser fit;
 // the gold tag = a proven player (`pvOf`)
 function pfTrueHtml(r, L, price) {
-  if (r.binary) return ''; const me = pvOf(r, L.side), tag = me ? `<span class="pf-proven" title="${esc(pvTip(me))}">Proven ${pvRec(me)}</span>` : '', t = trueP(APP.sport, L.side, L.p, r); if (!t) return tag;
+  if (r.binary) return ''; const me = pvOf(r, L.side), tag = me ? `<span class="pf-proven" title="${esc(pvTip(me))}">Proven</span>` : '', t = trueP(APP.sport, L.side, L.p, r); if (!t) return tag;
   const be = price ? 1 / (1 + payout(price)) : null, ok = be == null ? '' : t.p >= be ? ' ok' : ' no';   // does the real % clear the price's break-even? (Dec 16 2026)
   const sd = L.side === 'O' ? 'over' : 'under';
   const need = be == null ? '' : `<i class="pf-tneed">needs ${pct(be, 0)}</i>`;
@@ -12883,7 +12883,7 @@ function ppCard(x, i) {
   return `<article class="pc ${x.proven ? 'pv' : ''}" style="--pc-team:${tint};--pc-glow:${tint}30" data-ppcard="${i}" data-ppid="${esc(r.id)}">
     <div class="pc-h">${pfFace(r, 46)}<div class="pc-who"><b>${esc(r.name)}</b><small>${pfMatchup(r)}${L.pos ? ` · ${esc(L.pos)}` : ''}</small></div>
       <div class="pc-px"><b>${fmtOdds(x.price)}</b><small>${esc(x.book || '')}</small></div></div>
-    <div class="pc-pick"><b>${side} ${x.line}</b><span>${esc(stat)}</span>${x.alt ? '<i title="Alternate line, not the main one">Alt</i>' : ''}${x.proven ? `<i class="pv" title="${esc(pvTip(x.proven))} Graded at main lines, not at this price.">Proven ${pvRec(x.proven)}</i>` : ''}</div>
+    <div class="pc-pick"><b>${side} ${x.line}</b><span>${esc(stat)}</span>${x.alt ? '<i title="Alternate line, not the main one">Alt</i>' : ''}${x.proven ? `<i class="pv" title="${esc(pvTip(x.proven))} Graded at main lines, not at this price.">Proven</i>` : ''}</div>
     <div class="pc-track" title="Projection ${r.mean.toFixed(1)} vs the line ${x.line}"><div class="pc-bar"><i style="left:${Math.min(a, b).toFixed(1)}%;width:${Math.abs(b - a).toFixed(1)}%"></i><em style="left:${a.toFixed(1)}%"></em><u style="left:${b.toFixed(1)}%"></u></div>
       <div class="pc-lab"><span>Line <b>${x.line}</b></span><span>Projected <b>${r.mean.toFixed(1)}</b> <strong>${Math.round(x.cush * 100)}% ${over ? 'over' : 'under'}</strong></span></div></div>
     <div class="pc-l10">${l10.length ? `<span class="pc-sq">${l10.map(g => { const w = won(g.v); return `<i class="${w == null ? 'p' : w ? 'w' : 'l'}" title="${esc(g.opp || '')} ${g.v}">${fmtN(g.v)}</i>`; }).join('')}</span><b>${x.hit ? `${x.hit.hits}/${x.hit.n}` : '—'}</b>` : '<small>Game log still loading</small>'}</div>
