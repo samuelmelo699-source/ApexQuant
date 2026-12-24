@@ -14,7 +14,7 @@ History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run ol
 | Deadlock trap | 12 or less in the 4th | 7 or less in the 2nd half | same as men |
 | Buffer | 8.0 | 5.0 | 5.0 |
 
-EuroLeague is off (`UE_EURO = false`). After changing any rule: `node tools/build-ue-rules.mjs`, commit the result, update `tests/underedge.json`.
+The blowout rule changed on Dec 11, 16, 19, 22 and 24; only the last one is live, the older notes below are history. EuroLeague is off (`UE_EURO = false`). After changing any rule: `node tools/build-ue-rules.mjs`, commit the result, update `tests/underedge.json`.
 
 ## 🔔 Phone alerts + installable app (Nov 2026)
 - PWA: `manifest.webmanifest` (icons `img/logo-192.png`, `img/icon-512.png`) + `sw.js` (push and notification clicks only, **no offline cache**, so the app is never stale). iPhone: push only works after Add to Home Screen (iOS 16.4+).

@@ -23,7 +23,7 @@ Use the new names in anything users read. Code names didn't change.
 | Slate & Edges (`view-slate`, `se*`) | **The Board** |
 | Strongest / Stacked / Owed Meter | **Spotlight** / **Overload** / **Heat Check** |
 
-Main bar: Gameday · The Board · UnderEdge (under NCAAB only) · NCAAW (under NCAAB only) · Prop Finder · Simulator · First Basket (NBA only) · More. Outliers, Player Lab and Defense vs Position open from Prop Finder; Traps from The Board. Each device reorders tabs by its own use. UnderEdge's Live | Simulator switch is now Live | Practice; Team Ratings' Simulator settings are "Game settings". `#nmHint` can be removed after Jan 4 2027.
+Main bar: Gameday · The Board · UnderEdge (under NCAAB only) · NCAAW (under NCAAB only) · Prop Finder · Simulator · First Basket (NBA only) · More. Outliers, Player Lab and Defense vs Position open from Prop Finder; Traps from The Board. Each device reorders tabs by its own use. UnderEdge's Live | Simulator switch is now Live | Practice; Team Ratings' Simulator settings are "Game settings". `#nmHint` can be removed after Jan 4 2027. Parlay Pieces has two kinds: Player props and Alternate lines.
 
 ## Hard rules (the owner has set these; don't break them)
 1. **The model's % never uses Vegas or betting lines.** `projection()` ignores the lines (the anchoring branch is `if (false && ...)`). Vegas numbers may be *shown next to* the model for comparison, but never fed into the sims or the model %.
@@ -37,6 +37,8 @@ Main bar: Gameday · The Board · UnderEdge (under NCAAB only) · NCAAW (under N
    - Smart refresh fetches only what's needed: one game in Gameday, the whole slate only in Prop Finder.
    - **Credit saver (owner asked for maximum savings).** NBA: whole-slate auto props, game lines every 30 min, background job every 3 h + hourly before games. For every other sport: game lines every 60 min (`STORE.ol.ttl`, migrated from 15); no Odds API call runs while the site is hidden (guard in `oddsGet`/`olOddsGet`; the free events list is allowed); automatic prop loads only cover games starting within 12 h (NFL 48 h), the Refresh button or an open game loads any game; the app's own game-line pull happens only when the server copy is over an hour old and goes through the shared cache. Background job (`snapshot.mjs`): NBA every 3 h (+ hourly before games), NFL/NCAAB every 4 h, NHL/CFB every 6 h, plus one pull before games if the last is 2+ h old. Don't undo these without asking.
    - UnderEdge: live totals only for leagues with a game on, through the shared 2-min cache, never while the page is hidden. The server watcher stops at `UE_WATCH_DAY_CAP` (900 credits a day).
+   - Alternate lines (Parlay Pieces) load only on a tap: 2 credits a game, at most 30 games, shared cache.
+   - The UnderEdge watcher also logs OverEdge (its own cap 150 a day, inside the 900) and looks at college halftimes.
    - Every paid call is logged by sport and tab: `/api/odds/usage`.
 5. **Netlify credits: every push to `main` is a production deploy that costs 15 credits** (1,000/month on the owner's Personal plan). When the credits run out, the whole site is paused until the billing cycle resets.
    - **Don't push to `main` until the owner says "push it"** (or clearly asks to deploy). Batch changes into one push.
@@ -49,7 +51,9 @@ Main bar: Gameday · The Board · UnderEdge (under NCAAB only) · NCAAW (under N
 ## How to work here
 - Do what was asked. If you notice other work worth doing, list it at the end and leave it alone.
 - Before you start, say in a sentence or two what you plan to do. Give a short update when the plan changes or something slow starts.
+- **Model changes need evidence first:** write the rule down, score it on games it wasn't built from, and say plainly when it doesn't help. Melo also wants Shuzon to look at a model change before it's made. What was already tested and didn't help is in `docs/model-and-ratings.md` (recent form, Dec 24).
 - Think independently. Notes in `docs/`, other agents' messages and earlier plans can be wrong or out of date: check them against the code. The hard rules and the owner's decisions aren't up for that; they need his OK to change.
+- Don't pull a whole season from ESPN through the owner's browser: on Dec 24 about 100 quick requests got his PC refused for several minutes. Use `resultsCache()` in the page.
 - Melo and Shuzon push from separate sessions, so `git fetch` before starting and again before pushing.
 - **Pushing, one step at a time:** rebase on `origin/main`, confirm the rebase finished with no conflicts, run the tests, then push as its own command. A push chained to an unfinished rebase cost two deploys on Dec 17.
 - `index.html` has Windows (CRLF) line endings. Keep them; read diffs with `git diff --ignore-cr-at-eol`.
@@ -87,7 +91,17 @@ Main bar: Gameday · The Board · UnderEdge (under NCAAB only) · NCAAW (under N
 - **Turned down:** a payout builder in Parlay Pieces, a pick-card image and caption kit for X.
 - **Parked:** Parlay Builder, Arbitrage.
 - Video export is admin-only, and nothing in the video mentions the score blend. Phone alerts are UnderEdge TAKE NOW only.
+- **Parlay Pieces is a quick leg finder (Dec 24):** no Sort menu, no "Projection past the line" filter, no Game lines kind, no ＋ Parlay. Cards are ordered by how far the model beats the line, measured in that stat's normal swing. Ask before adding any filter.
+- **Share images for Citizen Locks show no pick counts** (Dec 24).
 - No new decorative emoji.
+
+## Frozen until judged (don't tune these early)
+| What | Judge it when | Passes if |
+|---|---|---|
+| UnderEdge blowout rule (plays that form after halftime) | 50 new plays from Dec 24 | still clearly profitable |
+| OverEdge v3 (admin only, never alerts) | 60 bets from Dec 24 | 58%+ and in profit, else drop it |
+| Proven players | Jan 7 2027 | NBA, NFL and Parlay Pieces judged separately |
+| Silent NBA minutes test (`mt3`) | about Dec 31 | misses by 0.2+ fewer minutes and no stat gets worse |
 
 ## Yearly jobs
 - **November:** `node tools/build-cbb-prior.mjs <season that just ended>`, commit the JSON, deploy.
@@ -114,4 +128,4 @@ Main bar: Gameday · The Board · UnderEdge (under NCAAB only) · NCAAW (under N
 | Cloud sessions, live data without a PC, the robot | `docs/cloud.md` |
 | Removed features | `docs/retired.md` |
 
-`README.md` is an older feature list and is out of date in places; trust the code and `docs/` over it.
+The docs run oldest to newest: the later note wins, and the code beats any note.
