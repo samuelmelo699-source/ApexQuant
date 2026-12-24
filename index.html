@@ -276,6 +276,7 @@
   .pc-pick i { font-style: normal; font-size: var(--fs-6); font-weight: 700; padding: .12rem .45rem; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); color: #cbd5e1; } .pc-pick i.pv { border-color: #c9a861; background: #c9a861; color: #14110a; margin-left: auto; }
   .pc-bar { position: relative; height: 8px; border-radius: 99px; background: rgba(255,255,255,.08); margin: .3rem 0 .4rem; } .pc-bar > * { position: absolute; top: 0; bottom: 0; } .pc-bar i { background: #22c55e; } .pc-bar em { width: 2px; top: -4px; bottom: -4px; margin-left: -1px; background: #fff; } .pc-bar u { width: 14px; height: 14px; top: -3px; margin-left: -7px; border-radius: 50%; background: #4ade80; border: 2px solid #0d0f13; }
   .pc-lab { display: flex; justify-content: space-between; gap: .5rem; font-size: var(--fs-5); color: var(--muted); } .pc-lab b { color: var(--text); font-family: var(--mono); } .pc-lab strong { color: #4ade80; }
+  .pc-lg2 { display: inline-flex; } .pc-lg2:empty { display: none; } .pc-lg2 > * + * { margin-left: -.5rem; }
   .pc-l10 { display: flex; align-items: center; gap: .5rem; min-height: 26px; } .pc-l10 > b { font-family: var(--mono); font-size: var(--fs-4); } .pc-sq { flex: 1; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 3px; } .pc-sq i { font: 700 11px/24px var(--mono); text-align: center; border-radius: 5px; } .pc-sq .w { background: rgba(34,197,94,.22); color: #86efac; } .pc-sq .l { background: rgba(244,63,94,.2); color: #fda4af; } .pc-sq .p { background: rgba(255,255,255,.08); color: #cbd5e1; }
   .pc-st { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; border-top: 1px solid rgba(255,255,255,.08); padding-top: .55rem; } .pc-st small, .pc-st b { display: block; } .pc-st b { font: 700 var(--fs-3)/1.3 var(--mono); }
   .pc footer { display: flex; gap: .45rem; margin-top: auto; } .pc footer button { flex: 1; min-height: 36px; border-radius: var(--r-ctl); border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.03); color: var(--text); font-size: var(--fs-5); font-weight: 700; cursor: pointer; } .pc footer button:first-child { flex: 2; border-color: rgba(201,168,97,.6); color: #f0dcae; }
@@ -3301,14 +3302,11 @@ try {
         <label>Model at least <select id="stMinP"><option value="58">56%</option><option value="60">58%</option><option value="65">61%</option></select> on the over</label>
         <label>on at least <select id="stMinN"><option value="3">3 stats</option><option value="4">4 stats</option><option value="5">5 stats</option></select></label></div>
       <div id="pfPiecesBar" class="pf-strongbar hidden">
-        <label>Pieces <select id="ppKind"><option value="players">Player props</option><option value="alt">Alternate lines</option><option value="games">Game lines</option></select></label>
-        <label class="hidden">Market <select id="ppGameMarket"><option value="all">All game lines</option><option value="h2h">Moneylines</option><option value="spreads">Spreads</option><option value="totals">Totals</option></select></label>
-        <label class="hidden">Book <select id="ppGameBook"><option value="best">Best price</option></select></label>
-        <label class="hidden">Matchup <select id="ppAltGame" style="max-width: min(74vw,22rem)"></select></label>
-        <label class="hidden">Market <select id="ppAltType"><option value="both">Both</option><option value="spread">Alt spreads</option><option value="total">Alt totals</option></select></label>
-        <label class="hidden">Book <select id="ppAltBook"><option value="best">Best price</option></select></label>
-        <label class="hidden">Price <select id="ppAltRange"><option value="target">−400 to −175</option><option value="all">All prices</option></select></label>
-        <button type="button" class="hidden" id="ppAltLoad">Load alternates</button>
+        <label>Pieces <select id="ppKind"><option value="players">Player props</option><option value="alt">Alternate lines</option></select></label>
+        <label class="hidden">Game <select id="ppAltGame" style="max-width: min(74vw,22rem)"><option value="all">All games</option></select></label>
+        <label class="hidden">Lines <select id="ppAltType"><option value="both">Spreads &amp; totals</option><option value="spread">Alternate spreads</option><option value="total">Alternate totals</option></select></label>
+        <label class="hidden">Projection past the line <select id="ppAltCush"><option value="0">any</option><option value="3">3+ pts</option><option value="5">5+ pts</option><option value="8">8+ pts</option><option value="10">10+ pts</option><option value="15">15+ pts</option></select></label>
+        <button type="button" class="hidden" id="ppAltLoad">Load alternate lines</button>
         <span id="ppPlayerHelp">Favorites the model projects well past the line, main and alternate lines. Pick one book to build a slip you can place there.</span>
         <label>Book <select id="ppBook"></select></label>
         <label>Odds <select id="ppLo"><option value="-600">−600</option><option value="-500">−500</option><option value="-400">−400</option><option value="-350">−350</option><option value="-300">−300</option></select> to <select id="ppHi"><option value="-250">−250</option><option value="-200">−200</option><option value="-175">−175</option><option value="-150">−150</option></select></label>
@@ -12074,8 +12072,8 @@ function pfSubPaint() {
   $('pfStackBar').classList.toggle('hidden', sub !== 'stacked');
   $('pfOwedBar').classList.toggle('hidden', sub !== 'owed');
   $('pfPiecesBar').classList.toggle('hidden', sub !== 'pieces');
-  document.querySelector('.pf-main .pf-bar')?.classList.toggle('hidden',sub==='pieces'&&$('ppKind').value==='alt');
-  for (const id of PF_CTL.props) ($(id).closest('label') || $(id)).classList.toggle('hidden', !pfCtl(id));   // only controls this sub-tab uses
+  document.querySelector('.pf-main .pf-bar')?.classList.toggle('hidden',ppAltOn());
+  for (const id of PF_CTL.props) ($(id).closest('label') || $(id)).classList.toggle('hidden', !pfCtl(id) || id === 'pfChips' && ppAltOn());   // only controls this sub-tab uses
   if (!pfCtl('pfMoreBtn')) { if($('pfMore').hasAttribute('popover')) mvDismiss(); $('pfMore').classList.add('hidden'); $('pfMoreBtn').setAttribute('aria-expanded', 'false'); }
   document.querySelectorAll('#view-props [data-pfsub]').forEach(b => { b.classList.toggle('on', b.dataset.pfsub === sub); b.setAttribute('aria-selected', String(b.dataset.pfsub === sub)); });
   const defense = sub === 'dvp' || sub === 'fpa';
@@ -12375,8 +12373,8 @@ function pfFltOff(k) {
   if (all || k === 'side') f.side = 'all'; if (all || k === 'proven') f.proven = false;
   if (all || k === 'hit') { f.minHit = 0; f.minGames = 0; } if (all || k === 'odds') { f.minOdds = null; f.maxOdds = null; }
   if (k === 'priced') f.priced = false; if (k === 'top10') f.top10 = false; if (all) { f.priced = true; f.top10 = true; }
-  if (k === 'ppodds') { o.lo = -600; o.hi = -150; } if (k === 'ppcush') o.minCush = 10; if (all || k === 'pphit') o.minHit = 0; if (all || k === 'ppbook') o.book = 'best';
-  if (all) { o.lo = -400; o.hi = -200; o.minCush = 15; }
+  if (k === 'ppodds') { o.lo = -600; o.hi = -150; } if (k === 'ppcush') o.minCush = 10; if (all || k === 'altcush') o.altCush = 0; if (all || k === 'altgame') $('ppAltGame').value = 'all'; if (all || k === 'alttype') $('ppAltType').value = 'both'; if (all || k === 'pphit') o.minHit = 0; if (all || k === 'ppbook') o.book = 'best';
+  if (all) { o.lo = -400; o.hi = -175; o.minCush = 15; }
   save(); renderPropFinder();
 }
 function olFltOff(k) {
@@ -12400,7 +12398,7 @@ function renderPropFinder(now = true) {
   pfSubPaint();
   setTimeout(() => plEnsure().catch(() => {}), 0);   // started games: fill missing pre-game lines from the server's copy (free)
   if (dvpShown()) return openDvp();
-  if (STORE.pf?.sub==='pieces' && $('ppKind').value==='alt'){
+  if (ppAltOn()){
     $('pfSummary').innerHTML='';
     pfPaint(ppAltBoard(),now);return;
   }
@@ -12526,15 +12524,6 @@ function renderPropFinder(now = true) {
     for (const f of FL) f.hides = null;
     fltPaint('pfActive', { n, total: null, noun: owed ? 'heat checks' : 'players', list: FL, scope: `${APP.sport}|${STORE.pf.sub}` }); pfPaint(html, now); return; }
   if (all.length) setTimeout(() => pvrLog(all), 0);   // lock tonight's proven picks before tip-off
-  if (STORE.pf.sub === 'pieces' && $('ppKind').value === 'games') {
-    const books=$('ppGameBook'), current=books.value;
-    const options=new Map([['best','Best price']]);
-    for(const game of GL.data[APP.sport]?.list || []) for(const b of game.bookmakers||[]) options.set(b.key,b.title||b.key);
-    if(current && !options.has(current)) options.set(current,books.selectedOptions[0]?.textContent || current);
-    const opts=[...options].map(([k,t])=>`<option value="${esc(k)}">${esc(t)}</option>`).join('');
-    if(books.innerHTML!==opts){books.innerHTML=opts;books.value=current||'best';}
-    pfPaint(ppGameBoard(all),now); return;
-  }
   if (STORE.pf.sub === 'pieces' && !all.length && pvrHtml()) { fltPaint('pfActive', { n: null }); pfPaint(pvrHtml(), now); return; }
   if (STORE.pf.sub === 'pieces' && all.length) { pfPaint(pvrHtml() + ppHtml(all, FL.filter(f => f.k !== 'side')), now); return; }
   pfPaint(!all.length ? `<div class="pf-empty">${APP.loading || !eventsForSport().length ? skel(6,'card','Loading tonight\'s slate…') : 'No games with loaded rosters yet. They fill in by themselves as the rosters load.'}</div>` : view === 'table' ? propTable(lim.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(lim.filter(r => r.binary), true)}` : '') + pfMoreHtml(rows.length) : t10 ? propCardsByStat(rows, markets) : propCards(lim) + pfMoreHtml(rows.length), now);
@@ -13274,102 +13263,43 @@ async function pvrRecordImage(day,eid,withUnits=false,round=0){
     b.className='btn-ghost';b.onclick=()=>{b.disabled=true;pvrRecordImage(day,eid,units,round+1);};tabs.after(b);
   }
 }
-// Parlay Pieces: read only the current game's cached, paired pregame offers.
-// Keep these separate from PP.list, the player stacks and Citizen Locks grading.
-function ppGameOffers(events, snapshot, sport, book, market, now, ttl, sims) {
-  if (!snapshot?.list?.length || !(snapshot.t > now-ttl) || snapshot.t > now+60000) return [];
-  const best = new Map(), priceOK = x => Number.isFinite(x) && Math.abs(x)>=100;
-  for (const ev of events) {
-    if (ev.sport!==sport || ev.state!=='pre' || !(Date.parse(ev.start)>now)) continue;
-    const match=glMatch(ev,snapshot.list);
-    if (!match || !(Date.parse(match.oe.commence_time)>now)) continue;
-    const {oe,swap}=match, sim=sims.get(sport+':'+ev.eventId);
-    const home=swap?oe.away_team:oe.home_team, away=swap?oe.home_team:oe.away_team;
-    for (const bm of oe.bookmakers||[]) {
-      if (book!=='best' && bm.key!==book) continue;
-      for (const m of bm.markets||[]) {
-        const ml=m.key==='h2h', total=m.key==='totals';
-        if ((!ml && !total && m.key!=='spreads') || (market!=='all' && market!==m.key)) continue;
-        if (m.outcomes?.length!==2) continue;
-        const stamp=Date.parse(m.last_update||bm.last_update||'') || snapshot.t;
-        if (stamp<=now-ttl || stamp>now+60000) continue;
-        const a=m.outcomes.find(x=>x.name===(total?'Over':home));
-        const b=m.outcomes.find(x=>x.name===(total?'Under':away));
-        if (!a || !b || a===b || !priceOK(a.price) || !priceOK(b.price)) continue;
-        if (!ml && (!Number.isFinite(a.point)||!Number.isFinite(b.point)||
-          (total ? a.point!==b.point || a.point<=0 : a.point!==-b.point))) continue;
-        const exact=ml || (total ? sim?.P?.lines?.total : sim?.P?.lines?.spread)===a.point;
-        const probs=ml?[sim?.pHome,sim?.pAway]:total?[sim?.pOver,sim?.pUnder]:[sim?.pHomeCover,sim?.pAwayCover];
-        const sum=probs[0]+probs[1];
-        for(const [side,outcome] of [a,b].entries()) {
-          const team=side?ev.awayAbbr:ev.homeAbbr;
-          const pick=total?outcome.name+' '+outcome.point:team+(ml?' ML':' '+(outcome.point>0?'+':'')+outcome.point);
-          const id=[ev.eventId,m.key,side,ml?'':outcome.point].join('|');
-          const model=exact && probs.every(p=>Number.isFinite(p)&&p>=0&&p<=1) && sum>0 ? probs[side]/sum : null;
-          const price=outcome.price, need=implied(price);
-          const val={ev,side,pick,market:m.key,book:bm.title||bm.key,price,need,model,stamp,
-            fair:model==null?null:toAmerican(model), edge:model==null?null:model-need};
-          const prev=best.get(id);
-          if(!prev || payout(price)>payout(prev.price) || (price===prev.price && stamp>prev.stamp)) best.set(id,val);
-        }
-      }
-    }
-  }
-  return [...best.values()].sort((a,b)=>(b.edge??-2)-(a.edge??-2)||Date.parse(a.ev.start)-Date.parse(b.ev.start));
-}
-function ppGameBoard(rows) {
-  const sp=APP.sport, now=Date.now(), book=$('ppGameBook').value||'best', market=$('ppGameMarket').value||'all';
-  const snapshot=STORE.ol.gameLines===false?null:GL.data[sp];
-  const filter=$('pfGame').value, search=$('pfSearch').value.trim().toLowerCase();
-  const ids=new Set(rows.filter(r=>r.game===filter).map(r=>String(r.eventId)));
-  const events=eventsForSport().filter(e=>(!filter||ids.has(String(e.eventId))) &&
-    [e.awayAbbr,e.homeAbbr,e.awayName,e.homeName].join(' ').toLowerCase().includes(search));
-  const list=ppGameOffers(events,snapshot,sp,book,market,now,glTtl(sp),APP.simCache);
-  fltPaint('pfActive',{n:null});
-  const labels={h2h:'Moneyline',spreads:'Spread',totals:'Total'};
-  const head='<div class="xs muted" style="padding:.6rem 0">Game lines · '+list.length+' sides · Pregame only. Book, market, matchup and team search apply. Model and fair odds exclude pushes. Edge is model probability minus break-even.</div>';
-  if(!list.length) return head+'<div class="pf-empty">No current game prices match. Check the selected book, game or team. New lines appear on the next normal refresh.</div>';
-  return head+'<div class="pc-grid">'+list.map(x=>{
-    const e=x.ev, total=x.market==='totals', side=x.side?'a':'h', palette=teamPal(e);
-    const tint=total?'#c9a861':palette[side].c, time=new Date(e.start).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'});
-    const cells=[['Model',x.model==null?'—':pct(x.model,1)],['Fair odds',x.fair==null?'—':fmtOdds(x.fair)],['Needs',pct(x.need,1)],['Edge',x.edge==null?'—':(x.edge>0?'+':'')+(100*x.edge).toFixed(1)+' pp']];
-    return `<article class="pc" style="--pc-team:${tint};--pc-glow:${tint}30">
-      <div class="pc-h"><div class="pc-who"><b>${esc(x.pick)}</b><small>${esc(e.awayAbbr+' @ '+e.homeAbbr)} · ${esc(time)} ET</small></div>
-      <div class="pc-px"><b>${fmtOdds(x.price)}</b><small>${esc(x.book)}</small></div></div>
-      <div class="row between xs"><b>${labels[x.market]}</b><span class="muted">${Math.floor((now-Math.min(now,x.stamp))/60000)}m ago</span></div>
-      <div class="pc-st">${cells.map(([label,value])=>`<div><small>${label}</small><b>${esc(String(value))}</b></div>`).join('')}</div>
-      ${x.model==null?'<small>No model at this line</small>':''}</article>`;
-  }).join('')+'</div>';
-}
-// Separate opt-in alternate markets. Never poll or prefetch this paid endpoint.
-const ppAlt = {timer:0,boards:new Map(),pending:new Set(),errors:new Map(),legs:new Map(),dist:new WeakMap(),ttl:1800000};
+// 🎯 Alternate lines (owner, Dec 24 2026: "based on model sims projections in a similar style to the parlay pieces … a filter for all games,
+// not just game by game"): alternate spreads and totals for the whole slate, picked like the player pieces (price range, projection past the
+// line, best line per game). Model % and projection come from the sims only. Paid lines load only on a tap: 2 credits a game, shared cache.
+const ppAlt = {timer:0,boards:new Map(),pending:new Set(),errors:new Map(),dist:new WeakMap(),run:null,max:30,fl:[],list:[]};
 const ppKey = ev => ev.sport+':'+ev.eventId;
+const ppAltOn = () => STORE.pf?.sub==='pieces' && $('ppKind')?.value==='alt';
+const ppAltTtl = ev => Math.max(30,Math.min(120,propTtlMin(ev.sport,Date.parse(ev.start))))*60e3;
 function ppAltEvents(){
-  return eventsForSport().filter(e=>e.state==='pre' && Date.parse(e.start)>Date.now() && Date.parse(e.start)<Date.now()+864e5*(OL_SPORTS[e.sport]?.days||1));
+  return eventsForSport().filter(e=>e.state==='pre' && Date.parse(e.start)>Date.now() && Date.parse(e.start)<Date.now()+864e5*(OL_SPORTS[e.sport]?.days||1))
+    .sort((a,b)=>Date.parse(a.start)-Date.parse(b.start));
 }
-function ppAltRefresh(){
-  if(STORE.pf?.sub==='pieces' && $('ppKind')?.value==='alt') renderPropFinder(true);
-}
+const ppAltNeed = evs => evs.filter(e=>GL_KEYS[e.sport] && !ppAlt.pending.has(ppKey(e)) && !(ppAlt.boards.get(ppKey(e))?.until>Date.now()));
+function ppAltRefresh(){ if(ppAltOn()) renderPropFinder(true); }
 async function ppLoadAlt(ev){
-  if(!ev || !GL_KEYS[ev.sport] || ev.state!=='pre' || !(Date.parse(ev.start)>Date.now())) return;
   const k=ppKey(ev), sp=ev.sport;
-  if(ppAlt.pending.has(k) || ppAlt.boards.get(k)?.until>Date.now()) return;
+  if(!ppAltNeed([ev]).length || ev.state!=='pre' || !(Date.parse(ev.start)>Date.now())) return;
   ppAlt.pending.add(k); ppAlt.errors.delete(k);
   try {
-    ppAltRefresh();
     if(!hasOdds() || STORE.ol.gameLines===false) throw Error('disabled');
     const ref=matchOddsEvent(ev,await oddsEventList(sp));
     if(!ref?.id || !(Date.parse(ref.commence_time)>Date.now())) throw Error('missing');
-    if(APP.sport!==sp || ev.state!=='pre' || !(Date.parse(ev.start)>Date.now())) return;
-    const data=await olOddsGet(GL_KEYS[sp]+'/events/'+ref.id+'/odds',
-      {bookmakers:SHARP_SET,markets:'alternate_spreads,alternate_totals',oddsFormat:'american'},ppAlt.ttl/1000);
+    const ttl=ppAltTtl(ev), data=await olOddsGet(GL_KEYS[sp]+'/events/'+ref.id+'/odds',
+      {bookmakers:SHARP_SET,markets:'alternate_spreads,alternate_totals',oddsFormat:'american'},ttl/1000);
     const hit=data && glMatch(ev,[data]);
     if(!hit || data.id!==ref.id || !Array.isArray(data.bookmakers)) throw Error('missing');
     const stamp=olT(data);
-    ppAlt.boards.set(k,{data,swap:hit.swap,stamp,until:Math.min(stamp+ppAlt.ttl,Date.parse(ev.start),Date.parse(data.commence_time))});
-  } catch(err) {
-    ppAlt.errors.set(k,err.message==='disabled'?'Game odds are disabled or unavailable.':err.message==='missing'?'No matching pregame board.':'Could not load alternate lines. Check your connection or odds access.');
-  } finally { ppAlt.pending.delete(k); ppAltRefresh(); }
+    ppAlt.boards.set(k,{data,swap:hit.swap,stamp,until:Math.min(stamp+ttl,Date.parse(ev.start),Date.parse(data.commence_time))});
+  } catch(err) { ppAlt.errors.set(k,err.message==='missing'?'missing':err.message==='disabled'?'disabled':'failed'); if(/401|429|disabled/.test(err.message)&&ppAlt.run) ppAlt.run.stop=true; }
+  finally { ppAlt.pending.delete(k); }
+}
+// one tap = every game shown that isn't loaded yet (at most ppAlt.max), four at a time
+async function ppAltLoadAll(){
+  if(ppAlt.run) return;
+  const pick=$('ppAltGame').value, sp=APP.sport, todo=ppAltNeed(ppAltEvents().filter(e=>pick==='all'||ppKey(e)===pick)).slice(0,ppAlt.max); if(!todo.length) return;
+  const run=ppAlt.run={n:todo.length,done:0}; ppAltRefresh();
+  try { await Promise.all([0,1,2,3].map(async()=>{ while(todo.length && !run.stop && APP.sport===sp && !document.hidden){ await ppLoadAlt(todo.shift()); run.done++; ppAltRefresh(); } })); }
+  finally { ppAlt.run=null; ppAltRefresh(); }
 }
 // Sorted margins and totals are reused for every threshold and book in this simulation.
 function ppAltProb(sim,total,point,first){
@@ -13397,100 +13327,133 @@ function ppAltProb(sim,total,point,first){
   if(HON.on && label && !SPORTS[sp].draws) p=honP(sp,'game',label,p);
   return {p:first?p:1-p,push:1-(above+below)/xs.length};
 }
-function ppAltRows(ev,board,now){
-  if(!board || !(board.until>now) || ev.state!=='pre' || !(Date.parse(ev.start)>now)) return [];
-  const sim=APP.simCache.get(ppKey(ev)), rows=new Map(), {data,swap}=board;
-  const home=swap?data.away_team:data.home_team, away=swap?data.home_team:data.away_team;
+// every posted alternate line of one game: {side, line, model %, projection, cushion in points, every book's price}
+function ppAltRows(ev,board){
+  const sim=APP.simCache.get(ppKey(ev)); if(!board || !(board.until>Date.now()) || !sim || !Number.isFinite(sim.avgHome) || !Number.isFinite(sim.avgAway)) return [];
+  const rows=new Map(), {data,swap}=board, home=swap?data.away_team:data.home_team, away=swap?data.home_team:data.away_team;
   for(const b of data.bookmakers)for(const m of b.markets||[]){
-    const total=m.key==='alternate_totals';
-    if(!total && m.key!=='alternate_spreads')continue;
-    const stamp=Date.parse(m.last_update||b.last_update||'')||board.stamp;
-    if(stamp<=now-ppAlt.ttl || stamp>now+60000)continue;
+    const total=m.key==='alternate_totals'; if(!total && m.key!=='alternate_spreads')continue;
+    if(board.stamp-(Date.parse(m.last_update||b.last_update||'')||board.stamp)>36e5)continue;   // this book stopped updating
     for(const q of m.outcomes||[]){
       if(!Number.isFinite(q.price)||Math.abs(q.price)<100||!Number.isFinite(q.point)||!Number.isInteger(q.point*2)||(total&&q.point<=0)) continue;
-      const first=q.name===(total?'Over':home);
-      if(!first && q.name!==(total?'Under':away))continue;
-      const name=total?q.name:first?ev.homeAbbr:ev.awayAbbr;
-      const id=[ppKey(ev),m.key,first,q.point].join('|'), key=id+'|'+b.key;
-      const p=ppAltProb(sim,total,q.point,first), need=implied(q.price);
-      rows.set(key,{id,key,ev,total,first,pick:name+' '+(!total&&q.point>0?'+':'')+q.point,price:q.price,
-        book:b.title||b.key,bk:b.key,need,stamp,until:Math.min(board.until,stamp+ppAlt.ttl),
-        model:p?.p??null,push:p?.push??null,edge:p?p.p-need:null});
+      const first=q.name===(total?'Over':home); if(!first && q.name!==(total?'Under':away))continue;
+      const id=[ppKey(ev),total?'t':'s',first?1:0,q.point].join('|');
+      let x=rows.get(id);
+      if(!x){ const p=ppAltProb(sim,total,q.point,first); if(!p) continue;
+        const proj=total?sim.avgHome+sim.avgAway:(first?1:-1)*(sim.avgHome-sim.avgAway);
+        x={id,ev,sim,total,first,line:q.point,p:p.p,push:p.push,proj,cush:total?(first?proj-q.point:q.point-proj):proj+q.point,qs:new Map(),
+          opp:[ppKey(ev),total?'t':'s',first?0:1,total?q.point:-q.point].join('|')}; rows.set(id,x); }
+      if(!x.qs.has(b.key)||payout(q.price)>payout(x.qs.get(b.key).price))x.qs.set(b.key,{price:q.price,book:b.title||b.key});
     }
   }
+  // the market's own chance: median of the books that post both sides, else the median price with a usual margin taken off
+  const mid=a=>{a.sort((x,y)=>x-y);const n=a.length;return n%2?a[(n-1)/2]:(a[n/2-1]+a[n/2])/2;};
+  for(const x of rows.values()){ const o=rows.get(x.opp), nv=[]; if(o)for(const [k,q] of x.qs){const z=o.qs.get(k);if(z){const a=implied(q.price),b=implied(z.price);nv.push(a/(a+b));}}
+    x.cons=nv.length?mid(nv):mid([...x.qs.values()].map(q=>implied(q.price)))*.955; }
   return [...rows.values()];
 }
-function ppAltCurrent(){
-  const now=Date.now(), valid=new Map(ppAltEvents().map(e=>[ppKey(e),e]));
-  for(const [k,b] of ppAlt.boards) if(b.until<=now || Date.parse(b.data.commence_time)<=now) ppAlt.boards.delete(k);
-  for(const [k,x] of ppAlt.legs) if(x.until<=now || (x.ev.sport===APP.sport&&!valid.has(k))) ppAlt.legs.delete(k);
-  return [...ppAlt.legs.values()].filter(x=>x.ev.sport===APP.sport);
+// last 10: a spread uses the team's own results, a total uses both teams' last five games
+function ppAltPast(x){
+  if(x.past) return x.past;
+  const e=x.ev, g=t=>{try{return teamGames(e.sport,t)||[];}catch{return [];}}, by=(a,b)=>Date.parse(b.date)-Date.parse(a.date);
+  const H=g(e.homeTeamId),A=g(e.awayTeamId), val=r=>x.total?r.pf+r.pa:r.pf-r.pa, won=v=>x.total?(v===x.line?null:x.first?v>x.line:v<x.line):(v+x.line===0?null:v+x.line>0);
+  const all=x.total?[...H,...A]:x.first?H:A, last=(x.total?[...H.slice(0,5),...A.slice(0,5)].sort(by):all.slice(0,10)).map(r=>({v:val(r),w:won(val(r)),opp:r.opp}));
+  const n=last.filter(r=>r.w!=null), sz=all.map(r=>won(val(r))).filter(w=>w!=null);
+  return x.past={last,hit:n.length?{hits:n.filter(r=>r.w).length,n:n.length}:null,season:sz.length?sz.filter(Boolean).length/sz.length:null};
+}
+function ppAltPieces(){
+  const o=ppOpts(), bk=o.book||'best', type=$('ppAltType').value, pick=$('ppAltGame').value, best=new Map(), pool=new Set(), cushMin=+o.altCush||0;
+  const FL=[];
+  if(pick!=='all') FL.push({k:'altgame',x:1,label:$('ppAltGame').selectedOptions[0]?.textContent.split(' · ')[0]||'One game',ok:x=>ppKey(x.ev)===pick});
+  if(type!=='both') FL.push({k:'alttype',x:1,label:type==='total'?'Totals only':'Spreads only',ok:x=>x.total===(type==='total')});
+  if(bk!=='best') FL.push({k:'ppbook',x:1,label:ppBookName(bk),ok:x=>x.price!=null});
+  FL.push({k:'ppodds',x:o.lo!==-600||o.hi!==-150,dflt:o.lo===-400&&o.hi===-175,label:`Odds ${fmtOdds(o.lo)} to ${fmtOdds(o.hi)}`,ok:x=>x.price==null||x.price>=o.lo&&x.price<=o.hi});
+  if(cushMin) FL.push({k:'altcush',x:1,label:`${cushMin}+ pts past the line`,ok:x=>x.cush>=cushMin-1e-9});
+  if(o.minHit) FL.push({k:'pphit',x:1,label:`L10 ${o.minHit/10}/10+`,ok:x=>{const h=ppAltPast(x).hit;return !!h&&h.hits/h.n*100>=o.minHit-1e-9;}});
+  const only=new Map(FL.map(f=>[f,new Set()])), key={safe:x=>x.careful,edge:x=>x.edge,cush:x=>x.cush}[o.sort]||(x=>x.cush);
+  for(const ev of ppAltEvents())for(const x of ppAltRows(ev,ppAlt.boards.get(ppKey(ev)))){
+    if(!(x.p>=.5) || !(x.cush>0)) continue;   // the model's side only
+    const qs=[...x.qs].filter(([k,q])=>bk==='best'||k===bk||ppBookIs(q.book,bk)).map(([,q])=>q).sort((a,b)=>payout(b.price)-payout(a.price))[0];
+    x.price=qs?.price??null; x.book=qs?.book; const any=Math.max(...[...x.qs.values()].map(q=>q.price));
+    if(!((x.price??any)>=-600 && (x.price??any)<=-150)) continue;
+    const g=ppKey(ev)+(x.total?'t':'s'); pool.add(g);
+    let bad=null,two=false; for(const f of FL)if(!f.ok(x)){if(bad){two=true;break;}bad=f;}
+    if(two)continue; if(bad){only.get(bad).add(g);continue;}
+    x.imp=implied(x.price); x.careful=x.cons+.5*(x.p-x.cons); x.edge=x.careful-x.imp; x.game=ppKey(ev);
+    if(!best.has(g)||key(x)>key(best.get(g)))best.set(g,x);   // one spread and one total per game: the best line by the chosen sort
+  }
+  for(const f of FL)f.hides=[...only.get(f)].filter(g=>!best.has(g)).length;
+  ppAlt.fl=FL; ppAlt.total=pool.size;
+  return ppAlt.list=[...best.values()].sort((a,b)=>key(b)-key(a));
+}
+const ppAltName = x => x.total ? `${x.first?'Over':'Under'} ${x.line}` : `${x.first?x.ev.homeAbbr:x.ev.awayAbbr} ${x.line>0?'+':''}${x.line||'PK'}`;
+function ppAltCard(x,i){
+  const e=x.ev, pal=teamPal(e), tint=x.total?'#c9a861':pal[x.first?'h':'a'].c, team=x.first?e.homeAbbr:e.awayAbbr, P=ppAltPast(x), f1=v=>Math.abs(v).toFixed(1);
+  const when=new Date(e.start).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'});
+  // the line and the projection on one scale: points for a total, winning margin for a spread
+  const a0=x.total?x.line:-x.line, b0=x.proj, pad=Math.max(6,Math.abs(a0-b0)*.6), lo=Math.min(a0,b0)-pad, at=v=>(v-lo)/(Math.max(a0,b0)+pad-lo)*100, a=at(a0), b=at(b0);
+  const need=x.total?`Line <b>${x.line}</b>`:x.line>0?`Can lose by <b>${Math.ceil(x.line)-1}</b>`:x.line<0?`Must win by <b>${Math.floor(-x.line)+1}</b>`:'Must win';
+  const proj=x.total?`Projected <b>${x.proj.toFixed(1)}</b>`:Math.abs(x.proj)<.05?'Projected <b>even</b>':`Projected to ${x.proj>0?'win':'lose'} by <b>${f1(x.proj)}</b>`;
+  const logos=x.total?`<span class="pc-lg2">${teamLogo(e.awayLogo,30,e.awayAbbr)}${teamLogo(e.homeLogo,30,e.homeAbbr)}</span>`:teamLogo(x.first?e.homeLogo:e.awayLogo,46,team), ok=x.careful>=x.imp;
+  return `<article class="pc" style="--pc-team:${tint};--pc-glow:${tint}30" data-altcard="${esc(x.id)}">
+    <div class="pc-h">${logos}<div class="pc-who"><b>${esc(x.total?`${e.awayAbbr} @ ${e.homeAbbr}`:(x.first?e.homeName:e.awayName)||team)}</b><small>${x.total?'':`${esc(e.awayAbbr)} @ ${esc(e.homeAbbr)} · `}${esc(when)} ET</small></div>
+      <div class="pc-px"><b>${fmtOdds(x.price)}</b><small>${esc(x.book||'')}</small></div></div>
+    <div class="pc-pick"><b>${esc(ppAltName(x))}</b><span>${x.total?'Total points':'Spread'}</span><i title="Alternate line, not the main one">Alt</i></div>
+    <div class="pc-track" title="Model's projected score: ${esc(e.awayAbbr)} ${x.sim.avgAway.toFixed(1)}, ${esc(e.homeAbbr)} ${x.sim.avgHome.toFixed(1)}"><div class="pc-bar"><i style="left:${Math.min(a,b).toFixed(1)}%;width:${Math.abs(b-a).toFixed(1)}%"></i><em style="left:${a.toFixed(1)}%"></em><u style="left:${b.toFixed(1)}%"></u></div>
+      <div class="pc-lab"><span>${need}</span><span>${proj} <strong>${f1(x.cush)} pts clear</strong></span></div></div>
+    <div class="pc-l10" title="${x.total?'Both teams\' last 5 games: total points vs this line':`${esc(team)}'s last 10 results vs this line`}">${P.last.length?`<span class="pc-sq">${P.last.slice().reverse().map(r=>`<i class="${r.w==null?'p':r.w?'w':'l'}" title="${esc(r.opp)} ${r.v}">${!x.total&&r.v>0?'+':''}${r.v}</i>`).join('')}</span><b>${P.hit?`${P.hit.hits}/${P.hit.n}`:'—'}</b>`:'<small>Team results still loading</small>'}</div>
+    <div class="pc-st"><div title="How often the model's 10,000 simulations clear this exact line. Pushes are left out"><small>Model</small><b>${pct(x.p,0)}</b></div>
+      <div title="The odds the model's chance is worth. Longer than this at a book = good value"><small>Fair odds</small><b>${fmtOdds(toAmerican(x.p))}</b></div>
+      <div title="Halfway between the model and the books' no-vig %: the safer number to trust"><small>Careful</small><b class="${ok?'green':'amber'}">${pct(x.careful,0)}</b></div>
+      <div title="What this price needs to break even"><small>Needs</small><b>${pct(x.imp,0)}</b></div>
+      <div title="How often this line was cleared this season"><small>Season</small><b>${P.season==null?'—':pct(P.season,0)}</b></div></div>
+    <footer><button type="button" data-pfshot data-altshot="${i}" title="Save or share an image of this card" aria-label="Share an image of ${esc(ppAltName(x))}">Share</button></footer>
+  </article>`;
 }
 function ppAltBoard(){
-  clearTimeout(ppAlt.timer);
-  const events=ppAltEvents(), select=$('ppAltGame'), prev=select.value, legs=ppAltCurrent();
-  const choices=events.map(e=>`<option value="${esc(ppKey(e))}">${esc(e.awayAbbr+' @ '+e.homeAbbr+' · '+new Date(e.start).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}))} ET</option>`).join('');
-  if(select.innerHTML!==choices){ select.innerHTML=choices; if(events.some(e=>ppKey(e)===prev))select.value=prev; }
-  const ev=events.find(e=>ppKey(e)===select.value), k=select.value, board=ppAlt.boards.get(k), busy=ppAlt.pending.has(k);
-  const expiry=Math.min(board?.until??Infinity,...legs.map(l=>l.until));
-  if(Number.isFinite(expiry))ppAlt.timer=setTimeout(ppAltRefresh,Math.max(1000,expiry-Date.now()+50));
-  $('ppAltBook').disabled=!!legs.length;
-  const btn=$('ppAltLoad');btn.disabled=!ev||!!board||busy;btn.textContent=busy?'Loading…':board?'Loaded':'Load alternates';
-  fltPaint('pfActive',{n:null});
-  const slip=legs.length?`<section class="inset"><b>${esc(legs[0].book)} · ${legs.length} leg${legs.length===1?'':'s'}</b>
-    ${legs.map(x=>`<div class="row between"><span>${esc(x.ev.awayAbbr+' @ '+x.ev.homeAbbr+' · '+x.pick)} ${fmtOdds(x.price)}</span><button type="button" data-altremove="${esc(ppKey(x.ev))}">Remove</button></div>`).join('')}
-    <small>Estimated decimal odds ${legs.reduce((v,x)=>v*(1+payout(x.price)),1).toFixed(2)} · One pick per game. Verify prices and eligibility at the book.</small></section>`:'';
-  const note='<div class="xs muted" style="padding:.6rem 0">Load both markets for one game · up to 2 API credits on a cache miss. Prices expire within 30 minutes. Filter and build a single-book slip locally.</div>';
-  if(!board)return slip+note+'<div class="pf-empty">'+(ppAlt.errors.get(k)||(!ev?'No upcoming matchups.':busy?'Loading the selected game…':'Select a matchup and load its alternate spreads and totals.'))+'</div>';
-  const book=$('ppAltBook'), prior=book.value||'best', fixed=legs[0]?.bk, now=Date.now();
-  const opts=new Map([['best','Best price'],...board.data.bookmakers.map(b=>[b.key,b.title||b.key])]);
-  if(fixed)opts.set(fixed,legs[0].book);
-  if(!opts.has(prior))opts.set(prior,book.selectedOptions[0]?.textContent||prior);
-  book.innerHTML=[...opts].map(([id,t])=>`<option value="${esc(id)}">${esc(t)}</option>`).join('');
-  book.value=fixed||prior; book.disabled=!!fixed;
-  const market=$('ppAltType').value, range=$('ppAltRange').value, best=new Map();
-  for(const x of ppAltRows(ev,board,now)){
-    if(book.value!=='best' && book.value!==x.bk)continue;
-    if(market!=='both' && (market==='total')!==x.total)continue;
-    if(!best.has(x.id)||payout(x.price)>payout(best.get(x.id).price))best.set(x.id,x);
-  }
-  const list=[...best.values()].filter(x=>range==='all'||(x.price>=-400&&x.price<=-175)).sort((a,b)=>(b.edge??-2)-(a.edge??-2)||a.price-b.price);
-  const empty='<div class="pf-empty">No fresh alternate prices match. Try all prices or check the selected sportsbook.</div>';
-  const soonest=Math.min(...list.map(x=>x.until));
-  if(soonest<expiry){clearTimeout(ppAlt.timer);ppAlt.timer=setTimeout(ppAltRefresh,Math.max(1000,soonest-now+50));}
-  const summary='<div class="xs muted">'+list.length+' lines · Model and fair odds exclude pushes. Edge is model probability minus break-even.</div>';
-  return slip+note+(list.length?summary+'<div class="pc-grid">'+list.map(x=>{
-    const tint=x.total?'#efc371':teamPal(ev)[x.first?'h':'a'].c;
-    const cells=[['Model',x.model==null?'—':pct(x.model,1)],['Fair',x.model==null?'—':fmtOdds(toAmerican(x.model))],['Needs',pct(x.need,1)],['Edge',x.model==null?'—':(x.edge>0?'+':'')+(100*x.edge).toFixed(1)+' pp']];
-    return `<article class="pc" style="--pc-team:${tint};--pc-glow:${tint}30"><div class="pc-h"><div class="pc-who"><b>${esc(x.pick)}</b><small>${x.total?'Alt total':'Alt spread'} · ${esc(ev.awayAbbr+' @ '+ev.homeAbbr)}</small></div>
-      <div class="pc-px"><b>${fmtOdds(x.price)}</b><small>${esc(x.book)}</small></div></div>
-      <div class="pc-st">${cells.map(([l,v])=>`<div><small>${l}</small><b>${esc(String(v))}</b></div>`).join('')}</div>
-      <small>${Math.max(0,Math.floor((now-x.stamp)/60000))}m ago · ${x.model==null?'No simulation':x.push>0.00001?'Push '+pct(x.push,1):'No simulated pushes'}</small>
-      <footer><button type="button" data-altadd="${esc(x.key)}">${ppAlt.legs.has(k)?'Replace game pick':'+ Parlay'}</button></footer></article>`;
-  }).join('')+'</div>':empty);
+  clearTimeout(ppAlt.timer); ppSync(ppOpts());
+  for(const [k,b] of ppAlt.boards) if(!(b.until>Date.now())) ppAlt.boards.delete(k);
+  const events=ppAltEvents(), sel=$('ppAltGame'), prev=sel.value, okSport=!!GL_KEYS[APP.sport];
+  const opts='<option value="all">All games</option>'+events.map(e=>`<option value="${esc(ppKey(e))}">${esc(e.awayAbbr+' @ '+e.homeAbbr+' · '+new Date(e.start).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}))}</option>`).join('');
+  if(sel._h!==opts){ sel.innerHTML=opts; sel._h=opts; sel.value=events.some(e=>ppKey(e)===prev)?prev:'all'; }
+  const scope=events.filter(e=>sel.value==='all'||ppKey(e)===sel.value), need=ppAltNeed(scope), loaded=scope.filter(e=>ppAlt.boards.has(ppKey(e))).length, run=ppAlt.run, btn=$('ppAltLoad'), n=Math.min(need.length,ppAlt.max);
+  btn.disabled=!okSport||!!run||!n; btn.textContent=run?`Loading ${Math.min(run.done+1,run.n)} of ${run.n}…`:!n?(scope.length?'All lines loaded':'No games'):loaded?`Load ${n} more`:n===1?'Load alternate lines':`Load alternate lines · ${n} games`;
+  btn.title=n?`Up to ${2*n} odds credits (0 when someone already loaded them)`:'';
+  const next=Math.min(...events.map(e=>ppAlt.boards.get(ppKey(e))?.until??Infinity)); if(Number.isFinite(next)) ppAlt.timer=setTimeout(ppAltRefresh,Math.max(1000,next-Date.now()+50));
+  const msg=(h,t)=>`<div class="pf-empty"><b>${h}</b><div style="margin-top:.35rem">${t}</div></div>`;
+  if(!okSport){ fltPaint('pfActive',{n:null}); return msg('No alternate lines for this sport.','They work for NBA, NFL and NCAAB.'); }
+  if(!events.length){ fltPaint('pfActive',{n:null}); return msg('No upcoming games.','New games show here before they start.'); }
+  const bad=scope.map(e=>ppAlt.errors.get(ppKey(e))).filter(Boolean), miss=bad.filter(b=>b==='missing').length, note=bad.includes('disabled')?'Game odds are turned off or unavailable.':bad.includes('failed')?'Some games could not load. Tap the button to try again.':miss?`${miss} game${miss===1?' has':'s have'} no alternate lines posted yet.`:'';
+  if(!loaded){ fltPaint('pfActive',{n:null}); return run?`<div class="pf-empty">${skel(4,'card','Loading alternate lines…')}</div>`:msg('No alternate lines loaded yet.',note||'Tap the load button above to pull every game\'s alternate spreads and totals.'); }
+  const all=ppAltPieces(), list=all.slice(0,80);
+  fltPaint('pfActive',{n:all.length,total:ppAlt.total,noun:'alternate lines',list:ppAlt.fl,scope:`${APP.sport}|alt`,key:all.map(x=>x.id).sort().join()});
+  if(!list.length) return ppAlt.total?fltEmpty(ppAlt.fl,'alternate lines'):msg('Nothing the model likes yet.',note||'No alternate line between −600 and −150 is on the model\'s side of these games.');
+  const st=ppStacks(all,ppAltName);
+  return `${st?`<div class="pc-stks">${st}</div>`:''}<div class="pc-grid">${list.map(ppAltCard).join('')}</div>
+    <div class="xs muted" style="padding:.6rem .2rem">${note?note+' ':''}One spread and one total per game, on the side the model projects: the line furthest from its projection, or the best value with Sort: Biggest edge. Model = how often its simulations clear that exact line; it never uses the price. Careful = halfway between the model and the books' no-vig %. Needs = the price's break-even.</div>`;
 }
-function ppAltAction(e){
-  const b=e.target.closest('[data-altadd],[data-altremove]');if(!b)return;
-  const legs=ppAltCurrent(),ev=ppAltEvents().find(x=>ppKey(x)===$('ppAltGame').value);
-  if(b.dataset.altremove) ppAlt.legs.delete(b.dataset.altremove);
-  else if(ev){
-    const x=ppAltRows(ev,ppAlt.boards.get(ppKey(ev)),Date.now()).find(r=>r.key===b.dataset.altadd);
-    if(x && (!legs.length || legs[0].bk===x.bk))ppAlt.legs.set(ppKey(ev),x);
-  }
-  ppAltRefresh();
+// ready-made stacks: the top pieces from different games, chances multiplied (different games ≈ independent)
+function ppStacks(all, name) {
+  return [2, 3, 4].map(n => { const pick = [], gs = new Set(); for (const x of all) { if (gs.has(x.game)) continue; pick.push(x); gs.add(x.game); if (pick.length === n) break; }
+    if (pick.length < n) return ''; const dec = pick.reduce((a, x) => a * pbDec(x.price), 1), pc = pick.reduce((a, x) => a * x.careful, 1);
+    return `<div class="pc-stk" title="${esc(pick.map(name).join(' · '))}"><small>Top ${n} legs</small><b>${fmtOdds(toAmerican(1 / dec))}</b><span>${pct(pc, 0)} careful · needs ${pct(1 / dec, 0)}</span></div>`; }).join('');
+}
+// the bar under the tabs: which controls each kind uses, and their saved values
+function ppSync(o) {
+  if ($('ppBook') && !$('ppBook').options.length) $('ppBook').innerHTML = [PB_BOOKS.find(b => b[0] === 'best'), ...PB_BOOKS.filter(b => b[0] !== 'best')].map(([k, l]) => `<option value="${k}">${esc(k === 'best' ? 'Best price (any book)' : l)}</option>`).join('');
+  for (const [id, v, d] of [['ppBook', o.book || 'best', 'best'], ['ppLo', o.lo, -400], ['ppHi', o.hi, -175], ['ppMinCush', o.minCush, 15], ['ppAltCush', o.altCush || 0, 0], ['ppMinHit', o.minHit, 0], ['ppSort', o.sort]]) if ($(id)) { $(id).value = String(v); $(id).classList.toggle('flt-on', d !== undefined && v !== d); }
+  const alt = $('ppKind').value === 'alt';
+  for (const id of ['ppAltGame', 'ppAltType', 'ppAltCush']) $(id).closest('label').classList.toggle('hidden', !alt);
+  $('ppAltLoad').classList.toggle('hidden', !alt); $('ppMinCush').closest('label').classList.toggle('hidden', alt);
+  $('ppPlayerHelp').textContent = alt ? 'Alternate spreads and totals the model projects well past the line, for every upcoming game.' : 'Favorites the model projects well past the line, main and alternate lines. Pick one book to build a slip you can place there.';
 }
 function ppHtml(rows, rowFl) {
   const o = ppOpts();
-  if ($('ppBook') && !$('ppBook').options.length) $('ppBook').innerHTML = [PB_BOOKS.find(b => b[0] === 'best'), ...PB_BOOKS.filter(b => b[0] !== 'best')].map(([k, l]) => `<option value="${k}">${esc(k === 'best' ? 'Best price (any book)' : l)}</option>`).join('');
-  for (const [id, v, d] of [['ppBook', o.book || 'best', 'best'], ['ppLo', o.lo, -400], ['ppHi', o.hi, -175], ['ppMinCush', o.minCush, 15], ['ppMinHit', o.minHit, 0], ['ppSort', o.sort]]) if ($(id)) { $(id).value = String(v); $(id).classList.toggle('flt-on', d !== undefined && v !== d); }
+  ppSync(o);
   const all = ppPieces(rows, rowFl), list = PP.list = all.slice(0, 60);
   fltPaint('pfActive', { n: all.length, total: PP.total, noun: 'pieces', list: PP.fl, scope: `${APP.sport}|pieces`, key: all.map(x => x.r.id + x.ou + x.line).sort().join() });
   if (!list.length) return PP.total ? fltEmpty(PP.fl, 'pieces', STORE.pf.proven ? 'Proven needs a player the model has hit 60%+ on over 6+ games this season, so some nights have few or none.' : '') : `<div class="pf-empty"><b>No favorites loaded yet.</b><div style="margin-top:.35rem">Tap ↻ Refresh book lines. Alternate lines give the most pieces.</div></div>`;
-  // ready-made stacks: the top pieces from different games, chances multiplied (different games ≈ independent)
-  const stack = n => { const pick = [], gs = new Set(); for (const x of all) { if (gs.has(x.game)) continue; pick.push(x); gs.add(x.game); if (pick.length === n) break; }
-    if (pick.length < n) return ''; const dec = pick.reduce((a, x) => a * pbDec(x.price), 1), pc = pick.reduce((a, x) => a * x.careful, 1);
-    return `<div class="pc-stk" title="${esc(pick.map(x => `${x.r.name} ${x.ou === 'o' ? 'over' : 'under'} ${x.line} ${x.r.label}`).join(' · '))}"><small>Top ${n} legs</small><b>${fmtOdds(toAmerican(1 / dec))}</b><span>${pct(pc, 0)} careful · needs ${pct(1 / dec, 0)}</span></div>`; };
-  const st = [2, 3, 4].map(stack).join('');
+  const st = ppStacks(all, x => `${x.r.name} ${x.ou === 'o' ? 'over' : 'under'} ${x.line} ${x.r.label}`);
   return `${st ? `<div class="pc-stks">${st}</div>` : ''}<div class="pc-grid">${list.map(ppCard).join('')}</div>
     <div class="xs muted" style="padding:.6rem .2rem">${all.length > 60 ? `First 60 of ${all.length} shown. ` : ''}Model = the chance at that exact line; it never uses the price. Careful = halfway between the model and the books' no-vig %. Needs = the price's break-even. Heavy favorites still lose: four 80% legs all hit about 41% of the time.</div>`;
 }
@@ -25598,6 +25561,8 @@ function bind() {
     const lb = e.target.closest('[data-pflab]');
     if (lb) { const r = propFinderRows().find(x => x.id === lb.dataset.pflab); if (r) pfOpenLab(r); return; }
     const pr = e.target.closest('[data-pvr]'); if (pr) { pvrClick(pr); return; }
+    const as = e.target.closest('[data-altshot]');
+    if (as) { const x = ppAlt.list[+as.dataset.altshot]; if (x) cardShot(as.closest('.pc'), `alt-${ppAltName(x)}`, [], { ev: x.ev, team: x.total ? null : x.first ? x.ev.homeAbbr : x.ev.awayAbbr, stat: x.total ? 'Alternate total' : 'Alternate spread', rank: null }); return; }
     const ps = e.target.closest('[data-ppshot]');
     if (ps) { const x = PP.list[+ps.dataset.ppshot]; if (x) cardShot(ps.closest('.pc'), `piece-${x.r.name}`, [], { ev: x.ev, team: x.r.team, stat: x.r.label, rank: null }); return; }
     const sh = e.target.closest('[data-pfshot]');
@@ -25654,18 +25619,9 @@ function bind() {
     if (PF_MERGED[b.dataset.pfsub]) { document.querySelector(`#viewNav [data-view="${PF_MERGED[b.dataset.pfsub]}"]`).click(); return; }
     STORE.pf = { ...(STORE.pf || {}), sub: b.dataset.pfsub }; save(); pfSubPaint(); if (b.dataset.pfsub === 'dvp') openDvp(); else renderPropFinder(); });
   $('pbWrap').addEventListener('click', pbClick); $('pbWrap').addEventListener('change', pbChange);
-  $('ppAltLoad').addEventListener('click',()=>ppLoadAlt(ppAltEvents().find(e=>ppKey(e)===$('ppAltGame').value)));
-  $('pfBody').addEventListener('click',ppAltAction);
-  for(const id of ['ppKind','ppGameMarket','ppGameBook','ppAltGame','ppAltType','ppAltBook','ppAltRange']) $(id).addEventListener('change',()=>{
-    const games=$('ppKind').value==='games',alt=$('ppKind').value==='alt';
-    for(const key of ['ppAltGame','ppAltBook','ppAltType','ppAltRange']) $(key).closest('label').classList.toggle('hidden',!alt);
-    $('ppAltLoad').classList.toggle('hidden',!alt);
-    for(const key of ['ppBook','ppLo','ppMinCush','ppMinHit','ppSort']) $(key).closest('label').classList.toggle('hidden',games||alt);
-    for(const key of ['ppGameMarket','ppGameBook']) $(key).closest('label').classList.toggle('hidden',!games);
-    $('ppPlayerHelp').classList.toggle('hidden',games||alt);
-    renderPropFinder();
-  });
-  for (const [id, k] of [['ppBook', 'book'], ['ppLo', 'lo'], ['ppHi', 'hi'], ['ppMinCush', 'minCush'], ['ppMinHit', 'minHit'], ['ppSort', 'sort']])
+  $('ppAltLoad').addEventListener('click',ppAltLoadAll);
+  for(const id of ['ppKind','ppAltGame','ppAltType']) $(id).addEventListener('change',()=>{ ppSync(ppOpts()); renderPropFinder(); });
+  for (const [id, k] of [['ppBook', 'book'], ['ppLo', 'lo'], ['ppHi', 'hi'], ['ppMinCush', 'minCush'], ['ppAltCush', 'altCush'], ['ppMinHit', 'minHit'], ['ppSort', 'sort']])
     $(id).addEventListener('change', e => { ppOpts()[k] = k === 'sort' || k === 'book' ? e.target.value : +e.target.value; save(); renderPropFinder(); });
   $('pfSort').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), sort: e.target.value }; save(); renderPropFinder(); });
   $('pfSide').addEventListener('change', e => { STORE.pf = { ...(STORE.pf || {}), side: e.target.value }; save(); renderPropFinder(); });
