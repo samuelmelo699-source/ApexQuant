@@ -6767,7 +6767,15 @@ function rfFor(sport, tid, pid) {
   const f = ev ? rfForecast(ev, tid) : null; return f?.list.get(pid) ? { ...f.list.get(pid), night: f.ctx.night } : null;
 }
 const NBA_ROLE_FLOOR = 0.9;
-function nbaMinutesPlan(ev, teamId, sim) {
+// 🧪 Minutes test (owner, Dec 23 2026), logged only: nothing on the site uses it. v adds one change at a time to tonight's plan:
+//   1 = no −5% blowout cut for starters · 2 = + the 10 rotation slots get their minutes first, deep bench only what's left of 240
+//   3 = + 60% his plain last-5 average (all games he played), except when his role changes tonight. v 0 = the live plan.
+const NBA_L5_W = 0.6;
+function nbaLast5(pid) {
+  const gs = (REG.logs[`NBA:${pid}`]?.games || []).map(g => statFrom(g.names, g.stats, ['minutes']) || 0).filter(m => m > 0).slice(0, 5);
+  return gs.length >= 3 ? gs.reduce((a, m) => a + m, 0) / gs.length : null;
+}
+function nbaMinutesPlan(ev, teamId, sim, v = 0) {
   // minutes for every healthy player with a log, + minutes freed by injured teammates
   const roster = teamRoster('NBA', teamId);
   const plan = new Map(), freed = [];
@@ -6832,8 +6840,17 @@ function nbaMinutesPlan(ev, teamId, sim) {
     const rs = rest?.list.get(pid); if (rs && rs.p >= RF_SHOW) x.notes.push(`🛌 ${Math.round(rs.p * 100)}% chance he rests (${rest.ctx.night === 'b' ? '2nd' : '1st'} night of a back-to-back): props void if he sits`);
     let m = x.base + x.add;
     if (b2b && m >= 28) { m *= 0.97; x.notes.push('−3% back-to-back'); }
-    if (Math.abs(mySp) >= 10) { if (starters.has(pid)) { m *= 0.95; x.notes.push('−5% blowout risk'); } else if (x.base >= 8) { m *= 1.1; x.notes.push('+10% blowout minutes'); } }
+    if (Math.abs(mySp) >= 10) { if (starters.has(pid)) { if (!v) { m *= 0.95; x.notes.push('−5% blowout risk'); } } else if (x.base >= 8) { m *= 1.1; x.notes.push('+10% blowout minutes'); } }
+    if (v >= 3) { const l5 = nbaLast5(pid), q = modelStatus(roster.find(p => p.playerId === pid) || {}) === 'questionable';
+      // role change tonight = 2+ minutes added or taken (a teammate out, new starter, benched, fill-in) or he's questionable
+      if (l5 != null && !q && Math.abs(x.add) < 2) m = NBA_L5_W * l5 + (1 - NBA_L5_W) * m; }
     x.min = Math.min(x.cap ?? 40, m);
+  }
+  if (v >= 2) {
+    const rot = new Set(buildSlots('NBA', teamId, ev).map(s => s.player?.playerId).filter(Boolean)), sum = f => [...plan].reduce((a, [id, x]) => a + (f(id) ? x.min : 0), 0);
+    const top = sum(id => rot.has(id)), deep = sum(id => !rot.has(id)), kT = top > 240 ? 240 / top : 1, kD = deep > 0 ? Math.min(1, Math.max(0, 240 - top) / deep) : 1;
+    for (const [id, x] of plan) x.min *= rot.has(id) ? kT : kD;
+    return { plan, b2b };
   }
   // a team only has 240 minutes (48 × 5): scale down if the plan overshoots
   const tot = [...plan.values()].reduce((a, x) => a + x.min, 0);
@@ -6935,7 +6952,7 @@ function nbaUsageF(teamId, planIds) {
   }
   return res;
 }
-function applyMatchupLayer(ev, sim, rows) {
+function applyMatchupLayer(ev, sim, rows, v = 0) {
   const sport = ev.sport;
   for (const side of ['away', 'home']) {
     const teamId = side === 'away' ? ev.awayTeamId : ev.homeTeamId, oppId = side === 'away' ? ev.homeTeamId : ev.awayTeamId, abbr = side === 'away' ? ev.awayAbbr : ev.homeAbbr;
@@ -6944,7 +6961,7 @@ function applyMatchupLayer(ev, sim, rows) {
     if (sport === 'NBA') {
       const teamAvg = REG.auto[teamKey('NBA', teamId)]?.pf ?? 114, pts = (side === 'away' ? sim.avgAway : sim.avgHome) - (sim.totCal || 0) / 2 - (teamInjuryImpact('NBA', teamId).backNoRates || 0);   // props: without the game-total calibration, nor a returning player's points when he has no projection of his own
       const env = s => Math.pow(clamp(pts / teamAvg, 0.7, 1.35), { pts: 0.6, reb: 0.3, ast: 0.5, tpm: 0.6 }[s]);
-      const { plan } = nbaMinutesPlan(ev, teamId, sim);
+      const { plan } = nbaMinutesPlan(ev, teamId, sim, v);
       const byPlayer = new Map(); for (const r of mine) { if (!byPlayer.has(r.playerId)) byPlayer.set(r.playerId, []); byPlayer.get(r.playerId).push(r); }
       // the players' points have to add up to the team's projected points: per-minute rates × minutes can overshoot
       // (a star's rate applied to minutes a teammate used to play), so scale every player's points to the team total
@@ -6976,6 +6993,7 @@ function applyMatchupLayer(ev, sim, rows) {
         ownF.pra = ownF.pts * 0.65 + ownF.reb * 0.2 + ownF.ast * 0.15;
         const w = clamp((R.n - 2) / 6, 0, 1);    // trust the per-minute model fully after ~8 games
         for (const r of prs) {
+          r.m0 = [r.mean, r.sd];   // before the matchup layer: the minutes test starts from here
           const s = NBA_STATS[r.market];
           if (s) {
             const nm = ownBlend(pid, r.market, w * proj[s] + (1 - w) * r.mean, minutes, R, ownF[s]), ratio = nm / r.mean;
@@ -22930,6 +22948,21 @@ function predSame(a, b) {
 const CLC_NEAR = 90 * 60e3;
 const predFirst = (old, rec, now) => old && (old.f || old.oA || old.oB) ? old.f : rec.oA || rec.oB ? { t: now, line: rec.line ?? null, p: +(+rec.p).toFixed(4), pm: rec.pm == null ? null : +(+rec.pm).toFixed(4), oA: rec.oA ?? null, oB: rec.oB ?? null } : undefined;
 function predKeepFirst(a, b) { return a?.f && b?.f ? (a.f.t <= b.f.t ? a.f : b.f) : a?.f || b?.f; }
+// 🧪 Minutes test: reruns the player layer on copies of a game's rows, once per sim. Returns `playerId|market` → [minutes with
+// change 1, 1+2, 1+2+3, projection with all three]. Read only when a pick is logged; never touches the live rows.
+function nbaMinTest(sim) {
+  if (sim.minTest) return sim.minTest;
+  const out = new Map(), own = !SLOT_MEMO; sim.minTest = out; if (own) SLOT_MEMO = new Map();   // lineups worked out once, not per player
+  try {
+    const base = (sim.players || []).filter(r => r.m0 && (NBA_STATS[r.market] || r.market === 'nba_pra')), run = v => { const c = base.map(r => ({ ...r, mean: r.m0[0], sd: r.m0[1] })); applyMatchupLayer(sim.ev, sim, c, v); return c; };
+    const a = run(1), b = run(2), c = run(3);
+    c.forEach((r, i) => out.set(`${r.playerId}|${r.market}`, [a[i].mx.min, b[i].mx.min, r.mx.min, r.mean]));
+    const g = (pid, m) => out.get(`${pid}|${m}`);
+    for (const [m, ks] of [['nba_pr', ['nba_pts', 'nba_reb']], ['nba_pa', ['nba_pts', 'nba_ast']], ['nba_ra', ['nba_reb', 'nba_ast']]])
+      for (const pid of new Set(base.map(r => r.playerId))) { const xs = ks.map(k => g(pid, k)); if (xs.every(Boolean)) out.set(`${pid}|${m}`, [...xs[0].slice(0, 3), xs[0][3] + xs[1][3]]); }
+  } catch (e) { console.warn('minutes test', e); } finally { if (own) SLOT_MEMO = null; }
+  return out;
+}
 function logPredictions(sims = APP.simCache.values()) {
   const now = Date.now();
   for (const sim of sims) {
@@ -22959,7 +22992,8 @@ function logPredictions(sims = APP.simCache.values()) {
       } else {
         const bk = STORE.propBook[r.id]; if (!bk || bk.line === null || bk.line === undefined || (!bk.over && !bk.under)) continue;
         const pr = probAtLine(r, bk.line), d = pr.over + pr.under, rw = probAtLineRaw(r, bk.line), dr = rw.over + rw.under;
-        up({ lt: bk.t, k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, mn: r.mx?.min ? +r.mx.min.toFixed(1) : undefined, df: r.mx?.defF ? +r.mx.defF.toFixed(3) : undefined, us: r.mx?.use?.f ? +r.mx.use.f.toFixed(3) : undefined, sk: SKEW_ON && SKEW_MKTS.has(r.market) ? 1 : undefined, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pr: dr > 0 ? +(rw.over / dr).toFixed(4) : undefined, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
+        const mt = ev.sport === 'NBA' && r.mx?.min && innerWidth >= 900 && Date.parse(ev.start) - now < 90 * 60e3 ? nbaMinTest(sim).get(`${r.playerId}|${market}`) : null;   // 🧪 silent minutes test: computers only, last 90 min
+        up({ ...(mt ? { mt3: [...mt, r.mx.min, r.mean].map(x => +x.toFixed(2)) } : {}), lt: bk.t, k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, mn: r.mx?.min ? +r.mx.min.toFixed(1) : undefined, df: r.mx?.defF ? +r.mx.defF.toFixed(3) : undefined, us: r.mx?.use?.f ? +r.mx.use.f.toFixed(3) : undefined, sk: SKEW_ON && SKEW_MKTS.has(r.market) ? 1 : undefined, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pr: dr > 0 ? +(rw.over / dr).toFixed(4) : undefined, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
       }
     }
   }
