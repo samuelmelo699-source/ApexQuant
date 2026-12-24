@@ -6,10 +6,11 @@
 //   4. The page's own rules (_ue_rules.mjs, copied from index.html) decide. The model still never uses lines for its projection.
 // Modes (Blobs ue/watch/mode, admin card in Model Report): 'off' · 'silent' (default: only its own log, ue/watch/log) ·
 // 'live' (also the real record, phone alerts and Discord; an open screen and the watcher never send the same play twice).
-import { UE, useState, UE_ODDS_KEY, SHARP_SET, UE_LN_SPORT, ueBoard, ueClock, ueEval, ueFindEv, ueTotals, ueLogRow, ueAlertItem, ueKalMatch, ueProf, UE_CFG } from './_ue_rules.mjs';
+import { UE, useState, UE_ODDS_KEY, SHARP_SET, UE_LN_SPORT, ueBoard, ueClock, ueEval, ueFindEv, ueTotals, ueLogRow, ueAlertItem, ueKalMatch, ueProf, UE_CFG, OE_LG, ueCheckCp, ueCheckRow } from './_ue_rules.mjs';
 import { logUsage, etDayOf } from './_shared.mjs';
 import { store, getJSON, keys, sendAlerts } from './_alerts.mjs';
-export const WATCH = { tol: 6, tolNear: 4, nearMs: 3 * 60e3, noLineMs: 5 * 60e3, shareMs: 15e3, coldMs: 30 * 60e3, preMs: 3 * 60e3, dayCap: +(process.env.UE_WATCH_DAY_CAP || 900), floor: 5000 };
+export const WATCH = { tol: 6, tolNear: 4, nearMs: 3 * 60e3, noLineMs: 5 * 60e3, shareMs: 15e3, coldMs: 30 * 60e3, preMs: 3 * 60e3, dayCap: +(process.env.UE_WATCH_DAY_CAP || 900), floor: 5000,
+  oeCap: 150, oeLead: [5, 15], oeLate: 1.5 };   // OverEdge log: credits a day of its own pulls · leads worth a pull · minutes after 10:00 / 4:00 left a game may still be logged
 const LEAGUES = { NBA: ['nba', ''], NCAA: ['mens-college-basketball', '&groups=50'], WNCAA: ['womens-college-basketball', '&groups=50'] };
 const STEPS = [60, 62.5, 65, 70, 75, 80];   // UE_PUSH_MIN on the page: phones can ask for a minimum %
 export const MODES = ['off', 'silent', 'live'];
@@ -87,20 +88,30 @@ export async function runWatch(now = Date.now()) {
   const changed = []; for (const g of games) if (g.state === 'post') { const x = logMap[g.id], fin = (g.as || 0) + (g.hs || 0); if (x && x.y == null && !x.push && fin > 0) { x.fin = fin; x.y = fin < x.line ? 1 : fin > x.line ? 0 : null; if (fin === x.line) x.push = true; changed.push(x); } }
   const live = games.filter(g => g.state === 'in'), want = new Set(), alerts = [];
   for (const g of live) if (!logMap[g.id] && now - (S.noLine[g.id] || 0) > WATCH.noLineMs && gated(g, S.last[g.id], now)) want.add(g.lg);
-  for (const lg of want) {
+  // 📈 OverEdge log with no screen open (owner, Dec 24 2026): college games at 10:00 and 4:00 left, saved to ue/check like a screen does.
+  // Pays for a line only when a lead is near v3's range; any other game at a mark that minute is saved from the same pull. Never alerts.
+  S.oe ||= {}; S.oeOpen ||= {}; if (S.oeDay !== day) { S.oeDay = day; S.oeCr = 0; }
+  const ckNew = [], atMark = g => { if (!OE_LG.includes(g.lg)) return null; const { el } = ueClock(g.lg, g.period, g.clock, g.state), c = ueCheckCp(UE_CFG[g.lg], el); return c && c[0] !== 'ht' && c[1] <= WATCH.oeLate && !S.oe[`${g.id}|${c[0]}`] ? c[0] : null; };
+  const forOver = new Set(); for (const g of live) if (!want.has(g.lg) && g.pre != null && atMark(g) && now - (S.noLine[g.id] || 0) > WATCH.noLineMs) { const m = Math.abs((g.hs || 0) - (g.as || 0)); if (m >= WATCH.oeLead[0] && m <= WATCH.oeLead[1] && S.oeCr < WATCH.oeCap) forOver.add(g.lg); }
+  for (const lg of [...want, ...forOver]) {
     try {
-      const { list, paid } = await pullTotals(st, lg, S); if (paid) S.pulls++;
+      const { list, paid } = await pullTotals(st, lg, S); if (paid) S.pulls++; if (paid && forOver.has(lg)) S.oeCr += paid;
       for (const g of live.filter(x => x.lg === lg)) {
         const ev = ueFindEv(list, g), T = ev && ueTotals(ev); if (!T) { S.noLine[g.id] = now; continue; } delete S.noLine[g.id];
         if (g.pre != null) S.last[g.id] = { t: now, off: T.line - guessLine(g) };
         g.liveAuto = T; UE.fresh[g.id] = { at: Date.now(), line: T.line };
-        const e = ueEval(g); if (e.status !== 'TAKE') continue;
+        const e = ueEval(g), mark = atMark(g); if (mark && Number.isFinite(e.pRaw)) { ckNew.push({ ...ueCheckRow(e, UE_CFG[g.lg], mark, Date.now()), w: 1 }); S.oe[`${g.id}|${mark}`] = 1; S.oeOpen[g.id] = 1; }
+        if (e.status !== 'TAKE') continue;
         const step = STEPS.filter(v => e.p * 100 >= v).pop() || 0;
         if (!logMap[g.id]) { const r = ueLogRow(e, Date.now()); r.w = 1; logMap[g.id] = r; log.push(r); changed.push(r); S.steps[g.id] = step; alerts.push(ueAlertItem(e)); }
         else if (step > (S.steps[g.id] ?? 0)) { S.steps[g.id] = step; alerts.push(ueAlertItem(e, step)); }   // climbed past a phone's minimum %
       }
     } catch (e) { errs.push(`${UE_CFG[lg].label} lines: ${e.name === 'TimeoutError' ? 'timeout' : e.message}`); }
   }
+  const over = games.filter(g => g.state === 'post' && S.oeOpen[g.id] && (g.as || 0) + (g.hs || 0) > 0);
+  if (ckNew.length || over.length) { const ck = await getJSON(st, 'ue/check', {}); for (const r of ckNew) ck[r.id] ||= r;
+    for (const g of over) { const fin = g.as + g.hs; for (const cp of ['ht', '10', '4']) { const x = ck[`${g.id}|${cp}`]; if (x && x.y == null && !x.push) { x.fin = fin; x.y = fin > x.line ? 1 : fin < x.line ? 0 : null; if (fin === x.line) x.push = true; } } delete S.oeOpen[g.id]; }
+    await st.setJSON('ue/check', ck); }
   if (changed.length) await st.setJSON('ue/watch/log', Object.fromEntries(Object.values(logMap).filter(r => now - r.at < 60 * 864e5).map(r => [r.id, r])));
   if (mode === 'live') {
     if (changed.length) await toRecord(st, changed.filter(r => r.at >= (S.liveAt || now)).map(({ w, ...r }) => r)).catch(e => errs.push(`record: ${e.message}`));
@@ -110,7 +121,8 @@ export async function runWatch(now = Date.now()) {
   // keep only games still on a board (leagues that failed or weren't due keep theirs)
   const on = new Set(games.map(g => g.id)), seen = new Set(due.filter(lg => !errs.some(e => e.startsWith(lg + ' scores'))));
   for (const o of [S.pre, S.preTry, S.last, S.noLine, S.steps]) for (const id of Object.keys(o)) if (seen.has(id.split(':')[0]) && !on.has(id)) delete o[id];
+  for (const k of Object.keys(S.oe)) if (seen.has(k.split(':')[0]) && !on.has(k.split('|')[0])) delete S.oe[k];
   Object.assign(S, { at: now, ms: Date.now() - t0, live: live.length, noPre: live.filter(g => g.pre == null).length, err: errs.join(' · ').slice(0, 300), checks: S.checks + 1, fails: S.fails + (ok < due.length ? 1 : 0) }); if (ok) S.okAt = now;
   await st.setJSON('ue/watch/state', S);
-  return `${mode}: ${live.length} live, pulled ${[...want].join(',') || 'nothing'}, ${changed.length} changed${errs.length ? ', ' + S.err : ''}`;
+  return `${mode}: ${live.length} live, pulled ${[...want, ...forOver].join(',') || 'nothing'}, ${changed.length} changed${errs.length ? ', ' + S.err : ''}`;
 }

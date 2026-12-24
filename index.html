@@ -16934,12 +16934,19 @@ const UE_CK = [['ht', .5], ['10', -10], ['4', -4]];
 // overtime added (P(tied at the end) from the margin's spread over the minutes left; an OT game almost always goes over), plus
 // three signals: close late (trailing team fouls / plays fast), cold start (live total 6+ under the opener in a game within 12:
 // slow shooting the books may over-correct) and OT chance 6%+. Pick = over chance 55%+, one signal, no blowout.
-const OE_MIN = 0.52, OE_LG = ['NCAA', 'WNCAA'];
+const OE_MIN = 0.52;
+const OE_LG = ['NCAA', 'WNCAA'];
 // Deflated-line trigger (owner, Dec 21 2026, on top of v2; the mirror of UnderEdge's inflation trigger): the books dropped the live total to or
 // below the opener after a slow start, the model still makes the over OE_DEF.po+, and the game isn't a blowout. Dec 19–21: 16-5, +9.4u, one
 // bet per game. Logging only; scored on later days before it's trusted.
 const OE_DEF = { dl: 0, po: 0.55, lead: 20 }, OE_DEF_STRICT = { dl: -3, po: 0.55, lead: 12 };   // strict = fewer, cleaner games (Dec 19–21: 9-2)
 const oeDeflate = (lg, dl, po, lead, D = OE_DEF) => OE_LG.includes(lg) && Number.isFinite(dl) && dl <= D.dl && Number.isFinite(po) && po >= D.po && Number.isFinite(lead) && lead <= D.lead;
+// OverEdge v3 (owner, Dec 24 2026: "worry about this right now and fixing improving and locking down"; he meant OverEdge): college, looked at
+// from 10:00 left on, one team up 7–13 (the trailing team fouls and shoots fast), model over chance 50%+. No halftime: the model's total says
+// almost nothing about the live line there (correlation 0.03 vs 0.2 at 10:00 and 4:00). Dec 19–23: 28-11, +13.9u, one bet per game, but the
+// lead range was picked from those same games. FROZEN: only games from OE_V3.from count, pass = OE_V3.need bets at OE_V3.hit+ and in profit.
+const OE_V3 = { po: 0.5, lead: [7, 13], cp: ['10', '4'], from: Date.UTC(2026, 11, 24, 11), need: 60, hit: 0.58 };
+const oePick3 = x => OE_LG.includes(x.lg) && OE_V3.cp.includes(x.cp) && x.po != null && x.po >= OE_V3.po && x.mg >= OE_V3.lead[0] && x.mg <= OE_V3.lead[1];
 function oeEval(e, C) {
   if (!Number.isFinite(e.pRaw) || !Number.isFinite(e.rem)) return null;
   const m = e.margin, rem = e.rem, FD = C.foul ?? C.dead, g = e.g, homeLeads = (g.hs || 0) > (g.as || 0);
@@ -16958,6 +16965,17 @@ function oeEval(e, C) {
   const pickD = oeDeflate(g.lg, e.delta, po, m);
   return { po, pot, sg, blow, pick, pick1, pickD };
 }
+const ueCkAt = (C, v) => v > 0 && v < 1 ? C.min * v : C.min + v;   // a UE_CK mark in minutes played
+function ueCheckCp(C, el) {   // which checkpoint a game is in: [name, minutes past it], or null
+  for (let i = UE_CK.length - 1; i >= 0; i--) { const t = ueCkAt(C, UE_CK[i][1]); if (el >= t && el < C.min) return [UE_CK[i][0], el - t]; }
+  return null;
+}
+function ueCheckRow(e, C, cp, now) {
+  const g = e.g, O = oeEval(e, C);
+  return { id: `${g.id}|${cp}`, lg: g.lg, m: `${g.a} @ ${g.h}`, cp, at: now, el: +e.el.toFixed(1), as: g.as || 0, hs: g.hs || 0, mg: Math.abs((g.hs || 0) - (g.as || 0)),
+    line: g.liveAuto.line, un: g.liveAuto.under ?? null, pre: e.pre ?? null, mt: Number.isFinite(e.proj) ? +e.proj.toFixed(1) : null, pu: Number.isFinite(e.p) ? +e.p.toFixed(3) : null, hc: g.hc ?? null, ac: g.ac ?? null, y: null,
+    ...(O ? { pr: +e.pRaw.toFixed(3), po: +O.po.toFixed(3), pot: +O.pot.toFixed(3), dl: e.delta != null ? +e.delta.toFixed(1) : null, sg: O.sg.join(' '), bl: O.blow ? 1 : 0, oe: O.pick ? 1 : 0, oe1: O.pick1 ? 1 : 0, oed: O.pickD ? 1 : 0, oev: 2, ov: g.liveAuto.over ?? null, ovb: g.liveAuto.overBook ?? null } : {}) };
+}
 function ueCheckStep(e, st, now) {
   const g = e.g; if (!g || g.sim || st.mode === 'sim') return;
   const C = UE_CFG[g.lg]; if (!C || g.lg === 'FIBA') return;
@@ -16969,15 +16987,7 @@ function ueCheckStep(e, st, now) {
   }
   const line = g.liveAuto?.line; if (g.state !== 'in' || !Number.isFinite(line) || !Number.isFinite(e.el)) return;
   if (e.el > C.min + 0.01) return;   // overtime: skip
-  for (let i = 0; i < UE_CK.length; i++) {
-    const cpT = v => v > 0 && v < 1 ? C.min * v : C.min + v, [cp, v] = UE_CK[i], t = cpT(v), nextT = UE_CK[i + 1] ? cpT(UE_CK[i + 1][1]) : C.min;
-    if (e.el < t || e.el >= nextT) continue;
-    const id = `${g.id}|${cp}`; if (L.some(x => x.id === id)) continue;
-    L.push({ id, lg: g.lg, m: `${g.a} @ ${g.h}`, cp, at: now, el: +e.el.toFixed(1), as: g.as || 0, hs: g.hs || 0, mg: Math.abs((g.hs || 0) - (g.as || 0)),
-      line, un: g.liveAuto?.under ?? null, pre: e.pre ?? null, mt: Number.isFinite(e.proj) ? +e.proj.toFixed(1) : null, pu: Number.isFinite(e.p) ? +e.p.toFixed(3) : null, hc: g.hc ?? null, ac: g.ac ?? null, y: null,
-      ...(O => O ? { pr: +e.pRaw.toFixed(3), po: +O.po.toFixed(3), pot: +O.pot.toFixed(3), dl: e.delta != null ? +e.delta.toFixed(1) : null, sg: O.sg.join(' '), bl: O.blow ? 1 : 0, oe: O.pick ? 1 : 0, oe1: O.pick1 ? 1 : 0, oed: O.pickD ? 1 : 0, oev: 2, ov: g.liveAuto?.over ?? null, ovb: g.liveAuto?.overBook ?? null } : {})(oeEval(e, C)) });
-    UE.ckDirty = true;
-  }
+  const cp = ueCheckCp(C, e.el)?.[0]; if (cp && !L.some(x => x.id === `${g.id}|${cp}`)) { L.push(ueCheckRow(e, C, cp, now)); UE.ckDirty = true; }
   if (L.length > 3000) { const cut = now - 4 * 864e5; st.ck = L.filter(x => x.at > cut || x.y == null).slice(-3000); }
 }
 // OverEdge picks on any record: v2 rule for records logged before it existed (from their own logged over chance / league / signals)
@@ -17001,7 +17011,7 @@ function ueCheckHtml() {
     <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>When</th>${B.map(b => `<th>Lead ${b[2]}</th>`).join('')}<th>All</th></tr></thead><tbody>${rows}</tbody></table></div>
     ${(() => { const F = R.filter(x => x.po != null); if (!F.length) return '';
       const sgs = (x, k) => (' ' + (x.sg || '') + ' ').includes(' ' + k + ' ');
-      const tests = [['Deflated-line trigger', oePickD], ['Deflated · strict', oePickS], ['OverEdge pick (v2)', oePick], ['Old pick (v1)', oePick1], ['Over chance 50–55%', x => x.po >= .5 && x.po < .55], ['Over chance 55–60%', x => x.po >= .55 && x.po < .6], ['Over chance 60%+', x => x.po >= .6], ['Over chance under 50%', x => x.po < .5], ['Close late', x => sgs(x, 'close')], ['Cold start (line 6+ under opener)', x => sgs(x, 'cold')], ['OT chance 6%+', x => sgs(x, 'ot')], ['Blowout', x => x.bl === 1], ['All games', () => true]];
+      const tests = [['OverEdge v3', oePick3], ['Deflated-line trigger', oePickD], ['Deflated · strict', oePickS], ['Retired: v2', oePick], ['Retired: v1', oePick1], ['Over chance 50–55%', x => x.po >= .5 && x.po < .55], ['Over chance 55–60%', x => x.po >= .55 && x.po < .6], ['Over chance 60%+', x => x.po >= .6], ['Over chance under 50%', x => x.po < .5], ['Close late', x => sgs(x, 'close')], ['Cold start (line 6+ under opener)', x => sgs(x, 'cold')], ['OT chance 6%+', x => sgs(x, 'ot')], ['Blowout', x => x.bl === 1], ['All games', () => true]];
       const fr = tests.map(([lab, f]) => `<tr><td>${lab}</td>${CP.map(([k]) => cell(F.filter(x => x.cp === k && f(x)))).join('')}${cell(F.filter(f))}</tr>`).join('');
       // one bet per game (its first qualifying checkpoint), by day, at the real over price when logged: v2 and the deflated-line trigger
       const one = (f, lab, note) => { const P1 = [], seen = new Set(); for (const x of F.filter(f).sort((a, b) => a.at - b.at)) { const k = x.id.split('|')[0]; if (!seen.has(k)) { seen.add(k); P1.push(x); } }
@@ -17010,17 +17020,19 @@ function ueCheckHtml() {
           return `<span class="uer-chip">${esc(d.slice(5))} <b>${dw}-${r.length - dw}</b> <span class="${du >= 0 ? 'green' : 'red'}">${du >= 0 ? '+' : ''}${du.toFixed(1)}u</span></span>`; }).join(' ');
         return `<div class="xs muted" style="padding:10px 2px 4px">${note}</div>
       <div class="xs" style="padding:0 2px 6px"><b>${lab} · one bet per game:</b> ${P1.length ? `${w}-${P1.length - w} (${Math.round(w / P1.length * 100)}%) · <span class="${u >= 0 ? 'green' : 'red'}">${u >= 0 ? '+' : ''}${u.toFixed(1)}u</span> at the over price${real < P1.length ? ` (${P1.length - real} priced from the under, before Dec 21)` : ''}` : 'no picks yet'}${days ? `<div style="margin-top:4px">${days}</div>` : ''}</div>`; };
-      return `${one(oePickD, 'Deflated-line trigger', `<b>Deflated-line trigger</b> · live total at or below the pregame total, model over chance ${Math.round(OE_DEF.po * 100)}%+, lead ${OE_DEF.lead} or less, college. The mirror of UnderEdge's inflation trigger. Logging only.`)}
+      const v3n = x => oePick3(x) && x.at >= OE_V3.from, N3 = new Set(F.filter(v3n).map(x => x.id.split('|')[0])).size;
+      return `${one(v3n, `v3 on new games (${N3} of ${OE_V3.need})`, `<b>OverEdge v3, frozen Dec 24</b> · college, 10:00 or 4:00 left, lead ${OE_V3.lead.join('–')}, model over chance ${Math.round(OE_V3.po * 100)}%+. Passes at ${OE_V3.need} bets if it hits ${Math.round(OE_V3.hit * 100)}%+ and makes money; otherwise it's dropped. Logging only.`)}
+      ${one(x => oePick3(x) && x.at < OE_V3.from, 'v3 on the games it was built from', 'Dec 19–23 doesn’t count: the rule was picked by looking at these games.')}
+      ${one(oePickD, 'Deflated-line trigger', `<b>Deflated-line trigger</b> · live total at or below the pregame total, model over chance ${Math.round(OE_DEF.po * 100)}%+, lead ${OE_DEF.lead} or less, college. The mirror of UnderEdge's inflation trigger. Logging only.`)}
       ${one(oePickS, 'Strict deflated', `<b>Strict</b> · same trigger, live total 3+ under the opener and lead ${OE_DEF_STRICT.lead} or less: fewer, cleaner games.`)}
-      ${one(oePick, 'OverEdge v2', `<b>OverEdge v2</b> · pick = the model's over chance (with overtime) ${Math.round(OE_MIN * 100)}%+, college men's or women's, not a cold start (live total 6+ under the opener). Logging only, never shown to customers.`)}
       <div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Group</th>${CP.map(c => `<th>${c[1]}</th>`).join('')}<th>All</th></tr></thead><tbody>${fr}</tbody></table></div>`; })()}</details>`;
 }
 function ueCheckCsv() {   // every saved checkpoint (graded or not) as one CSV; share sheet on phones, download elsewhere
   const L = (UE.ckAll || ueSt().ck || []).slice().sort((a, b) => a.at - b.at);
-  const head = ['date_et', 'time_et', 'league', 'matchup', 'checkpoint', 'min_played', 'away_pts', 'home_pts', 'lead', 'live_total', 'under_price', 'pregame_total', 'model_total', 'model_under_p', 'final', 'result_vs_live', 'final_minus_live', 'home_conf', 'away_conf', 'model_under_p_raw', 'over_chance', 'ot_chance', 'live_minus_pre', 'signals', 'blowout', 'overedge_pick', 'pick_v1', 'over_price', 'over_book', 'over_price_logged', 'deflate_pick'];
+  const head = ['date_et', 'time_et', 'league', 'matchup', 'checkpoint', 'min_played', 'away_pts', 'home_pts', 'lead', 'live_total', 'under_price', 'pregame_total', 'model_total', 'model_under_p', 'final', 'result_vs_live', 'final_minus_live', 'home_conf', 'away_conf', 'model_under_p_raw', 'over_chance', 'ot_chance', 'live_minus_pre', 'signals', 'blowout', 'overedge_pick', 'pick_v1', 'over_price', 'over_book', 'over_price_logged', 'deflate_pick', 'v3_pick', 'logged_by'];
   const CPN = { ht: 'halftime', 10: '10:00 left', 4: '4:00 left' };
   const rows = L.map(x => { const d = new Date(x.at); return [d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), d.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }),
-    x.lg, x.m, CPN[x.cp] || x.cp, x.el ?? '', x.as ?? '', x.hs ?? '', x.mg ?? '', x.line ?? '', x.un ?? '', x.pre ?? '', x.mt ?? '', x.pu ?? '', x.fin ?? '', x.push ? 'push' : x.y === 1 ? 'OVER' : x.y === 0 ? 'UNDER' : 'pending', x.fin != null && x.line != null ? +(x.fin - x.line).toFixed(1) : '', x.hc ?? '', x.ac ?? '', x.pr ?? '', x.po ?? '', x.pot ?? '', x.dl ?? '', x.sg ?? '', x.bl ?? '', x.po == null ? '' : oePick(x) ? 1 : 0, x.po == null ? '' : oePick1(x) ? 1 : 0, oeOver(x) ?? '', x.ovb ?? '', x.ov != null ? 1 : 0, x.po == null ? '' : oePickD(x) ? 1 : 0]; });
+    x.lg, x.m, CPN[x.cp] || x.cp, x.el ?? '', x.as ?? '', x.hs ?? '', x.mg ?? '', x.line ?? '', x.un ?? '', x.pre ?? '', x.mt ?? '', x.pu ?? '', x.fin ?? '', x.push ? 'push' : x.y === 1 ? 'OVER' : x.y === 0 ? 'UNDER' : 'pending', x.fin != null && x.line != null ? +(x.fin - x.line).toFixed(1) : '', x.hc ?? '', x.ac ?? '', x.pr ?? '', x.po ?? '', x.pot ?? '', x.dl ?? '', x.sg ?? '', x.bl ?? '', x.po == null ? '' : oePick(x) ? 1 : 0, x.po == null ? '' : oePick1(x) ? 1 : 0, oeOver(x) ?? '', x.ovb ?? '', x.ov != null ? 1 : 0, x.po == null ? '' : oePickD(x) ? 1 : 0, x.po == null ? '' : oePick3(x) ? 1 : 0, x.w ? 'server' : 'screen']; });
   const csv = [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n'), name = `overedge_shadow_${scDay(new Date())}.csv`;
   const file = new File([csv], name, { type: 'text/csv' });
   if (navigator.canShare?.({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return; }

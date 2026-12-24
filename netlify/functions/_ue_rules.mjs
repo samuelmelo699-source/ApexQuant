@@ -226,4 +226,38 @@ const UE_LN_SPORT = { NBA: 'NBA', NCAA: 'CBB', WNCAA: 'WCBB' };   // WCBB = the 
 const ueKalKey = s => String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[.'’()-]/g, ' ').split(/\s+/).map(w => w === 'st' ? 'state' : w).filter(w => w && !['the', 'of', 'university', 'univ', 'at'].includes(w)).sort().join(' ');
 const ueKalOne = (k, g, side) => [side === 'h' ? g.h : g.a, side === 'h' ? g.hf : g.af].some(n => n && ueKalKey(n) === k);
 const ueKalMatch = (g, x) => { const A = ueKalKey(x.a), H = ueKalKey(x.h); return (ueKalOne(H, g, 'h') && ueKalOne(A, g, 'a')) || (ueKalOne(H, g, 'a') && ueKalOne(A, g, 'h')); };
-export { UE, UE_ODDS_KEY, num, clamp, signed, normCdf, invNorm, implied, fmtOdds, SHARP_SET, UE_CFG, UE_HIGH_MAJOR, ueProf, UE_RATE_SD, UE_ODDS_S, ueUpHalf, ueClock, ueParseClock, ueEval, UE_PPP, ueTempo, ueBoard, ueFixClock, ueTok, ueSim, UE_NAME_MIN, ueFindEv, ueTotals, UE_FRESH_MS, ueLogRow, ueAlertItem, UE_LN_SPORT, ueKalKey, ueKalOne, ueKalMatch };
+const UE_CK = [['ht', .5], ['10', -10], ['4', -4]];
+const OE_MIN = 0.52;
+const OE_LG = ['NCAA', 'WNCAA'];
+const OE_DEF = { dl: 0, po: 0.55, lead: 20 }, OE_DEF_STRICT = { dl: -3, po: 0.55, lead: 12 };   // strict = fewer, cleaner games (Dec 19–21: 9-2)
+const oeDeflate = (lg, dl, po, lead, D = OE_DEF) => OE_LG.includes(lg) && Number.isFinite(dl) && dl <= D.dl && Number.isFinite(po) && po >= D.po && Number.isFinite(lead) && lead <= D.lead;
+function oeEval(e, C) {
+  if (!Number.isFinite(e.pRaw) || !Number.isFinite(e.rem)) return null;
+  const m = e.margin, rem = e.rem, FD = C.foul ?? C.dead, g = e.g, homeLeads = (g.hs || 0) > (g.as || 0);
+  const sdm = Math.max(1.5, C.sdK * 1.1 * Math.sqrt(Math.max(rem, 0.5)));
+  const pot = rem > 0 ? Math.min(0.25, Math.exp(-0.5 * (m / sdm) ** 2) / (sdm * Math.sqrt(2 * Math.PI))) : 0;
+  const po = (1 - e.pRaw) * (1 - pot) + pot * 0.95;
+  const blowThr = g.lg === 'NBA' ? (e.enter4 ? C.blow4 : C.blowHT) : homeLeads ? C.blowHome : C.blowRoad;
+  const sg = [];
+  if (e.secondHalf && rem <= 12 && m <= FD + 3) sg.push('close');
+  if (e.delta != null && e.delta <= -6 && m <= 12) sg.push('cold');
+  if (pot >= 0.06) sg.push('ot');
+  const blow = m >= blowThr;
+  // v2 (owner, Dec 21 2026, from the Dec 19–20 shadow log: model over chance 50%+ went 62% over the live line, the signals added
+  // nothing and "cold" was 41%): pick = over chance OE_MIN+ in college (men's + women's), no cold start. v1 kept as oe1 for comparison.
+  const pick1 = po >= 0.55 && !blow && sg.length > 0, pick = po >= OE_MIN && OE_LG.includes(g.lg) && !sg.includes('cold');
+  const pickD = oeDeflate(g.lg, e.delta, po, m);
+  return { po, pot, sg, blow, pick, pick1, pickD };
+}
+const ueCkAt = (C, v) => v > 0 && v < 1 ? C.min * v : C.min + v;   // a UE_CK mark in minutes played
+function ueCheckCp(C, el) {   // which checkpoint a game is in: [name, minutes past it], or null
+  for (let i = UE_CK.length - 1; i >= 0; i--) { const t = ueCkAt(C, UE_CK[i][1]); if (el >= t && el < C.min) return [UE_CK[i][0], el - t]; }
+  return null;
+}
+function ueCheckRow(e, C, cp, now) {
+  const g = e.g, O = oeEval(e, C);
+  return { id: `${g.id}|${cp}`, lg: g.lg, m: `${g.a} @ ${g.h}`, cp, at: now, el: +e.el.toFixed(1), as: g.as || 0, hs: g.hs || 0, mg: Math.abs((g.hs || 0) - (g.as || 0)),
+    line: g.liveAuto.line, un: g.liveAuto.under ?? null, pre: e.pre ?? null, mt: Number.isFinite(e.proj) ? +e.proj.toFixed(1) : null, pu: Number.isFinite(e.p) ? +e.p.toFixed(3) : null, hc: g.hc ?? null, ac: g.ac ?? null, y: null,
+    ...(O ? { pr: +e.pRaw.toFixed(3), po: +O.po.toFixed(3), pot: +O.pot.toFixed(3), dl: e.delta != null ? +e.delta.toFixed(1) : null, sg: O.sg.join(' '), bl: O.blow ? 1 : 0, oe: O.pick ? 1 : 0, oe1: O.pick1 ? 1 : 0, oed: O.pickD ? 1 : 0, oev: 2, ov: g.liveAuto.over ?? null, ovb: g.liveAuto.overBook ?? null } : {}) };
+}
+export { UE, UE_ODDS_KEY, num, clamp, signed, normCdf, invNorm, implied, fmtOdds, SHARP_SET, UE_CFG, UE_HIGH_MAJOR, ueProf, UE_RATE_SD, UE_ODDS_S, ueUpHalf, ueClock, ueParseClock, ueEval, UE_PPP, ueTempo, ueBoard, ueFixClock, ueTok, ueSim, UE_NAME_MIN, ueFindEv, ueTotals, UE_FRESH_MS, ueLogRow, ueAlertItem, UE_LN_SPORT, ueKalKey, ueKalOne, ueKalMatch, UE_CK, OE_MIN, OE_LG, OE_DEF, oeDeflate, oeEval, ueCkAt, ueCheckCp, ueCheckRow };

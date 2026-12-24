@@ -83,6 +83,15 @@ await t('the server runs the same UnderEdge rules as the page', async () => {
     await start(null, hot, 150); espnDown = true; await step(); assert.match(get('ue/watch/state').err, /down/); assert.equal(paid, 0); espnDown = false; await step(); assert.equal(paid, 1); clock -= 50e3; assert.equal(await runWatch(clock), 'already ran');
   });
   await t('watcher: stops at the daily credit limit', async () => { await start(null, hot, 150); mem.set('ue/watch/state', JSON.stringify({ day: '2026-12-21', credits: 900 })); await step(); assert.equal(paid, 0); assert.match(get('ue/watch/state').err, /daily limit/); });
+  await t('watcher: saves the OverEdge checkpoint with no screen open, once, grades it, tells nobody', async () => {
+    const at10 = { st: 'in', p: 2, c: '9:40', as: 50, hs: 60 }; await start(null, at10, 141); await step(); await step({ c: '9:00' }); await step({ c: '8:45' });
+    let C = Object.values(get('ue/check') || {}); assert.equal(C.length, 1); assert.equal(C[0].id, 'NCAA:9|10'); assert.equal(C[0].mg, 10); assert.equal(C[0].line, 141); assert.equal(C[0].w, 1); assert.ok(C[0].po > 0 && C[0].po < 1); assert.ok(paid <= 1, 'paid ' + paid); assert.equal(posts.length, 0);
+    await step({ st: 'post', p: 2, c: '0:00', as: 70, hs: 80 }); C = Object.values(get('ue/check')); assert.equal(C[0].y, 1); assert.equal(C[0].fin, 150);
+  });
+  await t('watcher: pays nothing for OverEdge when the lead is out of range, the mark has passed or its cap is used', async () => {
+    for (const g of [{ c: '9:40', as: 40, hs: 70 }, { c: '9:40', as: 60, hs: 60 }, { c: '7:30', as: 50, hs: 60 }]) { await start(null, { st: 'in', p: 2, ...g }, 141); const before = paid; await step(); assert.ok(!Object.keys(get('ue/check') || {}).some(k => g.c === '7:30'), g.c); if (g.as === g.hs) assert.equal(paid, before); }
+    await start(null, { st: 'in', p: 2, c: '9:40', as: 50, hs: 60 }, 141); mem.set('ue/watch/state', JSON.stringify({ day: '2026-12-21', oeDay: '2026-12-21', oeCr: 150, credits: 0 })); await step(); assert.equal(paid, 0);
+  });
   globalThis.fetch = realFetch; Date.now = realNow; delete process.env.ODDS_API_KEY; delete process.env.DISCORD_UE_WEBHOOK;
 }
 await t('research: read-only, refused without the right key', async () => {
