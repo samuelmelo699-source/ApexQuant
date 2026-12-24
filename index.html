@@ -3298,7 +3298,7 @@ try {
         <label class="chk"><input type="checkbox" id="pfStrongUnder"> also unders (that far below)</label></div>
       <div id="pfOwedBar" class="pf-strongbar hidden"><span>Heat check: who is running hot, and who is cold and due to heat up, against his own baseline over the last 3 games.</span><label>Stat <select id="pfOwedS"><option value="all">all stats</option><option value="3pm">threes</option><option value="pts">points</option><option value="reb">rebounds</option><option value="ast">assists</option></select></label><label>Show <select id="pfOwedF"><option value="all">hot + cold</option><option value="due">cold (due to heat up)</option><option value="hot">running hot</option></select></label></div>
       <div id="pfStackBar" class="pf-strongbar hidden"><span>Players the model has over on several stats tonight: the more of their lines it likes, the higher they rank.</span>
-        <label>Model at least <select id="stMinP"><option value="58">58%</option><option value="60">60%</option><option value="65">65%</option></select> on the over</label>
+        <label>Model at least <select id="stMinP"><option value="58">56%</option><option value="60">58%</option><option value="65">61%</option></select> on the over</label>
         <label>on at least <select id="stMinN"><option value="3">3 stats</option><option value="4">4 stats</option><option value="5">5 stats</option></select></label></div>
       <div id="pfPiecesBar" class="pf-strongbar hidden"><span>Favorites the model projects well past the line, main and alternate lines. Pick one book to build a slip you can place there.</span>
         <label>Book <select id="ppBook"></select></label>
@@ -3978,7 +3978,7 @@ async function hpLoad() {
   const pr = R.props[0] + R.props[1], sp = R.strongProps[0] + R.strongProps[1], gm = R.games[0] + R.games[1], cd = R.card[0] + R.card[1];
   const rep = R.n ? `<section class="hp-card c-purple g-full"><div class="hp-h"><h2>Model report · last ${R.days} days</h2></div>
       <div class="hp-tiles">${cd ? `<div class="hp-tile"><em>Daily card</em><b>${R.card[0]}–${R.card[1]}</b><span>${hpPct(R.card[0], cd)}</span></div>` : ''}
-        ${sp ? `<div class="hp-tile"><em>Props at 58%+</em><b>${hpPct(R.strongProps[0], sp)}</b><span>${sp.toLocaleString()} graded</span></div>` : ''}
+        ${sp ? `<div class="hp-tile"><em>Props at 56%+</em><b>${hpPct(R.strongProps[0], sp)}</b><span>${sp.toLocaleString()} graded</span></div>` : ''}
         ${gm ? `<div class="hp-tile"><em>Spread + ML leans</em><b>${hpPct(R.games[0], gm)}</b><span>${gm.toLocaleString()} graded</span></div>` : ''}
         <div class="hp-tile"><em>Picks graded</em><b>${R.n.toLocaleString()}</b><span>every one, wins and losses</span></div></div>
       ${R.proven.length ? `<div class="hp-proven"><div class="xs b">🏅 Where the model beats the books</div>${R.proven.map(c => `<div class="hp-pv"><span>${esc(c.stat)} ${c.side.toLowerCase()}s · ${esc(c.line)} lines</span><b>${Math.round(c.hit * 100)}%</b><em>books ${Math.round(c.books * 100)}% · ${c.n}</em></div>`).join('')}</div>` : ''}</section>` : '';
@@ -6149,8 +6149,18 @@ const sdEff = row => Math.hypot(row.sd || 0, (PROJ_ERR[row.market] ?? 0.2) * Mat
 // ⚖️ the line chance the app shows and bets on = the honest %, re-mapped from the raw one by the model's own track record
 // owner, Dec 4 2026 (13:11): "have it how it was before with the lines" — the honest squeeze flattened every ladder
 // (Flagg 20.5 vs 28.5 both ≈ 50%), so player prop lines are back on the model's own %. HON.props = true turns it back on.
+// 🎚️ Light confidence cut (owner, Dec 23 2026): NBA + NFL over / under props said 60–63% and hit ~53%. One curve for every line:
+// shown % = σ(PC_K · logit(raw)), so 60 → 58, 70 → 65, 80 → 74; 50 stays 50 and the order of picks never changes. From graded results
+// only, never the lines. EV, fair odds, ladders, grades and tiers all read the cut %. Records log it as `p`, the raw % as `pr`.
+// The free pick, daily card, proven spots and real ≈ % keep reading the raw % (`recRaw` / `pcUncut`), so what qualifies didn't move.
+const PC_K = 0.75, PC_SPORTS = new Set(['NBA', 'NFL']);
+const pcPow = (p, k) => { const q = clamp(p, 1e-4, 1 - 1e-4); return 1 / (1 + Math.pow((1 - q) / q, k)); };
+const pcUncut = (sport, p) => PC_SPORTS.has(sport) ? pcPow(p, 1 / PC_K) : p;   // shown % → the model's raw %
+const recRaw = r => r.kind === 'ou' && r.pr != null ? r.pr : r.p;   // a graded record's raw %, old and new records alike
 function probAtLine(row, line) {
   const r = probAtLineRaw(row, line);
+  if (PC_K < 1 && PC_SPORTS.has(String(row.id || '').split(':')[0])) { const d = r.over + r.under; if (!(d > 0)) return r;   // no id = a curve fitted to the books' own lines: left alone
+    const o = pcPow(r.over / d, PC_K) * d; return { over: o, under: d - o, push: r.push }; }
   if (!HON.on || !HON.props || !row.label) return r;
   const sp = row.sport || String(row.id || '').split(':')[0], d = r.over + r.under;
   if (!SPORTS[sp] || !(d > 0)) return r;
@@ -7916,7 +7926,7 @@ const NBA_ML_NOTE = `<details class="ml-note"><summary>About NBA moneylines</sum
 const SWEET_LO = 0.03, SWEET_HI = 0.06;
 const propNvSide = (bk, side) => { const o = bk?.fairO ?? (bk?.over && bk?.under ? devig(bk.over, bk.under) : null); return o == null ? null : side === 'O' ? o : 1 - o; };
 const isSweet = (p, nv, yes) => p != null && nv != null && (yes || p >= 0.5) && p - nv >= SWEET_LO && p - nv < SWEET_HI;   // yes = yes/no props (no 50% floor)
-const sweetSign = (p, nv, yes) => isSweet(p, nv, yes) ? ` <span class="sw-sign" tabindex="0" title="Sweet spot: the model is ${((p - nv) * 100).toFixed(1)} pts above the books' fair % (${Math.round(nv * 100)}% → ${Math.round(p * 100)}%). Gaps of 3–6 pts are where the model's picks have done best; bigger gaps usually mean the model is missing news.">◆</span>` : '';
+const sweetSign = (p, nv, yes, sport) => isSweet(sport && !yes ? pcUncut(sport, p) : p, nv, yes) ? ` <span class="sw-sign" tabindex="0" title="Sweet spot: the model is ${((p - nv) * 100).toFixed(1)} pts above the books' fair % (${Math.round(nv * 100)}% → ${Math.round(p * 100)}%). Gaps about this size are where the model's picks have done best; bigger gaps usually mean the model is missing news.">◆</span>` : '';
 function gameMarketRows(sim) {
   const ev = sim.ev, L = sim.P.lines;
   const [spName, totName] = MARKET_NAMES[ev.sport];
@@ -8319,7 +8329,7 @@ function tbHtml(g) {
       const r = x.st[3] && rows ? rows.get(`${x.who.pid}|${x.st[3]}`) : null;
       let prop = `<b data-gdp="${esc(x.who.name)}">${esc(x.who.name)}</b>`, hit = '';
       if (r) { const e = propEval(r), bl = e.bk?.line, d0 = Math.max(1e-9, e.p.over + e.p.under), p = (sideK === 'O' ? e.p.over : e.p.under) / d0;
-        if (bl != null) { prop += ` ${sideK === 'O' ? 'Over' : 'Under'} ${bl} ${x.st[1]} <span class="tb-m ${p >= 0.55 ? 'ok' : p < 0.5 ? 'no' : ''}" title="the model's own chance on this side at the book line">model ${pct(p, 0)}</span>${sweetSign(p, propNvSide(e.bk, sideK))}`;
+        if (bl != null) { prop += ` ${sideK === 'O' ? 'Over' : 'Under'} ${bl} ${x.st[1]} <span class="tb-m ${p >= 0.55 ? 'ok' : p < 0.5 ? 'no' : ''}" title="the model's own chance on this side at the book line">model ${pct(p, 0)}</span>${sweetSign(p, propNvSide(e.bk, sideK), false, APP.sport)}`;
           const hs = pfHit(r, 'S', sideK), hl = pfHit(r, 'L10', sideK);
           hit = hs || hl ? `<div class="tb-hit">Hits this line: ${hs ? `season ${hs.hits} of ${hs.n}` : ''}${hs && hl ? ' · ' : ''}${hl ? `L10 ${hl.hits} of ${hl.n}` : ''} · proj ${r.mean.toFixed(1)}</div>` : `<div class="tb-hit">proj ${r.mean.toFixed(1)}</div>`; }
         else prop += ` <span class="muted">· no ${x.st[1]} line posted · proj ${r.mean.toFixed(1)}</span>`; }
@@ -8582,7 +8592,7 @@ function rcP(sp, side, p, r, offerLine) {
   const proven = top && top.hit != null && top.books != null && top.hit - top.books >= 0.03 ? top : null;
   return { p: pr, k: f.k, base: f.base, n: f.n, res, proven, lb, ro, v2: true };
 }
-function trueP(sport, side, p, r, offerLine) { const v = rcP(sport, side, p, r, offerLine); if (v) return v; const c = trueCal(sport)?.[side]; return c ? { ...c, p: clamp(0.5 + c.base + c.k * (p - 0.5), 0.3, 0.8) } : null; }
+function trueP(sport, side, shown, r, offerLine, raw = null) { const p = raw ?? (r?.binary ? shown : pcUncut(sport, shown)), v = rcP(sport, side, p, r, offerLine); if (v) return v; const c = trueCal(sport)?.[side]; return c ? { ...c, p: clamp(0.5 + c.base + c.k * (p - 0.5), 0.3, 0.8) } : null; }
 /* =====================================================================
    ⚖️ HONEST MODEL % (owner, Dec 4 2026: "just make the model % honest")
    The Model Report showed the model far too sure of itself: picks it called 64% hit 52%, 74% hit 62%, 26% hit 39%
@@ -9707,9 +9717,11 @@ function pfTrueHtml(r, L, price) {
   const where = cellLab ? `${esc(r.label || '')} ${sd}s${cellLab[1] ? ` on ${RC_LINE_LAB[cellLab[1]] || ''} lines` : ''}${cellLab[2] === 'bn' ? ', bench' : cellLab[2] === 'st' ? ', starters' : ''}` : '';
   return `<span class="pf-true${ok}" title="What the model's ${sd} calls like this one actually hit: graded props on the server, last ${RC_DAYS} days, by stat, line size${t.ro !== 'all' ? ' and starter / bench' : ''} (recent games count most). Info only: the model %, tier and EV are unchanged.">real ≈ <b class="mono">${pct(t.p, 0)}</b>${need}</span>${pv ? `<span class="pf-proven" title="Proven spot: ${where} hit ${pct(pv.hit, 1)} over ${pv.n} graded picks vs the books' ${pct(pv.books, 0)}">${pct(pv.hit, 0)} vs books ${pct(pv.books, 0)}</span>` : ''}`;
 }
-function pfTier(p, ev) {
-  // back to the pre-Dec-4 rule with the lines (owner): model ≥ 58% and EV ≥ +8% green, the lower of the two wins
-  const tp = p >= 0.58 ? 2 : p >= 0.52 ? 1 : 0, te = ev == null ? tp : ev >= 0.08 ? 2 : ev >= 0.03 ? 1 : 0;
+// owner, Dec 23 2026: with the light cut, NBA / NFL Strong = 63%+ and EV +6%, Lean = 56%+ and EV +2% (the lower of the two wins).
+// Other sports aren't cut, so they keep 58 / 52 and +8% / +3%.
+const PF_LV = { cut: [0.63, 0.56, 0.06, 0.02], old: [0.58, 0.52, 0.08, 0.03] };
+function pfTier(p, ev, sport = APP.sport) {
+  const [s, l, se, le] = PC_SPORTS.has(sport) ? PF_LV.cut : PF_LV.old, tp = p >= s ? 2 : p >= l ? 1 : 0, te = ev == null ? tp : ev >= se ? 2 : ev >= le ? 1 : 0;
   return [{ k: 'pass', t: '🔴 Pass' }, { k: 'lean', t: '🟡 Lean' }, { k: 'strong', t: '🟢 Strong' }][Math.min(tp, te)];
 }
 // Prop Finder hit rates: how often the model's side at this line would have won over L5 / L10 / L15 / the season
@@ -9997,7 +10009,7 @@ const HELP = [
     <li>The <b>court / field</b> behind the header is drawn for the sport, in each team's colors, with the two key players when there's a clear star matchup.</li>
     <li><b>Depth chart</b> (NBA + NFL, in Matchup Sheet): both teams' starters, bench and who's out, with season per-game numbers, fantasy points (NBA DraftKings, NFL PPR) and tonight's projection. It follows the same lineup the model uses. Tap a name to open him in Prop Finder.</li></ul>`, 'sim'],
   ['props', 'Prop Finder', `<ul><li>Opens on <b>Top 10 per stat</b> with <b>Priced only</b> (props the books have posted). Untick either for the full board, or pick one game.</li>
-    <li><b>Pill color = how strong the pick is</b>: <span style="color:#22c55e">green = Strong</span>, <span style="color:#eab308">yellow = Lean</span>, <span style="color:#fb7185">red = Pass</span>, <span style="color:#c084fc">purple = Split</span> (his average and his typical night disagree — tread carefully). The pill says OVER or UNDER. Outlier cards use the same colors.</li>
+    <li><b>Pill color = how strong the pick is</b>: <span style="color:#22c55e">green = Strong</span>, <span style="color:#eab308">yellow = Lean</span>, <span style="color:#fb7185">red = Pass</span> (NBA and NFL: Strong = 63%+ with EV +6% or better, Lean = 56%+ with EV +2%), <span style="color:#c084fc">purple = Split</span> (his average and his typical night disagree — tread carefully). The pill says OVER or UNDER. Outlier cards use the same colors.</li>
     <li>The boxes along the bottom: <b>Model</b> % · <b>Implied</b> (the price's own %, vig included) · <b>No-vig</b> (the books' fair %) · <b>Projection</b> · <b>Last 10</b> at this line. Phones show Model, No-vig and Last 10.</li>
     <li>On each card: projection vs the line, best price + book, EV, the model %, <b>real ≈ %</b> (how often picks like this have actually hit) and the last 10 games as squares.</li>
     <li><b>Headshot + letter grade</b> on each pick: the grade blends the model %, his last 10, his season and tonight's defense. <b>Blowout risk</b> tag: the model has a lopsided game, so starters may sit the fourth quarter. A <b>greyed card with ⚠</b> means the model may be missing data on that player (no recent games, or a big under on thin numbers): don't trust that one.</li>
@@ -10905,11 +10917,11 @@ function gdSummaryHtml(games) {
   const ml = tally('ml'), sp = tally('sp'), to = tally('tot');
   const ids = new Set(fin.map(g => `${g.sport}:${g.eventId}`));
   let pw = 0, pl = 0;
-  for (const r of PRED.list) { if (r.kind !== 'ou' || !ids.has(`${r.sport}:${r.eid}`) || !(r.y === 0 || r.y === 1) || !Number.isFinite(r.p)) continue; if (Math.max(r.p, 1 - r.p) < 0.58) continue; ((r.p >= 0.5) === (r.y === 1)) ? pw++ : pl++; }
+  for (const r of PRED.list) { if (r.kind !== 'ou' || !ids.has(`${r.sport}:${r.eid}`) || !(r.y === 0 || r.y === 1) || !Number.isFinite(r.p)) continue; const rw = recRaw(r); if (Math.max(rw, 1 - rw) < 0.58) continue; ((r.p >= 0.5) === (r.y === 1)) ? pw++ : pl++; }
   const dots = fin.map(g => { const R = gdResults(g); return `<i class="${R?.ml ? (R.ml.ok ? '' : 'x') : 'n'}" title="${esc(g.awayAbbr)} @ ${esc(g.homeAbbr)}"></i>`; }).join('');
   const nL = ml[0] + ml[1];
   return `<div class="gd-sum"><div class="gd-big">${nL ? `<b>${ml[0]} of ${nL}</b><span class="muted">winners called</span>` : `<b>${fin.length}</b><span class="muted">final${fin.length === 1 ? '' : 's'}</span>`}</div>
-    <div class="gd-tiles"><div><small>WINNER</small><b class="mono">${ml[0]}-${ml[1]}</b></div><div><small>SPREAD</small><b class="mono">${sp[0]}-${sp[1]}</b></div><div><small>TOTAL</small><b class="mono">${to[0]}-${to[1]}</b></div><div><small>PROPS 58%+</small><b class="mono">${pw}-${pl}</b></div></div>
+    <div class="gd-tiles"><div><small>WINNER</small><b class="mono">${ml[0]}-${ml[1]}</b></div><div><small>SPREAD</small><b class="mono">${sp[0]}-${sp[1]}</b></div><div><small>TOTAL</small><b class="mono">${to[0]}-${to[1]}</b></div><div><small>PROPS 56%+</small><b class="mono">${pw}-${pl}</b></div></div>
     <div class="gd-dots">${dots}</div>
     <div class="xs muted" style="margin-top:.45rem">Picks are the model's own numbers saved before tip; games that weren't saved show "not logged". Results only, nothing feeds the model.</div></div>`;
 }
@@ -11571,14 +11583,14 @@ function stHtml(rows) {
   for (const r of rows) {
     if (r.binary) continue;
     const x = propEval(r), ln = x.bk?.line; if (ln == null) continue;
-    const d = x.p.over + x.p.under, p = d > 0 ? x.p.over / d : 0; if (p < minP) continue;
+    const d = x.p.over + x.p.under, p = d > 0 ? x.p.over / d : 0; if (pcUncut(APP.sport, p) < minP) continue;
     const k = `${r.playerId}|${r.eventId}`, o = by.get(k) || { r, legs: [] };
     o.legs.push({ r, ln, p, nv: propNvSide(x.bk, 'O'), price: x.bk.over ?? null, gap: ln > 0 ? (r.mean - ln) / ln : null }); by.set(k, o);
   }
   const list = [...by.values()].filter(o => o.legs.length >= minN).map(o => ({ ...o, avg: o.legs.reduce((a, l) => a + l.p, 0) / o.legs.length }))
     .sort((a, b) => b.legs.length - a.legs.length || b.avg - a.avg);
-  if (!list.length) return `<div class="pf-empty">No player has ${minN}+ overs at ${Math.round(minP * 100)}%+ right now. Lines may not be loaded yet (↻ Refresh book lines), or try 58% / 3 stats.</div>`;
-  const tone = p => p >= 0.7 ? 'hi' : p >= 0.64 ? 'md' : 'lo';
+  if (!list.length) return `<div class="pf-empty">No player has ${minN}+ overs at ${Math.round((PC_SPORTS.has(APP.sport) ? pcPow(minP, PC_K) : minP) * 100)}%+ right now. Lines may not be loaded yet (↻ Refresh book lines), or try 56% / 3 stats.</div>`;
+  const tone = p => (p = pcUncut(APP.sport, p)) >= 0.7 ? 'hi' : p >= 0.64 ? 'md' : 'lo';
   const lg = APP.sport === 'NFL' ? 'nfl' : APP.sport === 'NCAAB' ? 'mens-college-basketball' : 'nba';
   return `<div class="st-grid">${list.map((o, i) => { const r = o.r, legs = o.legs.sort((a, b) => b.p - a.p);
     const ev = APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev, home = ev && r.team === ev.homeAbbr, P = ev ? teamPal(ev) : null;
@@ -11591,7 +11603,7 @@ function stHtml(rows) {
         <span class="st-ct"><b>${legs.length}</b><em>overs</em></span></header>
       <div class="st-legs">${legs.map(l => `<button type="button" class="st-leg ${tone(l.p)}" data-lbfind="${esc(r.name)}" title="Show ${esc(r.name)} in Prop Finder">
         <span class="st-stat">${esc(l.r.label)}</span><span class="st-line">o${l.ln}${l.price != null ? ` <i>${fmtOdds(l.price)}</i>` : ''}</span>
-        <span class="st-p">${pct(l.p, 0)}${sweetSign(l.p, l.nv)}</span><span class="st-bar"><i style="width:${Math.round(Math.min(1, (l.p - 0.5) / 0.35) * 100)}%"></i></span>
+        <span class="st-p">${pct(l.p, 0)}${sweetSign(l.p, l.nv, false, APP.sport)}</span><span class="st-bar"><i style="width:${Math.round(Math.min(1, (l.p - 0.5) / 0.35) * 100)}%"></i></span>
         <span class="st-proj">proj ${l.r.mean.toFixed(1)}</span></button>`).join('')}</div>
       <footer>avg model <b>${pct(o.avg, 0)}</b> on the over</footer></section>`; }).join('')}</div>`;
 }
@@ -13165,7 +13177,7 @@ function pfCard(r) {
       ${pfMeta(r, r.label)}${(t => t ? `<div class="pf-blowrow">${t}</div>` : '')(pfBlowTag(r))}</div>
     <div class="pf-proj" data-pfadj="${esc(r.id)}"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>${spl != null ? `<div class="pf-typ" title="Split signal: his average (${r.mean.toFixed(1)}) is ${r.mean > line ? 'above' : 'below'} the line, but his typical night (median ${spl.toFixed(1)}) is ${spl > line ? 'above' : 'below'} it — a few big games pull the average up. The % follows the typical night.">typical night ${spl.toFixed(1)}</div>` : ''}
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
-    <div class="pf-pick"><span class="pf-pill ${tier.k} sd-${L.side}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2">${tier.t.replace(/^\S+ /, '')}</span>${sweetSign(L.p, nvSide)}${pfTrueHtml(r, L, price)}</div>
+    <div class="pf-pick"><span class="pf-pill ${tier.k} sd-${L.side}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2">${tier.t.replace(/^\S+ /, '')}</span>${sweetSign(L.p, nvSide, false, APP.sport)}${pfTrueHtml(r, L, price)}</div>
     <div class="pf-price">${price ? `<b class="mono">${fmtOdds(price)}</b><span>${esc(book || 'book')}</span>` : '<span class="muted">no price yet</span>'}</div>
     <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span></div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>L10 ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
@@ -14475,11 +14487,11 @@ function mcCard(r,model,details) {
   const h=olHit(r,'L10');
   const mean=!binary && Number.isFinite(model?.mean)?model.mean.toFixed(1):'—';
   const warning=r.stale?'Possibly stale price':r.ev>.5?'Unusual edge · check price':'';
-  const mEv=r.modelP==null?null:r.modelP*(1+payout(r.price))-1, tier=r.modelP==null?null:pfTier(r.modelP,mEv);
+  const mEv=r.modelP==null?null:r.modelP*(1+payout(r.price))-1, tier=r.modelP==null?null:pfTier(r.modelP,mEv,r.sport);
   return `<article data-mc-key="${id}" class="mc-card nx${tier?' mx-'+tier.k:''}">
     <div class="mc-head"><span class="mc-face">${esc(initials)}${shot}</span><div><strong>${esc(r.player)}</strong><small>${esc(r.label)}</small></div>
     <div class="mc-ev"><small>EV</small><b class="${warning?'amber':r.ev<0?'rose':'green'}">${mcPercent(r.ev)}</b></div></div>
-    <div class="nx-line">${tier?`<span class="pf-pill ${tier.k}">${binary?'YES':r.side==='O'?'OVER '+r.line:'UNDER '+r.line}</span>`:`<b>${line}</b>`}<span class="muted">${esc(r.mLabel)}${r.alt?' · Alt':''}</span>${sweetSign(r.modelP,fairP,binary)}
+    <div class="nx-line">${tier?`<span class="pf-pill ${tier.k}">${binary?'YES':r.side==='O'?'OVER '+r.line:'UNDER '+r.line}</span>`:`<b>${line}</b>`}<span class="muted">${esc(r.mLabel)}${r.alt?' · Alt':''}</span>${sweetSign(r.modelP,fairP,binary,r.sport)}
       <span class="nx-px"><b class="mono">${fmtOdds(r.price)}</b> <small>${esc(r.book)}</small></span></div>
     ${warning?`<div class="amber xs">⚠ ${warning}</div>`:''}
     <div class="nx-stats"><div title="the model's own chance on this side"><small>Model</small><b>${r.modelP==null?'—':pct(r.modelP,0)}</b>${real!=null?`<em title="Estimate from graded main-line picks">real ≈ ${pct(real,0)}</em>`:''}</div>
@@ -14584,7 +14596,7 @@ function renderOutliers(fast = false) {
       </div>` : '';
     if (cards) return mcCard(r,index.get(r.pid+'|'+r.mm)?.find(x => Math.abs(x.start-Date.parse(r.start)) < 6*3600e3)?.row,open ? olBooksCompact(r) : '') + (r.id===AN.open?anBox:'') + (r.id===OL.chart?chartBox:'');
     return `<div class="ol-tr ${open ? 'open' : ''}">
-      <span class="ol-c-p"><b>${esc(r.player)}</b>${warn}${sweetSign(r.modelP, r.pWin + r.pLose > 0 ? r.pWin / (r.pWin + r.pLose) : null, r.side === 'Yes')}<em>${r.side === 'Yes' ? 'Yes · ' : `${r.side === 'U' ? 'Under' : 'Over'} ${r.line} · `}${esc(r.mLabel)}${r.alt ? ' · alt' : ''}<i class="ol-when"> · ${spIcon(r.sport)} ${when}</i></em></span>
+      <span class="ol-c-p"><b>${esc(r.player)}</b>${warn}${sweetSign(r.modelP, r.pWin + r.pLose > 0 ? r.pWin / (r.pWin + r.pLose) : null, r.side === 'Yes', r.sport)}<em>${r.side === 'Yes' ? 'Yes · ' : `${r.side === 'U' ? 'Under' : 'Over'} ${r.line} · `}${esc(r.mLabel)}${r.alt ? ' · alt' : ''}<i class="ol-when"> · ${spIcon(r.sport)} ${when}</i></em></span>
       <span class="ol-c-o"><b class="mono green">${fmtOdds(r.price)}</b><em>${esc(r.book)} · ${pct(1 / (1 + payout(r.price)), 0)}</em></span>
       <span class="ol-c-e"><b class="mono ${sus ? 'amber' : r.ev < 0 ? 'rose' : 'green'}">${r.ev >= 0 ? '+' : ''}${(r.ev * 100).toFixed(1)}%</b><em><span class="ol-fair">fair ${fmtOdds(r.fairOdds)}</span></em></span>
       <span class="ol-c-m">${r.modelP !== null ? `<b class="mono sky">${pct(r.modelP)} <span class="muted" style="font-weight:500;font-size:.72rem" title="the odds the model's chance is worth">${fmtOdds(toAmerican(r.modelP))}</span></b><em class="mono" title="EV at this price if the model's % is right">model EV <span class="${r.modelP * (1 + payout(r.price)) - 1 > 0 ? 'green' : 'rose'}">${r.modelP * (1 + payout(r.price)) - 1 > 0 ? '+' : ''}${((r.modelP * (1 + payout(r.price)) - 1) * 100).toFixed(0)}%</span></em>` : '<span class="muted">—</span>'}${projV}</span>
@@ -19379,7 +19391,7 @@ function renderTesting() {
     const modelP = L => { if (!(X.row?.mean > 0)) return null; try { const p = probAtLine(X.row, L), d = Math.max(1e-9, p.over + p.under); return side === 'U' ? p.under / d : p.over / d; } catch { return null; } };
     return `<div class="ts-panel"><div class="ts-h" style="margin-bottom:.4rem">Line ladder <span class="muted">${side === 'U' ? 'Under' : 'Over'} at each line · tap a row to use it</span></div>
       <div class="table-wrap"><table class="xs ts-tbl ts-ladder"><thead><tr><th>Line</th><th>L5</th><th>L10</th><th>L20</th><th>${seasons.length > 1 ? 'All' : 'Season'}</th>${nActive ? '<th>Filtered</th>' : ''}<th>Model</th></tr></thead><tbody>
-      ${lad.lines.map(L => { const mp = modelP(L); return `<tr class="${L === line ? 'on' : ''}" data-tsladder="${L}"><td class="mono"><b>${fmtN(L)}</b>${L === bookLine ? ' <span class="sb-vtag">BOOK</span>' : ''}</td>${cell(base.slice(0, 5), L)}${cell(base.slice(0, 10), L)}${cell(base.slice(0, 20), L)}${cell(base, L)}${nActive ? cell(gs, L) : ''}<td class="mono ${mp == null ? 'muted' : mp >= 0.55 ? 'green' : mp <= 0.45 ? 'rose' : ''}">${mp == null ? '—' : Math.round(mp * 100) + '%'}${L === bookLine ? sweetSign(mp, propNvSide(X.book, side)) : ''}</td></tr>`; }).join('')}
+      ${lad.lines.map(L => { const mp = modelP(L); return `<tr class="${L === line ? 'on' : ''}" data-tsladder="${L}"><td class="mono"><b>${fmtN(L)}</b>${L === bookLine ? ' <span class="sb-vtag">BOOK</span>' : ''}</td>${cell(base.slice(0, 5), L)}${cell(base.slice(0, 10), L)}${cell(base.slice(0, 20), L)}${cell(base, L)}${nActive ? cell(gs, L) : ''}<td class="mono ${mp == null ? 'muted' : mp >= 0.55 ? 'green' : mp <= 0.45 ? 'rose' : ''}">${mp == null ? '—' : Math.round(mp * 100) + '%'}${L === bookLine ? sweetSign(mp, propNvSide(X.book, side), false, X.row?.sport || APP.sport) : ''}</td></tr>`; }).join('')}
       </tbody></table></div></div>`; })();
   // quick hit-rate strip (same seasons, before the other filters)
   const strip = [['L5', base.slice(0, 5)], ['L10', base.slice(0, 10)], ['L20', base.slice(0, 20)], [seasons.length > 1 ? 'All' : 'Season', base], [`vs ${esc(X.oppAbbr)}`, G.filter(g => g.oppId === X.oppId)]].map(([lab, xs]) => {
@@ -21644,7 +21656,7 @@ function dveChip(r) {
   if (r.binary) return `<span class="dve-c" title="${esc(r.name)} · ${esc(r.label)}"><span class="dve-st">${lab}</span><span class="pf-pill ${r.prob >= 0.5 ? 'strong' : r.prob >= 0.35 ? 'lean' : 'pass'}">YES ${pct(r.prob, 0)}</span></span>`;
   const x = propEval(r), d0 = Math.max(1e-9, x.p.over + x.p.under), pO = x.p.over / d0, side = pO >= 0.5 ? 'O' : 'U', p = Math.max(pO, 1 - pO), line = x.line, hasBk = x.bk?.line != null;
   const ev = side === 'O' ? x.evO : x.evU, tier = pfSplit(r, side, line) != null ? PF_SPLIT_T : pfTier(p, ev);
-  return `<span class="dve-c" title="${esc(r.name)} · ${esc(r.label)}: projection ${r.mean.toFixed(1)} vs ${hasBk ? 'book line' : "the model's own fair line"} ${line}"><span class="dve-st">${lab}</span><span class="mono">${r.mean.toFixed(1)}</span><span class="dve-vs">${hasBk ? 'vs ' + line : 'no line'}</span>${dTxt}${hasBk ? `<span class="pf-pill ${tier.k} sd-${side}">${side} ${pct(p, 0)}</span>${sweetSign(p, propNvSide(x.bk, side))}` : ''}</span>`;
+  return `<span class="dve-c" title="${esc(r.name)} · ${esc(r.label)}: projection ${r.mean.toFixed(1)} vs ${hasBk ? 'book line' : "the model's own fair line"} ${line}"><span class="dve-st">${lab}</span><span class="mono">${r.mean.toFixed(1)}</span><span class="dve-vs">${hasBk ? 'vs ' + line : 'no line'}</span>${dTxt}${hasBk ? `<span class="pf-pill ${tier.k} sd-${side}">${side} ${pct(p, 0)}</span>${sweetSign(p, propNvSide(x.bk, side), false, APP.sport)}` : ''}</span>`;
 }
 function dvpEdgesHtml(sp, evs, win, teams) {
   const E = DVP_EDGE[sp], N = DVP.top || 10, memo = {};
@@ -23570,7 +23582,7 @@ function srcPick(r) {
   }
   if (r.kind === 'game' && r.pd != null) return null;   // soccer 3-way
   if (r.kind !== 'ou' && r.kind !== 'game') return null;
-  const a = r.p >= 0.5, ps = a ? r.p : 1 - r.p, price = a ? r.oA : r.oB; if (ps < SRC_MIN_P || !price || price < SRC_MAX_JUICE) return null;
+  const rw = recRaw(r), a = r.p >= 0.5, ps = a ? r.p : 1 - r.p, price = a ? r.oA : r.oB; if ((a ? rw : 1 - rw) < SRC_MIN_P || !price || price < SRC_MAX_JUICE) return null;
   const fair = r.pm != null ? (a ? r.pm : 1 - r.pm) : null;
   return { cat: r.kind === 'ou' ? 'prop' : r.mkt, p: ps, fair, price, hit: (a ? r.y : 1 - r.y) === 1, over: r.kind === 'game' && r.mkt !== 'tot' ? null : a };
 }
@@ -23629,7 +23641,7 @@ function srcCompute() {
 // UnderEdge → the logged under % at TAKE NOW. Tiers in units; 1u = 1% of bankroll, so the cap keeps any play at 2% or less.
 const SZ = { lean: 0.02, solid: 0.05, u: [0.5, 1, 1.25, 1.5], cap: 1.5, ueCap: 1 };   // owner Dec 20 2026: top spots capped at 1.5u, UnderEdge never Top
 function szReal(x) {
-  if (x.type === 'prop' && x.r) { const side = x.r.p >= 0.5 ? 'O' : 'U', t = trueP(x.r.sport, side, x.p, x.r, x.r.line); if (Number.isFinite(t?.p)) return { p: t.p, src: 'real' }; }
+  if (x.type === 'prop' && x.r) { const side = x.r.p >= 0.5 ? 'O' : 'U', rw = recRaw(x.r), t = trueP(x.r.sport, side, x.p, x.r, x.r.line, side === 'O' ? rw : 1 - rw); if (Number.isFinite(t?.p)) return { p: t.p, src: 'real' }; }
   return Number.isFinite(x.p) ? { p: x.p, src: x.type === 'ue' ? 'take' : 'model' } : null;
 }
 function szUnits(x) {
@@ -24032,15 +24044,15 @@ function recapPlays(recs, pv = null) {
   const c = { sp: [], ml: [], prop: [] }, pp = [];
   for (const r of recs) {
     if (r.y !== 0 && r.y !== 1) continue;
-    if (pv && r.kind === 'ou' && r.p != null) { const cell = pv[pvKeyOf(r)], over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, price = over ? r.oA : r.oB;
-      if (cell && price && ps >= 0.55 && ps <= 0.80) { const fair = r.pm != null ? (over ? r.pm : 1 - r.pm) : amImp(price);
-        if (ps - fair >= 0) { const lab = String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, ''), a = Number(r.act);
+    if (pv && r.kind === 'ou' && r.p != null) { const cell = pv[pvKeyOf(r)], over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, rw = over ? recRaw(r) : 1 - recRaw(r), price = over ? r.oA : r.oB;
+      if (cell && price && rw >= 0.55 && rw <= 0.80) { const fair = r.pm != null ? (over ? r.pm : 1 - r.pm) : amImp(price);
+        if (rw - fair >= 0) { const lab = String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, ''), a = Number(r.act);
           pp.push({ r, type: 'prop', pv: cell, who: r.player, pick: `${over ? 'Over' : 'Under'} ${r.line} ${lab}`, p: ps, e: ps - fair, price, hit: (over ? r.y : 1 - r.y) === 1, had: r.act != null ? `had ${r.act}` : '',
             big: Number.isFinite(a) ? String(a) : '', unit: (WHY_UNIT[r.market] || lab).toUpperCase(), diff: Number.isFinite(a) ? `${+Math.abs(a - r.line).toFixed(1)} ${over ? 'over' : 'under'} the line` : '' }); } } }
     if (r.kind === 'ou') {
-      const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, price = over ? r.oA : r.oB; if (!price) continue;
-      const fair = r.pm != null ? (over ? r.pm : 1 - r.pm) : amImp(price), e = ps - fair, R = RP_RULE.prop;
-      if (ps < R.pLo || ps > R.pHi || e < R.eLo || e > R.eHi) continue;
+      const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, rw = over ? recRaw(r) : 1 - recRaw(r), price = over ? r.oA : r.oB; if (!price) continue;
+      const fair = r.pm != null ? (over ? r.pm : 1 - r.pm) : amImp(price), e = rw - fair, R = RP_RULE.prop;   // the rule reads the raw %, the card shows the cut one
+      if (rw < R.pLo || rw > R.pHi || e < R.eLo || e > R.eHi) continue;
       const lab = String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, ''), a = Number(r.act);
       c.prop.push({ r, type: 'prop', who: r.player, pick: `${over ? 'Over' : 'Under'} ${r.line} ${lab}`, p: ps, e, price, hit: (over ? r.y : 1 - r.y) === 1, had: r.act != null ? `had ${r.act}` : '',
         big: Number.isFinite(a) ? String(a) : '', unit: (WHY_UNIT[r.market] || lab).toUpperCase(), diff: Number.isFinite(a) ? `${+Math.abs(a - r.line).toFixed(1)} ${over ? 'over' : 'under'} the line` : '' });

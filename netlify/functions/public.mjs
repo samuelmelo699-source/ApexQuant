@@ -19,12 +19,14 @@ const amImp = o => o == null ? null : o < 0 ? -o / (-o + 100) : 100 / (o + 100);
 const signed = x => (x > 0 ? '+' : '') + x;
 const cleanLab = l => String(l || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, '');
 
+// a record's raw model %: since Dec 23 2026 `p` is the shown (lightly cut) prop % and `pr` the raw one; every rule here reads the raw %
+const rawP = r => r.kind === 'ou' && r.pr != null ? r.pr : r.p;
 // one record → a card candidate (or null), same rule as recapPlays in index.html; graded or not
 function candidate(r) {
   if (r.kind === 'ou') {
-    const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, price = over ? r.oA : r.oB; if (!price) return null;
-    const fair = r.pm != null ? (over ? r.pm : 1 - r.pm) : amImp(price), e = ps - fair, R = RP_RULE.prop;
-    if (ps < R.pLo || ps > R.pHi || e < R.eLo || e > R.eHi) return null;
+    const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, rw = over ? rawP(r) : 1 - rawP(r), price = over ? r.oA : r.oB; if (!price) return null;
+    const fair = r.pm != null ? (over ? r.pm : 1 - r.pm) : amImp(price), e = rw - fair, R = RP_RULE.prop;
+    if (rw < R.pLo || rw > R.pHi || e < R.eLo || e > R.eHi) return null;
     const a = Number(r.act);
     return { type: 'prop', eid: r.eid, sport: r.sport, who: r.player, team: r.team, game: r.game, start: r.start, pick: `${over ? 'Over' : 'Under'} ${r.line} ${cleanLab(r.lab)}`, p: ps, e, price,
       proj: r.mu ?? null, hit: r.y === 0 || r.y === 1 ? (over ? r.y : 1 - r.y) === 1 : null,
@@ -50,7 +52,7 @@ const pvKey = r => `${cleanLab(r.lab)}|${r.p >= 0.5 ? 'Over' : 'Under'}|${lbOf(r
 function pvAdd(cells, recs) {
   for (const r of recs) {
     if (r.kind !== 'ou' || !(r.y === 0 || r.y === 1) || r.p == null) continue;
-    const lean = r.p >= 0.5, ps = lean ? r.p : 1 - r.p; if (ps < 0.52) continue;
+    const lean = r.p >= 0.5, rw = lean ? rawP(r) : 1 - rawP(r); if (rw < 0.52) continue;
     const c = cells[pvKey(r)] ||= { n: 0, h: 0, bk: 0, nb: 0 }; c.n++; c.h += (lean ? r.y : 1 - r.y) === 1; if (r.pm != null) { c.bk += lean ? r.pm : 1 - r.pm; c.nb++; }
   }
   return cells;
@@ -63,10 +65,10 @@ function pvProven(cells) {
 function pvCandidate(r, pv) {
   if (r.kind !== 'ou' || r.p == null) return null;
   const cell = pv[pvKey(r)]; if (!cell) return null;
-  const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, price = over ? r.oA : r.oB; if (!price || ps < 0.55 || ps > 0.80) return null;
-  const fair = r.pm != null ? (over ? r.pm : 1 - r.pm) : amImp(price); if (ps - fair < 0) return null;
+  const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, rw = over ? rawP(r) : 1 - rawP(r), price = over ? r.oA : r.oB; if (!price || rw < 0.55 || rw > 0.80) return null;
+  const fair = r.pm != null ? (over ? r.pm : 1 - r.pm) : amImp(price); if (rw - fair < 0) return null;
   const a = Number(r.act);
-  return { type: 'prop', pv: cell, eid: r.eid, sport: r.sport, who: r.player, team: r.team, game: r.game, start: r.start, pick: `${over ? 'Over' : 'Under'} ${r.line} ${cleanLab(r.lab)}`, p: ps, e: ps - fair, price,
+  return { type: 'prop', pv: cell, eid: r.eid, sport: r.sport, who: r.player, team: r.team, game: r.game, start: r.start, pick: `${over ? 'Over' : 'Under'} ${r.line} ${cleanLab(r.lab)}`, p: ps, e: rw - fair, price,
     proj: r.mu ?? null, hit: r.y === 0 || r.y === 1 ? (over ? r.y : 1 - r.y) === 1 : null,
     result: Number.isFinite(a) ? `${a} ${cleanLab(r.lab)}` : null, by: Number.isFinite(a) ? +Math.abs(a - r.line).toFixed(1) : null };
 }
@@ -247,9 +249,9 @@ async function build(st) {
     for (const x of card(g, await pvFor(d))) if (x.hit !== null) { R30.card[x.hit ? 0 : 1]++; x.hit ? cw++ : cl++; const pr = x.price || -110; cu += x.hit ? (pr < 0 ? 100 / -pr : pr / 100) : -1; }
     if (cw + cl) curve.push({ day: d, u: +cu.toFixed(2), w: cw, l: cl });
     for (const r of g) {
-      const lean = r.p >= 0.5, ps = lean ? r.p : 1 - r.p, hit = (lean ? r.y : 1 - r.y) === 1; if (ps < 0.52) continue;
+      const lean = r.p >= 0.5, ps = lean ? r.p : 1 - r.p, hit = (lean ? r.y : 1 - r.y) === 1, rw = lean ? rawP(r) : 1 - rawP(r); if (rw < 0.52) continue;
       if (r.kind === 'game' && (r.mkt === 'sp' || r.mkt === 'ml')) R30.games[hit ? 0 : 1]++;
-      if (r.kind === 'ou') { R30.props[hit ? 0 : 1]++; if (ps >= 0.58) R30.strongProps[hit ? 0 : 1]++;
+      if (r.kind === 'ou') { R30.props[hit ? 0 : 1]++; if (rw >= 0.58) R30.strongProps[hit ? 0 : 1]++;
         const lb = r.line <= 1.5 ? '1.5 or less' : r.line < 10 ? '2–9.5' : r.line < 20 ? '10–19.5' : '20+', k = `${cleanLab(r.lab)}|${lean ? 'Over' : 'Under'}|${lb}`;
         const c = cells[k] ||= { n: 0, h: 0, bk: 0, nb: 0 }; c.n++; c.h += hit; if (r.pm != null) { c.bk += lean ? r.pm : 1 - r.pm; c.nb++; } }
     }
