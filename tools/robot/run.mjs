@@ -31,6 +31,7 @@ export async function saveSport(page, sp) {
   await wait(20e3);
   await page.waitForFunction(() => !AF.busy, null, { timeout: 90e3, polling: 2000 }).catch(() => {});
   await page.evaluate(async () => { await pvLoad(); logPredictions(); STORE.pf = { ...(STORE.pf || {}), sub: 'pieces' }; PVR.logAt = 0; renderPropFinder(true); }); await wait(8000);
+  if(sp==='NBA')await page.evaluate(async()=>{if(typeof pvrReview==='function'){const day=etDayOf(Date.now());await pvrLoad(day,true);await pvrReview(day,'NBA',true);}});
   await page.evaluate(() => predsPush()); await wait(3000);
   return page.evaluate(sp => { const now = Date.now(), mine = PRED.list.filter(r => r.sport === sp && Date.parse(r.start) > now && r.t > now - 10 * 60e3);
     return { sport: sp, games: new Set(mine.map(r => r.eid)).size, gamePicks: mine.filter(r => r.kind === 'game').length, propPicks: mine.filter(r => r.kind !== 'game').length, waitingToSave: mine.filter(r => r.su !== predSig(r)).length, locks: (PVR.days[etDayOf(now)] || []).filter(x => x.sport === sp).length }; }, sp);
