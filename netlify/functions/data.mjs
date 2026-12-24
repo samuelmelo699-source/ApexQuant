@@ -308,7 +308,7 @@ export default async (req) => {
     const mark = async (k, D) => { const L = Object.values(D).filter(x => x.pv === undefined); if (!L.length) return false;
       const T = pvpAsOf(await getJSON(st, 'preds/pvp', null), await getJSON(st, 'preds/index', {}), k); if (!T) return false;
       for (const x of L) x.pv = T[`P:${x.sport}|${x.pid}`] ? 1 : 0; return true; };
-    const addUp = D => { const S = {}; for (const x of Object.values(D).filter(counts)) { const s = S[x.sport] ||= { n: 0, w: 0, l: 0, v: 0, u: 0 }; s.n++; if (x.y === 1) { s.w++; s.u += pay(x.price); } else if (x.y === 0) { s.l++; s.u--; } else if (x.y === null) s.v++; s.u = +s.u.toFixed(3); } return S; };
+    const addUp = D => { const S = {}; for (const x of Object.values(D).filter(counts)) { const s = S[x.sport] ||= { n: 0, w: 0, l: 0, v: 0, u: 0 }; s.n++; if (x.y === 1) { s.w++; s.u++; } else if (x.y === 0) { s.l++; s.u -= 1 / pay(x.price); } else if (x.y === null) s.v++; s.u = +s.u.toFixed(3); } return S; };
     if (req.method === 'POST') {
       if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
       const b = await req.json().catch(() => ({})), days = {}, dirty = new Set(), load = async k => days[k] ||= await getJSON(st, `pieces/${k}`, {});
