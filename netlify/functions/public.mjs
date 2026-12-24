@@ -62,10 +62,33 @@ function pvProven(cells) {
   for (const [k, c] of Object.entries(cells)) if (c.n >= PV_N && c.nb >= PV_NB && c.h / c.n - c.bk / c.nb >= PV_EDGE) out[k] = { n: c.n, hit: +(c.h / c.n).toFixed(3), books: +(c.bk / c.nb).toFixed(3) };
   return out;
 }
+// 🏅 Proven = the PLAYER (owner, Dec 23 2026), from PV2_FROM on: the model's graded leans on him this season, all his props together, hit
+// PV2.hit+ over PV2.g+ games and PV2.edge+ over the books' no-vig %, all from days BEFORE that day; and the shown (cut) model % on tonight's
+// pick is PV2.p+. NBA + NFL. Days before PV2_FROM keep the old stat × side × line-size spots, so past cards don't change.
+export const PV2_FROM = '2026-12-24', PV2 = { from: '2026-10-01', g: 6, hit: 0.6, edge: 0.05, p: 0.63 };
+const PC_K = 0.75, PV2_RAW = 1 / (1 + Math.pow((1 - PV2.p) / PV2.p, 1 / PC_K));   // PV2.p on the raw % scale (PC_K = index.html)
+export function pvpDay(recs) {   // one day's leans per player: 'NBA|id' → [picks, hits, books' % summed, picks with a books' %, games, name, team]
+  const out = {}, gs = {};
+  for (const r of recs) {
+    if (r.kind !== 'ou' || !(r.y === 0 || r.y === 1) || r.p == null || !r.pid || !(r.sport === 'NBA' || r.sport === 'NFL')) continue;
+    const o = r.p >= 0.5; if ((o ? rawP(r) : 1 - rawP(r)) < 0.52) continue;
+    const k = `${r.sport}|${r.pid}`, c = out[k] ||= [0, 0, 0, 0, 0, r.player || '', r.team || '']; c[0]++; c[1] += o ? r.y : 1 - r.y; if (r.pm != null) { c[2] += o ? r.pm : 1 - r.pm; c[3]++; }
+    (gs[k] ||= new Set()).add(r.eid); c[4] = gs[k].size;
+  }
+  for (const c of Object.values(out)) c[2] = +c[2].toFixed(4); return out;
+}
+export function pvpTable(days, before) {   // saved days → the proven players as of `before`
+  const T = {}, out = {};
+  for (const d of Object.keys(days).sort()) { if (d >= before || d < PV2.from) continue; for (const [k, c] of Object.entries(days[d].t)) { const a = T[k] ||= [0, 0, 0, 0, 0, '', '']; for (let i = 0; i < 5; i++) a[i] += c[i]; a[5] = c[5]; a[6] = c[6]; } }
+  for (const [k, [n, h, b, nb, g, who, team]] of Object.entries(T)) { if (g < PV2.g || !nb) continue; const hit = h / n, books = b / nb;
+    if (hit >= PV2.hit && hit - books >= PV2.edge) out['P:' + k] = { n, w: h, g, hit: +hit.toFixed(3), books: +books.toFixed(3), who, team }; }
+  return out;
+}
+const pvRank = c => (c.hit - c.books) * (c.g ? c.g / (c.g + PV2.g) : 1);   // short records count less
 function pvCandidate(r, pv) {
   if (r.kind !== 'ou' || r.p == null) return null;
-  const cell = pv[pvKey(r)]; if (!cell) return null;
-  const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, rw = over ? rawP(r) : 1 - rawP(r), price = over ? r.oA : r.oB; if (!price || rw < 0.55 || rw > 0.80) return null;
+  const me = pv[`P:${r.sport}|${r.pid}`], cell = me || pv[pvKey(r)]; if (!cell) return null;
+  const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, rw = over ? rawP(r) : 1 - rawP(r), price = over ? r.oA : r.oB; if (!price || (me ? rw < PV2_RAW : rw < 0.55 || rw > 0.80)) return null;
   const fair = r.pm != null ? (over ? r.pm : 1 - r.pm) : amImp(price); if (rw - fair < 0) return null;
   const a = Number(r.act);
   return { type: 'prop', pv: cell, eid: r.eid, sport: r.sport, who: r.player, team: r.team, game: r.game, start: r.start, pick: `${over ? 'Over' : 'Under'} ${r.line} ${cleanLab(r.lab)}`, p: ps, e: rw - fair, price,
@@ -79,7 +102,7 @@ function card(recs, pv) {
   const top = t => c[t].sort((a, b) => b.p - a.p || b.e - a.e).slice(0, RP_CARD[t]);
   if (!pv) return ['sp', 'ml', 'prop'].flatMap(top);
   const props = [], who = new Set(), add = x => { if (props.length < RP_CARD.prop && !who.has(x.who)) { who.add(x.who); props.push(x); } };
-  pp.sort((a, b) => (b.pv.hit - b.pv.books) - (a.pv.hit - a.pv.books) || b.p - a.p).forEach(add);
+  pp.sort((a, b) => pvRank(b.pv) - pvRank(a.pv) || b.p - a.p).forEach(add);
   c.prop.sort((a, b) => b.p - a.p || b.e - a.e).forEach(add);
   return [...top('sp'), ...top('ml'), ...props];
 }
@@ -215,7 +238,14 @@ async function build(st) {
   // 🏅 proven spots as of each day: graded leans of the PV_DAYS days before it (loaded once, shared with the 30-day report)
   const idx0 = await getJSON(st, 'preds/index', {}), allD = Object.keys(idx0).sort(), recsOf = {};
   const getDay = async d => recsOf[d] ||= (byDay[d] || Object.values(await getJSON(st, `preds/${d}`, {})).filter(keepRecord));
+  // per-player totals by day, saved (preds/pvp) so only new or changed days are read again; not complete yet = no proven players
+  const PVP = await getJSON(st, 'preds/pvp', { days: {} }), upd = await getJSON(st, 'preds/upd', {}), stampOf = d => `${upd[d] || 0}:${idx0[d] || 0}`;
+  let pvpOk = false;
+  try { const t0 = Date.now(), todo = allD.filter(d => d >= PV2.from && d < today && PVP.days[d]?.s !== stampOf(d)); let i = 0;
+    for (; i < todo.length && Date.now() - t0 < 6000; i += 6) await Promise.all(todo.slice(i, i + 6).map(async d => { PVP.days[d] = { s: stampOf(d), t: pvpDay(await getDay(d)) }; }));
+    pvpOk = i >= todo.length; if (todo.length) await st.setJSON('preds/pvp', PVP); } catch (e) { console.warn('pvp', e?.message); }
   const pvMemo = {}, pvFor = async d => { if (d < PV_FROM) return null; if (pvMemo[d]) return pvMemo[d];
+    if (d >= PV2_FROM) return (pvMemo[d] = pvpOk ? pvpTable(PVP.days, d) : {});
     const from = etDay(Date.parse(d + 'T12:00:00Z') - PV_DAYS * 864e5), cells = {};
     for (const x of allD) if (x < d && x >= from) pvAdd(cells, await getDay(x));
     return (pvMemo[d] = pvProven(cells)); };
@@ -230,7 +260,7 @@ async function build(st) {
   // one free pick from today: the best prop on today's card for a game that hasn't started (else the best game pick)
   const open = byDay[today].filter(r => Date.parse(r.start) > now && r.y == null), tCard = card(open, await pvFor(today));
   // a proven-spot prop first (biggest edge over the books in its spot), else the best prop, else the best game pick
-  const t1 = tCard.filter(x => x.pv).sort((a, b) => (b.pv.hit - b.pv.books) - (a.pv.hit - a.pv.books) || b.p - a.p)[0]
+  const t1 = tCard.filter(x => x.pv).sort((a, b) => pvRank(b.pv) - pvRank(a.pv) || b.p - a.p)[0]
     || tCard.filter(x => x.type === 'prop').sort((a, b) => b.p - a.p)[0] || tCard.sort((a, b) => b.p - a.p)[0] || null;
   const teaser = t1 ? { ...t1, hit: undefined, result: undefined, by: undefined, more: Math.max(0, tCard.length - 1) } : null;
   // UnderEdge last 7 days (shown on the page only when it's winning)
@@ -259,15 +289,17 @@ async function build(st) {
   const proven = Object.entries(cells).filter(([, c]) => c.n >= 150 && c.nb >= 100 && c.h / c.n - c.bk / c.nb >= 0.03)
     .map(([k, c]) => { const [stat, side, line] = k.split('|'); return { stat, side, line, n: c.n, hit: +(c.h / c.n).toFixed(3), books: +(c.bk / c.nb).toFixed(3) }; })
     .sort((a, b) => (b.hit - b.books) - (a.hit - a.books)).slice(0, 4);
+  // since PV2_FROM the homepage names players instead of stat spots
+  const pvNow = today >= PV2_FROM ? Object.values(await pvFor(today)).sort((a, b) => pvRank(b) - pvRank(a)).slice(0, 4) : null;
   // proven spots per day for the app's Daily Recap card (same cells, so the app and this page show the same card)
-  const pv = { from: PV_FROM, days: {} }; for (const d of days) { const x = await pvFor(d); if (x) pv.days[d] = x; }
-  return { at: now, week, yesterday, teaser, ue, report: { days: d30.length, ...R30, proven, curve }, pv, discord: await discordRecaps() };
+  const pv = { from: PV_FROM, ok: pvpOk, p: PV2.p, now: pvpOk ? pvpTable(PVP.days, today) : null, days: {} }; for (const d of days) { const x = await pvFor(d); if (x) pv.days[d] = x; }
+  return { at: now, week, yesterday, teaser, ue, report: { days: d30.length, ...R30, proven: pvNow || proven, curve }, pv, discord: await discordRecaps() };
 }
 
 export default async (req) => {
   if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
   const st = await store(), cur = await getJSON(st, 'public/home', null);
-  if (cur && Date.now() - cur.at < TTL) return json(cur);
+  if (cur && cur.pv && 'now' in cur.pv && Date.now() - cur.at < TTL) return json(cur);
   try { const fresh = await build(st); await st.setJSON('public/home', fresh); return json(fresh); }
   catch (e) { return cur ? json(cur) : json({ error: 'build' }, 500); }
 };
