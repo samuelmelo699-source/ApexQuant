@@ -299,13 +299,13 @@ export default async (req) => {
     return json(Object.values(await getJSON(st, LOGK, {})));
   }
   // 📒 pieces (owner, Dec 21 2026): the Parlay Pieces proven record. A pick is accepted only before its game starts and its first line and
-  // price are never changed; a grade is taken once, after the game could have ended. pieces/<ET day> + pieces/sum = {day: {sport: {n, w, l, v, u}}}
+  // price stay fixed except for a confirmed change of starters before tip; a grade is taken once, after the game could have ended. pieces/<ET day> + pieces/sum = {day: {sport: {n, w, l, v, u}}}
   if (what === 'pieces') {
     const okDay = x => /^\d{4}-\d{2}-\d{2}$/.test(x || ''), now = Date.now(), pay = o => o > 0 ? o / 100 : 100 / -o;
     // Only proven players count (owner, Dec 23 2026: "apply this new rule format retroactively to the record from yesterday and today"). Every
     // locked pick is marked once: pv 1 = a proven player going by the days BEFORE that night, pv 0 = not. pv 0 picks stay saved and graded but
     // aren't sent or counted. Not marked yet (the player table isn't ready) = still shown.
-    const counts = x => x.pv !== 0;
+    const counts = x => !x.retired && x.pv !== 0;
     const mark = async (k, D) => { const L = Object.values(D).filter(x => x.pv === undefined); if (!L.length) return false;
       const T = pvpAsOf(await getJSON(st, 'preds/pvp', null), await getJSON(st, 'preds/index', {}), k); if (!T) return false;
       for (const x of L) x.pv = T[`P:${x.sport}|${x.pid}`] ? 1 : 0; return true; };
@@ -313,23 +313,59 @@ export default async (req) => {
     if (req.method === 'POST') {
       if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
       const b = await req.json().catch(() => ({})), days = {}, dirty = new Set(), load = async k => days[k] ||= await getJSON(st, `pieces/${k}`, {});
+      // Only one game can be revised. The stored start, prior lineup and NBA feed must agree.
+      let review=null, previous=null, updated=false;
+      if(b.review){
+        const {day:k,eid,five,before}=b.review;
+        const reject=()=>json({ok:true,updated:false});
+        if(!okDay(k)||!/^\d+$/.test(eid)||typeof five!=='string'||!before||five===before||!Array.isArray(b.picks)||b.picks.length>400)return reject();
+        const cur=await load(k), prior=Object.values(cur).filter(x=>x.sport==='NBA'&&x.eid===eid&&!x.retired);
+        const start=Date.parse(prior[0]?.start);
+        if(!prior.length||!(start>now && start-now<=1200000)||prior.some(x=>x.five!==before||x.y!==undefined||Date.parse(x.start)!==start))return reject();
+        const feed=await getJSON(st,'nba/lineups/'+k.replaceAll('-',''),null);
+        if(!feed?.checked||now-feed.checked>420000||feed.unavailable)return reject();
+        const codes=before.split('|').map(t=>t.split(':')[0]);
+        if(codes.length!==2||!codes.every(c=>/^[A-Z]{2,4}$/.test(c)))return reject();
+        const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\b(jr|sr|ii|iii|iv|v)\b\.?/g,'').replace(/[^a-z ]/g,' ').replace(/\s+/g,' ').trim();
+        const verified=codes.map((code,i)=>{
+          const t=feed.teams?.find(t=>t.confirmed&&t.team===code&&t.opp===codes[1-i]);
+          if(t?.players?.length!==5)return '';
+          return code+':'+t.players.map(p=>norm(p.name)).sort().join(',');
+        });
+        if(!verified.every(Boolean)||verified.join('|')!==five || b.picks.some(x=>x?.sport!=='NBA'||typeof x.id!=='string'||x.id.split('|')[1]!==eid||Date.parse(x.start)!==start))return reject();
+        if(!(await robotReq(req))){const w=await whoIs(req);if(!w.ok||!isEditor(w.member))return reject();}
+        review={k,eid,five,start}; previous=prior;
+        for(const x of prior) delete cur[x.id];
+      }
+      const initial=new Map();
       for (const x of (Array.isArray(b.picks) ? b.picks : []).slice(0, 400)) {
         const t = Date.parse(x?.start); if (!(t > now && t < now + 36 * 36e5) || !['NBA', 'NFL'].includes(x.sport) || typeof x.id !== 'string' || !/^(NBA|NFL)\|\d+\|\d+\|\w+$/.test(x.id) || !x.id.startsWith(x.sport + '|')) continue;
-        if (!['o', 'u'].includes(x.ou) || !(x.line > 0 && x.line < 1000) || !(x.price >= -400 && x.price <= -200)) continue;
+        if (!['o', 'u'].includes(x.ou) || !(x.line > 0 && x.line < 1000) || !(Number.isInteger(x.price) && x.price >= -400 && x.price <= -175)) continue;
         const k = etDayOf(t), cur = await load(k); if (cur[x.id]) continue;
         const [, eid, pid, mk] = x.id.split('|'), tx = (v, n) => String(v || '').replace(/[<>]/g, '').slice(0, n);
-        cur[x.id] = { id: x.id, sport: x.sport, eid, pid, mk, name: tx(x.name, 60), team: tx(x.team, 8), game: tx(x.game, 30), lab: tx(x.lab, 30), ou: x.ou, line: +x.line, price: Math.round(x.price), book: tx(x.book, 24), p: +x.p || null, mu: +x.mu || null, start: new Date(t).toISOString(), at: now };
+        const gameKey=k+'|'+x.sport+'|'+eid;
+        if(!initial.has(gameKey))initial.set(gameKey,Object.values(cur).some(r=>r.sport===x.sport&&r.eid===eid));
+        if(initial.get(gameKey)&&!review)continue;
+        const five=review?.five || (typeof x.five==='string' && /^[A-Z]{2,4}:[a-z ,]{9,360}\|[A-Z]{2,4}:[a-z ,]{9,360}$/.test(x.five)?x.five:'');
+        cur[x.id] = { id: x.id, sport: x.sport, eid, pid, mk, five, name: tx(x.name, 60), team: tx(x.team, 8), game: tx(x.game, 30), lab: tx(x.lab, 30), ou: x.ou, line: +x.line, price: Math.round(x.price), book: tx(x.book, 24), p: +x.p || null, mu: +x.mu || null, start: new Date(t).toISOString(), at: now };
         dirty.add(k);
       }
-      if (okDay(b.day)) for (const g of (Array.isArray(b.grades) ? b.grades : []).slice(0, 400)) {
-        const x = (await load(b.day))[g?.id]; if (!x || x.y !== undefined || ![0, 1, null].includes(g.y) || now - Date.parse(x.start) < 1.5 * 36e5) continue;
+      if(review){
+        const cur=days[review.k], added=Object.values(cur).filter(x=>x.sport==='NBA'&&x.eid===review.eid&&!x.retired);
+        if(Date.now()>=review.start||added.length!==b.picks.length)return json({ok:true,updated:false});
+        for(const x of previous) if(!cur[x.id])cur[x.id]={...x,retired:true};
+        dirty.add(review.k); updated=true;
+        await st.setJSON('pieces-audit/'+review.k+'/'+review.eid+'/'+now,{before:previous,after:added,at:now});
+      }
+      if (!review && okDay(b.day)) for (const g of (Array.isArray(b.grades) ? b.grades : []).slice(0, 400)) {
+        const x = (await load(b.day))[g?.id]; if (!x || x.retired || x.y !== undefined || ![0, 1, null].includes(g.y) || now - Date.parse(x.start) < 1.5 * 36e5) continue;
         x.act = typeof g.act === 'number' ? g.act : String(g.act || '').slice(0, 30);
         x.y = typeof g.act === 'number' ? (g.act === x.line ? null : Number((g.act > x.line) === (x.ou === 'o'))) : null; dirty.add(b.day);   // worked out here from the stat, not taken from the page
       }
       const sum = await getJSON(st, 'pieces/sum', {});
-      for (const k of dirty) { await mark(k, days[k]); await st.setJSON(`pieces/${k}`, days[k]); sum[k] = addUp(days[k]); }
+      for (const k of dirty) { await mark(k, days[k]); if(review&&Date.now()>=review.start)return json({ok:true,updated:false}); await st.setJSON(`pieces/${k}`, days[k]); sum[k] = addUp(days[k]); }
       if (dirty.size) await st.setJSON('pieces/sum', sum);
-      return json({ ok: true, sum });
+      return json({ ok: true, sum, updated });
     }
     const day = okDay(url.searchParams.get('day')) ? url.searchParams.get('day') : etDayOf(now);
     const [list, sum] = await Promise.all([getJSON(st, `pieces/${day}`, {}), getJSON(st, 'pieces/sum', {})]);
