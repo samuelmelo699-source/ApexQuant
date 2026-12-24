@@ -12964,7 +12964,8 @@ function pvrClick(b) {
   renderPropFinder();
 }
 // share image: the night or one game. Misses always count in the record and are shown; before tip-off it's the locked list.
-async function pvrImage(day, eid) {
+async function pvrImage(day, eid, style = STORE.pf?.pvrStyle || 'record') {
+  if (style === 'record') return pvrRecordImage(day, eid);
   const L = pvrList(day, eid), T = pvrTally(L); if (!L.length) return;
   await clipFonts().catch(() => {});
   // Group by game while retaining the full record and accounting for overflow.
@@ -13028,7 +13029,50 @@ async function pvrImage(day, eid) {
   const status=[L.length>rows.length ? rows.length+' of '+L.length+' shown' : '',T.v ? T.v+' void' : '',T.n && T.wait ? T.wait+' pending' : ''].filter(Boolean);
   text('modelcitizensapp.com',58,H-44,30);
   text(status.join('  ·  ') || (T.n ? 'FINAL' : 'PREGAME')+'   /   '+games+(games===1?' GAME':' GAMES'),1020,H-44,26,'#92550f','right',540);
-  shotModal(cv, `citizen-locks-${day}${eid ? '-' + L[0].game.replace(/\W+/g, '') : ''}.png`);
+  shotModal(cv, `citizen-locks-${day}${eid ? '-' + L[0].game.replace(/\W+/g, '') : ''}.png`); pvrStyles(day, eid, 'picks');
+}
+// 🖼 the two share styles (owner, Dec 23 2026: "another version of the card that is more focused on the record for the night and the unit
+// count … select either one"): Record = pvrRecordImage, Picks = pvrImage. The last one picked is remembered.
+function pvrStyles(day, eid, on) {
+  const h = document.querySelector('#shotModal .shot-in > .row'); if (!h) return;
+  h.insertAdjacentHTML('afterend', `<div class="fb-tabs" role="tablist" aria-label="Image style">${[['record', 'Record'], ['picks', 'Every pick']].map(([k, t]) => `<button type="button" role="tab" data-pvrstyle="${k}" class="${k === on ? 'on' : ''}" aria-selected="${k === on}">${t}</button>`).join('')}</div>`);
+  h.nextElementSibling.addEventListener('click', e => { const k = e.target.closest('[data-pvrstyle]')?.dataset.pvrstyle; if (!k || k === on) return; STORE.pf = { ...(STORE.pf || {}), pvrStyle: k }; save(); pvrImage(day, eid, k); });
+}
+async function pvrRecordImage(day, eid) {
+  const L = pvrList(day, eid), T = pvrTally(L); if (!L.length) return;
+  await clipFonts().catch(() => {});
+  const lg = APP.sport === 'NFL' ? 'nfl' : 'nba', hits = L.filter(x => x.y === 1), seen = new Set(), who = (hits.length ? hits : T.n ? [] : L).filter(x => !seen.has(x.pid) && seen.add(x.pid)).slice(0, 7);
+  const img = await Promise.all(who.map(x => shotImg(`https://a.espncdn.com/i/headshots/${lg}/players/full/${encodeURIComponent(x.pid)}.png`).catch(() => null))), logo = await shotImg('img/logo-192.png').catch(() => null);
+  const W = 1080, H = 1080, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const X = cv.getContext('2d'), gold = '#efc371', green = '#4fe0b0', red = '#ff7b8a', dim = '#93a1b5';
+  const text = (t, x, y, size, color = 'white', align = 'center', max = 980, weight = 800, sp = 0) => { X.font = `${weight} ${size}px ${CLIP_FONT}`; try { X.letterSpacing = sp + 'px'; } catch {} X.fillStyle = color; X.textAlign = align; X.fillText(String(t), x + (align === 'center' ? sp / 2 : 0), y, max); };
+  let g = X.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0b111d'); g.addColorStop(1, '#131f33'); X.fillStyle = g; X.fillRect(0, 0, W, H);
+  g = X.createRadialGradient(W / 2, 400, 20, W / 2, 400, 560); g.addColorStop(0, 'rgba(239,195,113,.24)'); g.addColorStop(1, 'rgba(239,195,113,0)'); X.fillStyle = g; X.fillRect(0, 0, W, H);
+  X.strokeStyle = 'rgba(239,195,113,.10)'; X.lineWidth = 2; for (const rr of [300, 390, 480]) { X.beginPath(); X.arc(W / 2, 400, rr, 0, Math.PI * 2); X.stroke(); }
+  X.fillStyle = gold; X.fillRect(0, 0, W, 8);
+  if (logo) X.drawImage(logo, 56, 46, 64, 64); text('MODELCITIZENS', logo ? 136 : 60, 89, 30, gold, 'left'); text(`${APP.sport}  /  ${pvrLab(day).toUpperCase()}`, 1020, 89, 28, 'white', 'right', 480);
+  text('CITIZEN LOCKS', W / 2, 208, 36, gold, 'center', 900, 800, 10);
+  if (eid) text(L[0].game, W / 2, 252, 28, dim, 'center', 800, 600);
+  g = X.createLinearGradient(0, 250, 0, 520); g.addColorStop(0, '#fff3d6'); g.addColorStop(.55, '#f3cd83'); g.addColorStop(1, '#c9963f');
+  X.save(); X.shadowColor = 'rgba(0,0,0,.45)'; X.shadowBlur = 26; X.shadowOffsetY = 10; text(T.n ? `${T.w}–${T.l}` : L.length, W / 2, 512, T.n ? 300 : 280, g, 'center', 940, 900); X.restore();
+  // one bar per graded pick, hits first
+  if (T.n) { const gap = T.n > 40 ? 3 : 8, bw = Math.min(46, (900 - gap * (T.n - 1)) / T.n), x0 = W / 2 - (bw * T.n + gap * (T.n - 1)) / 2;
+    for (let i = 0; i < T.n; i++) { X.fillStyle = i < T.w ? green : red; X.beginPath(); X.roundRect(x0 + i * (bw + gap), 566, bw, 14, Math.min(7, bw / 2)); X.fill(); } }
+  else text(L.length === 1 ? 'pick locked before tip-off' : 'picks locked before tip-off', W / 2, 580, 34, 'white', 'center', 900, 600);
+  const cells = T.n ? [[pct(T.w / T.n, 0), 'HIT RATE', 'white'], [pvrUn(T.u), 'UNITS', T.u >= 0 ? green : red], [new Set(L.map(x => x.eid)).size, eid ? 'GAME' : 'GAMES', 'white']] : [[fmtOdds(T.avg), 'AVERAGE PRICE', 'white'], [new Set(L.map(x => x.eid)).size, 'GAMES', 'white']];
+  if (eid && T.n) cells.pop(); const cw = 960 / cells.length;
+  X.fillStyle = 'rgba(255,255,255,.05)'; X.beginPath(); X.roundRect(60, 622, 960, 160, 26); X.fill(); X.strokeStyle = 'rgba(255,255,255,.10)'; X.stroke();
+  cells.forEach(([v, l, c], i) => { const cx = 60 + cw * (i + .5); text(v, cx, 706, 66, c, 'center', cw - 30, 900); text(l, cx, 752, 22, dim, 'center', cw - 30, 700, 3); if (i) { X.fillStyle = 'rgba(255,255,255,.12)'; X.fillRect(60 + cw * i, 652, 1, 100); } });
+  if (who.length) { const R = 52, step = 118, x0 = W / 2 - step * (who.length - 1) / 2;
+    who.forEach((x, i) => { const cx = x0 + i * step, cy = 868; X.save(); X.beginPath(); X.arc(cx, cy, R, 0, Math.PI * 2); X.fillStyle = '#22314a'; X.fill(); X.clip();
+      if (img[i]) { const w = 150, h = w * img[i].naturalHeight / img[i].naturalWidth; X.drawImage(img[i], cx - w / 2, cy + R - h, w, h); } else text(x.name.split(/\s+/).slice(0, 2).map(a => a[0]).join(''), cx, cy + 12, 34);
+      X.restore(); X.strokeStyle = T.n ? green : gold; X.lineWidth = 4; X.beginPath(); X.arc(cx, cy, R, 0, Math.PI * 2); X.stroke();
+      text(fbShort(x.name), cx, cy + 86, 21, 'white', 'center', step - 8, 600); });
+    if (T.n && hits.length > who.length) text(`+ ${hits.length - who.length} more hits`, W / 2, 996, 22, dim, 'center', 600, 600); }
+  X.fillStyle = 'rgba(255,255,255,.12)'; X.fillRect(60, 1014, 960, 1);
+  const note = [T.n ? 'To win 1u per pick' : '', T.wait && T.n ? `${T.wait} still to finish` : '', T.v ? `${T.v} void` : '', day <= '2026-12-23' ? 'Re-scored with the rule picked Dec 23' : ''].filter(Boolean).join('  ·  ');
+  text('modelcitizensapp.com', 60, 1054, 24, 'white', 'left', 330); text(note, 1020, 1054, 20, dim, 'right', 640, 600);
+  shotModal(cv, `citizen-locks-record-${day}${eid ? '-' + L[0].game.replace(/\W+/g, '') : ''}.png`); pvrStyles(day, eid, 'record');
 }
 function ppHtml(rows, rowFl) {
   const o = ppOpts();
