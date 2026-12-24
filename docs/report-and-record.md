@@ -38,3 +38,5 @@ History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run ol
 - **Test (walk-forward from Nov 20)**: 1,207 picks, 61.0% hit, 57.7% needed, +6.4% ± 3.8 (+10.8 before Dec 11, +3.5 after). The old rule: 4,068 picks, 52.8%, −2.0%. NFL was only 12 of those picks.
 - **Weak points**: about 40 versions were tried; 58% instead of 60% gives +1.6%; only the last 45 days of history gives +4.2%, the last 30 days −0.2% (−5.8% after Dec 11). So it uses the whole season. A player judged on ONE stat (60%+ on it) did worse than average: don't switch to that.
 - **Frozen until Jan 7 2027**: don't change the settings; judge it only on games from Dec 24 on, NBA, NFL and Parlay Pieces separately. Not profitable = drop the tag.
+
+- **Share images show no pick counts (owner, Dec 24 2026)**: no total before tip, no "N graded / pending / void / shown". The record, hit rate, units, games and each player's hits stay; before tip it reads LOCKED IN. The on-site card is unchanged.
