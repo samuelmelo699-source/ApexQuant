@@ -1,0 +1,29 @@
+// Shared by public.mjs (cards, homepage) and data.mjs (Citizen Locks): who is a Proven player on a given day. See docs/report-and-record.md.
+// a record's raw model %: since Dec 23 2026 `p` is the shown (lightly cut) prop % and `pr` the raw one; every rule here reads the raw %
+export const rawP = r => r.kind === 'ou' && r.pr != null ? r.pr : r.p;
+// 🏅 Proven = the PLAYER (owner, Dec 23 2026), from PV2_FROM on: the model's graded leans on him this season, all his props together, hit
+// PV2.hit+ over PV2.g+ games and PV2.edge+ over the books' no-vig %, all from days BEFORE that day; and the shown (cut) model % on tonight's
+// pick is PV2.p+. NBA + NFL. Days before PV2_FROM keep the old stat × side × line-size spots, so past cards don't change.
+export const PV2_FROM = '2026-12-24', PV2 = { from: '2026-10-01', g: 6, hit: 0.6, edge: 0.05, p: 0.63 };
+const PC_K = 0.75; export const PV2_RAW = 1 / (1 + Math.pow((1 - PV2.p) / PV2.p, 1 / PC_K));   // PV2.p on the raw % scale (PC_K = index.html)
+export function pvpDay(recs) {   // one day's leans per player: 'NBA|id' → [picks, hits, books' % summed, picks with a books' %, games, name, team]
+  const out = {}, gs = {};
+  for (const r of recs) {
+    if (r.kind !== 'ou' || !(r.y === 0 || r.y === 1) || r.p == null || !r.pid || !(r.sport === 'NBA' || r.sport === 'NFL')) continue;
+    const o = r.p >= 0.5; if ((o ? rawP(r) : 1 - rawP(r)) < 0.52) continue;
+    const k = `${r.sport}|${r.pid}`, c = out[k] ||= [0, 0, 0, 0, 0, r.player || '', r.team || '']; c[0]++; c[1] += o ? r.y : 1 - r.y; if (r.pm != null) { c[2] += o ? r.pm : 1 - r.pm; c[3]++; }
+    (gs[k] ||= new Set()).add(r.eid); c[4] = gs[k].size;
+  }
+  for (const c of Object.values(out)) c[2] = +c[2].toFixed(4); return out;
+}
+export function pvpTable(days, before) {   // saved days → the proven players as of `before`
+  const T = {}, out = {};
+  for (const d of Object.keys(days).sort()) { if (d >= before || d < PV2.from) continue; for (const [k, c] of Object.entries(days[d].t)) { const a = T[k] ||= [0, 0, 0, 0, 0, '', '']; for (let i = 0; i < 5; i++) a[i] += c[i]; a[5] = c[5]; a[6] = c[6]; } }
+  for (const [k, [n, h, b, nb, g, who, team]] of Object.entries(T)) { if (g < PV2.g || !nb) continue; const hit = h / n, books = b / nb;
+    if (hit >= PV2.hit && hit - books >= PV2.edge) out['P:' + k] = { n, w: h, g, hit: +hit.toFixed(3), books: +books.toFixed(3), who, team }; }
+  return out;
+}
+// the proven players as of day d, or null while a day before it hasn't been added up yet
+export function pvpAsOf(pvp, index, d) {
+  const need = Object.keys(index || {}).filter(x => x >= PV2.from && x < d); return need.length && need.every(x => pvp?.days?.[x]) ? pvpTable(pvp.days, d) : null;
+}

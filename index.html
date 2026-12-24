@@ -3315,7 +3315,7 @@ try {
         <select id="pfSide" aria-label="Show"><option value="all">Overs &amp; unders</option><option value="O">Overs only</option><option value="U">Unders only</option></select>
         <label class="pf-tog" title="Only props with a real sportsbook line"><input type="checkbox" id="pfPriced"><span>Priced only</span></label>
         <label class="pf-tog" title="The 10 best props in each category (points, rebounds, passing yards…) across the whole slate, ranked by the Sort choice. Pick a game to see its top 10."><input type="checkbox" id="pfTop10"><span>Top 10 per stat</span></label>
-        <label class="pf-tog" title="Only proven players: the model's picks on him this season hit 60%+ over 6+ games and beat the books' own % by 5+ points, and tonight's pick is 63%+"><input type="checkbox" id="pfProven"><span>Proven only</span></label>
+        <label class="pf-tog" title="Only proven players: the model's picks on him this season hit 60%+ over 6+ games and beat the books' own % by 5+ points, and in Prop Finder tonight's pick is 63%+"><input type="checkbox" id="pfProven"><span>Proven only</span></label>
         <button type="button" id="pfMoreBtn" class="pf-morebtn" aria-expanded="false">Filters<b id="pfMoreN"></b></button>
         <div class="pf-more hidden" id="pfMore"><button class="mv-done" type="button">Done</button>
         <select id="pfHitWin" aria-label="Hit-rate window" title="Hit-rate window: used by the hit-rate sort and the min hit rate / min games filters"><option value="L5">Hits: L5</option><option value="L10">Hits: L10</option><option value="L15">Hits: L15</option><option value="S">Hits: Season</option></select>
@@ -9737,10 +9737,10 @@ function pfHit(r, wnd = STORE.pf?.hitWin || 'L10', side) {
 }
 // 🏅 Proven = the player (owner, Dec 23 2026: "players that have been hitting at above a proposed rate according to the model"): the model's
 // graded picks on him this season, all props together, hit 60%+ over 6+ games and 5+ pts over the books' no-vig %, and tonight's pick is his
-// main line at 63%+ (shown %). NBA + NFL. The table comes from public.mjs (`pvpTable`) with /api/public/home. Alternate lines go by his main line.
+// main line at 63%+ (shown %). NBA + NFL. The table comes from public.mjs (`pvpTable`) with /api/public/home.
+const pvPlayer = r => (r && !r.binary && PV.d?.now?.[`P:${String(r.id || '').split(':')[0]}|${r.playerId}`]) || null;   // the player part alone: Parlay Pieces + Citizen Locks (owner: 63% too left 3 of 172 locks)
 function pvOf(r, side) {
-  if (!r || r.binary) return null; const T = PV.d?.now; if (!T) return null;
-  const c = T[`P:${String(r.id || '').split(':')[0]}|${r.playerId}`]; if (!c) return null;
+  const c = pvPlayer(r); if (!c) return null;
   const x = propEval(r), d = x.p.over + x.p.under, p = d > 0 ? (side === 'O' ? x.p.over : x.p.under) / d : 0; return p >= (PV.d.p || 0.63) - 1e-9 ? c : null;
 }
 const pvRec = c => `${c.w}–${c.n - c.w}`;
@@ -12838,9 +12838,9 @@ function ppHit(r, line, ou) {
 const ppBookName = k => (PB_BOOKS.find(b => b[0] === k)?.[1] || k);
 const ppBookIs = (name, k) => { const n = String(name || '').toLowerCase().replace(/[^a-z]/g, ''); return n === k.replace(/[^a-z]/g, '') || n === ppBookName(k).toLowerCase().replace(/[^a-z]/g, ''); };
 function ppPieces(rows, rowFl = [], fixed = null) {   // fixed = {o, P}: the record's own settings, whatever this user has picked
-  const o = fixed?.o || ppOpts(), P = fixed?.P || STORE.pf, now = Date.now(), best = new Map(), bk = o.book || 'best', ids = new Set(rows.map(r => r.id)), pool = new Set(), pv = new Map();
-  // proven = a proven player whose MAIN line the model likes at 63%+ on this side (alternate lines aren't graded)
-  const proven = l => { const k = l.r.id + l.ou; if (!pv.has(k)) { let v = null; try { v = pvOf(l.r, l.ou === 'o' ? 'O' : 'U'); } catch {} pv.set(k, v); } return pv.get(k); };
+  const o = fixed?.o || ppOpts(), P = fixed?.P || STORE.pf, now = Date.now(), best = new Map(), bk = o.book || 'best', ids = new Set(rows.map(r => r.id)), pool = new Set();
+  // proven = a proven player, any line and side that passes the tab's own filters (alternate lines aren't graded)
+  const proven = l => pvPlayer(l.r);
   const FL = [...rowFl.map(f => ({ ...f, ok: x => f.ok(x.r) }))];
   if (P.side && P.side !== 'all') FL.push({ k: 'side', x: 1, label: P.side === 'O' ? 'Overs only' : 'Unders only', ok: x => (x.ou === 'o' ? 'O' : 'U') === P.side });
   if (P.proven) FL.push({ k: 'proven', x: 1, label: 'Proven only', ok: x => Boolean(proven(x)) });
@@ -12896,7 +12896,7 @@ function ppCard(x, i) {
   </article>`;
 }
 /* 📒 Proven record (owner, Dec 21 2026: "at the end of the slate or game by game, there is a record … And also make a shareable image").
-   What counts: every Proven piece at the tab's DEFAULT settings (best price, −400 to −200, 15%+ cushion), never a user's own filters.
+   What counts (since Dec 24 2026, proven = the player, `pvPlayer`): every Proven piece at the tab's DEFAULT settings (best price, −400 to −200, 15%+ cushion), never a user's own filters.
    The first line + price seen before tip-off is kept for good; the server refuses a pick once its game has started. DNP / push = void.
    Blobs pieces/<ET day> through /api/data/pieces. Graded from ESPN box scores (getFinal / gradeOne). 0 Odds API credits. */
 const PVR = { days: {}, sum: {}, at: {}, day: null, open: null, games: new Set(), busy: false, logAt: 0, known: new Set(), chk: 0 };
@@ -12951,7 +12951,7 @@ function pvrHtml() {
   const row = x => `<li class="${x.y === 1 ? 'w' : x.y === 0 ? 'l' : ''}"><span><b>${esc(x.name)}</b><small>${x.ou === 'o' ? 'Over' : 'Under'} ${x.line} ${esc(x.lab)} · ${fmtOdds(x.price)} ${esc(x.book)}</small></span><em>${x.y === 1 ? `Hit · ${x.act}` : x.y === 0 ? `Missed · ${x.act}` : x.y === null ? 'Void' : Date.parse(x.start) < Date.now() ? 'Playing' : 'Locked'}</em></li>`;
   return `<section class="pvr"><div class="pvr-h"><div><small>Citizen Locks</small><b class="pvr-wl">${done ? `${T.w}-${T.l}` : L.length ? `${L.length} pick${L.length === 1 ? '' : 's'}` : '—'}</b></div>
       <div class="pvr-mid"><div class="pvr-nav">${btn('prev', '‹', 'aria-label="Day before"')}<span>${day === today ? 'Tonight' : pvrLab(day)}</span>${btn('next', '›', `aria-label="Day after" ${day >= today ? 'disabled' : ''}`)}</div>
-        <span>${done ? `${pct(T.w / T.n, 0)} hit · prices needed ${pct(T.need, 0)} · ${pvrUn(T.u)}${T.wait ? ` · ${T.wait} still to finish` : ''}${T.v ? ` · ${T.v} void` : ''}` : L.length ? `Locked before tip-off, average price ${fmtOdds(T.avg)}. Results fill in game by game.` : 'Every Proven pick is locked here before its game starts, then graded when it ends.'}</span></div>
+        <span>${done ? `${pct(T.w / T.n, 0)} hit · prices needed ${pct(T.need, 0)} · ${pvrUn(T.u)}${T.wait ? ` · ${T.wait} still to finish` : ''}${T.v ? ` · ${T.v} void` : ''}` : L.length ? `Locked before tip-off, average price ${fmtOdds(T.avg)}. Results fill in game by game.` : 'Every Proven pick is locked here before its game starts, then graded when it ends.'}</span>${day <= '2026-12-23' ? '<span>Dec 22–23 were re-scored with the Proven player rule picked on Dec 23.</span>' : ''}</div>
       <div class="pvr-r">${[['7 days', wk], ['All time', all]].map(([l, t]) => `<div><small>${l}</small><b>${t.w + t.l ? `${t.w}-${t.l}` : '—'}</b><i class="${t.u >= 0 ? 'green' : 'rose'}">${t.w + t.l ? pvrUn(t.u) : ''}</i></div>`).join('')}</div>
       ${L.length ? `<div class="pvr-b">${btn('open', open ? 'Hide games' : 'Game by game', `aria-expanded="${open}"`)}${btn('share', 'Share image', 'class="go"')}</div>` : ''}</div>
     ${open && L.length ? `<div class="pvr-g">${games.map(({ eid, g, t }) => `<div><div class="pvr-gh"><b>${esc(g[0].game)}</b><span>${t.n ? `<b class="${t.w >= t.l ? 'green' : 'rose'}">${t.w}-${t.l}</b>` : Date.parse(g[0].start) < Date.now() ? 'In progress' : new Date(g[0].start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) + ' ET'}</span>${btn('shareg', 'Share', `data-eid="${esc(eid)}"`)}</div><ul>${g.slice().sort((a, b) => (b.y ?? -1) - (a.y ?? -1)).map(row).join('')}</ul></div>`).join('')}</div>` : ''}</section>`;
@@ -13034,7 +13034,7 @@ function ppHtml(rows, rowFl) {
   for (const [id, v, d] of [['ppBook', o.book || 'best', 'best'], ['ppLo', o.lo, -400], ['ppHi', o.hi, -200], ['ppMinCush', o.minCush, 15], ['ppMinHit', o.minHit, 0], ['ppSort', o.sort]]) if ($(id)) { $(id).value = String(v); $(id).classList.toggle('flt-on', d !== undefined && v !== d); }
   const all = ppPieces(rows, rowFl), list = PP.list = all.slice(0, 60);
   fltPaint('pfActive', { n: all.length, total: PP.total, noun: 'pieces', list: PP.fl, scope: `${APP.sport}|pieces`, key: all.map(x => x.r.id + x.ou + x.line).sort().join() });
-  if (!list.length) return PP.total ? fltEmpty(PP.fl, 'pieces', STORE.pf.proven ? 'Proven needs a player the model has hit 60%+ on over 6+ games, and 63%+ on his main line tonight, so some nights have few or none.' : '') : `<div class="pf-empty"><b>No favorites loaded yet.</b><div style="margin-top:.35rem">Tap ↻ Refresh book lines. Alternate lines give the most pieces.</div></div>`;
+  if (!list.length) return PP.total ? fltEmpty(PP.fl, 'pieces', STORE.pf.proven ? 'Proven needs a player the model has hit 60%+ on over 6+ games this season, so some nights have few or none.' : '') : `<div class="pf-empty"><b>No favorites loaded yet.</b><div style="margin-top:.35rem">Tap ↻ Refresh book lines. Alternate lines give the most pieces.</div></div>`;
   // ready-made stacks: the top pieces from different games, chances multiplied (different games ≈ independent)
   const stack = n => { const pick = [], gs = new Set(); for (const x of all) { if (gs.has(x.game)) continue; pick.push(x); gs.add(x.game); if (pick.length === n) break; }
     if (pick.length < n) return ''; const dec = pick.reduce((a, x) => a * pbDec(x.price), 1), pc = pick.reduce((a, x) => a * x.careful, 1);
