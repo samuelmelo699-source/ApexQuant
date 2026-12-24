@@ -13408,7 +13408,7 @@ function ppAltCard(x,i){
   // the line and the projection on one scale: points for a total, winning margin for a spread
   const a0=x.total?x.line:-x.line, b0=x.proj, pad=Math.max(6,Math.abs(a0-b0)*.6), lo=Math.min(a0,b0)-pad, at=v=>(v-lo)/(Math.max(a0,b0)+pad-lo)*100, a=at(a0), b=at(b0);
   const need=x.total?`Line <b>${x.line}</b>`:x.line>0?(x.line>1?`Can lose by <b>${Math.ceil(x.line)-1}</b>`:"Can't lose"):x.line<0?`Must win by <b>${Math.floor(-x.line)+1}</b>`:'Must win';
-  const proj=x.total?`Projected <b>${x.proj.toFixed(1)}</b>`:Math.abs(x.proj)<.05?'Projected <b>even</b>':`Projected to ${x.proj>0?'win':'lose'} by <b>${f1(x.proj)}</b>`;
+  const proj=x.total?`Projected <b>${x.proj.toFixed(1)}</b>`:Math.abs(x.proj)<.05?'Projected <b>even</b>':`Projected ${x.proj>0?'+':'−'}<b>${f1(x.proj)}</b>`;
   const logos=x.total?`<span class="pc-lg2">${teamLogo(e.awayLogo,30,e.awayAbbr)}${teamLogo(e.homeLogo,30,e.homeAbbr)}</span>`:teamLogo(x.first?e.homeLogo:e.awayLogo,46,team), ok=x.careful>=x.imp;
   return `<article class="pc" style="--pc-team:${tint};--pc-glow:${tint}30" data-altcard="${esc(x.id)}">
     <div class="pc-h">${logos}<div class="pc-who"><b>${esc(x.total?`${e.awayAbbr} @ ${e.homeAbbr}`:(x.first?e.homeName:e.awayName)||team)}</b><small>${x.total?'':`${esc(e.awayAbbr)} @ ${esc(e.homeAbbr)} · `}${esc(when)} ET</small></div>
