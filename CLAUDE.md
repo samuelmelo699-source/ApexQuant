@@ -27,7 +27,7 @@ Main bar: Gameday · The Board · UnderEdge (under NCAAB only) · NCAAW (under N
 
 ## Hard rules (the owner has set these; don't break them)
 1. **The model's % never uses Vegas or betting lines.** `projection()` ignores the lines (the anchoring branch is `if (false && ...)`). Vegas numbers may be *shown next to* the model for comparison, but never fed into the sims or the model %.
-2. **Don't touch the fair-odds display.** The owner cancelled that change.
+2. **Don't touch the fair-odds display.** The owner cancelled that change. (Owner's OK, Dec 24 2026: on NBA and NFL props, fair odds follow the lightly cut model %.)
 3. **API keys never go in code, files, commits or chat.** They live only in Netlify env vars. If someone pastes a key in chat, don't use or store it, and suggest regenerating it.
 4. **Protect Odds API credits.**
    - The Simulator tab (code: Sim Breakdown, `sb*`) never calls The Odds API on its own: opening it, simulating and switching games cost 0 credits. It uses ESPN's free game line, prop lines already loaded elsewhere (`STORE.propBook`), and odds already cached in the browser (`sbPropsFromCache`). The only paid call is the **⬇ Load Vegas prop lines** button: one game, one per-event request through the shared cache with `_c=7200`. Loaded lines are kept and reused free for 2 hours (`SB_PROP_TTL`, `STORE.sbPropAt`); the proxy's `MAX_TTL` is also 7200. Odds autofill is blocked while that tab is open.
