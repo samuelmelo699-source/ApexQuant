@@ -42,7 +42,7 @@ await t('proven picks: locked before tip, first line kept, graded once from the 
   await call('pieces', { picks: [pick({ line: 15.5 })] }); let L = await get(); assert.equal(L.length, 1); assert.equal(L[0].line, 20.5);
   await call('pieces', { day, grades: [{ id, y: 1, act: 25 }] }); assert.equal((await get())[0].y, undefined);
   try { Date.now = () => real() + 5 * 36e5; await call('pieces', { day, grades: [{ id, y: 1, act: 18 }] }); await call('pieces', { day, grades: [{ id, y: 1, act: 30 }] }); } finally { Date.now = real; }
-  const r = await call('pieces?day=' + day); assert.equal(r.list[0].y, 0); assert.equal(r.list[0].act, 18); assert.deepEqual(r.sum[day].NBA, { n: 1, w: 0, l: 1, v: 0, u: -1 });
+  const r = await call('pieces?day=' + day); assert.equal(r.list[0].y, 0); assert.equal(r.list[0].act, 18); assert.deepEqual(r.sum[day].NBA, { n: 1, w: 0, l: 1, v: 0, u: -3 });
 });
 
 // ---- the UnderEdge watcher (no screen open) on made-up games, clock and prices
