@@ -9717,9 +9717,9 @@ function pfTrueHtml(r, L, price) {
   const where = cellLab ? `${esc(r.label || '')} ${sd}s${cellLab[1] ? ` on ${RC_LINE_LAB[cellLab[1]] || ''} lines` : ''}${cellLab[2] === 'bn' ? ', bench' : cellLab[2] === 'st' ? ', starters' : ''}` : '';
   return `<span class="pf-true${ok}" title="What the model's ${sd} calls like this one actually hit: graded props on the server, last ${RC_DAYS} days, by stat, line size${t.ro !== 'all' ? ' and starter / bench' : ''} (recent games count most). Info only: the model %, tier and EV are unchanged.">real ≈ <b class="mono">${pct(t.p, 0)}</b>${need}</span>${pv ? `<span class="pf-proven" title="Proven spot: ${where} hit ${pct(pv.hit, 1)} over ${pv.n} graded picks vs the books' ${pct(pv.books, 0)}">${pct(pv.hit, 0)} vs books ${pct(pv.books, 0)}</span>` : ''}`;
 }
-// owner, Dec 23 2026: with the light cut, NBA / NFL Strong = 63%+ and EV +6%, Lean = 56%+ and EV +2% (the lower of the two wins).
+// owner, Dec 23 2026: with the light cut, NBA / NFL Strong = 63%+ and EV +6%, Lean = 54%+ and EV +2% (the lower of the two wins).
 // Other sports aren't cut, so they keep 58 / 52 and +8% / +3%.
-const PF_LV = { cut: [0.63, 0.56, 0.06, 0.02], old: [0.58, 0.52, 0.08, 0.03] };
+const PF_LV = { cut: [0.63, 0.54, 0.06, 0.02], old: [0.58, 0.52, 0.08, 0.03] };
 function pfTier(p, ev, sport = APP.sport) {
   const [s, l, se, le] = PC_SPORTS.has(sport) ? PF_LV.cut : PF_LV.old, tp = p >= s ? 2 : p >= l ? 1 : 0, te = ev == null ? tp : ev >= se ? 2 : ev >= le ? 1 : 0;
   return [{ k: 'pass', t: '🔴 Pass' }, { k: 'lean', t: '🟡 Lean' }, { k: 'strong', t: '🟢 Strong' }][Math.min(tp, te)];
@@ -10009,7 +10009,7 @@ const HELP = [
     <li>The <b>court / field</b> behind the header is drawn for the sport, in each team's colors, with the two key players when there's a clear star matchup.</li>
     <li><b>Depth chart</b> (NBA + NFL, in Matchup Sheet): both teams' starters, bench and who's out, with season per-game numbers, fantasy points (NBA DraftKings, NFL PPR) and tonight's projection. It follows the same lineup the model uses. Tap a name to open him in Prop Finder.</li></ul>`, 'sim'],
   ['props', 'Prop Finder', `<ul><li>Opens on <b>Top 10 per stat</b> with <b>Priced only</b> (props the books have posted). Untick either for the full board, or pick one game.</li>
-    <li><b>Pill color = how strong the pick is</b>: <span style="color:#22c55e">green = Strong</span>, <span style="color:#eab308">yellow = Lean</span>, <span style="color:#fb7185">red = Pass</span> (NBA and NFL: Strong = 63%+ with EV +6% or better, Lean = 56%+ with EV +2%), <span style="color:#c084fc">purple = Split</span> (his average and his typical night disagree — tread carefully). The pill says OVER or UNDER. Outlier cards use the same colors.</li>
+    <li><b>Pill color = how strong the pick is</b>: <span style="color:#22c55e">green = Strong</span>, <span style="color:#eab308">yellow = Lean</span>, <span style="color:#fb7185">red = Pass</span> (NBA and NFL: Strong = 63%+ with EV +6% or better, Lean = 54%+ with EV +2%), <span style="color:#c084fc">purple = Split</span> (his average and his typical night disagree — tread carefully). The pill says OVER or UNDER. Outlier cards use the same colors.</li>
     <li>The boxes along the bottom: <b>Model</b> % · <b>Implied</b> (the price's own %, vig included) · <b>No-vig</b> (the books' fair %) · <b>Projection</b> · <b>Last 10</b> at this line. Phones show Model, No-vig and Last 10.</li>
     <li>On each card: projection vs the line, best price + book, EV, the model %, <b>real ≈ %</b> (how often picks like this have actually hit) and the last 10 games as squares.</li>
     <li><b>Headshot + letter grade</b> on each pick: the grade blends the model %, his last 10, his season and tonight's defense. <b>Blowout risk</b> tag: the model has a lopsided game, so starters may sit the fourth quarter. A <b>greyed card with ⚠</b> means the model may be missing data on that player (no recent games, or a big under on thin numbers): don't trust that one.</li>
@@ -13058,13 +13058,13 @@ function propCards(rows) {
 const PF_GW = { p: 0.55, l10: 0.2, szn: 0.15, def: 0.1 };
 function pfGrade(r, side, p) {
   try {
-    const h10 = pfHit(r, 'L10', side), hs = pfHit(r, 'S', side), df = r.mx?.defF;
+    const h10 = pfHit(r, 'L10', side), hs = pfHit(r, 'S', side), df = r.mx?.defF, cut = !r.binary && PC_SPORTS.has(APP.sport);
     const parts = [[PF_GW.p, p, `model ${Math.round(p * 100)}%`]];
     if (h10 && h10.n >= 5) parts.push([PF_GW.l10, h10.rate, `last 10: ${h10.hits}/${h10.n}`]);
     if (hs && hs.n >= 10) parts.push([PF_GW.szn, hs.rate, `season: ${hs.hits}/${hs.n}`]);
     if (df) { const d = side === 'O' ? df - 1 : 1 - df; parts.push([PF_GW.def, Math.max(0, Math.min(1, 0.5 + d * 2.5)), `defense ${df >= 1 ? '+' : ''}${((df - 1) * 100).toFixed(0)}% on this stat`]); }
     const W = parts.reduce((a, x) => a + x[0], 0), g = parts.reduce((a, x) => a + x[0] * x[1], 0) / W;
-    const L = [[.80, 'A+'], [.74, 'A'], [.70, 'A-'], [.66, 'B+'], [.62, 'B'], [.58, 'B-'], [.55, 'C+'], [.52, 'C']].find(x => g >= x[0])?.[1] || 'D';
+    const L = [[.80, 'A+'], [.74, 'A'], [.70, 'A-'], [.66, 'B+'], [.62, 'B'], [.58, 'B-'], [.55, 'C+'], [.52, 'C']].find(x => g >= x[0] - (cut ? (x[0] >= .62 ? .02 : .01) : 0))?.[1] || 'D';   // the light cut takes 1–2 pts off the blend: same letters as before it
     return { g: L, k: L[0].toLowerCase(), tip: `Grade ${L}: ${parts.map(x => x[2]).join(' · ')}. A blend for quick scanning; it doesn't change the model's %.` };
   } catch { return null; }
 }
