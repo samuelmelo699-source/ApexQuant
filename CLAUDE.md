@@ -56,6 +56,7 @@ Main bar: Gameday · The Board · UnderEdge (under NCAAB only) · NCAAW (under N
 - After a change, update the matching `docs/` file: rewrite the note that's now wrong instead of adding a newer one that contradicts it. Only touch this file when a rule, tab name or workflow changes. Update the in-app How to use page (`HELP`) when tabs or rules change.
 
 ## Testing
+- New session: `bash tools/setup.sh`. Before a push: `bash tools/test-all.sh` (both files below plus the build). How to check a change: the `verify` skill; ready-made page mocks are in `tests/mock/`.
 - `node tests/server.mjs`: duplicate function names, keys or emails in code, functions load, `REMOVED_MKT` lists match.
 - `node tests/site.mjs` (needs Playwright): every tab at phone and desktop width, no script errors, no sideways scroll, no paid odds calls, **book lines never change the model's numbers**.
 - Test what you changed, once. Run both files once before a push. Don't benchmark, compare old and new, or re-run passing tests unless asked. For a bug that's hard to reproduce, or a risky change (model math, record data, payments and access), check as much as you need to.
@@ -84,7 +85,7 @@ Main bar: Gameday · The Board · UnderEdge (under NCAAB only) · NCAAW (under N
 - **Prop Finder cards:** don't restyle them (two redesigns turned down). Cards only, no table view, no Strongest leaderboard. No steals or blocks in Prop Finder.
 - **Removed for good:** ＋ Parlay buttons, automatic stake or unit suggestions, 20+ / 30+ point milestones, the Gameday list view, EuroLeague in UnderEdge, live unders in NCAAW (UnderEdge has them).
 - **Turned down:** a payout builder in Parlay Pieces, a pick-card image and caption kit for X.
-- **Parked:** Parlay Builder, Arbitrage, running the model with no device open.
+- **Parked:** Parlay Builder, Arbitrage.
 - Video export is admin-only, and nothing in the video mentions the score blend. Phone alerts are UnderEdge TAKE NOW only.
 - No new decorative emoji.
 
@@ -110,6 +111,7 @@ Main bar: Gameday · The Board · UnderEdge (under NCAAB only) · NCAAW (under N
 | Theme, tabs, colors, layout, charts, transitions | `docs/design-and-layout.md` |
 | Speed, storage, polling, build, tests, code protection | `docs/speed-and-server.md` |
 | Bankroll Coach, B.League/KBL/NBL, First Basket, parked Parlay Builder and Arbitrage | `docs/other-pages.md` |
+| Cloud sessions, live data without a PC, the robot | `docs/cloud.md` |
 | Removed features | `docs/retired.md` |
 
 `README.md` is an older feature list and is out of date in places; trust the code and `docs/` over it.

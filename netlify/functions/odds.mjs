@@ -1,4 +1,4 @@
-import { requirePro } from './_access.mjs';
+import { requirePro, robotReq } from './_access.mjs';
 // /api/odds/* → The Odds API with the key kept on the server (set ODDS_API_KEY in Netlify).
 // Opt-in shared cache: a request that adds `_c=<seconds>` is answered from Netlify Blobs when an identical request
 // (same path + params) was fetched within that many seconds, by any device. Only the Prop Outliers section and its
@@ -14,6 +14,12 @@ async function underLimit(req) {
     const k = `ratelimit/${await hashKey(ip)}/${Math.floor(Date.now() / 3600e3)}`, n = ((await st.get(k, { type: 'json' })) || 0) + 1;
     await st.setJSON(k, n); return n <= PAID_PER_HOUR;
   } catch { return true; }   // limiter trouble never blocks the app
+}
+async function robotMay() {
+  const cap = +(process.env.ROBOT_CREDITS_DAY || 0); if (!(cap > 0)) return false;
+  try { const st = globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({ name: 'apexquant', consistency: 'strong' });
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()), u = await st.get(`usage/${day}`, { type: 'json' });
+    return Object.entries(u?.by || {}).filter(([k]) => / · robot$/.test(k)).reduce((a, [, n]) => a + n, 0) < cap; } catch { return false; }
 }
 const hashKey = async s => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 40); };
 const cacheParams = qs => [...qs.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => `${k}=${v}`).join('&');
@@ -91,7 +97,7 @@ export default async (req, context) => {
   const ttl = Math.min(MAX_TTL, Math.max(0, parseInt(qs.get('_c') || '0', 10) || 0)); qs.delete('_c');
   // _f=<sec> (UnderEdge's fresh-line check, Dec 20 2026): use the shared copy only if it's at most that old, else pull live and refresh it
   const fresh = Math.min(ttl, Math.max(0, parseInt(qs.get('_f') || '0', 10) || 0)); qs.delete('_f');
-  const pub = cacheParams(qs);
+  const pub = cacheParams(qs), robot = /\/odds$/.test(path) && await robotReq(req);   // the free events list is open to it
   let st = null, ck = null;
   if (ttl) {
     try {
@@ -99,17 +105,19 @@ export default async (req, context) => {
       st = globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({ name: 'apexquant', consistency: 'strong' });
       ck = `oddscache/${await hashKey(`${path}?${pub}`)}`;
       const hit = await st.get(ck, { type: 'json' });
-      if (hit && Date.now() - hit.t < (fresh || ttl) * 1000)
+      if (hit && Date.now() - hit.t < (robot ? MAX_TTL : fresh || ttl) * 1000)
         return new Response(hit.body, { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-cache': 'HIT', 'x-cache-age': String(Math.round((Date.now() - hit.t) / 1000)), 'x-requests-remaining': hit.rem || '' } });
     } catch { st = null; }   // cache trouble never blocks a live call
   }
+  // 🤖 the cloud robot never spends more than ROBOT_CREDITS_DAY credits a day; unset = 0 = only odds someone already loaded
+  if (robot && !(await robotMay())) return json({ error: 'robot: not in the shared cache' }, 409);
   // backstop: each visitor (IP) gets at most PAID_PER_HOUR live paid calls per hour (cache hits and the free events list don't count)
   if (/\/odds$/.test(path) && !(await underLimit(req))) return json({ error: 'Too many live odds requests from this connection, try again later.' }, 429);
   qs.set('apiKey', key);
   const r = await fetch(`https://api.the-odds-api.com/v4/sports/${path}?${qs}`);
   const body = await r.text(), rem = r.headers.get('x-requests-remaining') || '';
   if (st && ck && r.ok) { try { await st.setJSON(ck, { t: Date.now(), body, rem }); } catch {} }
-  if (r.ok) await logUsage(path, r.headers.get('x-requests-last'), src);
+  if (r.ok) await logUsage(path, r.headers.get('x-requests-last'), robot ? 'robot' : src);
   if (r.ok && /\/events\/[a-z0-9]+\/odds$/i.test(path) && body.includes('"player_')) {   // keep the day's pre-game player lines (0 credits)
     // after the response (owner, Dec 10 2026: lines were slow): the copy never delays the lines going back to the browser
     const job = (async () => { try { const pst = st || globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({ name: 'apexquant', consistency: 'strong' }); await savePlines(pst, path.split('/')[0], JSON.parse(body), src); } catch {} })();

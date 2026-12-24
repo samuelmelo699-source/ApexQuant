@@ -85,3 +85,29 @@ await t('the server runs the same UnderEdge rules as the page', async () => {
   await t('watcher: stops at the daily credit limit', async () => { await start(null, hot, 150); mem.set('ue/watch/state', JSON.stringify({ day: '2026-12-21', credits: 900 })); await step(); assert.equal(paid, 0); assert.match(get('ue/watch/state').err, /daily limit/); });
   globalThis.fetch = realFetch; Date.now = realNow; delete process.env.ODDS_API_KEY; delete process.env.DISCORD_UE_WEBHOOK;
 }
+await t('research: read-only, refused without the right key', async () => {
+  const { default: h } = await import('../netlify/functions/research.mjs'), ask = (k, p = 'index', m = 'GET') => h(new Request('https://x.test/api/research/' + p, { method: m, headers: k ? { authorization: 'Bearer ' + k } : {} }));
+  delete process.env.RESEARCH_KEY; assert.equal((await ask('')).status, 403); assert.equal((await ask('undefined')).status, 403);
+  process.env.RESEARCH_KEY = 'r'.repeat(40); assert.equal((await ask('r'.repeat(39))).status, 403); assert.equal((await ask('')).status, 403); assert.equal((await ask('r'.repeat(40))).status, 200);
+  assert.equal((await ask('r'.repeat(40), 'index', 'POST')).status, 405); for (const p of ['members', 'constructor', '__proto__', 'lineup']) assert.equal((await ask('r'.repeat(40), p)).status, 404); delete process.env.RESEARCH_KEY;
+});
+await t('robot key: saved odds only, may save picks, nothing else', async () => {
+  const { sign, isRobot, isAdmin } = await import('../netlify/functions/_access.mjs'), { default: odds } = await import('../netlify/functions/odds.mjs'), was = globalThis.fetch;
+  Object.assign(process.env, { PAYWALL_ON: '1', ACCESS_SECRET: 's'.repeat(40), ODDS_API_KEY: 'test' }); let live = 0;
+  globalThis.fetch = async () => { live++; return new Response('{"id":"e1"}', { headers: { 'x-requests-last': '17', 'x-requests-remaining': '9' } }); };
+  try {
+    const m = { status: 'active', source: 'admin', name: 'Robot', sids: [{ s: 'a' }] }; assert.ok(isRobot(m)); assert.ok(!isAdmin(m)); assert.ok(!isRobot({ ...m, source: 'whop' })); assert.ok(!isRobot({ ...m, admin: true }));
+    await globalThis.__AQ_STORE__.setJSON('members/rob', m); await globalThis.__AQ_STORE__.setJSON('members/hum', { ...m, name: 'Sam' });
+    const tok = { rob: await sign({ m: 'rob', s: 'a' }), hum: await sign({ m: 'hum', s: 'a' }) };
+    const ask = (w, id) => odds(new Request(`https://x.test/api/odds/basketball_nba/events/${id}/odds?markets=player_points&_c=900`, { headers: { 'sec-fetch-site': 'same-origin', 'x-access': tok[w] } }));
+    assert.equal((await ask('rob', 'g1')).status, 409); assert.equal(live, 0); assert.equal((await ask('hum', 'g1')).status, 200); assert.equal(live, 1); assert.equal((await ask('rob', 'g1')).headers.get('x-cache'), 'HIT'); assert.equal(live, 1);
+    process.env.ROBOT_CREDITS_DAY = '17'; assert.equal((await ask('rob', 'g2')).status, 200); assert.equal((await ask('rob', 'g3')).status, 409); assert.equal(live, 2);
+    const post = (w, p) => data(new Request('https://x.test/api/data/' + p, { method: 'POST', headers: { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', 'x-access': tok[w] }, body: '{}' }));
+    assert.equal((await post('rob', 'ue')).status, 403); assert.equal((await post('rob', 'lineup')).status, 403); assert.equal((await post('rob', 'preds')).status, 200); assert.notEqual((await post('hum', 'ue')).status, 403);
+  } finally { globalThis.fetch = was; for (const k of ['PAYWALL_ON', 'ACCESS_SECRET', 'ODDS_API_KEY', 'ROBOT_CREDITS_DAY']) delete process.env[k]; }
+});
+await t('robot: only runs near a game and only sends sign-in, picks and locks', async () => {
+  const { soon, mayWrite, sportsSoon } = await import('../tools/robot/run.mjs'), ev = (h, s = 'pre') => ({ date: new Date(Date.now() + h * 36e5).toISOString(), status: { type: { state: s } } });
+  assert.equal(soon([ev(1), ev(3), ev(-1), ev(1, 'in')]), 1); assert.deepEqual(await sportsSoon(async u => ({ events: /nba/.test(u) ? [ev(1)] : [ev(9)] })), ['NBA']);
+  assert.ok(mayWrite('https://x.test/api/data/preds')); for (const p of ['push/ue', 'data/ue', 'data/lineup', 'access/admin', 'data/clicks']) assert.ok(!mayWrite('https://x.test/api/' + p));
+});

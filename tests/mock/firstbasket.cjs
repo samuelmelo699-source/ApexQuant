@@ -1,0 +1,32 @@
+// First Basket game tiles: nothing spills past a tile
+const open=require('./base.cjs');const fs=require('fs');
+(async()=>{for(const w of (process.env.W||'390').split(',').map(Number)){let fetched=0;const {browser,page,errors,odds}=await open(w);
+await page.route('**/a.espncdn.com/**',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="18" fill="#5b8def"/></svg>'}));await page.route('**/headshots/**',r=>r.fulfill({body:Buffer.from(''),contentType:'image/png'}));
+if(w===1280) console.log('parser',await page.evaluate(()=>{const pl=(id,ck,o)=>({period:{number:1},clock:{displayValue:ck},participants:[{athlete:{id}}],team:{id:'1'},...o});
+ const d={header:{competitions:[{date:'2026-12-01T00:00Z',status:{type:{completed:true}},competitors:[{team:{id:'1'},homeAway:'home',score:'100'},{team:{id:'2'},homeAway:'away',score:'90'}]}]},boxscore:{players:[],teams:[]},plays:[
+ pl('7','11:40',{shootingPlay:true,scoringPlay:false,text:'misses 3'}),pl('7','11:20',{shootingPlay:true,scoringPlay:true,scoreValue:3,text:'makes'}),pl('8','10:01',{shootingPlay:true,scoringPlay:true,scoreValue:1,text:'makes free throw 1 of 2',type:{text:'Free Throw - 1 of 2'}}),
+ pl('9','9:00',{shootingPlay:true,scoringPlay:true,scoreValue:2,text:'x'}),pl('9','8:59',{shootingPlay:true,scoringPlay:true,scoreValue:2,text:'x'})]};
+ return JSON.stringify([parseBox('NBA',d).f3, parseBox('NBA',{...d,plays:[]}).f3]);}));
+await page.evaluate(()=>{APP.sport='NBA';
+ const t=Date.now(),mk=(id,a,h,dt,ac,hc)=>({eventId:id,sport:'NBA',state:'pre',start:new Date(t+dt*60e3).toISOString(),awayAbbr:a,homeAbbr:h,away:a,home:h,awayName:a+' City',homeName:h+' Town',awayColors:[ac],homeColors:[hc],awayLogo:'https://a.espncdn.com/x.png',homeLogo:'https://a.espncdn.com/y.png',awayTeamId:id+'a',homeTeamId:id+'h'});
+ const evs=[mk('1','NYK','BOS',10,'006BB6','007A33'),mk('2','DEN','UTAH',11,'0E2240','753BBD'),mk('3','GS','CLE',12,'1D428A','860038'),mk('4','SA','DAL',13,'C4CED4','00538C'),mk('5','MIA','ORL',14,'98002E','0077C0')];
+ REG.events.clear();for(const e of evs) REG.events.set('NBA:'+e.eventId,e);
+ const names={NYK:['Jalen Brunson','Karl-Anthony Towns','OG Anunoby','Mikal Bridges','Josh Hart','Miles McBride'],BOS:['Jayson Tatum','Jaylen Brown','Derrick White','Neemias Queta','Sam Hauser','Payton Pritchard'],DEN:['Nikola Jokic','Jamal Murray','Cameron Johnson','Aaron Gordon','Christian Braun','Tim Hardaway Jr.'],UTAH:['Lauri Markkanen','Keyonte George','Walker Kessler','Ace Bailey','Isaiah Collier','Brice Sensabaugh'],GS:['Stephen Curry','Jimmy Butler','Draymond Green','Quinten Post','Brandin Podziemski','Buddy Hield'],CLE:['Donovan Mitchell','Darius Garland','Evan Mobley','Jarrett Allen','Max Strus','De\'Andre Hunter'],SA:['Victor Wembanyama','De\'Aaron Fox','Stephon Castle','Devin Vassell','Harrison Barnes','Keldon Johnson'],DAL:['Cooper Flagg','Anthony Davis','Dereck Lively II','P.J. Washington','Klay Thompson','Naji Marshall'],MIA:['Bam Adebayo','Tyler Herro','Norman Powell','Andrew Wiggins','Davion Mitchell','Kel\'el Ware'],ORL:['Paolo Banchero','Franz Wagner','Desmond Bane','Wendell Carter Jr.','Jalen Suggs','Anthony Black']};
+ const jump={NYK:1,BOS:3,DEN:0,UTAH:2,GS:3,CLE:3,SA:0,DAL:2,MIA:0,ORL:3},rate={NYK:.5,BOS:.5,DEN:.3,UTAH:.75,GS:.4,CLE:.55,SA:.85,DAL:.5,MIA:.55,ORL:.5};
+ const MI=new Map();let pid=1;const ids={};let seed=5;const R=()=>(seed=(seed*16807)%2147483647)/2147483647;
+ for(const e of evs){APP.simCache.set('NBA:'+e.eventId,{ev:e,players:[]});for(const ab of [e.awayAbbr,e.homeAbbr]){ids[ab]=[];names[ab].forEach((n,i)=>{const p=i<5?[.13,.095,.07,.055,.04][i]:.012;ids[ab].push(String(pid));MI.set(n,{name:n,team:ab,p,pData:p*1.05,pProj:p*.85,sim:{ev:e},pid:String(pid++),mean:28-i*4,min:35-i*2,lineup:i<5?(e.eventId==='1'?'official starter':'projected starter'):'bench',rank:i<5?i+1:null,shots:i<5?[4,2,1,1,0][i]:0,games:8});});}}
+ window.fsModelIndex=()=>MI;
+ const c=boxCache();for(const k of Object.keys(c)) delete c[k];
+ let g=0;for(let d=0;d<14;d++)for(const e of evs){const A=e.awayAbbr,H=e.homeAbbr,f3={},pl=[];for(const ab of [A,H])names[ab].forEach((n,i)=>{const id=ids[ab][i],r=(28-i*4)/(35-i*2);let pts=0;if(i<5&&R()<1-Math.exp(-1.2*r))pts=R()<.35?3:R()<.2?5:2;if(i<5&&(pts||R()<.5))f3[id]=[pts,pts?1+(R()<.4):1];pl.push([id,n,ab===A?e.awayTeamId:e.homeTeamId,'G',35-i*2,Math.round((28-i*4)*(.7+R()*.6)),5,5,2,0,0,i<5?1:0,10,3,4,1]);});
+  const ja=ids[A][jump[A]],jh=ids[H][jump[H]],win=R()<rate[A]*(1-rate[H])/(rate[A]*(1-rate[H])+rate[H]*(1-rate[A]));
+  c['NBA:g'+(g++)]={t:Date.now(),date:new Date(t-(30-d*2)*864e5).toISOString(),teams:[],allowed:{},fouls:{},fta:{},pl,f3,fs:{},zn:{},tip:{j:[{id:ja,t:e.awayTeamId,n:names[A][jump[A]]},{id:jh,t:e.homeTeamId,n:names[H][jump[H]]}],poss:win?e.awayTeamId:e.homeTeamId,first:R()<.6?(win?e.awayTeamId:e.homeTeamId):(win?e.homeTeamId:e.awayTeamId)}};}
+ BOX.ver++;
+ document.querySelector('[data-view="first"]').click();});
+await page.waitForTimeout(700);
+
+await page.addStyleTag({content:'body::before,body::after{display:none!important}'});
+await page.evaluate(()=>{for(const c of [...document.body.children])if(!c.contains(document.getElementById('view-first'))&&!/SCRIPT|STYLE/.test(c.tagName))c.remove()});
+const chk=()=>page.evaluate(()=>[...document.querySelectorAll('.fb-tl')].map(b=>{const B=b.getBoundingClientRect();const over=Math.max(...[...b.querySelectorAll('*')].map(x=>x.getBoundingClientRect().right))-B.right;const a=b.querySelector('.fb-em').getBoundingClientRect(),t=b.querySelector('.fb-tt1>.xs').getBoundingClientRect();const inner=Math.max(...[...b.querySelectorAll('.fb-em>*')].map(x=>x.getBoundingClientRect().right));return {w:Math.round(B.width),h:Math.round(B.height),pastEdge:Math.round(over),nameTimeGap:Math.round(t.left-inner)}}));
+for(const tab of ['fb','m3']){await page.click(`[data-fbtab="${tab}"]`);await page.waitForTimeout(300);console.log(w,tab,JSON.stringify(await chk()),'page',await page.evaluate(()=>document.documentElement.scrollWidth));
+await page.locator('.fb-wrap').screenshot({path:`/tmp/fbL_${process.env.N||'now'}_${tab}_${w}.png`});}
+console.log('errs',errors);await browser.close();}})();

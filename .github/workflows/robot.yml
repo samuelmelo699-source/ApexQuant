@@ -1,0 +1,29 @@
+name: robot
+# Opens the live site in a hidden browser on game nights so predictions and Citizen Locks are saved with nobody's screen open.
+# Off until the repo variable ROBOT_ON is 1. Needs the repo secret ROBOT_KEY (a site key named "Robot"). See docs/cloud.md.
+on:
+  workflow_dispatch: { inputs: { mode: { description: 'save or grade', default: 'save' } } }
+  schedule:
+    - cron: '7,37 0-3,16-23 * * *'   # every 30 min, 11 AM - 10:37 PM ET (an hour later in summer); no game soon = stops in seconds
+    - cron: '20 14 * * *'            # morning: grade last night
+permissions: { contents: read }
+concurrency: { group: robot, cancel-in-progress: false }
+jobs:
+  run:
+    if: vars.ROBOT_ON == '1' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - id: check
+        env: { MODE: "${{ github.event.schedule == '20 14 * * *' && 'grade' || inputs.mode || 'save' }}" }
+        run: if [ "$MODE" = grade ]; then echo run=yes >> "$GITHUB_OUTPUT"; else node tools/robot/run.mjs check >> "$GITHUB_OUTPUT"; fi
+      - if: steps.check.outputs.run == 'yes'
+        run: npm i --no-save playwright@1.63.0 && npx playwright install --with-deps chromium-headless-shell
+      - if: steps.check.outputs.run == 'yes'
+        run: node tools/robot/run.mjs "$MODE"
+        env:
+          ROBOT_KEY: ${{ secrets.ROBOT_KEY }}
+          MODE: ${{ github.event.schedule == '20 14 * * *' && 'grade' || inputs.mode || 'save' }}

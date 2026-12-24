@@ -1,4 +1,4 @@
-import { requirePro, whoIs, isEditor } from './_access.mjs';
+import { requirePro, whoIs, isEditor, robotReq } from './_access.mjs';
 // Read what the background job collected, and tell it which bets to watch.
 //   GET  /api/data/lines?sport=NBA&day=2026-11-02   game-line snapshots of that day
 //   GET  /api/data/close?event=<odds event id>        closing prices captured ~30 min before start
@@ -53,6 +53,7 @@ function mergePred(old, r) {
 export default async (req) => {
   { const g = await requirePro(req); if (g) return g; }   // PRO only when PAYWALL_ON=1 (else no-op)
   const url = new URL(req.url), st = await store(), what = url.pathname.split('/').pop();
+  if (req.method !== 'GET' && !['preds', 'pieces'].includes(what) && await robotReq(req)) return json({ error: 'robot' }, 403);
   // 🖱️ Click counts (owner, Dec 10 2026: "rearrange based on click volume"): anonymous per-day tallies of sport and tab clicks,
   // no user ids. POST { s: {NBA: 3}, v: {props: 2} } (batched by the browser); GET = last 14 days summed.
   if (what === 'clicks') {

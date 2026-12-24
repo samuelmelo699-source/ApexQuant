@@ -95,6 +95,10 @@ export const isEditor = m => isAdmin(m);
 // A signed-in admin key can use /api/access/admin and /admin.html without the ACCESS_ADMIN_TOKEN password.
 export const isAdmin = m => !!m && (m.admin === true || (m.admin !== false && m.source === 'admin' &&
   LINEUP_EDITORS.includes(String(m.name || '').trim().toLowerCase().split(/[^a-z]+/)[0])));
+// 🤖 the cloud robot (tools/robot): a key the owner made by hand whose name starts with "Robot". Never an admin. It may only read, save
+// predictions and Citizen Locks, and use odds already in the shared cache (odds.mjs; ROBOT_CREDITS_DAY lets it pull some itself).
+export const isRobot = m => !!m && m.source === 'admin' && !isAdmin(m) && /^robot\b/i.test(String(m.name || '').trim());
+export async function robotReq(req) { if (!paywallOn()) return false; const w = await whoIs(req); return w.ok && isRobot(w.member); }
 // gate for paid endpoints: returns a Response to send back, or null when the caller may continue
 export async function requirePro(req) {
   if (!paywallOn()) return null;
