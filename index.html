@@ -16681,7 +16681,7 @@ function ueAfterData(quiet = false) {
       if (s0.status === 'TAKE') { st.shadow.push({ id: e.g.id, lg: e.g.lg, m: `${e.g.a} @ ${e.g.h}`, line: s0.live, price: s0.price, p: +s0.p.toFixed(3), trig: s0.trig.map(x => x.k).join('+'), at: now, score: s0.pts, el: +s0.el.toFixed(1), y: null, mg: s0.margin, ld: (e.g.hs || 0) > (e.g.as || 0) ? 'h' : 'a', hc: e.g.hc ?? null, ac: e.g.ac ?? null });
         if (st.shadow.length > 600) st.shadow.splice(0, st.shadow.length - 600); UE.shDirty = true; }
     }
-    ueCheckStep(e, st, now);
+    try { ueCheckStep(e, st, now); } catch (x) { console.warn('OverEdge log', x); }   // an error here must never stop UnderEdge
     if (e.g.state === 'post') for (const L of [st.log, st.shadow || []]) for (const x of L) if (x.id === e.g.id && x.y == null && !x.push && e.pts > 0) { x.fin = e.pts; x.y = e.pts < x.line ? 1 : e.pts > x.line ? 0 : null; if (e.pts === x.line) x.push = true; if (L === st.log) UE.dirty = true; else UE.shDirty = true; }
   }
   if (chime && st.sound && !quiet) ueChime();
@@ -16899,7 +16899,7 @@ function ueRecordHtml(log, mode = 'all') {   // 'today' on the UnderEdge tab (ow
     </div>
     <div class="uer-tiles${TD ? ' td' : ''}">${TD ? '' : tile('Today', td)}${lgs.map(([lab, r, pn]) => tile(esc(lab), r, TD ? pn : 0)).join('')}</div>
     
-    ${TD ? ueTodayPlays(todayL) : ueDayHtml(L) + ueConfHtml(gr, sum, uTxt, cls) + ueShadowHtml(sum, uTxt, cls) + ueCheckHtml()}
+    ${TD ? ueTodayPlays(todayL) : ueDayHtml(L) + ueConfHtml(gr, sum, uTxt, cls) + ueShadowHtml(sum, uTxt, cls) + (() => { try { return ueCheckHtml(); } catch (x) { console.warn('OverEdge card', x); return ''; } })()}
     ${!TD && recent.length ? `<details class="uer-list"><summary>Recent plays</summary>${recent.map(x => `<div class="uer-r"><span class="uer-res ${x.y === 1 ? 'w' : 'l'}">${x.y === 1 ? 'W' : 'L'}</span><span class="uer-m">${esc(x.m)}</span><span class="mono">u${x.line}${x.price ? ` (${x.price > 0 ? '+' : ''}${x.price})` : ''}</span><span class="mono muted">final ${x.fin ?? '?'}</span><span class="muted">${esc(UE_CFG[x.lg]?.label || x.lg)} · ${new Date(x.at).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span></div>`).join('')}</details>` : ''}
   </section>`;
 }

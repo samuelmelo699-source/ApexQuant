@@ -9,7 +9,7 @@ async function allowed(req) {
   const [a, b] = await Promise.all([sha(key), sha((req.headers.get('authorization') || '').replace(/^Bearer\s+/i, ''))]);
   let d = 0; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i]; return d === 0;
 }
-const BLOB = { index: 'preds/index', upd: 'preds/upd', pvp: 'preds/pvp', piecesum: 'pieces/sum', ue: 'ue/log', uecheck: 'ue/check', ueshadow: 'ue/shadow', we: 'we/log', wenear: 'we/near', status: 'state' };
+const BLOB = { index: 'preds/index', upd: 'preds/upd', pvp: 'preds/pvp', piecesum: 'pieces/sum', ue: 'ue/log', uecheck: 'ue/check', ueshadow: 'ue/shadow', overserver: 'ue/watch/check', we: 'we/log', wenear: 'we/near', status: 'state' };
 const okDay = d => /^\d{4}-\d\d-\d\d$/.test(d || '');
 export default async req => {
   if (req.method !== 'GET') return json({ error: 'GET only' }, 405);

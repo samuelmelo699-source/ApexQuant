@@ -45,6 +45,15 @@ await t('proven picks: locked before tip, first line kept, graded once from the 
   const r = await call('pieces?day=' + day); assert.equal(r.list[0].y, 0); assert.equal(r.list[0].act, 18); assert.deepEqual(r.sum[day].NBA, { n: 1, w: 0, l: 1, v: 0, u: -3 });
 });
 
+await t('OverEdge log: server rows fill the gaps, the earlier look of a game counts once, a final carries over', async () => {
+  const c = (id, at, line, x) => ({ id, lg: 'NCAA', m: 'A @ B', cp: '10', at, line, mg: 9, po: .55, y: null, ...x }), n = Date.now() - 36e5;
+  mem.set('ue/check', JSON.stringify({ 'NCAA:1|10': c('NCAA:1|10', n, 150.5, { fin: 155, y: 1 }), 'NCAA:2|10': c('NCAA:2|10', n, 140.5) }));
+  mem.set('ue/watch/check', JSON.stringify({ 'NCAA:1|10': c('NCAA:1|10', n - 3e4, 156.5, { w: 1 }), 'NCAA:2|10': c('NCAA:2|10', n + 3e4, 141.5, { w: 1 }), 'NCAA:3|10': c('NCAA:3|10', n, 130.5, { w: 1 }) }));
+  const L = await call('uecheck'), by = Object.fromEntries(L.map(x => [x.id, x])); assert.equal(L.length, 3);
+  assert.deepEqual([by['NCAA:1|10'].line, by['NCAA:1|10'].y, by['NCAA:2|10'].line, by['NCAA:3|10'].w], [156.5, 0, 140.5, 1]);
+  mem.delete('ue/check'); mem.delete('ue/watch/check');
+});
+
 // ---- the UnderEdge watcher (no screen open) on made-up games, clock and prices
 await t('the server runs the same UnderEdge rules as the page', async () => {
   const { build } = await import('../tools/build-ue-rules.mjs');
@@ -85,11 +94,11 @@ await t('the server runs the same UnderEdge rules as the page', async () => {
   await t('watcher: stops at the daily credit limit', async () => { await start(null, hot, 150); mem.set('ue/watch/state', JSON.stringify({ day: '2026-12-21', credits: 900 })); await step(); assert.equal(paid, 0); assert.match(get('ue/watch/state').err, /daily limit/); });
   await t('watcher: saves the OverEdge checkpoint with no screen open, once, grades it, tells nobody', async () => {
     const at10 = { st: 'in', p: 2, c: '9:40', as: 50, hs: 60 }; await start(null, at10, 141); await step(); await step({ c: '9:00' }); await step({ c: '8:45' });
-    let C = Object.values(get('ue/check') || {}); assert.equal(C.length, 1); assert.equal(C[0].id, 'NCAA:9|10'); assert.equal(C[0].mg, 10); assert.equal(C[0].line, 141); assert.equal(C[0].w, 1); assert.ok(C[0].po > 0 && C[0].po < 1); assert.ok(paid <= 1, 'paid ' + paid); assert.equal(posts.length, 0);
-    await step({ st: 'post', p: 2, c: '0:00', as: 70, hs: 80 }); C = Object.values(get('ue/check')); assert.equal(C[0].y, 1); assert.equal(C[0].fin, 150);
+    let C = Object.values(get('ue/watch/check') || {}); assert.equal(C.length, 1); assert.equal(C[0].id, 'NCAA:9|10'); assert.equal(C[0].mg, 10); assert.equal(C[0].line, 141); assert.equal(C[0].w, 1); assert.ok(C[0].po > 0 && C[0].po < 1); assert.ok(get('ue/watch/state').oeCr <= 1); assert.equal(get('ue/check'), null); assert.equal(posts.length, 0);
+    await step({ st: 'post', p: 2, c: '0:00', as: 70, hs: 80 }); C = Object.values(get('ue/watch/check')); assert.equal(C[0].y, 1); assert.equal(C[0].fin, 150);
   });
   await t('watcher: pays nothing for OverEdge when the lead is out of range, the mark has passed or its cap is used', async () => {
-    for (const g of [{ c: '9:40', as: 40, hs: 70 }, { c: '9:40', as: 60, hs: 60 }, { c: '7:30', as: 50, hs: 60 }]) { await start(null, { st: 'in', p: 2, ...g }, 141); const before = paid; await step(); assert.ok(!Object.keys(get('ue/check') || {}).some(k => g.c === '7:30'), g.c); if (g.as === g.hs) assert.equal(paid, before); }
+    for (const g of [{ c: '9:40', as: 40, hs: 70 }, { c: '9:40', as: 60, hs: 60 }, { c: '7:30', as: 50, hs: 60 }]) { await start(null, { st: 'in', p: 2, ...g }, 141); const before = paid; await step(); assert.ok(!Object.keys(get('ue/watch/check') || {}).some(k => g.c === '7:30'), g.c); if (g.as === g.hs) assert.equal(paid, before); }
     await start(null, { st: 'in', p: 2, c: '9:40', as: 50, hs: 60 }, 141); mem.set('ue/watch/state', JSON.stringify({ day: '2026-12-21', oeDay: '2026-12-21', oeCr: 150, credits: 0 })); await step(); assert.equal(paid, 0);
   });
   globalThis.fetch = realFetch; Date.now = realNow; delete process.env.ODDS_API_KEY; delete process.env.DISCORD_UE_WEBHOOK;

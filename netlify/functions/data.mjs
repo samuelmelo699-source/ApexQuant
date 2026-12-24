@@ -393,7 +393,7 @@ export default async (req) => {
     if (req.method === 'POST') {
       if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
       const body = await req.json().catch(() => ({}));
-      const cur = await getJSON(st, 'ue/check', {}), KEYS = ['id', 'lg', 'm', 'cp', 'at', 'el', 'as', 'hs', 'mg', 'line', 'un', 'pre', 'mt', 'pu', 'hc', 'ac', 'fin', 'y', 'push', 'pr', 'po', 'pot', 'dl', 'sg', 'bl', 'oe', 'ov', 'ovb', 'oe1', 'oed', 'oev', 'w'];
+      const cur = await getJSON(st, 'ue/check', {}), KEYS = ['id', 'lg', 'm', 'cp', 'at', 'el', 'as', 'hs', 'mg', 'line', 'un', 'pre', 'mt', 'pu', 'hc', 'ac', 'fin', 'y', 'push', 'pr', 'po', 'pot', 'dl', 'sg', 'bl', 'oe', 'ov', 'ovb', 'oe1', 'oed', 'oev'];
       let n = 0;
       for (const r0 of (Array.isArray(body.log) ? body.log : []).slice(0, 800)) {
         if (!r0 || typeof r0.id !== 'string' || r0.id.length > 90 || !/\|(ht|10|4)$/.test(r0.id) || !Number.isFinite(r0.at)) continue;
@@ -408,7 +408,10 @@ export default async (req) => {
       }
       return json({ ok: true, merged: n });
     }
-    return json(Object.values(await getJSON(st, 'ue/check', {})));
+    // the server's own rows (ue/watch/check) fill in what no screen saw; for the same game and mark the earlier look counts
+    const [scr, srv] = await Promise.all([getJSON(st, 'ue/check', {}), getJSON(st, 'ue/watch/check', {})]), all = { ...scr };
+    for (const r of Object.values(srv)) { const o = all[r.id]; if (!o || r.at < o.at) all[r.id] = { ...r, ...(r.y == null && !r.push && o?.fin != null ? { fin: o.fin, y: o.fin > r.line ? 1 : o.fin < r.line ? 0 : null, ...(o.fin === r.line ? { push: true } : {}) } : {}) }; }
+    return json(Object.values(all));
   }
   // 🏀 NCAAW Edge plays (Dec 16 2026): every TAKE NOW / pre-game PLAY, merged by id, so every device shows the same record
   // wenear (Dec 22 2026): live overs that didn't fire, graded the same way but kept apart from the plays
