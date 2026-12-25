@@ -6,7 +6,7 @@
 import zlib from 'node:zlib';
 const UA = { 'user-agent': 'modelcitizen-scheme' };
 const T = ms => AbortSignal.timeout(ms);
-const ABBR = { LA: 'LAR', WAS: 'WSH' };   // nflverse → ESPN team codes
+const ABBR = { LA: 'LAR', WAS: 'WSH', OAK: 'LV', SD: 'LAC', STL: 'LAR' };   // nflverse → ESPN team codes
 const ab = t => ABBR[t] || t;
 const r1 = x => Math.round(x * 10) / 10, r3 = x => Math.round(x * 1000) / 1000, dv = (a, b) => a / Math.max(1, b);
 export const nflSeasonNow = (d = new Date()) => d.getUTCMonth() >= 7 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
@@ -38,15 +38,30 @@ async function nflCsv(tag, base, want) {
   if (a.name.endsWith('.gz')) buf = zlib.gunzipSync(buf);
   return readCsv(buf.toString('utf8'), want);
 }
-const PBP = ['play_id', 'game_id', 'season_type', 'defteam', 'play_type', 'qb_dropback', 'pass_attempt', 'sack', 'yards_gained', 'epa', 'receiver_player_id', 'receiving_yards', 'rusher_player_id', 'rushing_yards', 'passer_player_id', 'two_point_attempt', 'posteam', 'pass_location', 'air_yards', 'week','down','qtr','score_differential','yardline_100','qb_scramble','qb_kneel','qb_spike','no_play','drive','xpass','cpoe','complete_pass','yards_after_catch','rush_touchdown','pass_touchdown','interception','fumble_lost','fixed_drive_result','qb_hit'];
+const PBP = ['play_id', 'game_id', 'season_type', 'defteam', 'play_type', 'qb_dropback', 'pass_attempt', 'sack', 'yards_gained', 'epa', 'receiver_player_id', 'receiving_yards', 'rusher_player_id', 'rushing_yards', 'passer_player_id', 'two_point_attempt', 'posteam', 'pass_location', 'air_yards', 'week','down','qtr','score_differential','yardline_100','qb_scramble','qb_kneel','qb_spike','no_play','drive','xpass','cpoe','complete_pass','yards_after_catch','rush_touchdown','pass_touchdown','interception','fumble_lost','fixed_drive_result','qb_hit','passing_yards'];
 async function pbpMap(season) {
   const rows = await nflCsv('pbp', `play_by_play_${season}`, PBP); if (!rows) return null;
-  const m = new Map(); for (const p of rows) if (['REG', 'POST'].includes(p.season_type) && (p.play_type === 'pass' || p.play_type === 'run') && p.two_point_attempt !== '1') m.set(`${p.game_id}|${p.play_id}`, p);
+  const m = new Map(); for (const p of rows) if (['REG', 'POST'].includes(p.season_type) && (p.play_type === 'pass' || p.play_type === 'run') && p.two_point_attempt !== '1') {
+    if(!has(p.game_id)||!has(p.play_id)){console.warn('NFL missing play key');return null}
+    const key=p.game_id+'|'+p.play_id;
+    if(m.has(key)){
+      if(JSON.stringify(m.get(key))!==JSON.stringify(p)){console.warn('NFL conflicting play',key);return null}
+      continue;
+    }
+    m.set(key,p);
+  }
   return m;
 }
 async function espnIds() {
   const rows = await nflCsv('players', 'players', ['gsis_id', 'espn_id', 'display_name']), m = new Map();
-  for (const r of rows || []) if (r.espn_id && r.espn_id !== 'NA') m.set(r.gsis_id, [r.espn_id, r.display_name]);
+  const conflicts=new Set();
+  for(const r of rows||[]){
+    const id=r.gsis_id;
+    if(!has(id)||!has(r.espn_id)||conflicts.has(id))continue;
+    if(m.has(id)&&m.get(id)[0]!==r.espn_id){conflicts.add(id);m.delete(id);continue}
+    m.set(id,[r.espn_id,r.display_name]);
+  }
+  if(conflicts.size)console.warn('NFL ambiguous IDs omitted',conflicts.size);
   return m;
 }
 const num = v => v === '' || v === 'NA' || v == null ? null : +v;
@@ -92,6 +107,26 @@ export function nflOpportunity(pbp,ids,active=new Map()) {
     if(p.interception==='1'||p.fumble_lost==='1')add(o,'to');
     if(gap!=null&&Math.abs(gap)<=7&&val(p.qtr)>=1&&val(p.qtr)<=3){add(o,'neutral');if(drop)add(o,'ndb')}
     if(val(p.xpass)!=null){add(o,'xp');add(o,'poe',(drop?1:0)-val(p.xpass))}
+    // Pass attempts include throwaways and interceptions, never sacks or scrambles.
+    // Keep these denominators distinct from receiver targets and all dropbacks.
+    if(drop&&!scr&&p.sack!=='1'&&p.pass_attempt==='1'){
+      if(!['0','1'].includes(p.complete_pass)||p.complete_pass==='1'&&val(p.passing_yards)==null&&val(p.yards_gained)==null)
+        {add(o,'incompleteData');const q=player(p.passer_player_id);if(q)add(q,'incompleteData');continue}
+      const passer=player(p.passer_player_id);
+      for(const x of passer?[o,passer]:[o]){
+        add(x,'att');
+        if(p.complete_pass==='1'){add(x,'cmp');add(x,'passY',val(p.passing_yards)??y)}
+        if(p.pass_touchdown==='1')add(x,'td');
+        if(p.interception==='1')add(x,'int');
+        if(z!=null&&z<=20){add(x,'red');if(p.pass_touchdown==='1')add(x,'redTD')}
+      }
+      if(passer&&has(p.receiver_player_id)){
+        add(passer,'aimed');
+        const rid=ids.get(p.receiver_player_id)?.[0];
+        if(rid)add(passer,'to:'+rid);
+      }
+      if(ay!=null){add(o,'depthN');if(ay>=20)add(o,'deep')}
+    }
     if(drop){
       const q=player(p.passer_player_id)||(scr?player(p.rusher_player_id):null);
       if(q){add(q,'db');if(scr)add(q,'scr');if(p.sack==='1')add(q,'sack');
@@ -105,9 +140,14 @@ export function nflOpportunity(pbp,ids,active=new Map()) {
     for(const x of u?[o,u]:[o]){
       add(x,k);if(band)add(x,'zone'+band);
       if(z!=null)for(const d of [5,10,20])if(z<=d)add(x,k+d);
-      if(run){if(!scr)add(x,'designed');add(x,'ry',y)}
-      else {if(ay!=null){add(x,'air',ay);add(x,'airN');if(z!=null&&ay>=z)add(x,'end')}
-        if(p.complete_pass==='1'){add(x,'caught');add(x,'cy',y);add(x,'yac',val(p.yards_after_catch)||0)}}
+      if(run){if(!scr)add(x,'designed');add(x,'ry',y);
+        if(val(p.rushing_yards)!=null||val(p.yards_gained)!=null){
+          add(x,'runN');add(x,'runY',Math.min(25,val(p.rushing_yards)??y));
+        }}
+      else {if(ay!=null){add(x,'air',ay);add(x,'airN');if(ay>=20)add(x,'longTargets');if(z!=null&&ay>=z)add(x,'end')}
+        if(p.complete_pass==='1'){add(x,'caught');const yards=val(p.receiving_yards)??y;add(x,'cy',yards);
+          add(x,'limited',Math.min(40,yards));
+          if(val(p.yards_after_catch)!=null){add(x,'yacN');add(x,'yac',val(p.yards_after_catch))}}}
       if(down===3)add(x,'third');
       if(gap!=null&&gap!==0)add(x,(gap>0?'lead':'trail')+k);
     }
@@ -117,14 +157,21 @@ export function nflOpportunity(pbp,ids,active=new Map()) {
   for(const g of sorted){
     g.o.drives=g.drives.size;g.o.games=1;(byTeam[g.a]||=[]).push(g);
   }
-  const stats=o=>({ppd:rate(o,'points','classified'),contact:rate(o,'contact','tracked'),epa:rate(o,'sum','valid'),success:rate(o,'ok','early'),expl:rate(o,'expl','n'),sack:rate(o,'sack','db'),turnovers:rate(o,'to','n'),neutral:rate(o,'ndb','neutral'),plays:rate(o,'neutral','games'),proe:rate(o,'poe','xp'),drop:rate(o,'db','n'),carries:rate(o,'c','games'),targets:rate(o,'t','games'),drives:rate(o,'drives','games'),n:o.n});
+  const aerial=o=>o.att?{incomplete:!!o.incompleteData,n:o.att,cmp:rate(o,'cmp','att'),ypa:rate(o,'passY','att'),td:rate(o,'td','att'),int:rate(o,'int','att'),red:rate(o,'red','att'),redTD:rate(o,'redTD','red'),deep:rate(o,'deep','depthN')}:null;
+  const stats=o=>({runN:o.runN||0,runYpc:rate(o,'runY','runN'),ppd:rate(o,'points','classified'),contact:rate(o,'contact','tracked'),epa:rate(o,'sum','valid'),success:rate(o,'ok','early'),expl:rate(o,'expl','n'),sack:rate(o,'sack','db'),turnovers:rate(o,'to','n'),neutral:rate(o,'ndb','neutral'),plays:rate(o,'neutral','games'),proe:rate(o,'poe','xp'),drop:rate(o,'db','n'),carries:rate(o,'c','games'),targets:rate(o,'t','games'),drives:rate(o,'drives','games'),n:o.n});
   const off={},def={},teams={},lg=stats(sum(sorted.map(g=>g.o)));
   for(const [a,list] of Object.entries(byTeam)){
     off[a]=stats(sum(list.map(g=>g.o)));def[a]=stats(sum(sorted.filter(g=>g.b===a).map(g=>g.o)));
   }
   for(const [a,list] of Object.entries(byTeam)){
     const adj=list.map(g=>def[g.b]?.epa).filter(Number.isFinite);
-    teams[a]={off:off[a],def:def[a],games:list.length,adj:adj.length&&off[a].epa!=null?r3(off[a].epa-.5*(adj.reduce((s,v)=>s+v,0)/adj.length-lg.epa)):null};
+    const recent=list.slice(0,8),allowed=sorted.filter(g=>g.b===a).slice(0,8);
+    const passing=games=>{
+      const totals=sum(games.map(g=>g.o)),p=aerial(totals);
+      if(!p)return null;
+      return {...p, games:games.length,db:rate(totals,'db','games'),att:rate(totals,'att','games'),attemptRate:rate(totals,'att','db')};
+    };
+    teams[a]={pass:passing(recent),allow:passing(allowed),off:off[a],def:def[a],games:list.length,adj:adj.length&&off[a].epa!=null?r3(off[a].epa-.5*(adj.reduce((s,v)=>s+v,0)/adj.length-lg.epa)):null};
   }
   for(const key of seen){
     const [a,id]=key.split('|'),gs=byTeam[a].slice(0,10);
@@ -144,15 +191,21 @@ export function nflOpportunity(pbp,ids,active=new Map()) {
       const self=sum(windows.map(g=>g.p[id])),team=sum(windows.map(g=>g.o));
       if((u.t||0)+(u.c||0)>=10)without[mate]=[windows.length,r3(dv(self.t||0,team.t||0)),r3(dv(self.c||0,team.c||0))];
     }
-    players[key]={...(Object.keys(without).length?{without}:{}),g:gs.length,t:[3,5,10].map(n=>share('t',n)),c:[3,5,10].map(n=>share('c',n)),air:share('air',10),
+    const passer=u.incompleteData?null:aerial(u);
+    if(passer&&u.aimed>=25){
+      passer.aimed=u.aimed;
+      passer.targets=Object.fromEntries(Object.entries(u).filter(([k])=>k.startsWith('to:')).map(([k,v])=>[k.slice(3),v]));
+    }
+    const receiving=u.t?{deep:rate(u,'longTargets','airN'),adot:rate(u,'air','airN'),limited:rate(u,'limited','t'),caught:u.caught||0}:null;
+    players[key]={...(passer?{passer}:{}),...(receiving?{receiving}:{}),...(Object.keys(without).length?{without}:{}),g:gs.length,t:[3,5,10].map(n=>share('t',n)),c:[3,5,10].map(n=>share('c',n)),air:share('air',10),
       rz:share('t20',10),end:u.end||0,inside:[5,10,20].map(d=>u['c'+d]||0),goal:share('c5',10),
-      third:share('third',10),ahead:share('leadc',10),behind:share('trailc',10),yac:rate(u,'yac','caught'),
+      third:share('third',10),ahead:share('leadc',10),behind:share('trailc',10),yac:rate(u,'yac','yacN'),
       db:r1((u.db||0)/gs.length),epa:rate(u,'epa','valid'),cpoe:rate(u,'cpoe','throws'),scr:rate(u,'scr','db'),sack:rate(u,'sack','db'),
       design:r1((u.designed||0)/gs.length),xtd:Object.keys(freq).length?r3(x):null,
       xfp:r1(((u.t||0)*.64+(u.t||0)*.78+(u.c||0)*.43)/gs.length+6*x),
-      catchRate:rate(u,'caught','t'),ypc:rate(u,'ry','c'),ypt:rate(u,'cy','t'),tg:u.t||0,car:u.c||0};
+      catchRate:rate(u,'caught','t'),runN:u.runN||0,runYpc:rate(u,'runY','runN'),ypc:rate(u,'ry','c'),ypt:rate(u,'cy','t'),tg:u.t||0,car:u.c||0};
   }
-  return {week:sorted[0]?.w,league:lg,teams,players};
+  return {passLg:aerial(sum(sorted.map(g=>g.o))),week:sorted[0]?.w,league:lg,teams,players};
 }
 
 // ---------------- NFL, this season (FTN charting) ----------------
