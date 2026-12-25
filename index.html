@@ -3698,7 +3698,13 @@ try {
       <details class="inset admin-only"><summary>NFL · market review</summary>
         <p class="xs">All archived NFL markets · 3% EV · no refit or odds requests</p>
         <button type="button" id="nflReviewBtn">Compare NFL markets</button>
-        <div id="nflReviewOut" aria-live="polite"></div>
+        <div id="nflReviewOut" aria-live="polite"></div><!-- begin NFLverse -->
+<details class="inset"><summary>NFLverse · historical model checks</summary>
+<p class="xs">Through 2026-12-24 · 7,501 finals · 9,710 team rows · 3,253 forward forecasts. These are reconstructed game forecasts. Player props and actual site returns are outside this test.</p>
+<b>2023–25 evaluation</b><div style="overflow:auto"><table class="tbl xs" style="white-space:nowrap"><thead><tr><th>Metric</th><th>Games</th><th>Baseline</th><th>Candidate</th><th>Change</th><th>95% interval</th></tr></thead><tbody><tr><td>margin MAE</td><td>855</td><td>10.26096</td><td>10.28593</td><td>+0.02497</td><td>-0.08329 to +0.13033</td></tr><tr><td>total MAE</td><td>855</td><td>10.37636</td><td>10.34243</td><td>-0.03393</td><td>-0.11088 to +0.04379</td></tr><tr><td>margin CRPS</td><td>855</td><td>7.43984</td><td>7.43251</td><td>-0.00733</td><td>-0.01652 to +0.00232</td></tr><tr><td>total CRPS</td><td>855</td><td>7.42731</td><td>7.41988</td><td>-0.00743</td><td>-0.01925 to +0.00464</td></tr><tr><td>win Brier</td><td>854</td><td>0.22236</td><td>0.22244</td><td>+0.00008</td><td>-0.00050 to +0.00067</td></tr><tr><td>spread Brier</td><td>836</td><td>0.25871</td><td>0.25968</td><td>+0.00097</td><td>+0.00035 to +0.00159</td></tr><tr><td>over Brier</td><td>848</td><td>0.25907</td><td>0.25871</td><td>-0.00036</td><td>-0.00138 to +0.00068</td></tr></tbody></table></div>
+<p class="xs">Lower is better. MAE compares all features to a reduced set. CRPS measures the error across the score distribution. Brier measures probability error. The latter two compare the usual simulation against 50% historical error sampling with identical forecasts. Intervals resample game weeks. Ties and pushes are excluded from their respective Brier scores.</p>
+<details><summary>Later games through 2026-12-24</summary><div style="overflow:auto"><table class="tbl xs" style="white-space:nowrap"><thead><tr><th>Metric</th><th>Games</th><th>Baseline</th><th>Candidate</th><th>Change</th><th>95% interval</th></tr></thead><tbody><tr><td>margin MAE</td><td>225</td><td>9.76356</td><td>9.78691</td><td>+0.02335</td><td>-0.14157 to +0.19514</td></tr><tr><td>total MAE</td><td>225</td><td>11.46539</td><td>11.35306</td><td>-0.11233</td><td>-0.22892 to +0.02917</td></tr><tr><td>margin CRPS</td><td>225</td><td>7.02139</td><td>7.00462</td><td>-0.01676</td><td>-0.04107 to +0.00482</td></tr><tr><td>total CRPS</td><td>225</td><td>8.00973</td><td>8.00586</td><td>-0.00387</td><td>-0.02547 to +0.01558</td></tr><tr><td>win Brier</td><td>223</td><td>0.22209</td><td>0.22122</td><td>-0.00087</td><td>-0.00230 to +0.00045</td></tr><tr><td>spread Brier</td><td>218</td><td>0.26630</td><td>0.26737</td><td>+0.00107</td><td>-0.00049 to +0.00270</td></tr><tr><td>over Brier</td><td>225</td><td>0.28424</td><td>0.28489</td><td>+0.00064</td><td>-0.00075 to +0.00200</td></tr></tbody></table></div></details>
+<p class="xs">Current simulation retained. Performance across moneylines, spreads and totals did not consistently improve.</p></details><!-- end NFLverse -->
       </details>
       <div id="rcBody" class="stack"></div>
     </div>
@@ -6175,12 +6181,21 @@ const NFL_K={rush_att:.36,rush_yds:.38,rec_yds:.44,pass_yds:.44,pass_att:.52,pas
 const pcSlope=(sp,m)=>sp==='NFL'?(NFL_K[m]??.55):PC_K;
 const PC_K = 0.75, PC_SPORTS = new Set(['NBA', 'NFL']);
 const pcPow = (p, k) => { const q = clamp(p, 1e-4, 1 - 1e-4); return 1 / (1 + Math.pow((1 - q) / q, k)); };
-const pcUncut = (sport,p,m) => sport==='NFL'&&!m?p:PC_SPORTS.has(sport)?pcPow(p,1/pcSlope(sport,m)):p;   // shown % → the model's raw %
+// Soft compression after the existing market curve. Symmetric, monotone and
+// reversible for features that need raw probabilities. No sportsbook inputs.
+function nflTail(p,m,inverse=false){
+  const d=Math.abs(p-.5);
+  if(d<=.08)return p;
+  const k=(m==='rush_att'||m==='rush_yds') ? .30 : .40;
+  return clamp(.5+Math.sign(p-.5)*(.08+(d-.08)*(inverse?1/k:k)),0,1);
+}
+const pcUncut = (sport,p,m) => sport==='NFL'&&!m?p:PC_SPORTS.has(sport)?pcPow(sport==='NFL'?nflTail(p,m,true):p,1/pcSlope(sport,m)):p;   // shown % → the model's raw %
 const recRaw = r => r.kind === 'ou' && r.pr != null ? r.pr : r.p;   // a graded record's raw %, old and new records alike
 function probAtLine(row, line) {
   const r = probAtLineRaw(row, line);
   if (PC_K < 1 && PC_SPORTS.has(String(row.id || '').split(':')[0])) { const d = r.over + r.under; if (!(d > 0)) return r;   // no id = a curve fitted to the books' own lines: left alone
-    const o = pcPow(r.over / d, pcSlope(row.id.startsWith('NFL:')?'NFL':'NBA',row.market)) * d; return { over: o, under: d - o, push: r.push }; }
+    const nfl=row.id.startsWith('NFL:'),base=pcPow(r.over/d,pcSlope(nfl?'NFL':'NBA',row.market));
+    const o=(nfl?nflTail(base,row.market):base)*d; return { over: o, under: d - o, push: r.push }; }
   if (!HON.on || !HON.props || !row.label) return r;
   const sp = row.sport || String(row.id || '').split(':')[0], d = r.over + r.under;
   if (!SPORTS[sp] || !(d > 0)) return r;
@@ -6217,6 +6232,17 @@ function probAtLineRaw(row, line) {
 function fairLine(row) { // half-point line nearest to 50/50
   let best = 0.5, gap = 9;
   const start = Math.max(0.5, Math.floor(row.mean - 3 * (row.sd || Math.sqrt(row.mean))) + 0.5);
+  // NFL half-point probabilities are monotone. Find the 50% crossing
+  // and check both neighbors, retaining the lower line on ties.
+  if(row.id?.startsWith('NFL:') && PC_K<1 && PC_SPORTS.has('NFL') && Number.isFinite(row.mean+row.sd)){
+    let lo=start,hi=Math.floor(row.mean+4*(row.sd||Math.sqrt(row.mean)+1)-.5)+.5;
+    while(lo<hi){
+      const mid=lo+Math.floor((hi-lo)/2);
+      if(probAtLine(row,mid).over>.5)lo=mid+1;
+      else hi=mid;
+    }
+    return lo>start && Math.abs(probAtLine(row,lo-1).over-.5)<=Math.abs(probAtLine(row,lo).over-.5)?lo-1:lo;
+  }
   for (let L = start; L <= row.mean + 4 * (row.sd || Math.sqrt(row.mean) + 1); L += 1) {
     const g = Math.abs(probAtLine(row, L).over - 0.5);
     if (g < gap) { gap = g; best = L; }
@@ -6303,6 +6329,10 @@ function playerMarkets(ev, sim) {
       if (!(mean > 0)) return;
       const row = { id: `${sport}:${ev.eventId}:${p.playerId}:${market}`, eventId: ev.eventId, game: `${ev.awayAbbr} @ ${ev.homeAbbr}`, team: abbr, slot: s.slot,
         playerId: p.playerId, name: p.playerName, status: effStatus(p), market, label, mean, sd, dist, basis };
+      if(nflData&&!promotedFlag&&!demoted&&!fill?.size){
+        row.eligibleNFL=true;
+        if(market==='rec')row.targetEstimate=usage?.get(p.playerId)?.targets*roleOf(s);
+      }
       row.fair = fairLine(row);
       out.push(row);
     };
@@ -6409,6 +6439,10 @@ function playerMarkets(ev, sim) {
     }
   }
   try { applyMatchupLayer(ev, sim, out); } catch (e) { console.warn('matchup layer', e); }
+  if(nflData)for(const team of Object.keys(nflData.sides)){
+    try{nflTeamPlan(nflData,team,out.filter(r=>r.team===team))}
+    catch(err){console.warn('NFL team projections',err)}
+  }
   if (sport === 'NFL') nflTdBudget(ev, sim, out);
   try { out.derived = derivedMarkets(out, sport); } catch (e) { out.derived = []; }
   // NBA Stl + Blk: the player's projected steals + blocks (Poisson), listed like any other prop so books' lines load for it
@@ -9787,8 +9821,30 @@ function pfSplit(r, side, line) {
   if ((r.mean > line) === (side === 'O')) return null;
   return gammaMed(r.mean, sdEff(r));
 }
+// A price mismatch can restrict a recommendation, never alter its projection.
+function nflGradeLimit(r,side,p,offer=null){
+  const bk=STORE.propBook?.[r.id];
+  const nv=offer?offer.nv:propNvSide(bk,side);
+  const price=offer?offer.price:side==='O'?bk?.over:bk?.under;
+  const line=offer?offer.line:bk?.line;
+  if(!Number.isFinite(nv)||!(nv>0&&nv<1)||!Number.isFinite(line)||!Number.isFinite(price)||Math.abs(price)<100)
+    return 'Incomplete market';
+  const gap=Math.abs(p-nv);
+  if(offer?.stale)return 'Stale price';
+  if(gap<.10-1e-8)return '';
+  if(gap>=.15-1e-8)return '15+ point gap';
+  if(r.status!=='verified'||!r.nflBefore)return 'Check lineup and workload';
+  const t=rcP('NFL',side,pcUncut('NFL',p,r.market),r,line);
+  return t?.proven?.nb>=150&&t.p>1/(1+payout(price))?'':'Limited historical support';
+}
+function pfOfferTier(r,p,ev,side,offer=null,sp=APP.sport){
+  const tier=pfTier(p,ev,sp);
+  if(sp!=='NFL'||tier.k!=='strong'||r?.binary)return tier;
+  if(!r||nflGradeLimit(r,side,p,offer))return {k:'lean',t:'🟡 Review'};
+  return tier;
+}
 function pfTierRow(r, p, ev) {
-  if (!r.binary) return pfTier(p, ev);
+  if (!r.binary) return pfOfferTier(r,p,ev,PF_HL?.lean.get(r.id)?.side||'O');
   const pB = tdFair(r.id), e = pB == null ? null : p - pB;   // edge over the books' fair %, not EV (Dec 19 2026); no price → by chance
   const k = e == null ? (p >= 0.5 ? 2 : p >= 0.35 ? 1 : 0) : e >= TD_EDGE.strong && p >= 0.15 ? 2 : e >= TD_EDGE.lean ? 1 : 0;
   return [{ k: 'pass', t: '🔴 Pass' }, { k: 'lean', t: '🟡 Lean' }, { k: 'strong', t: '🟢 Strong' }][k];
@@ -9863,7 +9919,7 @@ function propTable(rows, withGame) {
       const dM = Math.max(1e-9, x.p.over + x.p.under), mO = x.p.over / dM;
       const bF = x.bk?.over && x.bk?.under ? devig(x.bk.over, x.bk.under) : null;
       const L = hl ? hl.lean.get(r.id) || { side: mO >= 0.5 ? 'O' : 'U', p: Math.max(mO, 1 - mO) } : null, top = hl && hl.best.has(r.id);
-      const sideEv = !hl ? null : L.side === 'O' ? x.evO : x.evU, tier = hl ? (pfSplit(r, L.side, x.line) != null ? PF_SPLIT_T : pfTier(L.p, sideEv)) : null;
+      const sideEv = !hl ? null : L.side === 'O' ? x.evO : x.evU, tier = hl ? (pfSplit(r, L.side, x.line) != null ? PF_SPLIT_T : pfOfferTier(r,L.p,sideEv,L.side)) : null;
       return `<tr class="${top ? 'pf-top' : ''}">
         ${withGame ? `<td class="mono">${esc(r.game)}</td>` : ''}
         <td>${top ? `<div class="pf-best">Best in game · ${esc(r.label)} ${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</div>` : ''}${hl ? `<span class="pf-tier ${tier.k} sd-${L.side}">${tier.t.replace(/^\S+ /, '')}</span> ` : ''}<b>${esc(r.name)}</b> <span class="muted mono">${esc(r.team)}</span>${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}<div style="margin-top:.25rem">${whyBtn(r.id)}</div></td>
@@ -9873,7 +9929,7 @@ function propTable(rows, withGame) {
         <td><input type="number" step="0.5" class="mono" data-pb="${esc(r.id)}" data-f="line" value="${x.bk?.line ?? ''}" placeholder="${r.fair.toFixed(1)}">${x.bk?.auto ? `<div class="xs green">auto · ${x.bk.nBooks || ''} books</div>` : x.bk ? '<div class="xs sky">yours</div>' : AF.miss?.[r.id] ? `<div class="xs muted">${esc(AF.miss[r.id])}</div>` : ''}${(() => { const mv = propMove(r.id); if (!mv || !mv.toward) return ''; return `<div class="xs ${mv.toward === 'over' ? 'green' : 'rose'}" title="opened ${mv.open.line} (${fmtOdds(mv.open.over)}/${fmtOdds(mv.open.under)}) at ${hhmm(mv.t0)}">${mv.dLine ? `${mv.dLine > 0 ? '▲' : '▼'} from ${mv.open.line}` : `${mv.toward === 'over' ? '▲' : '▼'} price → ${mv.toward}`}</div>`; })()}</td>
         <td><input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="over" value="${x.bk?.over ?? ''}" placeholder="−110">${x.bk?.overBook ? `<div class="xs muted">${esc(x.bk.overBook)}${x.bk.over ? ` · ${pct(1 / (1 + payout(x.bk.over)), 0)}` : ''}</div>` : ''}</td>
         <td><input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="under" value="${x.bk?.under ?? ''}" placeholder="−110">${x.bk?.underBook ? `<div class="xs muted">${esc(x.bk.underBook)}${x.bk.under ? ` · ${pct(1 / (1 + payout(x.bk.under)), 0)}` : ''}</div>` : ''}</td>
-        <td class="mono ${hl && L.side === 'O' ? 'pf-p ' + pfTier(L.p, null).k : ''}">${pct(x.p.over)}</td><td class="mono ${hl && L.side === 'U' ? 'pf-p ' + pfTier(L.p, null).k : ''}">${pct(x.p.under)}</td>
+        <td class="mono ${hl && L.side === 'O' ? 'pf-p ' + pfOfferTier(r,L.p,sideEv,L.side).k : ''}">${pct(x.p.over)}</td><td class="mono ${hl && L.side === 'U' ? 'pf-p ' + pfOfferTier(r,L.p,sideEv,L.side).k : ''}">${pct(x.p.under)}</td>
         ${withGame ? `<td style="min-width:200px">${pfHitStrip(r, L.side) || '<span class="muted xs">no logs</span>'}</td>` : ''}
         <td class="mono xs" style="white-space:nowrap"><div><span class="muted">Model</span> O <b>${fmtOdds(toAmerican(mO))}</b> · U <b>${fmtOdds(toAmerican(1 - mO))}</b></div>
           <div><span class="muted">Books</span> ${bF === null ? '<span class="muted">—</span>' : `O ${fmtOdds(toAmerican(bF))} · U ${fmtOdds(toAmerican(1 - bF))}`}</div>
@@ -11836,8 +11892,9 @@ function pfThin(r) {
   if (!r || r.binary) return null;
   let x = null; try { x = propEval(r); } catch {}
   const d = x ? x.p.over + x.p.under : 0, u = d > 0 ? x.p.under / d : 0;
-  if (!(u >= PF_WARN_U)) return null;
-  return `the model has him UNDER ${Math.round(u * 100)}%${r.thin ? ` and ${r.thin}` : ''}: a call that strong usually means it's missing something (minutes, injury, a log that didn't load)`;
+  const warningP=r.id?.startsWith('NFL:')?nflTail(u,r.market,true):u;
+  if (!(warningP >= PF_WARN_U)) return null;
+  return `the model has him UNDER ${Math.round(warningP * 100)}%${warningP!==u?' before confidence adjustment':''}${r.thin ? ` and ${r.thin}` : ''}: a call that strong usually means it's missing something (minutes, injury, a log that didn't load)`;
 }
 // a search for a player or team simulates his upcoming games that aren't simulated yet (at most 3 per search)
 let pfSearchJob = null;
@@ -12507,6 +12564,7 @@ function renderPropFinder(now = true) {
   // only props with a real sportsbook line count (the model's own fair line is ~50/50 by design), and not ones where
   // the model and the books are 25+ points apart (usually missing news: minutes, injury, role)
   const eligible = r => { if (r.binary) return Boolean(STORE.tdBook[r.id]); const e = evaluate(r), bk = e.bk; if (bk?.line == null) return false;
+    if(APP.sport==='NFL'&&nflGradeLimit(r,lean(r).side,lean(r).p))return false;
     if (bk.over && bk.under) { const d = Math.max(1e-9, e.p.over + e.p.under); if (Math.abs(e.p.over / d - devig(bk.over, bk.under)) > 0.25) return false; } return true; };
   for (const r of all) { const L = lean(r); leanOf.set(r.id, L); if (!eligible(r)) continue; const k = `${r.game}|${r.market}`, cur = bestBy.get(k); if (!cur || L.p > leanOf.get(cur.id).p) bestBy.set(k, r); }
   PF_HL = { best: new Set([...bestBy.values()].map(r => r.id)), lean: leanOf };
@@ -13540,9 +13598,10 @@ function pfGrade(r, side, p) {
       const track=rcP('NFL',side,pcUncut('NFL',p,r.market),r);
       const real=track?.n>=150&&Number.isFinite(track.p)?track.p:p;
       const defense=Number.isFinite(r.mx?.f)?clamp(.5+(side==='O'?1:-1)*(r.mx.f-1),.38,.62):p;
-      const g=Math.min(p+.02,.60*p+.20*real+.10*recent+.05*history+.05*defense);
+      const limit=nflGradeLimit(r,side,p);
+      const g=Math.min(limit ? .619 : 1,p+.02,.60*p+.20*real+.10*recent+.05*history+.05*defense);
       const L=[[.80,'A+'],[.74,'A'],[.70,'A-'],[.66,'B+'],[.62,'B'],[.58,'B-'],[.55,'C+'],[.52,'C']].find(x=>g>=x[0])?.[1]||'D';
-      return {g:L,k:L[0].toLowerCase(),tip:'Grade '+L+' · model '+Math.round(p*100)+'% · last 10 '+(h10?h10.hits+'/'+h10.n:'—')+' · season '+(hs?hs.hits+'/'+hs.n:'—')+' · small samples discounted'};
+      return {g:L,k:L[0].toLowerCase(),tip:'Grade '+L+' · model '+Math.round(p*100)+'% · last 10 '+(h10?h10.hits+'/'+h10.n:'—')+' · season '+(hs?hs.hits+'/'+hs.n:'—')+' · small samples discounted'+(limit?' · '+limit+' · capped at B−':'')};
     }
     const parts = [[PF_GW.p, p, `model ${Math.round(p * 100)}%`]];
     if (h10 && h10.n >= 5) parts.push([PF_GW.l10, h10.rate, `last 10: ${h10.hits}/${h10.n}`]);
@@ -13645,7 +13704,7 @@ function pfMeta(r, stat) {
 function pfCard(r) {
   if (r.binary) return pfCardTd(r);
   const x = propEval(r), L = PF_HL?.lean.get(r.id) || { side: 'O', p: 0.5 }, top = PF_HL?.best.has(r.id);
-  const ev = L.side === 'O' ? x.evO : x.evU, bk = x.bk, line = x.line, spl = pfSplit(r, L.side, line), thin = pfThin(r), tier = spl != null ? PF_SPLIT_T : pfTier(L.p, ev);
+  const ev = L.side === 'O' ? x.evO : x.evU, bk = x.bk, line = x.line, spl = pfSplit(r, L.side, line), thin = pfThin(r), tier = spl != null ? PF_SPLIT_T : pfOfferTier(r,L.p,ev,L.side);
   const bF = bk?.over && bk?.under ? devig(bk.over, bk.under) : null, bookSide = bF == null ? null : L.side === 'O' ? bF : 1 - bF;
   const price = L.side === 'O' ? bk?.over : bk?.under, book = L.side === 'O' ? bk?.overBook : bk?.underBook;
   const nvO = bk?.fairO ?? bF, nvSide = nvO == null ? null : L.side === 'O' ? nvO : 1 - nvO;   // the books' consensus no-vig %
@@ -14573,7 +14632,8 @@ function computeOutliers() {
         const ageMin = top.upd ? (fetchedAt - top.upd) / 60e3 : null;
         const lagMin = top.upd && others.length ? (median(others) - top.upd) / 60e3 : null;
         let modelP = null;
-        if (model) { if (model.binary) modelP = model.prob; else { const pr = probAtLine(model, top.line); modelP = /^over$/i.test(top.side) ? pr.over : pr.under; } }
+        if (model) { if (model.binary) modelP = model.prob; else { const pr = probAtLine(model, top.line); const win=/^over$/i.test(top.side)?pr.over:pr.under;
+          modelP=sport==='NFL'?(pr.over+pr.under>0?win/(pr.over+pr.under):null):win; } }
         const evv = fair.pWin * payout(top.price) - fair.pLose;
         rows.push({ id: '', sport, sportKey: OL_SPORTS[sport].key, eventId: data.id || ev.id, label, start: ev.commence_time, home: ev.home_team, away: ev.away_team,
           player: g.player, market: g.base, mLabel: g.meta.label, side: g.meta.dist === 'binary' ? 'Yes' : (/^over$/i.test(top.side) ? 'O' : 'U'),
@@ -14849,7 +14909,9 @@ function mcWhyPanel(r, model) {
   const real = (() => { try { return mcRealChance(r, model); } catch { return null; } })();
   const hit = (() => { try { return olSimRow(r); } catch { return null; } })();
   const T = OLW.tab, tab = (k, l) => `<button type="button" data-mctab="${k}" class="${T === k ? 'on' : ''}">${l}</button>`;
-  const sum = `<div class="nx-sum">${esc(r.book)} <b>${fmtOdds(r.price)}</b> needs <b>${pct(impliedP)}</b> · books' fair <b>${fair == null ? '—' : pct(fair)}</b> · model <b>${r.modelP == null ? '—' : pct(r.modelP)}</b>${real != null ? ` · real ≈ <b>${pct(real)}</b>` : ''} · ${r.nBooks} books${r.stale ? ' · <span class="amber">⚠ maybe stale</span>' : ''}</div>`;
+  const reviewGap = r.sport==='NFL' && Number.isFinite(fair) && Number.isFinite(r.modelP) && Math.abs(r.modelP-fair)>=.1-1e-8
+    ? '<div class="xs amber">Model and market differ by '+(100*Math.abs(r.modelP-fair)).toFixed(1)+' points. Check the starting QB, injuries and line freshness.</div>' : '';
+  const sum = reviewGap+`<div class="nx-sum">${esc(r.book)} <b>${fmtOdds(r.price)}</b> needs <b>${pct(impliedP)}</b> · books' fair <b>${fair == null ? '—' : pct(fair)}</b> · model <b>${r.modelP == null ? '—' : pct(r.modelP)}</b>${real != null ? ` · real ≈ <b>${pct(real)}</b>` : ''} · ${r.nBooks} books${r.stale ? ' · <span class="amber">⚠ maybe stale</span>' : ''}</div>`;
   let body = '';
   if (T === 'f') {
     body = `${olHitStrip(r)}${hit ? mcCurve(r, hit.m) : ''}${r.alt ? '<p class="muted xs">Alternate line: real % only covers main lines.</p>' : ''}` || '<p class="muted xs">No game log loaded yet.</p>';
@@ -14971,8 +15033,8 @@ function mcCard(r,model,details) {
   const line=binary?'Yes':(r.side==='O'?'Over ':'Under ')+r.line;
   const h=olHit(r,'L10');
   const mean=!binary && Number.isFinite(model?.mean)?model.mean.toFixed(1):'—';
-  const warning=r.stale?'Possibly stale price':r.ev>.5?'Unusual edge · check price':'';
-  const mEv=r.modelP==null?null:r.modelP*(1+payout(r.price))-1, tier=r.modelP==null?null:pfTier(r.modelP,mEv,r.sport);
+  const warning=r.stale?'Possibly stale price':r.sport==='NFL'&&!binary&&Number.isFinite(fairP)&&Number.isFinite(r.modelP)&&Math.abs(r.modelP-fairP)>=.10-1e-8?'Large gap · check lineup and price':r.ev>.5?'Unusual edge · check price':'';
+  const mEv=r.modelP==null?null:r.modelP*(1+payout(r.price))-1, tier=r.modelP==null?null:pfOfferTier(model,r.modelP,mEv,r.side,{line:r.line,price:r.price,stale:r.stale,nv:r.pWin+r.pLose>0?r.pWin/(r.pWin+r.pLose):null},r.sport);
   return `<article data-mc-key="${id}" class="mc-card nx${tier?' mx-'+tier.k:''}">
     <div class="mc-head"><span class="mc-face">${esc(initials)}${shot}</span><div><strong>${esc(r.player)}</strong><small>${esc(r.label)}</small></div>
     <div class="mc-ev"><small>EV</small><b class="${warning?'amber':r.ev<0?'rose':'green'}">${mcPercent(r.ev)}</b></div></div>
@@ -22159,7 +22221,7 @@ function dveChip(r) {
   const lab = DVE_LAB[r.market] || r.label, d = r.mx?.defF, dTxt = Number.isFinite(d) && Math.abs(d - 1) >= 0.01 ? `<span class="dve-d ${d > 1 ? 'up' : 'dn'}" title="tonight's defense moves this projection ${d > 1 ? '+' : ''}${Math.round((d - 1) * 100)}% (already in the model)">D ${d > 1 ? '+' : ''}${Math.round((d - 1) * 100)}%</span>` : '';
   if (r.binary) return `<span class="dve-c" title="${esc(r.name)} · ${esc(r.label)}"><span class="dve-st">${lab}</span><span class="pf-pill ${r.prob >= 0.5 ? 'strong' : r.prob >= 0.35 ? 'lean' : 'pass'}">YES ${pct(r.prob, 0)}</span></span>`;
   const x = propEval(r), d0 = Math.max(1e-9, x.p.over + x.p.under), pO = x.p.over / d0, side = pO >= 0.5 ? 'O' : 'U', p = Math.max(pO, 1 - pO), line = x.line, hasBk = x.bk?.line != null;
-  const ev = side === 'O' ? x.evO : x.evU, tier = pfSplit(r, side, line) != null ? PF_SPLIT_T : pfTier(p, ev);
+  const ev = side === 'O' ? x.evO : x.evU, tier = pfSplit(r, side, line) != null ? PF_SPLIT_T : pfOfferTier(r,p,ev,side);
   return `<span class="dve-c" title="${esc(r.name)} · ${esc(r.label)}: projection ${r.mean.toFixed(1)} vs ${hasBk ? 'book line' : "the model's own fair line"} ${line}"><span class="dve-st">${lab}</span><span class="mono">${r.mean.toFixed(1)}</span><span class="dve-vs">${hasBk ? 'vs ' + line : 'no line'}</span>${dTxt}${hasBk ? `<span class="pf-pill ${tier.k} sd-${side}">${side} ${pct(p, 0)}</span>${sweetSign(p, propNvSide(x.bk, side), false, APP.sport)}` : ''}</span>`;
 }
 function dvpEdgesHtml(sp, evs, win, teams) {
@@ -23486,17 +23548,18 @@ function nbaMinTest(sim) {
   return out;
 }
 // One final pregame snapshot per market. All calculations are read-only.
+// Compare shapes at exactly the same projection and line, excluding pushes.
+function nflNormalComparison(r,line){
+ if(!SKEW_MKTS.has(r.market)||r.dist!=='normal'||r.mean<3||!Number.isFinite(line))return null;
+ const sd=sdEff(r);
+ if(!(sd>0))return null;
+ const o=1-normCdf((Math.floor(line)+.5-r.mean)/sd);
+ const u=normCdf((Math.ceil(line)-.5-r.mean)/sd);
+ return o+u>0?+nflTail(pcPow(o/(o+u),pcSlope('NFL',r.market)),r.market).toFixed(6):null;
+}
 function nflAudit(records, shadow=()=>null, minEV=.03){
- const byKey=new Map(), groups=new Map(), valid=p=>Number.isFinite(p)&&p>=0&&p<=1;
+ const {by:byKey,skipped}=nflSamples(records),groups=new Map(),valid=p=>Number.isFinite(p)&&p>=0&&p<=1;
  const odds=x=>Number.isFinite(x)&&Math.abs(x)>=100, pay=x=>x>0?x/100:-100/x;
- let skipped=0;
- for(const r of records){
-   if(r.sport!=='NFL')continue;
-   const kick=Date.parse(r.start);
-   if(!Number.isFinite(kick)||kick>Date.now()||r.t!=null&&(!Number.isFinite(r.t)||r.t>=kick)||!valid(r.p)||![0,1].includes(r.y)||!r.lab||!r.game){skipped++;continue}
-   const key=r.k||JSON.stringify([r.start,r.game,r.lab,r.player,r.line]);
-   if(!byKey.has(key)||(byKey.get(key).t||0)<(r.t||0))byKey.set(key,r);
- }
  for(const r of byKey.values()){
    const k=r.lab.replace(/^NFL /,'');
    if(!groups.has(k))groups.set(k,[]);
@@ -23507,6 +23570,22 @@ function nflAudit(records, shadow=()=>null, minEV=.03){
  const results=[];
  for(const [market,a] of groups){
    const pairs=a.filter(r=>valid(r.pm)&&odds(r.oA)&&odds(r.oB));
+   // Keep the forecast fixed and isolate the extra confidence adjustment.
+   // Archive comparison is exploratory. Only versioned, newly logged pairs
+   // belong to the prospective comparison.
+   const prior=[],future=[],shapeO=[],shapeU=[];
+   for(const r of a){
+     if(r.kind!=='ou'||!Number.isFinite(r.line)||!valid(r.pr)||!Object.hasOwn(NFL_K,r.market))continue;
+     const base=pcPow(r.pr,pcSlope('NFL',r.market));
+     const revised=nflTail(base,r.market);
+     if(r.nflVersion==='team-v3'){
+       if(Math.abs(revised-r.p)<.001){
+         future.push(score(r,r.p)-score(r,base));
+         if(valid(r.normalP))(r.normalP>=.5?shapeO:shapeU).push(score(r,r.p)-score(r,r.normalP));
+       }
+     }else prior.push(score(r,revised)-score(r,base));
+   }
+   const paired=a.filter(r=>r.nflVersion==="team-v3"&&r.kind==="ou"&&Number.isFinite(r.line)&&valid(r.preVolume));
    const bets=[],movements=[],changes=[],gameDiff=new Map();
    for(const r of a){
      const b=[[r.p,r.oA,r.y],[1-r.p,r.oB,1-r.y]].filter(x=>odds(x[1])).map(([p,o,y])=>({ev:p*(1+pay(o))-1,net:y?pay(o):-1})).sort((x,y)=>y.ev-x.ev)[0];
@@ -23524,45 +23603,111 @@ function nflAudit(records, shadow=()=>null, minEV=.03){
    const diffs=[...gameDiff.values()].map(mean),n=diffs.length,delta=mean(diffs);
    const se=n>1?Math.sqrt(diffs.reduce((s,x)=>s+(x-delta)**2,0)/(n*(n-1))):null;
    const low=n>=30&&pairs.length>=100?delta-1.96*se:null;
-   results.push({market,count:a.length,games:n,pairs:pairs.length,brier:mean(a.map(r=>score(r,r.p))),
+   results.push({market,shapeO:mean(shapeO),shapeON:shapeO.length,shapeU:mean(shapeU),shapeUN:shapeU.length,prior:mean(prior),priorN:prior.length,future:mean(future),futureN:future.length,volume:mean(paired.map(r=>score(r,r.p)-score(r,r.preVolume))),volumeN:paired.length,count:a.length,games:n,pairs:pairs.length,brier:mean(a.map(r=>score(r,r.p))),
     bias:mean(a.map(r=>r.p-r.y)),delta,low,flag:low==null?'Limited':low>0?'Review':delta+1.96*se<0?'Ahead':'Unclear',
     bets:bets.length,roi:mean(bets),move:mean(movements),moves:movements.length,shadow:mean(changes),tested:changes.length});
  }
- return {skipped,results:results.sort((a,b)=>(b.low??-Infinity)-(a.low??-Infinity)||b.count-a.count)};
+ return {skipped,bands:nflBands(byKey.values()),results:results.sort((a,b)=>(b.low??-Infinity)-(a.low??-Infinity)||b.count-a.count)};
 }
-function nflTable({results,skipped}){
+function nflTable({results,skipped,bands=[]}){
  const fmt=(v,p=false)=>v==null?'—':p?(v*100).toFixed(1)+'%':v.toFixed(4);
  const safe=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
  return '<div style="overflow:auto"><table class="tbl xs" style="white-space:nowrap"><thead><tr>'+
- ['Market','Signal','Graded','Paired / games','Brier','Bias A','Δ vs book','ROI / bets','Move / n','Δ replay / n'].map(k=>'<th>'+k+'</th>').join('')+'</tr></thead><tbody>'+
- results.map(x=>'<tr>'+[x.market,x.flag,x.count,x.pairs+' / '+x.games,fmt(x.brier),fmt(x.bias,true),fmt(x.delta),fmt(x.roi,true)+' / '+x.bets,fmt(x.move,true)+' / '+x.moves,fmt(x.shadow)+' / '+x.tested].map(v=>'<td>'+safe(v)+'</td>').join('')+'</tr>').join('')+
- '</tbody></table></div><p class="xs">'+(results.length?'':'No graded NFL markets. ')+skipped+' excluded NFL rows. Positive Δ vs book means worse than no-vig on identical prices, weighted equally by game. Review requires 100 matched rows, 30 games and a positive approximate 95% lower bound. Exploratory only. Bias A is predicted minus observed for home, over or yes. ROI uses one unit at ≥3% model EV. Move tracks same-line probability change toward the first lean near kickoff. Negative replay Δ means lower Brier on matched trials.</p>';
+ ['Market','Signal','Graded','Paired / games','Brier','Bias A','Δ vs book','ROI / bets','Move / n','Δ replay / n','Δ team volume / n','Δ confidence archive / n','Δ confidence new / n','Δ skew O / n','Δ skew U / n'].map(k=>'<th>'+k+'</th>').join('')+'</tr></thead><tbody>'+
+ results.map(x=>'<tr>'+[x.market,x.flag,x.count,x.pairs+' / '+x.games,fmt(x.brier),fmt(x.bias,true),fmt(x.delta),fmt(x.roi,true)+' / '+x.bets,fmt(x.move,true)+' / '+x.moves,fmt(x.shadow)+' / '+x.tested,fmt(x.volume)+' / '+x.volumeN,fmt(x.prior)+' / '+x.priorN,fmt(x.future)+' / '+x.futureN,fmt(x.shapeO)+' / '+x.shapeON,fmt(x.shapeU)+' / '+x.shapeUN].map(v=>'<td>'+safe(v)+'</td>').join('')+'</tr>').join('')+
+ '</tbody></table></div><p class="xs">'+(results.length?'':'No graded NFL markets. ')+skipped+' excluded NFL rows. Positive Δ vs book means worse than no-vig on identical prices, weighted equally by game. Review requires 100 matched rows, 30 games and a positive approximate 95% lower bound. Exploratory only. Bias A is predicted minus observed for home, over or yes. ROI uses one unit at ≥3% model EV. Move tracks same-line probability change toward the first lean near kickoff. Negative Δ means lower Brier. Team volume compares the same prop and price before and after the volume adjustment only. Confidence columns hold projections fixed and compare the two probability curves on stored raw probabilities. Archive data informed the design. New uses only team-v3. Skew compares the NFL skewed curve against the normal curve on identical new projections by the normal lean. Negative favors skew. A dash means no eligible pairs.</p>'+
+ '<details><summary>Model vs no-vig market by gap and direction</summary><p class="xs">Both prices required. Each row follows the side above its no-vig probability. A is home and B is away for sides. ROI uses settled picks with ≥3% EV at the quoted price. Small groups and related picks can mislead. Historical versions combined.</p><div style="overflow:auto"><table class="tbl xs"><thead><tr><th>Market</th><th>Gap (pp)</th><th>Rows / games</th><th>Model</th><th>Hit</th><th>ROI / bets</th></tr></thead><tbody>'+
+ bands.map(b=>'<tr>'+[b.name,b.bucket,b.n+' / '+b.games.size,fmt(b.p/b.n,true),fmt(b.y/b.n,true),fmt(b.paid?b.net/b.paid:null,true)+' / '+b.paid].map(v=>'<td>'+safe(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>';
 }
-// Weekly replay of a calibration alternative. Only past kickoff weeks with a
-// full extra week for grading are eligible for fitting. No production refit.
-function nflReplay(rows){
- const weeks=new Map(),hist=new Map(),out=new Map();
- for(const r of rows){
-   if(!r.k||!Number.isFinite(r.t)||r.t>=Date.parse(r.start)||!Number.isFinite(Date.parse(r.start))||!Number.isFinite(r.p)||r.p<0||r.p>1||![0,1].includes(r.y)||r.sport!=='NFL')continue;
-   const wk=Math.floor((Date.parse(r.start)-6*864e5)/6048e5);
-   if(!weeks.has(wk))weeks.set(wk,[]);
-   weeks.get(wk).push(r);
+// Use the latest verifiable pre-kickoff observation per archived market.
+function nflSamples(records){
+ const by=new Map();
+ let skipped=0;
+ for(const r of records){
+   if(r?.sport!=='NFL')continue;
+   const kick=Date.parse(r.start);
+   if(!r.k||!r.lab||!r.game||!(kick<=Date.now())||!Number.isFinite(r.t)||r.t<=0||r.t>=kick||
+      !Number.isFinite(r.p)||r.p<0||r.p>1||![0,1].includes(r.y)){skipped++;continue}
+   if(by.has(r.k))skipped++;
+   if(!by.has(r.k)||by.get(r.k).t<r.t)by.set(r.k,r);
  }
- const key=r=>r.lab+'|'+(r.p>=.5?'A':'B');
- for(const week of [...weeks.keys()].sort((a,b)=>a-b)){
-   for(const r of weeks.get(week)){
-     const g=hist.get(key(r));
-     if(!g||g.n<50||g.weeks.size<3)continue;
-     const adj=(g.y-g.p)/(g.n+100);
-     out.set(r.k,Math.max(.005,Math.min(.995,r.p+adj)));
+ return {by,skipped};
+}
+function nflBands(rows){
+ const bands=new Map();
+ for(const r of rows){
+   if(![r.oA,r.oB].every(x=>Number.isFinite(x)&&Math.abs(x)>=100)||!Number.isFinite(r.pm)||r.pm<=0||r.pm>=1)continue;
+   const gap=Math.abs(r.p-r.pm),side=r.p>r.pm;
+   if(gap<1e-8)continue;
+   const price=side?r.oA:r.oB,dec=1+(price>0?price/100:-100/price);
+   const p=side?r.p:1-r.p,y=side?r.y:1-r.y;
+   const bucket=gap<.05-1e-8?'0–<5':gap<.10-1e-8?'5–<10':'10+';
+   const market=r.lab.replace(/^NFL /,''),label=r.kind==='ou'||r.sideKey==='over'?(side?'Over':'Under'):r.kind==='yes'?(side?'Yes':'No'):(side?'A':'B');
+   for(const name of ['All matched',market+' · '+label]){
+     const key=name+'|'+bucket;
+     const b=bands.get(key)||{name,bucket,n:0,p:0,y:0,paid:0,net:0,games:new Set()};
+     b.n++;b.p+=p;b.y+=y;b.games.add(r.eid||r.game+r.start);
+     if(p*dec>=1.03){b.paid++;b.net+=y*dec-1}
+     bands.set(key,b);
    }
-   for(const r of weeks.get(week-1)||[]){
-     const k=key(r),g=hist.get(k)||{n:0,p:0,y:0,weeks:new Set()};
-     g.n++;g.p+=r.p;g.y+=r.y;g.weeks.add(week-1);hist.set(k,g);
+ }
+ return [...bands.values()].sort((a,b)=>a.name.localeCompare(b.name)||parseInt(a.bucket)-parseInt(b.bucket));
+}
+function nflReplay(rows){
+ const all=[...nflSamples(rows).by.values()],hist=new Map(),out=new Map();
+ const week=t=>Math.floor((t-6*864e5)/6048e5);
+ const key=r=>r.lab+'|'+(r.p>=.5?'A':'B')+'|'+(r.nflVersion||'legacy');
+ // No guessed grading timestamps. Older rows remain available for descriptive analysis.
+ const graded=all.filter(r=>Number.isFinite(r.gradedAt)&&r.gradedAt>Date.parse(r.start))
+   .sort((a,b)=>a.gradedAt-b.gradedAt);
+ let i=0;
+ for(const r of all.sort((a,b)=>a.t-b.t)){
+   const cutoff=(week(r.t)-1)*6048e5+6*864e5;
+   while(i<graded.length&&graded[i].gradedAt<cutoff){
+     const past=graded[i++],k=key(past),g=hist.get(k)||{n:0,p:0,y:0,weeks:new Set()};
+     g.n++;g.p+=past.p;g.y+=past.y;g.weeks.add(week(Date.parse(past.start)));hist.set(k,g);
    }
+   const g=hist.get(key(r));
+   if(g?.n>=50&&g.weeks.size>=3)out.set(r.k,Math.max(.005,Math.min(.995,r.p+(g.y-g.p)/(g.n+100))));
  }
  return out;
 }
+// Actual site errors remain separate from reconstructed NFLverse errors.
+function nflSiteErrors(rows,now=Date.now()){
+  const games=new Map();
+  for(const r of rows){
+    if(r?.sport!=='NFL'||r.kind!=='game'||r.mkt!=='ml'||!r.eid||!Array.isArray(r.proj)||r.proj.length!==2||
+        !r.proj.every(v=>Number.isFinite(v)&&v>=0)||!Number.isFinite(r.t)||r.t<=0)continue;
+    const start=Date.parse(r.start),score=/^(\d+)-(\d+)$/.exec(r.act);
+    if(!score||!(r.t<start&&start<now)||!(r.y===0||r.y===1||r.res==='push'))continue;
+    const actualA=+score[1],actualH=+score[2],diff=actualH-actualA;
+    if(diff===0?r.res!=='push':r.y!==Number(diff>0))continue;
+    const [away,home]=r.proj;
+    if((games.get(r.eid)?.t||0)>=r.t)continue;
+    games.set(r.eid,{t:r.t,start,graded:r.gradedAt>start&&r.gradedAt<=now?r.gradedAt:null,
+      margin:diff-(home-away),total:actualA+actualH-home-away,version:r.nflVersion||'legacy'});
+  }
+  return [...games.values()].sort((a,b)=>a.t-b.t);
+}
+function nflErrorReview(rows){
+  const games=nflSiteErrors(rows);
+  if(!games.length)return '<p class="xs">No paired NFL score forecasts and finals.</p>';
+  const stats=['margin','total'].map(k=>{
+    const xs=games.map(g=>g[k]).sort((a,b)=>a-b),n=xs.length;
+    const avg=xs.reduce((s,v)=>s+Math.abs(v),0)/n;
+    const q=(a,p)=>a[Math.floor((a.length-1)*p)];
+    let covered=0,tested=0;
+    for(const g of games){
+      const past=games.filter(x=>x.version===g.version&&x.graded&&x.graded<g.t-7*864e5).map(x=>x[k]).sort((a,b)=>a-b);
+      if(past.length<50)continue;
+      tested++;
+      if(g[k]>=q(past,.1)&&g[k]<=q(past,.9))covered++;
+    }
+    return '<tr><td>'+k+'</td><td>'+avg.toFixed(2)+'</td><td>'+[.1,.5,.9].map(p=>q(xs,p).toFixed(1)).join(' / ')+'</td><td>'+(tested?covered+' / '+tested:'—')+'</td></tr>';
+  });
+  return '<details class="inset"><summary>Recorded ModelCitizens score errors · '+games.length+' games</summary><p class="xs">Final minus pregame forecast, in points. Margin uses the home team. Percentiles include all versions. Coverage checks the middle 80% interval with at least 50 earlier grades of the same version available a full week before each forecast. Missing grading times are excluded from training.</p><div style="overflow:auto"><table class="tbl xs"><tr><th>Outcome</th><th>MAE</th><th>10th / median / 90th</th><th>Covered / tested</th></tr>'+stats.join('')+'</table></div></details>';
+}
+
 async function nflReview(){
  if(!ACC.me?.admin)return;
  const btn=$('nflReviewBtn'),target=$('nflReviewOut');
@@ -23571,8 +23716,8 @@ async function nflReview(){
    const index=await serverJSON('/api/data/predsindex');
    if(!index||typeof index!=='object')throw Error();
    const days=Object.keys(index).filter(k=>/^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
-   const by=new Map();
-   const merge=r=>{if(r.sport==='NFL'&&r.k&&[0,1].includes(r.y)&&(!by.has(r.k)||by.get(r.k).t<r.t))by.set(r.k,r)};
+   const rows=[];
+   const merge=r=>{if(r?.sport==='NFL')rows.push(r)};
    for(let i=0;i<days.length;i+=6){
      target.textContent='Loading archived days '+Math.min(i+6,days.length)+' / '+days.length;
      const batch=await serverJSON('/api/data/preds?days='+days.slice(i,i+6).join(','));
@@ -23580,8 +23725,8 @@ async function nflReview(){
      batch.forEach(merge);
    }
    PRED.list.forEach(merge);
-   const rows=[...by.values()],prior=nflReplay(rows);
-   target.innerHTML='<b>NFL results by market</b><p class="xs">Calibration replay uses earlier same-side results only. Minimum 50 results across three weeks, one week excluded for grading. Scores below compare recorded picks without changing their results.</p>'+nflTable(nflAudit(rows,r=>prior.get(r.k)));
+   const prior=nflReplay(rows);
+   target.innerHTML='<b>NFL results by market</b><p class="xs">Calibration replay requires a verified grading time before the forecast week, with a full extra week held out. Legacy rows without grading times cannot train it. Minimum 50 results across three weeks, one week excluded for grading. Scores below compare recorded picks without changing their results.</p>'+nflErrorReview(rows)+nflTable(nflAudit(rows,r=>prior.get(r.k)));
  }catch{target.textContent='Archive unavailable. Retry for a complete report.'}
  finally{btn.disabled=false}
 }
@@ -23594,21 +23739,24 @@ function nflContext(sim,now) {
  for(const home of [false,true]){
    const a=home?ev.homeAbbr:ev.awayAbbr,b=home?ev.awayAbbr:ev.homeAbbr;
    const tm=f.teams[a],opp=f.teams[b];
+   if(![tm?.adj,tm?.off?.epa,opp?.def?.epa,lg?.epa,tm?.off?.neutral,lg?.neutral,tm?.off?.sack,opp?.def?.sack,lg?.sack].every(Number.isFinite))return null;
    if(!(tm?.games>=3&&opp?.games>=3&&tm.off.n>90&&opp.def.n>90))return null;
    const off=tm.off,d=opp.def,roster=teamRoster('NFL',home?ev.homeTeamId:ev.awayTeamId);
    const out=roster.filter(p=>['out','inactive'].includes(effStatus(p)));
    const linemen=out.filter(p=>/^(OT|G|C|OG|T|OL|LT|RT|LG|RG)$/.test(p.posAbbr)&&feed.players?.[p.playerId]?.sn?.[1]>.55).length;
    let lost=0,rushLost=0;
    for(const p of out){const u=f.players[a+'|'+p.playerId];lost+=u?.t[0]||0;rushLost+=u?.c[0]||0}
-   const qb=roster.filter(p=>!out.includes(p)&&p.posAbbr==='QB').sort((x,y)=>(feed.players?.[y.playerId]?.sn?.[0]||0)-(feed.players?.[x.playerId]?.sn?.[0]||0))[0];
-   const q=f.players[a+'|'+qb?.playerId],qbEdge=q?.db>12?clamp((q.epa??tm.adj)-tm.adj,-.2,.2):0;
+   const qb=buildSlots('NFL',home?ev.homeTeamId:ev.awayTeamId,ev).find(s=>s.ok&&s.slot==='QB')?.player;
+   const q=qb&&f.players[a+'|'+qb.playerId];
+   const qbEdge=q?.passer?.n>=30&&Number.isFinite(q.epa)&&Number.isFinite(tm.adj)?
+     clamp(q.epa-tm.adj,-.2,.2)*q.passer.n/(q.passer.n+80):0;
    const margin=(home?1:-1)*(sim.avgHome-sim.avgAway);
    const pressure=.3*((d.contact??0)+(off.contact??0)-2*(lg.contact??0))+(d.sack-lg.sack)+(off.sack-lg.sack)+Math.min(2,linemen)*.015;
    const pace=clamp((off.plays-lg.plays)*.18+(off.drives-lg.drives)*.4,-3,3);
    const pass=clamp((off.neutral-lg.neutral)*.45+(off.proe||0)*.25-margin*.003,-.12,.12);
    const change=clamp(4*(tm.adj-lg.epa)+4*(d.epa-lg.epa)+2*(off.success-lg.success)+3*(off.expl-lg.expl)
      +.35*((off.ppd??lg.ppd)-lg.ppd)+.15*pace-5*pressure+2*qbEdge+8*(off.turnovers-lg.turnovers),-2,2);
-   sides[a]={a,b,out,change,pass,pace,pressure,lost,rushLost,margin,off};
+   sides[a]={a,b,qbId:qb?.playerId,qbEdge,out,change,pass,pace,pressure,lost,rushLost,margin,off};
  }
  return {sides,f,feed,cover:data.cover,sim};
 }
@@ -23633,10 +23781,116 @@ function nflUsage(ctx,team,pid) {
    const att=clamp(u.db*(1-(u.scr||0)-(u.sack||0))*(1+t.pass-t.pressure),15,52);
    const result={};
    if(u.car>=5)Object.assign(result,{rush_att:carry,rush_yds:ry});
-   if(u.tg>=5)Object.assign(result,{rec:targets*blend(u.catchRate,.64,u.tg),rec_yds:cy});
+   if(u.tg>=5)Object.assign(result,{targets,rec:targets*blend(u.catchRate,.64,u.tg),rec_yds:cy});
    if(u.db>=12)Object.assign(result,{pass_att:att,pass_cmp:att*clamp(.64+(u.cpoe||0)/100,.5,.8),pass_yds:att*clamp(7+2*(u.epa||0)-4*t.pressure,5,9)});
    if(u.xtd!=null&&u.car+u.tg>=10)result.xtd=u.xtd*role*clamp((team===sim.ev.homeAbbr?sim.avgHome:sim.avgAway)/22.5,.7,1.3);
    return result;
+}
+// Reconcile matchup-adjusted pregame projections before deriving combo markets.
+// All weights are conservative priors pending chronological replay.
+function nflTeamPlan(ctx,team,rows) {
+  const {f,sides}=ctx, side=sides[team], lg=f.passLg;
+  const off=f.teams[team]?.pass, def=f.teams[side.b]?.allow;
+  const by=new Map(rows.map(r=>[r.playerId+'|'+r.market,r]));
+  const a=rows.find(r=>r.market==='pass_att'), qb=a&&f.players[team+'|'+a.playerId]?.passer;
+  if(!off||!def||off.incomplete||def.incomplete||!a?.eligibleNFL||side.qbId!==a.playerId||!(qb?.n>=50&&off?.games>=3&&def?.games>=3&&lg?.n>=300))return;
+  const get=k=>by.get(a.playerId+'|pass_'+k);
+  const c=get('cmp'),y=get('yds'),td=get('td'),int=get('int');
+  if(![c,y,td,int].every(r=>r?.eligibleNFL&&r.mean>0))return;
+  const mix=(base,x,w)=>base+w*clamp(x-base,-base*.4,base*.4);
+  const rate=(k,prior)=>lg[k]+(qb[k]-lg[k])*qb.n/(qb.n+prior)
+    +.25*(def[k]-lg[k])*def.n/(def.n+prior);
+  const next=new Map();
+  const put=(r,value)=>next.set(r,value);
+  // QB-specific sack and scramble frequency affects attempts per dropback.
+  const passer=f.players[team+'|'+a.playerId];
+  const teamRate=.7*off.attemptRate+.3*def.attemptRate;
+  const qbRate=Number.isFinite(passer.sack)&&Number.isFinite(passer.scr)
+    ?clamp(1-passer.sack-passer.scr,.60,1):teamRate;
+  const volume=(.7*off.db+.3*def.db)*mix(teamRate,qbRate,qb.n/(qb.n+110));
+  const throws=mix(a.mean,volume*(1+side.pass*.5-clamp(side.pressure,-.05,.05)),.26);
+  const adjust=throws/a.mean;
+  const catches=Math.min(throws,mix(c.mean*adjust,throws*clamp(rate('cmp',120),.48,.8),.32));
+  const expectedCmp=clamp(rate('cmp',120),.48,.8);
+  const perCatch=clamp(rate('ypa',160)/expectedCmp,7,17);
+  const yards=mix(y.mean*adjust,catches*perCatch,.28);
+  const red=qb.redTD==null||lg.redTD==null?0:qb.red*(qb.redTD-lg.redTD)*qb.n*qb.red/(40+qb.n*qb.red);
+  put(a,throws);put(c,catches);put(y,yards);
+  put(td,Math.min(catches,mix(td.mean*adjust,throws*clamp(rate('td',220)+.2*red,.01,.09),.24)));
+  put(int,Math.min(throws-catches,mix(int.mean*adjust,throws*clamp(rate('int',300),.008,.055),.24)));
+  // Reserve existing projections for players with changed roles or limited data.
+  // Only shrink excess shares. Do not distribute unused volume to listed starters.
+  const cap=(key,total)=>{
+    let fixed=0,variable=0;
+    for(const r of rows)if(r.market===key){
+      if(next.has(r))variable+=next.get(r);else fixed+=r.mean;
+    }
+    if(fixed>=total)return false;
+    if(variable>total-fixed)for(const [r,x] of next)if(r.market===key)put(r,x*(total-fixed)/variable);
+    return true;
+  };
+  const receivers=[];
+  for(const r of rows){
+    if(!r.eligibleNFL)continue;
+    const u=f.players[team+'|'+r.playerId];
+    if(r.market==='rush_att'&&u?.car>=12){
+      const ry=by.get(r.playerId+'|rush_yds');
+      if(!ry?.eligibleNFL)continue;
+      const attempts=mix(r.mean,r.mean*clamp(1-(throws-a.mean)/Math.max(18,side.off.carries),.85,1.15),.6);
+      put(r,attempts);put(ry,ry.mean*attempts/r.mean);
+    }
+    if(r.market!=='rec'||!(u?.tg>=12&&u.receiving&&r.targetEstimate>0))continue;
+    const ry=by.get(r.playerId+'|rec_yds');
+    if(!ry?.eligibleNFL)continue;
+    const prior=r.slot.startsWith('RB')?.76:r.slot.startsWith('TE')?.68:.62;
+    const cr=clamp((u.receiving.caught+20*prior)/(u.tg+20)+.25*(catches/throws-lg.cmp),.38,.9);
+    // Blend toward observed targets with this QB only when they have played together.
+    // Missing pair data is not evidence of a zero target share.
+    const together=qb.targets?.[r.playerId];
+    const estimate=r.targetEstimate*adjust;
+    const paired=together>=5&&qb.aimed>=25
+      ?mix(estimate,throws*together/qb.n,.45*together/(together+15)):estimate;
+    const targets=mix(r.mean/cr,paired,.35);
+    put(r,targets*cr);
+    receivers.push({r,ry,u,cr});
+  }
+  const used=receivers.reduce((s,v)=>s+next.get(v.r)/v.cr,0);
+  const fixed=rows.reduce((s,r)=>s+(r.market==='rec'&&!next.has(r)?r.mean:0),0);
+  if(fixed>=throws)return;
+  if(used>throws-fixed)for(const {r} of receivers)put(r,next.get(r)*(throws-fixed)/used);
+  if(!cap('rec',catches))return;
+  for(const {r,ry,u,cr} of receivers){
+    const depth=clamp((u.receiving.adot??8)*.55+(u.yac??5)+2,5,18);
+    const ypc=(u.receiving.limited*u.tg+16*depth)/(u.receiving.caught+16);
+    const qbFactor=clamp((yards/catches)/(y.mean/c.mean),.85,1.15);
+    put(ry,next.get(r)*mix(ry.mean/r.mean,clamp(ypc,4,21),.25)*Math.sqrt(qbFactor));
+  }
+  if(!cap('rec_yds',yards))return;
+  const qbRuns=f.players[team+'|'+a.playerId];
+  const carries=side.off.carries-(qbRuns.car||0)/Math.max(1,qbRuns.g)-(throws-a.mean);
+  if(!(carries>0&&cap('rush_att',carries)))return;
+  {
+    for(const [r,x] of next)if(r.market==='rush_att'){
+      const ry=by.get(r.playerId+'|rush_yds');
+      const u=f.players[team+'|'+r.playerId],d=f.teams[side.b].def,base=f.league?.runYpc;
+      let efficiency=ry.mean/r.mean;
+      if(u?.runN>=12&&d?.runN>=50&&[base,d.runYpc,u.runYpc].every(Number.isFinite)){
+        const prior=base+(u.runYpc-base)*u.runN/(u.runN+45);
+        const opponent=(d.runYpc-base)*d.runN/(d.runN+100);
+        efficiency=mix(efficiency,clamp(prior+.35*opponent,2,7),.25);
+      }
+      put(ry,efficiency*x);
+    }
+  }
+  // Reject invalid or extreme changes atomically, including a partial feed.
+  const updates=[];
+  for(const [r,x] of next){
+    if(!Number.isFinite(x)||!(x>=.65*r.mean&&x<=1.35*r.mean))return;
+    const row={...r,nflBefore:{mean:r.mean,sd:r.sd},mean:x,sd:r.sd*Math.sqrt(x/r.mean),basis:r.basis+' · team volume'};
+    row.fair=fairLine(row);
+    updates.push([r,row]);
+  }
+  for(const [r,row] of updates)Object.assign(r,row);
 }
 function nflWorkload(X,card,pc) {
  const current=schemeGet('NFL')?.cur;if(current?.season!==nflSeasonGuess())return '';const f=current?.opportunity,u=f?.players?.[X.teamAbbr+'|'+X.P.playerId];
@@ -23648,6 +23902,8 @@ function nflWorkload(X,card,pc) {
    const split=u.without[mate.playerId];
    if(split&&['out','inactive'].includes(effStatus(mate)))lines.push('No recorded snaps for '+mate.playerName+' · '+split[0]+' games · targets '+pc(split[1])+' · carries '+pc(split[2]));
  }
+ if(u.passer)lines.push('Attempts '+u.passer.n+' · Completion '+pc(u.passer.cmp)+' · Yards/attempt '+u.passer.ypa+' · Red zone TD rate '+pc(u.passer.redTD));
+ if(u.receiving?.adot!=null)lines.push('Average target depth '+u.receiving.adot+' yd · Targets 20+ yd '+pc(u.receiving.deep));
  if(u.db>3)lines.push('EPA/dropback '+(u.epa??'—')+' · CPOE '+(u.cpoe??'—')+' pp · Sacks '+pc(u.sack)+' · Scrambles '+pc(u.scr)+' · Designed runs '+u.design);
  if(u.tg||u.car)lines.push('Third-down share '+pc(u.third)+' · xTD/game '+(u.xtd??'—')+' · Est. rush + receiving PPR/game '+u.xfp);
  return card('NFL opportunity',lines.map(x=>'<div class="xs">'+esc(x)+'</div>').join(''));
@@ -23658,7 +23914,7 @@ function logPredictions(sims = APP.simCache.values()) {
   for (const sim of sims) {
     const ev = sim.ev;
     if (ev.state !== 'pre' || new Date(ev.start).getTime() <= now) continue;
-    const base = { sport: ev.sport, eid: ev.eventId, start: ev.start, game: `${ev.awayAbbr} @ ${ev.homeAbbr}` };
+    const base = { ...(ev.sport==='NFL'?{nflVersion:'team-v3'}:{}), sport: ev.sport, eid: ev.eventId, start: ev.start, game: `${ev.awayAbbr} @ ${ev.homeAbbr}` };
     const up = r => { if(r.kind==='game'){r.neutral=!!ev.neutral;r.aid=ev.awayTeamId;r.hid=ev.homeTeamId;} const old = PRED.byK.get(r.k); if (old && old.y !== undefined) return; const lt = r.lt; delete r.lt; const rec = { ...base, ...r, t: now }; const f0 = predFirst(old, rec, now); if (f0) rec.f = f0; if (old?.nc || (lt && Date.parse(ev.start) - lt <= CLC_NEAR)) rec.nc = 1; if (old && predSame(old, rec)) return;
       if (old) Object.assign(old, rec); else { PRED.list.push(rec); PRED.byK.set(rec.k, rec); } PRED.dirty = true; };
     const rows = gameMarketRows(sim), L = sim.P.lines;
@@ -23684,7 +23940,12 @@ function logPredictions(sims = APP.simCache.values()) {
         const bk = STORE.propBook[r.id]; if (!bk || bk.line === null || bk.line === undefined || (!bk.over && !bk.under)) continue;
         const pr = probAtLine(r, bk.line), d = pr.over + pr.under, rw = probAtLineRaw(r, bk.line), dr = rw.over + rw.under;
         const mt = ev.sport === 'NBA' && r.mx?.min && innerWidth >= 900 && Date.parse(ev.start) - now < 90 * 60e3 ? nbaMinTest(sim).get(`${r.playerId}|${market}`) : null;   // 🧪 silent minutes test: computers only, last 90 min
-        up({ ...(mt ? { mt3: [...mt, r.mx.min, r.mean].map(x => +x.toFixed(2)) } : {}), lt: bk.t, k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, mn: r.mx?.min ? +r.mx.min.toFixed(1) : undefined, df: r.mx?.defF ? +r.mx.defF.toFixed(3) : undefined, us: r.mx?.use?.f ? +r.mx.use.f.toFixed(3) : undefined, sk: SKEW_ON && SKEW_MKTS.has(r.market) ? 1 : undefined, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pr: dr > 0 ? +(rw.over / dr).toFixed(4) : undefined, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
+        let preVolume=null;
+        if(ev.sport==='NFL'&&r.nflBefore&&!r.derived&&Number.isFinite(bk.line)&&d>0){
+          const b=probAtLine({...r,...r.nflBefore},bk.line),den=b.over+b.under;
+          if(den>0)preVolume=+(b.over/den).toFixed(6);
+        }
+        up({ ...(ev.sport==='NFL'?{preVolume,normalP:nflNormalComparison(r,bk.line)}:{}), ...(mt ? { mt3: [...mt, r.mx.min, r.mean].map(x => +x.toFixed(2)) } : {}), lt: bk.t, k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, mn: r.mx?.min ? +r.mx.min.toFixed(1) : undefined, df: r.mx?.defF ? +r.mx.defF.toFixed(3) : undefined, us: r.mx?.use?.f ? +r.mx.use.f.toFixed(3) : undefined, sk: SKEW_ON && SKEW_MKTS.has(r.market) ? 1 : undefined, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pr: dr > 0 ? +(rw.over / dr).toFixed(4) : undefined, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
       }
     }
   }
@@ -24019,6 +24280,9 @@ function ocTable(title, rows, keyFn, order) {
   const be = 0.524;
   return `<div class="stack" style="gap:.25rem"><b class="xs">${esc(title)}</b><div class="tbl-wrap"><table class="tbl xs"><thead><tr><th></th><th>Lean</th><th>Picks</th><th>Model said</th><th>Actually hit</th><th>Books said</th><th>Avg result vs line</th><th title="1 unit on every pick at its logged price">ROI</th></tr></thead><tbody>${list.map(a => { const hr = a.h / a.n; return `<tr><td>${esc(String(a.k))}</td><td>${a.side === 'O' ? '⬆ Over' : '⬇ Under'}</td><td class="mono">${a.n}</td><td class="mono">${pct(a.p / a.n, 0)}</td><td class="mono" style="color:${hr >= be + 0.03 ? 'var(--good,#22c55e)' : hr < be ? 'var(--bad,#f43f5e)' : 'inherit'}"><b>${pct(hr, 1)}</b></td><td class="mono">${a.nm ? pct(a.m / a.nm, 0) : '—'}</td><td class="mono">${a.nmi ? (a.mi / a.nmi >= 0 ? '+' : '') + (a.mi / a.nmi).toFixed(1) : '—'}</td><td class="mono" style="color:${a.nu && a.u > 0 ? 'var(--good,#22c55e)' : a.nu ? 'var(--bad,#f43f5e)' : 'inherit'}">${a.nu >= 10 ? (a.u >= 0 ? '+' : '') + (100 * a.u / a.nu).toFixed(1) + '%' : '—'}</td></tr>`; }).join('')}</tbody></table></div></div>`;
 }
+function nflDepthGroup(slot){
+  return /^(QB|RB1|WR1|WR2|TE1)$/.test(slot)?'first unit':/^(RB2|WR3|TE2)$/.test(slot)?'rotation':null;
+}
 function ocPaint() {
   const el = $('ocOut'); if (!el) return;
   if (OC.busy || OC.msg) { el.innerHTML = `<span class="xs muted">${esc(OC.msg || 'Loading…')}</span>`; return; }
@@ -24031,7 +24295,7 @@ function ocPaint() {
   const pB = x => x.ps < 0.6 ? 'a 52–60%' : x.ps < 0.7 ? 'b 60–70%' : x.ps < 0.8 ? 'c 70–80%' : 'd 80%+';
   const prB = x => x.price == null ? null : x.price >= 100 ? 'a plus money' : x.price >= -130 ? 'b −101 to −130' : 'c −131 or more';
   const wkB = x => { const d = x.r.start?.slice(0, 10); if (!d) return null; const t = Date.parse(d), w = Math.floor((t - Date.parse(days[0])) / (7 * 864e5)); return `week ${w + 1} (${new Date(Date.parse(days[0]) + w * 7 * 864e5).toISOString().slice(5, 10)})`; };
-  const slotB = x => x.r.slot ? (/^S/.test(x.r.slot) ? 'starter' : 'bench') : null;
+  const slotB = x => !x.r.slot?null:OC.sport==='NFL'?nflDepthGroup(x.r.slot):(/^S/.test(x.r.slot)?'starter':'bench');
   const muB = x => x.r.mu == null || x.r.line == null ? null : (g => g < 0.05 ? 'a <5%' : g < 0.15 ? 'b 5–15%' : g < 0.3 ? 'c 15–30%' : 'd 30%+')(Math.abs(x.r.mu - x.r.line) / Math.max(1, x.r.line));
   const strip = (f) => x => { const k = f(x); return k == null ? null : String(k).replace(/^[a-e] /, ''); };
   const nO = rows.filter(x => x.side === 'O'), nU = rows.filter(x => x.side === 'U'), hr = a => a.reduce((s, x) => s + x.hit, 0) / Math.max(1, a.length);
@@ -24041,8 +24305,8 @@ function ocPaint() {
     ${ocTable('By how far the model sat from the books', rows, strip(gapB), ['≤0 (books higher)', '0–5 pts', '5–10 pts', '10–15 pts', '15+ pts'])}
     ${ocTable('By line size', rows, strip(lineB), ['≤1.5', '2–9.5', '10–19.5', '20+'])}
     ${ocTable('By the price on the model\'s side', rows, strip(prB), ['plus money', '−101 to −130', '−131 or more'])}
-    ${ocTable('By week', rows, wkB)}
-    ${ocTable('Starter vs bench (records from Nov 28 on)', rows, slotB)}
+    ${ocTable('By week', rows, wkB)}${OC.sport==='NFL'?'<p class="xs muted">Groups below 15 picks are hidden. Week totals may differ from the full record.</p>':''}
+    ${ocTable(OC.sport==='NFL'?'By modeled depth slot (not confirmed starters)':'Starter vs bench (records from Nov 28 on)', rows, slotB)}
     ${ocTable('Projection vs line gap (records from Nov 28 on)', rows, strip(muB), ['<5%', '5–15%', '15–30%', '30%+'])}
     ${ocTable('🟣 Split signal: projection on one side of the line, the pick on the other', rows, x => x.r.mu == null || x.r.line == null || x.r.mu === x.r.line ? null : (x.r.mu > x.r.line) === (x.side === 'O') ? 'agree' : 'split', ['agree', 'split'])}`;
 }
@@ -24073,7 +24337,7 @@ async function gradeAll(force = false) {
       const F = GR.finals[`${r.sport}:${r.eid}`]; if (!F?.done) continue;
       const g = gradeOne(r.sport, F, r.kind === 'game' ? { kind: 'game', mkt: r.mkt === 'ml' ? 'Moneyline' : r.mkt === 'tot' ? 'Total' : 'Spread', sideKey: r.sideKey, line: r.line } : { kind: 'prop', market: r.market, pid: r.pid, player: r.player, line: r.line, side: r.side });
       if (g.pending) { if (Date.now() - new Date(r.start).getTime() > 3 * 864e5) { r.y = null; r.why = g.pending; PRED.dirty = true; } continue; }
-      r.y = g.status === 'won' ? 1 : g.status === 'lost' ? 0 : null; r.act = g.actual; r.res = g.status; if (Number.isFinite(g.min)) r.amin = g.min; PRED.dirty = true; predsDone++;
+      r.y = g.status === 'won' ? 1 : g.status === 'lost' ? 0 : null; r.act = g.actual; r.res = g.status; if(r.sport==='NFL')r.gradedAt=Date.now(); if (Number.isFinite(g.min)) r.amin = g.min; PRED.dirty = true; predsDone++;
     }
     savePreds(); if (betsDone) save();
     if (predsDone) { try { fitTune(); } catch {} try { calcTotCal(); } catch {} }
