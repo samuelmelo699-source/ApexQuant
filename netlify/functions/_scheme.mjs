@@ -38,7 +38,7 @@ async function nflCsv(tag, base, want) {
   if (a.name.endsWith('.gz')) buf = zlib.gunzipSync(buf);
   return readCsv(buf.toString('utf8'), want);
 }
-const PBP = ['play_id', 'game_id', 'season_type', 'defteam', 'play_type', 'qb_dropback', 'pass_attempt', 'sack', 'yards_gained', 'epa', 'receiver_player_id', 'receiving_yards', 'rusher_player_id', 'rushing_yards', 'passer_player_id', 'two_point_attempt', 'posteam', 'pass_location', 'air_yards'];
+const PBP = ['play_id', 'game_id', 'season_type', 'defteam', 'play_type', 'qb_dropback', 'pass_attempt', 'sack', 'yards_gained', 'epa', 'receiver_player_id', 'receiving_yards', 'rusher_player_id', 'rushing_yards', 'passer_player_id', 'two_point_attempt', 'posteam', 'pass_location', 'air_yards', 'week','down','qtr','score_differential','yardline_100','qb_scramble','qb_kneel','qb_spike','no_play','drive','xpass','cpoe','complete_pass','yards_after_catch','rush_touchdown','pass_touchdown','interception','fumble_lost','fixed_drive_result','qb_hit'];
 async function pbpMap(season) {
   const rows = await nflCsv('pbp', `play_by_play_${season}`, PBP); if (!rows) return null;
   const m = new Map(); for (const p of rows) if (['REG', 'POST'].includes(p.season_type) && (p.play_type === 'pass' || p.play_type === 'run') && p.two_point_attempt !== '1') m.set(`${p.game_id}|${p.play_id}`, p);
@@ -52,11 +52,11 @@ async function espnIds() {
 const num = v => v === '' || v === 'NA' || v == null ? null : +v;
 // 🏈 snap counts (owner, Dec 17 2026: more nflverse data): each player's share of his team's offensive snaps, by ESPN id:
 // sn = [last week, last 3 weeks avg, season avg] (offense_pct, 0–1), wk = last week played. From nflverse's snap_counts release.
-async function snapShares(season) {
-  const [rows, pl] = await Promise.all([nflCsv('snap_counts', `snap_counts_${season}`, ['pfr_player_id', 'player', 'week', 'game_type', 'offense_snaps', 'offense_pct']), nflCsv('players', 'players', ['pfr_id', 'espn_id', 'display_name'])]);
+async function snapShares(season, active) {
+  const [rows, pl] = await Promise.all([nflCsv('snap_counts', `snap_counts_${season}`, ['pfr_player_id', 'team', 'player', 'week', 'game_type', 'offense_snaps', 'offense_pct']), nflCsv('players', 'players', ['pfr_id', 'espn_id', 'display_name'])]);
   if (!rows || !pl) return null;
   const pfr = new Map(); for (const r of pl) if (r.pfr_id && r.pfr_id !== 'NA' && r.espn_id && r.espn_id !== 'NA') pfr.set(r.pfr_id, r.espn_id);
-  const by = {}; for (const r of rows) { if (!['REG', 'POST'].includes(r.game_type) || !(+r.offense_snaps > 0)) continue; const id = pfr.get(r.pfr_player_id); if (!id) continue; (by[id] ||= { n: r.player, w: [] }).w.push([+r.week, +r.offense_pct]); }
+  const by = {}; for (const r of rows) { if (!['REG', 'POST'].includes(r.game_type) || !(+r.offense_snaps > 0)) continue; const id = pfr.get(r.pfr_player_id); if (!id) continue; const key=ab(r.team)+'|'+Number(r.week);if(!active.has(key))active.set(key,new Set());active.get(key).add(id); (by[id] ||= { n: r.player, w: [] }).w.push([+r.week, +r.offense_pct]); }
   const out = {}; for (const [id, o] of Object.entries(by)) { const w = o.w.sort((a, b) => a[0] - b[0]), last3 = w.slice(-3), avg = xs => xs.reduce((a, x) => a + x[1], 0) / xs.length;
     out[id] = { n: o.n, sn: [r3(w[w.length - 1][1]), r3(avg(last3)), r3(avg(w))], wk: w[w.length - 1][0], g: w.length }; }
   return out;
@@ -64,6 +64,96 @@ async function snapShares(season) {
 
 const yes = v => v === 'TRUE' || v === '1' || v === 'true';
 const has = v => v && v !== 'NA';
+
+// Aggregate once per server refresh. Only keep compact summaries in the client.
+export function nflOpportunity(pbp,ids,active=new Map()) {
+  const games=new Map(), byTeam={}, players={}, freq={}, seen=new Set();
+  const add=(o,k,n=1)=>{o[k]=(o[k]||0)+n}, val=x=>Number.isFinite(num(x))?num(x):null;
+  const rate=(o,k,d)=>o[d]?r3((o[k]||0)/o[d]):null;
+  for(const p of pbp.values()){
+    const a=ab(p.posteam), b=ab(p.defteam), w=val(p.week);
+    if(!a||!b||a==='NA'||b==='NA'||!w||p.qb_kneel==='1'||p.qb_spike==='1'||p.no_play==='1')continue;
+    const key=p.game_id+'|'+a;
+    if(!games.has(key))games.set(key,{a,b,w,o:{},p:{},drives:new Set()});
+    const g=games.get(key), o=g.o, drop=p.qb_dropback==='1', run=p.play_type==='run', y=val(p.yards_gained)||0;
+    const scr=p.qb_scramble==='1', e=val(p.epa), gap=val(p.score_differential), down=val(p.down), z=val(p.yardline_100), ay=val(p.air_yards);
+    const player=id=>{const pid=ids.get(id)?.[0];if(!pid)return null;seen.add(a+'|'+pid);return g.p[pid]||={}};
+    add(o,'n');if(drop)add(o,'db');
+    if(p.drive&&p.drive!=='NA'&&!g.drives.has(p.drive)){
+      g.drives.add(p.drive);
+      if(p.fixed_drive_result&&p.fixed_drive_result!=='NA'){
+        add(o,'classified');add(o,'points',p.fixed_drive_result==='Touchdown'?7:p.fixed_drive_result==='Field goal'?3:0);
+      }
+    }
+    if(drop&&val(p.qb_hit)!=null){add(o,'tracked');if(p.qb_hit==='1'||p.sack==='1')add(o,'contact')}
+    if(e!=null){add(o,'sum',e);add(o,'valid');if(down===1||down===2){add(o,'early');if(e>0)add(o,'ok')}}
+    if(y>=(drop?20:10))add(o,'expl');
+    if(p.sack==='1')add(o,'sack');
+    if(p.interception==='1'||p.fumble_lost==='1')add(o,'to');
+    if(gap!=null&&Math.abs(gap)<=7&&val(p.qtr)>=1&&val(p.qtr)<=3){add(o,'neutral');if(drop)add(o,'ndb')}
+    if(val(p.xpass)!=null){add(o,'xp');add(o,'poe',(drop?1:0)-val(p.xpass))}
+    if(drop){
+      const q=player(p.passer_player_id)||(scr?player(p.rusher_player_id):null);
+      if(q){add(q,'db');if(scr)add(q,'scr');if(p.sack==='1')add(q,'sack');
+        if(e!=null){add(q,'epa',e);add(q,'valid')}
+        if(val(p.cpoe)!=null){add(q,'cpoe',val(p.cpoe));add(q,'throws')}}
+    }
+    if(!run&&(!p.receiver_player_id||p.receiver_player_id==='NA'))continue;
+    const u=player(run?p.rusher_player_id:p.receiver_player_id),k=run?'c':'t';
+    const band=z==null?null:k+(z<=5?5:z<=10?10:z<=20?20:99);
+    if(band){const f=freq[band]||={n:0,td:0};f.n++;if((run?p.rush_touchdown:p.pass_touchdown)==='1')f.td++}
+    for(const x of u?[o,u]:[o]){
+      add(x,k);if(band)add(x,'zone'+band);
+      if(z!=null)for(const d of [5,10,20])if(z<=d)add(x,k+d);
+      if(run){if(!scr)add(x,'designed');add(x,'ry',y)}
+      else {if(ay!=null){add(x,'air',ay);add(x,'airN');if(z!=null&&ay>=z)add(x,'end')}
+        if(p.complete_pass==='1'){add(x,'caught');add(x,'cy',y);add(x,'yac',val(p.yards_after_catch)||0)}}
+      if(down===3)add(x,'third');
+      if(gap!=null&&gap!==0)add(x,(gap>0?'lead':'trail')+k);
+    }
+  }
+  const sum=items=>{const x={};for(const i of items)for(const [k,v] of Object.entries(i||{}))add(x,k,v);return x};
+  const sorted=[...games.values()].sort((a,b)=>b.w-a.w);
+  for(const g of sorted){
+    g.o.drives=g.drives.size;g.o.games=1;(byTeam[g.a]||=[]).push(g);
+  }
+  const stats=o=>({ppd:rate(o,'points','classified'),contact:rate(o,'contact','tracked'),epa:rate(o,'sum','valid'),success:rate(o,'ok','early'),expl:rate(o,'expl','n'),sack:rate(o,'sack','db'),turnovers:rate(o,'to','n'),neutral:rate(o,'ndb','neutral'),plays:rate(o,'neutral','games'),proe:rate(o,'poe','xp'),drop:rate(o,'db','n'),carries:rate(o,'c','games'),targets:rate(o,'t','games'),drives:rate(o,'drives','games'),n:o.n});
+  const off={},def={},teams={},lg=stats(sum(sorted.map(g=>g.o)));
+  for(const [a,list] of Object.entries(byTeam)){
+    off[a]=stats(sum(list.map(g=>g.o)));def[a]=stats(sum(sorted.filter(g=>g.b===a).map(g=>g.o)));
+  }
+  for(const [a,list] of Object.entries(byTeam)){
+    const adj=list.map(g=>def[g.b]?.epa).filter(Number.isFinite);
+    teams[a]={off:off[a],def:def[a],games:list.length,adj:adj.length&&off[a].epa!=null?r3(off[a].epa-.5*(adj.reduce((s,v)=>s+v,0)/adj.length-lg.epa)):null};
+  }
+  for(const key of seen){
+    const [a,id]=key.split('|'),gs=byTeam[a].slice(0,10);
+    const u=sum(gs.map(g=>g.p[id]));
+    if(!u.t&&!u.c&&!u.db)continue;
+    const share=(k,n)=>{const sample=gs.slice(0,n);return rate({x:sample.reduce((s,g)=>s+(g.p[id]?.[k]||0),0),y:sample.reduce((s,g)=>s+(g.o[k]||0),0)},'x','y')};
+    let xt=0;
+    for(const [band,f] of Object.entries(freq))xt+=(u['zone'+band]||0)*(f.td+1)/(f.n+20);
+    const x=xt/gs.length;
+    // Use recorded offensive snaps from snap counts, never infer DNPs from missing targets.
+    const without={};
+    const mates=new Set(gs.flatMap(g=>[...active.get(a+'|'+g.w)||[]]));
+    for(const mate of mates){
+      if(mate===id||gs.reduce((n,g)=>n+(g.p[mate]?.t||0)+(g.p[mate]?.c||0),0)<15)continue;
+      const windows=gs.filter(g=>{const present=active.get(a+'|'+g.w);return present?.size>=10&&present.has(id)&&!present.has(mate)});
+      if(windows.length<2||windows.length>gs.length-2)continue;
+      const self=sum(windows.map(g=>g.p[id])),team=sum(windows.map(g=>g.o));
+      if((u.t||0)+(u.c||0)>=10)without[mate]=[windows.length,r3(dv(self.t||0,team.t||0)),r3(dv(self.c||0,team.c||0))];
+    }
+    players[key]={...(Object.keys(without).length?{without}:{}),g:gs.length,t:[3,5,10].map(n=>share('t',n)),c:[3,5,10].map(n=>share('c',n)),air:share('air',10),
+      rz:share('t20',10),end:u.end||0,inside:[5,10,20].map(d=>u['c'+d]||0),goal:share('c5',10),
+      third:share('third',10),ahead:share('leadc',10),behind:share('trailc',10),yac:rate(u,'yac','caught'),
+      db:r1((u.db||0)/gs.length),epa:rate(u,'epa','valid'),cpoe:rate(u,'cpoe','throws'),scr:rate(u,'scr','db'),sack:rate(u,'sack','db'),
+      design:r1((u.designed||0)/gs.length),xtd:Object.keys(freq).length?r3(x):null,
+      xfp:r1(((u.t||0)*.64+(u.t||0)*.78+(u.c||0)*.43)/gs.length+6*x),
+      catchRate:rate(u,'caught','t'),ypc:rate(u,'ry','c'),ypt:rate(u,'cy','t'),tg:u.t||0,car:u.c||0};
+  }
+  return {week:sorted[0]?.w,league:lg,teams,players};
+}
 
 // ---------------- NFL, this season (FTN charting) ----------------
 export async function buildNflSeason(season = nflSeasonNow()) {
@@ -97,8 +187,10 @@ export async function buildNflSeason(season = nflSeasonNow()) {
     if (q.db >= 40) Object.assign(o, { db: q.db, ydb: r1(q.dy / q.db), dbB: q.dbB, ydbB: q.dbB >= 10 ? r1(q.dyB / q.dbB) : null, ydbNB: q.db - q.dbB >= 10 ? r1((q.dy - q.dyB) / (q.db - q.dbB)) : null });
     if (Object.keys(o).length > 1) players[id] = o;
   }
-  try { const sn = await snapShares(season); if (sn) for (const [id, v] of Object.entries(sn)) { const o = (players[id] ||= { n: v.n }); o.sn = v.sn; o.snw = v.wk; o.sng = v.g; } } catch {}
-  return { built: new Date().toISOString(), season, source: 'nflverse FTN charting + play-by-play + snap counts', league: team(L), teams: Object.fromEntries(Object.entries(teams).map(([k, v]) => [k, team(v)])), players,
+  const active=new Map(); try { const sn = await snapShares(season,active); if (sn) for (const [id, v] of Object.entries(sn)) { const o = (players[id] ||= { n: v.n }); o.sn = v.sn; o.snw = v.wk; o.sng = v.g; } } catch {}
+  let opportunity=null;
+  try { opportunity=nflOpportunity(pbp,ids,active); } catch(e){console.warn('NFL opportunity skipped',e.message)}
+  return { opportunity, built: new Date().toISOString(), season, source: 'nflverse FTN charting + play-by-play + snap counts', league: team(L), teams: Object.fromEntries(Object.entries(teams).map(([k, v]) => [k, team(v)])), players,
     // offensive tendencies (Dec 16 2026): how each offense plays, from the same charted plays
     offLeague: offT(OL), offense: Object.fromEntries(Object.entries(offs).map(([k, v]) => [k, offT(v)])) };
 }

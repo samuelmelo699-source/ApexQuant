@@ -3695,6 +3695,11 @@ try {
       <div id="honWkCard"></div>
       <div id="ueRecCard"></div>
       <div class="card stack admin-only" id="uewCard" hidden></div>
+      <details class="inset admin-only"><summary>NFL · market review</summary>
+        <p class="xs">All archived NFL markets · 3% EV · no refit or odds requests</p>
+        <button type="button" id="nflReviewBtn">Compare NFL markets</button>
+        <div id="nflReviewOut" aria-live="polite"></div>
+      </details>
       <div id="rcBody" class="stack"></div>
     </div>
       <div class="card stack" id="ttCard"><h2 class="sm xb">Totals check (NBA · NFL)</h2><div id="ttBody" class="stack"></div></div>
@@ -5806,6 +5811,14 @@ function projection(ev, P) {
       muTotal = gA + gH; muMargin = gH - gA; basis = `Dixon-Coles (${D.lgs}, ρ ${D.rho})`; dcRho = D.rho;
     }
   }
+  let nfl=null;
+  if(ev.sport==='NFL' && ev.state==='pre')try{
+    nfl=nflContext({ev,avgHome:(muTotal+muMargin)/2,avgAway:(muTotal-muMargin)/2},Date.now());
+    if(nfl && basis!=='market'){
+      const h=nfl.sides[ev.homeAbbr].change,a=nfl.sides[ev.awayAbbr].change;
+      if(Number.isFinite(h+a)){muTotal+=.4*(h+a);muMargin+=.4*(h-a);}
+    }
+  }catch{nfl=null}
   const totCal = TOTCAL_ON[ev.sport] && TOTCAL[ev.sport]?.n ? TOTCAL[ev.sport].adj : 0;
   muTotal += totCal;
   // 📏 totals too spread out (owner, Dec 18 2026: "fix that so it isn't such a big gap … be accurate"): from the graded log,
@@ -6026,7 +6039,7 @@ function statFrom(names, stats, wants) {
 function statFrom0(names, stats, wants) {
   for (const w of wants) {
     const i = names.indexOf(w);
-    if (i >= 0) { const v = num(String(stats[i] ?? '').split(/[-\/]/)[0]); if (v !== null) return v; }
+    if (i >= 0) { const txt=String(stats[i]??'').trim(), v=num(/^-\d+(?:\.\d+)?$/.test(txt)?txt:txt.split(/[-\/]/)[0]); if (v !== null) return v; }
     for (let j = 0; j < names.length; j++) {
       const parts = String(names[j]).split(/[-\/]/), k = parts.indexOf(w);
       if (parts.length > 1 && k >= 0) { const v = num(String(stats[j] ?? '').split(/[-\/]/)[k]); if (v !== null) return v; }
@@ -6093,6 +6106,10 @@ function logSeries0(sport, pid, market, opt = null) {   // opt: { skip: Set of g
   // season average (every game he played this season): the prior the recent form is blended toward (NBA)
   const all = played.map(g => logVal(sport, g, market)).filter(v => v !== null);
   const out = { n: xs.length, mean: m, sd: Math.sqrt(v), ns: all.length, sm: all.reduce((a, b) => a + b, 0) / all.length };
+  if(sport==='NFL'&&xs.length>=5&&['rush_yds','rec_yds','pass_yds','rush_att'].includes(market)){
+    const a=xs.slice().sort((a,b)=>a-b),mid=Math.floor(a.length/2);
+    out.mid=(a[mid]+a[Math.floor((a.length-1)/2)])/2;
+  }
   if (sport === 'NBA') {   // minutes in the same games, so production can be read per minute (ownBlend)
     const mn = g => statFrom(g.names, g.stats, ['minutes']) || 0, g10 = played.slice(0, 10).filter(g => logVal(sport, g, market) !== null);
     let w2 = 0, mw = 0; g10.forEach((g, i) => { const wi = dk ** i; w2 += wi; mw += wi * mn(g); }); out.mw = w2 ? mw / w2 : null;
@@ -6153,18 +6170,17 @@ const sdEff = row => Math.hypot(row.sd || 0, (PROJ_ERR[row.market] ?? 0.2) * Mat
 // ⚖️ the line chance the app shows and bets on = the honest %, re-mapped from the raw one by the model's own track record
 // owner, Dec 4 2026 (13:11): "have it how it was before with the lines" — the honest squeeze flattened every ladder
 // (Flagg 20.5 vs 28.5 both ≈ 50%), so player prop lines are back on the model's own %. HON.props = true turns it back on.
-// 🎚️ Light confidence cut (owner, Dec 23 2026): NBA + NFL over / under props said 60–63% and hit ~53%. One curve for every line:
-// shown % = σ(PC_K · logit(raw)), so 60 → 58, 70 → 65, 80 → 74; 50 stays 50 and the order of picks never changes. From graded results
-// only, never the lines. EV, fair odds, ladders, grades and tiers all read the cut %. Records log it as `p`, the raw % as `pr`.
-// The free pick, daily card, proven spots and real ≈ % keep reading the raw % (`recRaw` / `pcUncut`), so what qualifies didn't move.
+// NFL market calibration on conditional odds. Retain NBA's curve and push mass.
+const NFL_K={rush_att:.36,rush_yds:.38,rec_yds:.44,pass_yds:.44,pass_att:.52,pass_td:.55,pass_cmp:.60,pass_int:.60,rec:.57,rush_rec_yds:.42};
+const pcSlope=(sp,m)=>sp==='NFL'?(NFL_K[m]??.55):PC_K;
 const PC_K = 0.75, PC_SPORTS = new Set(['NBA', 'NFL']);
 const pcPow = (p, k) => { const q = clamp(p, 1e-4, 1 - 1e-4); return 1 / (1 + Math.pow((1 - q) / q, k)); };
-const pcUncut = (sport, p) => PC_SPORTS.has(sport) ? pcPow(p, 1 / PC_K) : p;   // shown % → the model's raw %
+const pcUncut = (sport,p,m) => sport==='NFL'&&!m?p:PC_SPORTS.has(sport)?pcPow(p,1/pcSlope(sport,m)):p;   // shown % → the model's raw %
 const recRaw = r => r.kind === 'ou' && r.pr != null ? r.pr : r.p;   // a graded record's raw %, old and new records alike
 function probAtLine(row, line) {
   const r = probAtLineRaw(row, line);
   if (PC_K < 1 && PC_SPORTS.has(String(row.id || '').split(':')[0])) { const d = r.over + r.under; if (!(d > 0)) return r;   // no id = a curve fitted to the books' own lines: left alone
-    const o = pcPow(r.over / d, PC_K) * d; return { over: o, under: d - o, push: r.push }; }
+    const o = pcPow(r.over / d, pcSlope(row.id.startsWith('NFL:')?'NFL':'NBA',row.market)) * d; return { over: o, under: d - o, push: r.push }; }
   if (!HON.on || !HON.props || !row.label) return r;
   const sp = row.sport || String(row.id || '').split(':')[0], d = r.over + r.under;
   if (!SPORTS[sp] || !(d > 0)) return r;
@@ -6194,7 +6210,7 @@ function probAtLineRaw(row, line) {
     const c = POIS_MIX[row.market] ?? 0.25, lams = [row.mean * (1 - c), row.mean, row.mean * (1 + c)], ws = [0.25, 0.5, 0.25];
     over = lams.reduce((a, l, i) => a + ws[i] * (1 - poissonCdf(hiK - 1, Math.max(l, 0.01))), 0);
     under = lams.reduce((a, l, i) => a + ws[i] * poissonCdf(loK, Math.max(l, 0.01)), 0);
-  } else if (SKEW_ON && SKEW_MKTS.has(row.market) && row.mean > 0 && loK + 0.5 >= 2) { const sd = sdEff(row); over = 1 - gammaCdf(hiK - 0.5, row.mean, sd); under = gammaCdf(loK + 0.5, row.mean, sd); }
+  } else if (SKEW_ON && SKEW_MKTS.has(row.market) && row.mean > 0 && (row.id?.startsWith?.('NFL:') ? row.mean >= 3 : loK + 0.5 >= 2)) { const sd = sdEff(row); over = 1 - gammaCdf(hiK - 0.5, row.mean, sd); under = gammaCdf(loK + 0.5, row.mean, sd); }
   else { const sd = sdEff(row); over = 1 - normCdf((hiK - 0.5 - row.mean) / sd); under = normCdf((loK + 0.5 - row.mean) / sd); }
   return { over: clamp(over, 0, 1), under: clamp(under, 0, 1), push: clamp(1 - over - under, 0, 1) };
 }
@@ -6225,6 +6241,8 @@ function nflFillIn(s, slots) {
 function playerMarkets(ev, sim) {
   const out = [];
   const sport = ev.sport;
+  let nflData=null;
+  if(sport==='NFL'&&ev.state==='pre')try{nflData=nflContext(sim,Date.now())}catch{}
   for (const side of ['away', 'home']) {
     const teamId = side === 'away' ? ev.awayTeamId : ev.homeTeamId;
     const abbr = side === 'away' ? ev.awayAbbr : ev.homeAbbr;
@@ -6233,6 +6251,11 @@ function playerMarkets(ev, sim) {
     const margin = pts - oppPts;
     const e = side === 'away' ? sim.pr.edgesAway : sim.pr.edgesHome;
     const slots = buildSlots(sport, teamId, ev).filter(s => s.ok);
+    const usage=nflData?new Map():null;
+    if(usage)try{
+      const ctx=nflData;
+      if(ctx)for(const slot of slots)usage.set(slot.player.playerId,nflUsage(ctx,abbr,slot.player.playerId));
+    }catch{usage.clear()}
     const defs = SLOT_DEFS[sport];
     const shareScale = key => { const all = defs.reduce((a, d) => a + (d[key] || 0), 0), got = slots.reduce((a, s) => a + (s[key] || 0), 0); return got > 0 ? Math.min(1.35, all / got) : 1; };
 
@@ -6248,7 +6271,7 @@ function playerMarkets(ev, sim) {
       const fill = sport === 'NFL' ? nflFillIn(s, slots) : null;
       let lg = sport === 'NHL' ? null : logSeries(sport, p.playerId, market, fill ? { skip: fill } : null);   // NHL model stays on season stats (logs are for hit rates)
       if (fill && (!lg || lg.ns < 2)) lg = logSeries(sport, p.playerId, market);
-      let demoted = false;
+      let demoted = false, promotedFlag=false;
       if (lg && sport === 'NFL' && NFL_BACKUP.test(s.slot) && mean > 0) {
         const env0 = Math.pow(clamp(pts / teamAvg, 0.6, 1.5), ENV_ALPHA[market] ?? 0.5) * roleOf(s);
         if (lg.mean * env0 > NFL_DEMOTE * mean) { demoted = true; lg = logSeries(sport, p.playerId, market, { skip: fill, decay: 0.6 }) || lg; }
@@ -6258,13 +6281,24 @@ function playerMarkets(ev, sim) {
         // NBA: the prior is the player's OWN season average (not his lineup slot's generic share — that pulled stars listed
         // at C / S5 like Wembanyama down and guards in S1/S2 up); the slot share is only used when he has no season games
         // NFL role change: a starter whose logs are mostly backup games (way under his role) leans on the role more
-        const promoted = sport === 'NFL' && /^(QB|RB1|WR1|WR2|TE1)$/.test(s.slot) && lg.mean * env < 0.6 * (mean > 0 ? mean : lg.mean * env);
+        const promoted = promotedFlag = sport === 'NFL' && /^(QB|RB1|WR1|WR2|TE1)$/.test(s.slot) && lg.mean * env < 0.6 * (mean > 0 ? mean : lg.mean * env);
         // NFL (Nov 2026): same as NBA — the prior is his own season average, unless he just moved into a bigger role
-        const obs = lg.mean * env, prior = (sport === 'NBA' && lg.ns >= 5 || sport === 'NFL' && !promoted && !demoted && lg.ns >= 4) && lg.sm > 0 ? lg.sm * env : mean > 0 ? mean : obs;
+        const robust = sport==='NFL'&&!promoted&&!demoted&&!fill?.size&&Number.isFinite(lg.mid);
+        const center = robust ? lg.mean + (market==='pass_yds'?.12:.25)*clamp(lg.mid-lg.mean,-lg.mean*.45,lg.mean*.45) : lg.mean;
+        const obs = center * env, prior = (sport === 'NBA' && lg.ns >= 5 || sport === 'NFL' && !promoted && !demoted && lg.ns >= 4) && lg.sm > 0 ? lg.sm * env : mean > 0 ? mean : obs;
         const k = sport === 'NBA' ? 3 : promoted || demoted ? 6 : 2;
         mean = (lg.n * obs + k * prior) / (lg.n + k);
         if (dist === 'normal') { const so = lg.n >= 4 && lg.sd !== null ? lg.sd * env : sd; sd = Math.max(sd * 0.6, Math.sqrt((lg.n * so * so + k * sd * sd) / (lg.n + k))); }
         basis = lg.box ? `box last ${lg.n} + role` : `last ${lg.n} + role${fill?.size ? ` · ${fill.size} fill-in game${fill.size === 1 ? '' : 's'} left out` : ''}${demoted ? ' · backup role now' : ''}`;
+      }
+      if(sport==='NFL'){
+        const x=usage?.get(p.playerId)?.[market];
+        if(lg?.mid!=null&&!promotedFlag&&!demoted&&!fill?.size)basis+=' · median blend';
+        if(Number.isFinite(x)&&mean>0&&!demoted&&!fill?.size&&!promotedFlag){
+          const mix=market.startsWith('rush_')?.28:market.startsWith('rec')?.22:.12;
+          mean+=mix*clamp(x*roleOf(s)-mean,-.45*mean,.45*mean);
+          basis+=' · opportunity';
+        }
       }
       if (!(mean > 0)) return;
       const row = { id: `${sport}:${ev.eventId}:${p.playerId}:${market}`, eventId: ev.eventId, game: `${ev.awayAbbr} @ ${ev.homeAbbr}`, team: abbr, slot: s.slot,
@@ -6281,6 +6315,8 @@ function playerMarkets(ev, sim) {
         const lg = nflTdLog(p.playerId, s.slot === 'QB');
         let lam = lamRole;
         if (lg) { const K = s.slot === 'QB' ? TD_K_QB : TD_K; lam = (lg.n * lg.mean * clamp(pts / teamAvg, 0.6, 1.5) + K * lamRole) / (lg.n + K); }
+        const xtd=usage?.get(p.playerId)?.xtd;
+        if(Number.isFinite(xtd))lam+=.18*clamp(xtd-lam,-lam*.6,lam*.6);
         prob = 1 - Math.exp(-lam);
       } else {
         const lg = market === 'anytime_td' ? logSeries(sport, p.playerId, 'anytime_td') : null;
@@ -8602,7 +8638,7 @@ function trueCal(sport) {
 const RC_DAYS = 30, RC_HALF = 10, RC_K = 150, RC_PROVEN_N = 150, RC_TTL = 12 * 3600e3;
 const rcLineB = l => l == null ? 'x' : l <= 1.5 ? 'a' : l < 10 ? 'b' : l < 20 ? 'c' : 'd';
 const RC_LINE_LAB = { a: '≤1.5', b: '2–9.5', c: '10–19.5', d: '20+' };
-const rcRole = (sp, slot) => sp !== 'NBA' || !slot ? 'all' : /^S\d/.test(slot) ? 'st' : /^B\d/.test(slot) ? 'bn' : 'all';
+const rcRole = (sp, slot) => sp==='NFL'&&slot ? (/^(QB|RB1|WR1|WR2|TE1)$/.test(slot)?'st':'bn') : sp !== 'NBA' || !slot ? 'all' : /^S\d/.test(slot) ? 'st' : /^B\d/.test(slot) ? 'bn' : 'all';
 function rcBuild(recs) {
   const now = Date.now(), cut = now - RC_DAYS * 864e5, T = { sides: {}, cells: {} }, rows = [];
   for (const r of recs) {
@@ -8629,7 +8665,7 @@ async function rcEnsure(force = false) {
     const days = Object.keys(idx).sort().slice(-RC_DAYS), recs = [];
     for (let i = 0; i < days.length; i += 6) { try { for (const r of await serverJSON(`/api/data/preds?days=${days.slice(i, i + 6).join(',')}`) || []) if (keepRecord(r) && r?.kind === 'ou') recs.push(r); } catch {} }
     if (recs.length < 200) return;
-    STORE.rc = { at: Date.now(), T: rcBuild(recs) }; save();
+    STORE.rc = { ...STORE.rc, at: Date.now(), T: rcBuild(recs) }; save();
     if (APP.view === 'outliers') renderOutliers(true);
     if (APP.view === 'props') renderPropFinder(false);
   } finally { RC_BUSY.on = false; }
@@ -8645,7 +8681,7 @@ function rcP(sp, side, p, r, offerLine) {
   const proven = top && top.hit != null && top.books != null && top.hit - top.books >= 0.03 ? top : null;
   return { p: pr, k: f.k, base: f.base, n: f.n, res, proven, lb, ro, v2: true };
 }
-function trueP(sport, side, shown, r, offerLine, raw = null) { const p = raw ?? (r?.binary ? shown : pcUncut(sport, shown)), v = rcP(sport, side, p, r, offerLine); if (v) return v; const c = trueCal(sport)?.[side]; return c ? { ...c, p: clamp(0.5 + c.base + c.k * (p - 0.5), 0.3, 0.8) } : null; }
+function trueP(sport, side, shown, r, offerLine, raw = null) { const p = raw ?? (r?.binary ? shown : pcUncut(sport, shown,r?.market)), v = rcP(sport, side, p, r, offerLine); if (v) return v; const c = trueCal(sport)?.[side]; return c ? { ...c, p: clamp(0.5 + c.base + c.k * (p - 0.5), 0.3, 0.8) } : null; }
 /* =====================================================================
    ⚖️ HONEST MODEL % (owner, Dec 4 2026: "just make the model % honest")
    The Model Report showed the model far too sure of itself: picks it called 64% hit 52%, 74% hit 62%, 26% hit 39%
@@ -13497,6 +13533,17 @@ const PF_GW = { p: 0.55, l10: 0.2, szn: 0.15, def: 0.1 };
 function pfGrade(r, side, p) {
   try {
     const h10 = pfHit(r, 'L10', side), hs = pfHit(r, 'S', side), df = r.mx?.defF, cut = !r.binary && PC_SPORTS.has(APP.sport);
+    if(APP.sport==='NFL'&&!r.binary){
+      const shrink=h=>.5+(h.rate-.5)*h.n/(h.n+12);
+      const history=hs?.n>=5?shrink(hs):.5;
+      const recent=h10?.n>=5?shrink(h10):history;
+      const track=rcP('NFL',side,pcUncut('NFL',p,r.market),r);
+      const real=track?.n>=150&&Number.isFinite(track.p)?track.p:p;
+      const defense=Number.isFinite(r.mx?.f)?clamp(.5+(side==='O'?1:-1)*(r.mx.f-1),.38,.62):p;
+      const g=Math.min(p+.02,.60*p+.20*real+.10*recent+.05*history+.05*defense);
+      const L=[[.80,'A+'],[.74,'A'],[.70,'A-'],[.66,'B+'],[.62,'B'],[.58,'B-'],[.55,'C+'],[.52,'C']].find(x=>g>=x[0])?.[1]||'D';
+      return {g:L,k:L[0].toLowerCase(),tip:'Grade '+L+' · model '+Math.round(p*100)+'% · last 10 '+(h10?h10.hits+'/'+h10.n:'—')+' · season '+(hs?hs.hits+'/'+hs.n:'—')+' · small samples discounted'};
+    }
     const parts = [[PF_GW.p, p, `model ${Math.round(p * 100)}%`]];
     if (h10 && h10.n >= 5) parts.push([PF_GW.l10, h10.rate, `last 10: ${h10.hits}/${h10.n}`]);
     if (hs && hs.n >= 10) parts.push([PF_GW.szn, hs.rate, `season: ${hs.hits}/${hs.n}`]);
@@ -19751,7 +19798,7 @@ function tsProfileHtml(X, G, sp) {
       return `<tr><td>${r.start ? d(r.start) : '—'}</td>${showAll ? `<td>${esc(String(r.lab || '').replace(/^\w+ /, ''))}</td>` : ''}<td class="mono">${r.mu != null ? fmtN(r.mu) : '—'}</td><td class="mono">${r.line ?? '—'}</td><td class="mono">${side === 'O' ? 'Over' : 'Under'} ${Math.round(ps * 100)}%</td><td class="mono ${act == null ? 'muted' : act > r.line ? 'green' : act < r.line ? 'rose' : ''}">${act ?? (done ? '' : 'pending')}${act != null && r.line != null ? ` <span class="muted tsp-ow">${act > r.line ? 'over' : act < r.line ? 'under' : 'push'}</span>` : ''}</td><td>${ok === null ? '' : ok ? '✅' : '❌'}</td></tr>`; }).join('')}</tbody></table></div>` : ''}`);
   return `<div class="ts-panel"><div class="ts-h" style="margin-bottom:.5rem">Player profile</div>${(() => {
     // each box is only as tall as its data (owner, Dec 22 2026): short boxes share one stack, long ones (tracking, his track record) get a column each
-    const big = [sp === 'NBA' ? nbaxCard(X) : '', list.length ? track : ''].filter(Boolean), small = [news, mins, style, list.length ? '' : track].filter(Boolean);
+    const big = [sp === 'NBA' ? nbaxCard(X) : '', list.length ? track : ''].filter(Boolean), small = [news, mins, sp==='NFL'?nflWorkload(X,card,pc):'', style, list.length ? '' : track].filter(Boolean);
     return big.length ? `<div class="tsp-grid b${big.length}"><div class="tsp-s">${small.join('')}</div>${big.join('')}</div>` : `<div class="tsp-grid b0" style="--n:${small.length}">${small.join('')}</div>`; })()}</div>`;
 }
 function renderTesting() {
@@ -23254,7 +23301,12 @@ function boxCol(st, keys, labels) {
   for (const l of labels) { const i = Lb.indexOf(l); if (i >= 0) return i; }
   return -1;
 }
-const cell = (a, i, part = 0) => i < 0 ? null : num(String(a.stats?.[i] ?? '').split(/[-\/]/)[part]);
+const cell = (a, i, part = 0) => {
+  if(i<0)return null;
+  const v=String(a.stats?.[i]??'').trim();
+  if(/^-\d+(?:\.\d+)?$/.test(v))return part?null:num(v);
+  return num(v.split(/[-\/]/)[part]);
+};
 function parseFinal(sport, d) {
   const comp = d.header?.competitions?.[0];
   const st = comp?.status?.type;
@@ -23282,6 +23334,7 @@ function parseFinal(sport, d) {
           put('sog', cell(a, col(['shotsTotal', 'shots', 'shotsOnGoal'], ['S', 'SOG']))); put('bs', cell(a, col(['blockedShots'], ['BS'])));
           if (/goalie/.test(nm)) put('sv', cell(a, col(['saves'], ['SV'])));
         } else {   // NFL / CFB
+          if(sport==='NFL'&&a.didNotPlay===true){P.dnp??=true;continue}
           P.dnp = false;
           if (/passing/.test(nm)) { const i = col(['completions/passingAttempts'], ['C/ATT']); put('cmp', cell(a, i, 0)); put('att', cell(a, i, 1)); put('passYds', cell(a, col(['passingYards'], ['YDS']))); put('passTD', cell(a, col(['passingTouchdowns'], ['TD']))); put('int', cell(a, col(['interceptions'], ['INT']))); }
           else if (/rushing/.test(nm)) { put('rushAtt', cell(a, col(['rushingAttempts'], ['CAR']))); put('rushYds', cell(a, col(['rushingYards'], ['YDS']))); put('rushTD', cell(a, col(['rushingTouchdowns'], ['TD']))); }
@@ -23432,13 +23485,182 @@ function nbaMinTest(sim) {
   } catch (e) { console.warn('minutes test', e); } finally { if (own) SLOT_MEMO = null; }
   return out;
 }
+// One final pregame snapshot per market. All calculations are read-only.
+function nflAudit(records, shadow=()=>null, minEV=.03){
+ const byKey=new Map(), groups=new Map(), valid=p=>Number.isFinite(p)&&p>=0&&p<=1;
+ const odds=x=>Number.isFinite(x)&&Math.abs(x)>=100, pay=x=>x>0?x/100:-100/x;
+ let skipped=0;
+ for(const r of records){
+   if(r.sport!=='NFL')continue;
+   const kick=Date.parse(r.start);
+   if(!Number.isFinite(kick)||kick>Date.now()||r.t!=null&&(!Number.isFinite(r.t)||r.t>=kick)||!valid(r.p)||![0,1].includes(r.y)||!r.lab||!r.game){skipped++;continue}
+   const key=r.k||JSON.stringify([r.start,r.game,r.lab,r.player,r.line]);
+   if(!byKey.has(key)||(byKey.get(key).t||0)<(r.t||0))byKey.set(key,r);
+ }
+ for(const r of byKey.values()){
+   const k=r.lab.replace(/^NFL /,'');
+   if(!groups.has(k))groups.set(k,[]);
+   groups.get(k).push(r);
+ }
+ const mean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
+ const score=(r,p)=>(p-r.y)**2;
+ const results=[];
+ for(const [market,a] of groups){
+   const pairs=a.filter(r=>valid(r.pm)&&odds(r.oA)&&odds(r.oB));
+   const bets=[],movements=[],changes=[],gameDiff=new Map();
+   for(const r of a){
+     const b=[[r.p,r.oA,r.y],[1-r.p,r.oB,1-r.y]].filter(x=>odds(x[1])).map(([p,o,y])=>({ev:p*(1+pay(o))-1,net:y?pay(o):-1})).sort((x,y)=>y.ev-x.ev)[0];
+     if(b&&b.ev>=minEV)bets.push(b.net);
+     const q=shadow(r);
+     if(valid(q))changes.push(score(r,q)-score(r,r.p));
+   }
+   for(const r of pairs){
+     const id=r.eid||r.start+r.game;
+     if(!gameDiff.has(id))gameDiff.set(id,[]);
+     gameDiff.get(id).push(score(r,r.p)-score(r,r.pm));
+     if(r.nc&&r.f?.line===r.line&&valid(r.f.pm)&&valid(r.f.p)&&r.f.t<r.t&&Date.parse(r.start)-r.t<=5400000)
+       movements.push((r.f.p>=.5?1:-1)*(r.pm-r.f.pm));
+   }
+   const diffs=[...gameDiff.values()].map(mean),n=diffs.length,delta=mean(diffs);
+   const se=n>1?Math.sqrt(diffs.reduce((s,x)=>s+(x-delta)**2,0)/(n*(n-1))):null;
+   const low=n>=30&&pairs.length>=100?delta-1.96*se:null;
+   results.push({market,count:a.length,games:n,pairs:pairs.length,brier:mean(a.map(r=>score(r,r.p))),
+    bias:mean(a.map(r=>r.p-r.y)),delta,low,flag:low==null?'Limited':low>0?'Review':delta+1.96*se<0?'Ahead':'Unclear',
+    bets:bets.length,roi:mean(bets),move:mean(movements),moves:movements.length,shadow:mean(changes),tested:changes.length});
+ }
+ return {skipped,results:results.sort((a,b)=>(b.low??-Infinity)-(a.low??-Infinity)||b.count-a.count)};
+}
+function nflTable({results,skipped}){
+ const fmt=(v,p=false)=>v==null?'—':p?(v*100).toFixed(1)+'%':v.toFixed(4);
+ const safe=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+ return '<div style="overflow:auto"><table class="tbl xs" style="white-space:nowrap"><thead><tr>'+
+ ['Market','Signal','Graded','Paired / games','Brier','Bias A','Δ vs book','ROI / bets','Move / n','Δ replay / n'].map(k=>'<th>'+k+'</th>').join('')+'</tr></thead><tbody>'+
+ results.map(x=>'<tr>'+[x.market,x.flag,x.count,x.pairs+' / '+x.games,fmt(x.brier),fmt(x.bias,true),fmt(x.delta),fmt(x.roi,true)+' / '+x.bets,fmt(x.move,true)+' / '+x.moves,fmt(x.shadow)+' / '+x.tested].map(v=>'<td>'+safe(v)+'</td>').join('')+'</tr>').join('')+
+ '</tbody></table></div><p class="xs">'+(results.length?'':'No graded NFL markets. ')+skipped+' excluded NFL rows. Positive Δ vs book means worse than no-vig on identical prices, weighted equally by game. Review requires 100 matched rows, 30 games and a positive approximate 95% lower bound. Exploratory only. Bias A is predicted minus observed for home, over or yes. ROI uses one unit at ≥3% model EV. Move tracks same-line probability change toward the first lean near kickoff. Negative replay Δ means lower Brier on matched trials.</p>';
+}
+// Weekly replay of a calibration alternative. Only past kickoff weeks with a
+// full extra week for grading are eligible for fitting. No production refit.
+function nflReplay(rows){
+ const weeks=new Map(),hist=new Map(),out=new Map();
+ for(const r of rows){
+   if(!r.k||!Number.isFinite(r.t)||r.t>=Date.parse(r.start)||!Number.isFinite(Date.parse(r.start))||!Number.isFinite(r.p)||r.p<0||r.p>1||![0,1].includes(r.y)||r.sport!=='NFL')continue;
+   const wk=Math.floor((Date.parse(r.start)-6*864e5)/6048e5);
+   if(!weeks.has(wk))weeks.set(wk,[]);
+   weeks.get(wk).push(r);
+ }
+ const key=r=>r.lab+'|'+(r.p>=.5?'A':'B');
+ for(const week of [...weeks.keys()].sort((a,b)=>a-b)){
+   for(const r of weeks.get(week)){
+     const g=hist.get(key(r));
+     if(!g||g.n<50||g.weeks.size<3)continue;
+     const adj=(g.y-g.p)/(g.n+100);
+     out.set(r.k,Math.max(.005,Math.min(.995,r.p+adj)));
+   }
+   for(const r of weeks.get(week-1)||[]){
+     const k=key(r),g=hist.get(k)||{n:0,p:0,y:0,weeks:new Set()};
+     g.n++;g.p+=r.p;g.y+=r.y;g.weeks.add(week-1);hist.set(k,g);
+   }
+ }
+ return out;
+}
+async function nflReview(){
+ if(!ACC.me?.admin)return;
+ const btn=$('nflReviewBtn'),target=$('nflReviewOut');
+ btn.disabled=true;
+ try{
+   const index=await serverJSON('/api/data/predsindex');
+   if(!index||typeof index!=='object')throw Error();
+   const days=Object.keys(index).filter(k=>/^\d{4}-\d{2}-\d{2}$/.test(k)).sort();
+   const by=new Map();
+   const merge=r=>{if(r.sport==='NFL'&&r.k&&[0,1].includes(r.y)&&(!by.has(r.k)||by.get(r.k).t<r.t))by.set(r.k,r)};
+   for(let i=0;i<days.length;i+=6){
+     target.textContent='Loading archived days '+Math.min(i+6,days.length)+' / '+days.length;
+     const batch=await serverJSON('/api/data/preds?days='+days.slice(i,i+6).join(','));
+     if(!Array.isArray(batch))throw Error();
+     batch.forEach(merge);
+   }
+   PRED.list.forEach(merge);
+   const rows=[...by.values()],prior=nflReplay(rows);
+   target.innerHTML='<b>NFL results by market</b><p class="xs">Calibration replay uses earlier same-side results only. Minimum 50 results across three weeks, one week excluded for grading. Scores below compare recorded picks without changing their results.</p>'+nflTable(nflAudit(rows,r=>prior.get(r.k)));
+ }catch{target.textContent='Archive unavailable. Retry for a complete report.'}
+ finally{btn.disabled=false}
+}
+// Bounded adjustments from cached pregame data. A cold cache falls back to logs.
+function nflContext(sim,now) {
+ const ev=sim.ev, data=schemeGet('NFL'), feed=data?.cur, f=feed?.opportunity;
+ const built=Date.parse(feed?.built),start=Date.parse(ev.start);
+ if(!f?.week||!(built<=now&&now<start&&now-built<8*864e5)||feed.season!==nflSeasonGuess(new Date(start)))return null;
+ const sides={},lg=f.league;
+ for(const home of [false,true]){
+   const a=home?ev.homeAbbr:ev.awayAbbr,b=home?ev.awayAbbr:ev.homeAbbr;
+   const tm=f.teams[a],opp=f.teams[b];
+   if(!(tm?.games>=3&&opp?.games>=3&&tm.off.n>90&&opp.def.n>90))return null;
+   const off=tm.off,d=opp.def,roster=teamRoster('NFL',home?ev.homeTeamId:ev.awayTeamId);
+   const out=roster.filter(p=>['out','inactive'].includes(effStatus(p)));
+   const linemen=out.filter(p=>/^(OT|G|C|OG|T|OL|LT|RT|LG|RG)$/.test(p.posAbbr)&&feed.players?.[p.playerId]?.sn?.[1]>.55).length;
+   let lost=0,rushLost=0;
+   for(const p of out){const u=f.players[a+'|'+p.playerId];lost+=u?.t[0]||0;rushLost+=u?.c[0]||0}
+   const qb=roster.filter(p=>!out.includes(p)&&p.posAbbr==='QB').sort((x,y)=>(feed.players?.[y.playerId]?.sn?.[0]||0)-(feed.players?.[x.playerId]?.sn?.[0]||0))[0];
+   const q=f.players[a+'|'+qb?.playerId],qbEdge=q?.db>12?clamp((q.epa??tm.adj)-tm.adj,-.2,.2):0;
+   const margin=(home?1:-1)*(sim.avgHome-sim.avgAway);
+   const pressure=.3*((d.contact??0)+(off.contact??0)-2*(lg.contact??0))+(d.sack-lg.sack)+(off.sack-lg.sack)+Math.min(2,linemen)*.015;
+   const pace=clamp((off.plays-lg.plays)*.18+(off.drives-lg.drives)*.4,-3,3);
+   const pass=clamp((off.neutral-lg.neutral)*.45+(off.proe||0)*.25-margin*.003,-.12,.12);
+   const change=clamp(4*(tm.adj-lg.epa)+4*(d.epa-lg.epa)+2*(off.success-lg.success)+3*(off.expl-lg.expl)
+     +.35*((off.ppd??lg.ppd)-lg.ppd)+.15*pace-5*pressure+2*qbEdge+8*(off.turnovers-lg.turnovers),-2,2);
+   sides[a]={a,b,out,change,pass,pace,pressure,lost,rushLost,margin,off};
+ }
+ return {sides,f,feed,cover:data.cover,sim};
+}
+function nflUsage(ctx,team,pid) {
+   if(!ctx)return null;
+   const {sides,f,feed,cover,sim}=ctx,t=sides[team],u=f.players[team+'|'+pid];
+   if(!t||!u||u.g<3)return null;
+   const r={pid};
+   const sc=feed.players?.[r.pid],cov=cover?.players?.[r.pid],man=cover?.teams?.[t.b]?.man;
+   const blend=(a,b,n)=>a==null?b:b==null?a:(a*n+b*12)/(n+12);
+   const share=v=>.35*(v[0]??0)+.4*(v[1]??0)+.25*(v[2]??0);
+   const role=clamp(1+((sc?.sn?.[1]??0)-(sc?.sn?.[2]??0))*.4,.85,1.15);
+   const missing=t.out.map(p=>u.without?.[p.playerId]).filter(Boolean).sort((x,y)=>y[0]-x[0])[0];
+   const usage=(v,i)=>missing?.length?share(v)*.85+.15*missing[i]:share(v);
+   const targets=t.off.targets*usage(u.t,1)*(1+t.pass+(missing?0:Math.min(.15,t.lost*.4)))*role;
+   const car=t.off.carries*usage(u.c,2)*(1-t.pass+(missing?0:Math.min(.15,t.rushLost*.35)))*role;
+   const carry=car*(1+clamp(((u.ahead??u.c[2])-(u.behind??u.c[2]))*t.margin*.02,-.08,.08));
+   let ypt=blend(u.ypt,7.5,u.tg);
+   if(man!=null&&cov?.yptM!=null&&cov.yptZ!=null)ypt+=clamp((man-.35)*(cov.yptM-cov.yptZ)*.15,-.5,.5);
+   if(sc?.yptB!=null&&sc.yptNB!=null)ypt+=clamp(((feed.teams?.[t.b]?.blitz??.25)-.25)*(sc.yptB-sc.yptNB)*.3,-.6,.6);
+   const ry=carry*blend(u.ypc,4.3,u.car),cy=targets*ypt;
+   const att=clamp(u.db*(1-(u.scr||0)-(u.sack||0))*(1+t.pass-t.pressure),15,52);
+   const result={};
+   if(u.car>=5)Object.assign(result,{rush_att:carry,rush_yds:ry});
+   if(u.tg>=5)Object.assign(result,{rec:targets*blend(u.catchRate,.64,u.tg),rec_yds:cy});
+   if(u.db>=12)Object.assign(result,{pass_att:att,pass_cmp:att*clamp(.64+(u.cpoe||0)/100,.5,.8),pass_yds:att*clamp(7+2*(u.epa||0)-4*t.pressure,5,9)});
+   if(u.xtd!=null&&u.car+u.tg>=10)result.xtd=u.xtd*role*clamp((team===sim.ev.homeAbbr?sim.avgHome:sim.avgAway)/22.5,.7,1.3);
+   return result;
+}
+function nflWorkload(X,card,pc) {
+ const current=schemeGet('NFL')?.cur;if(current?.season!==nflSeasonGuess())return '';const f=current?.opportunity,u=f?.players?.[X.teamAbbr+'|'+X.P.playerId];
+ if(!u)return '';
+ const lines=['Through week '+f.week+' · last '+u.g+' team games including absences'];
+ if(u.tg)lines.push('Target share · L3 / 5 / 10 · '+u.t.map(pc).join(' / '),'Air share '+pc(u.air)+' · RZ targets '+pc(u.rz)+' · End-zone targets '+u.end+' · YAC/catch '+(u.yac??'—'));
+ if(u.car)lines.push('Carry share · L3 / 5 / 10 · '+u.c.map(pc).join(' / '),'Carries inside 5 / 10 / 20 · '+u.inside.join(' / '),'Leading / trailing · '+pc(u.ahead)+' / '+pc(u.behind));
+ if(u.without)for(const mate of teamRoster('NFL',X.P.teamId)){
+   const split=u.without[mate.playerId];
+   if(split&&['out','inactive'].includes(effStatus(mate)))lines.push('No recorded snaps for '+mate.playerName+' · '+split[0]+' games · targets '+pc(split[1])+' · carries '+pc(split[2]));
+ }
+ if(u.db>3)lines.push('EPA/dropback '+(u.epa??'—')+' · CPOE '+(u.cpoe??'—')+' pp · Sacks '+pc(u.sack)+' · Scrambles '+pc(u.scr)+' · Designed runs '+u.design);
+ if(u.tg||u.car)lines.push('Third-down share '+pc(u.third)+' · xTD/game '+(u.xtd??'—')+' · Est. rush + receiving PPR/game '+u.xfp);
+ return card('NFL opportunity',lines.map(x=>'<div class="xs">'+esc(x)+'</div>').join(''));
+}
+
 function logPredictions(sims = APP.simCache.values()) {
   const now = Date.now();
   for (const sim of sims) {
     const ev = sim.ev;
     if (ev.state !== 'pre' || new Date(ev.start).getTime() <= now) continue;
     const base = { sport: ev.sport, eid: ev.eventId, start: ev.start, game: `${ev.awayAbbr} @ ${ev.homeAbbr}` };
-    const up = r => { if(r.kind==='game'){r.neutral=!!ev.neutral;r.aid=ev.awayTeamId;r.hid=ev.homeTeamId;} const old = PRED.byK.get(r.k); if (old && old.y !== undefined) return; const lt = r.lt; delete r.lt; const rec = { ...base, ...r, t: now }; const f0 = predFirst(old, rec, now); if (f0) rec.f = f0; if (old?.nc || (lt && Date.parse(ev.start) - lt <= CLC_NEAR)) rec.nc = 1; if (old && predSame(old, rec)) return; if (old) Object.assign(old, rec); else { PRED.list.push(rec); PRED.byK.set(rec.k, rec); } PRED.dirty = true; };
+    const up = r => { if(r.kind==='game'){r.neutral=!!ev.neutral;r.aid=ev.awayTeamId;r.hid=ev.homeTeamId;} const old = PRED.byK.get(r.k); if (old && old.y !== undefined) return; const lt = r.lt; delete r.lt; const rec = { ...base, ...r, t: now }; const f0 = predFirst(old, rec, now); if (f0) rec.f = f0; if (old?.nc || (lt && Date.parse(ev.start) - lt <= CLC_NEAR)) rec.nc = 1; if (old && predSame(old, rec)) return;
+      if (old) Object.assign(old, rec); else { PRED.list.push(rec); PRED.byK.set(rec.k, rec); } PRED.dirty = true; };
     const rows = gameMarketRows(sim), L = sim.P.lines;
     const byKey = (mkt, side) => rows.find(r => r.sideKey === side && (mkt === 'ml' ? r.mkt === 'Moneyline' : mkt === 'tot' ? r.line === L.total && /over|under/.test(r.sideKey) : r.mkt !== 'Moneyline' && /home|away/.test(r.sideKey)));
     const mlH = byKey('ml', 'home'), mlA = byKey('ml', 'away');
@@ -23916,7 +24138,8 @@ async function ttRun(sport) {
   const minPrior = sport === 'NFL' ? 48 : 120;   // start once each team has ~3 NFL / ~8 NBA games
   const rows = [];
   for (const d of days) {
-    const before = games.filter(g => keyOf(g) < d && keyOf(g) !== d && g.t < games.find(x => keyOf(x) === d).t), today = games.filter(g => keyOf(g) === d);
+    const firstKick = games.find(x => keyOf(x) === d).t;
+    const before = games.filter(g => g.t < firstKick && keyOf(g) !== d), today = games.filter(g => keyOf(g) === d);
     if (before.length < minPrior) continue;
     const mu = before.reduce((s, g) => s + g.hs + g.as, 0) / (2 * before.length), { O, D } = ttFit(before, sport, mu);
     for (const g of today) {
@@ -23938,7 +24161,7 @@ async function ttRun(sport) {
   const byPer = new Map(); for (const r of rows) { const k = sport === 'NFL' ? `Week ${+keyOf(r) + 1}` : new Date(r.t).toLocaleDateString('en-US', { month: 'short', timeZone: 'America/New_York' }) + (new Date(r.t).getDate() <= 15 ? ' 1–15' : ' 16–31'); if (!byPer.has(k)) byPer.set(k, []); byPer.get(k).push(r); }
   const periods = [...byPer].map(([k, a]) => ({ k, ...grp(a) }));
   const otShare = rows.filter(r => r.ot).length / n;
-  return { sport, n, games: games.length, bias, mae, maeLg, slope, over, buckets, periods, otShare, at: Date.now() };
+  return { sport, n, games: games.length, bias, mae, maeLg, compressedMae: sport==='NFL'?mean(r=>Math.abs(.75*r.pred+.25*r.mu2-r.act)):null, slope, over, buckets, periods, otShare, at: Date.now() };
 }
 // what the full model said before each game (prediction log), graded
 function ttLog(sport) {
@@ -23981,7 +24204,7 @@ function renderTT() {
       ${TOTCAL[sp] ? `<div class="xs ${TOTCAL[sp].n ? 'green' : 'muted'}">Totals calibration now: <b>${signed(TOTCAL[sp].adj)} pts</b> added to every ${sp} game total (model totals were ${signed(TOTCAL[sp].bias)} vs real finals over ${TOTCAL[sp].n} graded games since Nov 18; pulled toward 0 by ${TOTCAL_K} games' worth, max ±${TOTCAL_CAP}).</div>` : ''}
       <div class="tt-tiles">
         <div><span class="xs muted">Bias (model − real)</span><b class="${Math.abs(R.bias) >= 2 ? 'amber' : 'green'}">${sg(R.bias)}</b></div>
-        <div><span class="xs muted">Miss per game</span><b>${f1(R.mae)}</b><span class="xs muted">league avg: ${f1(R.maeLg)}</span></div>
+        <div><span class="xs muted">Miss per game</span><b>${f1(R.mae)}</b><span class="xs muted">league avg: ${f1(R.maeLg)}${R.compressedMae!=null?' · 25% toward avg: '+f1(R.compressedMae):''}</span></div>
         <div><span class="xs muted">Slope</span><b class="${R.slope < 0.75 || R.slope > 1.25 ? 'amber' : 'green'}">${R.slope?.toFixed(2) ?? '—'}</b><span class="xs muted">1.00 = perfect</span></div>
         <div><span class="xs muted">Went over the model</span><b>${pct(R.over, 0)}</b><span class="xs muted">50% = balanced</span></div>
       </div>
@@ -24318,6 +24541,9 @@ function renderReport() {
   try { $('ueRecCard').innerHTML = ueRecordHtml(ueSt().log, 'all'); if (!UE.repPulled) { UE.repPulled = true; serverJSON('/api/data/uecheck').then(list => { if (Array.isArray(list)) { UE.ckAll = list; if ($('ueRecCard')) $('ueRecCard').innerHTML = ueRecordHtml(ueSt().log, 'all'); } }).catch(() => {}); ueSync(true).then(() => { if ($('ueRecCard')) $('ueRecCard').innerHTML = ueRecordHtml(ueSt().log, 'all'); }).catch(() => {}); } } catch (e) { $('ueRecCard').innerHTML = ''; }
   uewPaint(); if (Date.now() - (UEW.at || 0) > 60e3) { UEW.at = Date.now(); uewLoad(); }
   const o = STORE.rc;
+  if(!Number.isFinite(o.edge)||o.edge<0)o.edge=3;
+  if(!Number.isFinite(o.days))o.days=30;
+  if(typeof o.sport!=='string')o.sport='';
   $('rcSport').value = o.sport; $('rcDays').value = String(o.days); $('rcEdge').value = o.edge;
   $('rcGradeBtn').disabled = GR.busy;
   const cut = o.days ? Date.now() - o.days * 864e5 : 0;
@@ -24415,9 +24641,10 @@ function bindReport() {
   document.addEventListener('change', e => { if (e.target.id === 'tuneOn') { STORE.tune.on = e.target.checked; save(); APP.simCache.clear(); renderReport(); if (APP.view === 'props') renderPropFinder(); } });
   $('bkSaveBtn').addEventListener('click', backupAll);
   $('bkFile').addEventListener('change', e => { const f = e.target.files?.[0]; if (f) restoreAll(f); e.target.value = ''; });
+  $('nflReviewBtn').addEventListener('click',nflReview);
   $('rcSport').addEventListener('change', e => { STORE.rc.sport = e.target.value; save(); renderReport(); });
   $('rcDays').addEventListener('change', e => { STORE.rc.days = +e.target.value; save(); renderReport(); });
-  $('rcEdge').addEventListener('change', e => { const v = num(e.target.value); if (v !== null) STORE.rc.edge = v; save(); renderReport(); });
+  $('rcEdge').addEventListener('change', e => { const v = num(e.target.value); STORE.rc.edge = Number.isFinite(v)&&v>=0?v:3; save(); renderReport(); });
   $('rcGradeBtn').addEventListener('click', () => gradeAll(true));
   $('rcCsvBtn').addEventListener('click', () => {
     const head = ['start', 'sport', 'game', 'market', 'player', 'line', 'model_p', 'market_p', 'price_a', 'price_b', 'result', 'actual'];
