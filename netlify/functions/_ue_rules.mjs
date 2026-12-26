@@ -50,7 +50,8 @@ function ueClock(lg, period, clockLeft, state) {
   else { el = C.min + (period - C.per - 1) * C.ot + (C.ot - left); rem = left; }
   return { el, rem, ot: period > C.per };
 }
-const ueParseClock = s => { const m = String(s || '').match(/(\d{1,2})(?::(\d{1,2}(?:\.\d+)?))?/); return m ? +m[1] + (+(m[2] || 0)) / 60 : null; };
+const ueParseClock = s => { const t = String(s || '').trim(), sec = t.match(/^:?(\d{1,2}\.\d+)$/) || t.match(/^:(\d{1,2})$/); if (sec) return +sec[1] / 60;   // ESPN's NBA clock under a minute is "23.8": seconds, not 23 minutes
+  const m = t.match(/(\d{1,2})(?::(\d{1,2}(?:\.\d+)?))?/); return m ? +m[1] + (+(m[2] || 0)) / 60 : null; };
 function ueEval(g, opt) {   // opt.noWait: ignore blowMinEl (the shadow log's "would it have been a TAKE at halftime?" read)
   const C = UE_CFG[g.lg], st = ueSt(), L = st.lines[g.id] || {};
   const live = num(L.live) ?? g.liveAuto?.line ?? null, pre = num(L.pre) ?? g.pre ?? null, price = num(L.price) ?? (num(L.live) == null ? g.liveAuto?.under : null) ?? -110;

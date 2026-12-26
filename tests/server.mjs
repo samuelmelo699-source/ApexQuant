@@ -131,6 +131,7 @@ await t('robot key: saved odds only, may save picks, nothing else', async () => 
     assert.equal((await post('rob', 'ue')).status, 403); assert.equal((await post('rob', 'lineup')).status, 403); assert.equal((await post('rob', 'preds')).status, 200); assert.notEqual((await post('hum', 'ue')).status, 403);
   } finally { globalThis.fetch = was; for (const k of ['PAYWALL_ON', 'ACCESS_SECRET', 'ODDS_API_KEY', 'ROBOT_CREDITS_DAY']) delete process.env[k]; }
 });
+await t('UnderEdge clock: under a minute is read as seconds', () => import('./mock/clock.mjs'));
 await t('robot: only runs near a game and only sends sign-in, picks and locks', async () => {
   const { soon, mayWrite, sportsSoon } = await import('../tools/robot/run.mjs'), ev = (h, s = 'pre') => ({ date: new Date(Date.now() + h * 36e5).toISOString(), status: { type: { state: s } } });
   assert.equal(soon([ev(1), ev(3), ev(-1), ev(1, 'in')]), 1); assert.deepEqual(await sportsSoon(async u => ({ events: /nba/.test(u) ? [ev(1)] : [ev(9)] })), ['NBA']);

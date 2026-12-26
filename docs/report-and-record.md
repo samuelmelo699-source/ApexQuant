@@ -40,3 +40,4 @@ History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run ol
 - **Frozen until Jan 7 2027**: don't change the settings; judge it only on games from Dec 24 on, NBA, NFL and Parlay Pieces separately. Not profitable = drop the tag.
 
 - **Share images show no pick counts (owner, Dec 24 2026)**: no total before tip, no "N graded / pending / void / shown". The record, hit rate, units, games and each player's hits stay; before tip it reads LOCKED IN. The on-site card is unchanged.
+- **Page order (Dec 26 2026)**: the site report card is first and Bankroll & backup (`#bankCard`) is last. Wide tables in `#rcCard` scroll inside the card, so the page no longer slides sideways on phones.
