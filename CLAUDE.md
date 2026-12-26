@@ -93,6 +93,7 @@ Main bar: Gameday · The Board · UnderEdge (under NCAAB only) · NCAAW (under N
 - Video export is admin-only, and nothing in the video mentions the score blend. Phone alerts are UnderEdge TAKE NOW only.
 - **Parlay Pieces is a quick leg finder (Dec 24):** no Sort menu, no "Projection past the line" filter, no Game lines kind, no ＋ Parlay. Cards are ordered by how far the model beats the line, measured in that stat's normal swing. Ask before adding any filter.
 - **Share images for Citizen Locks show no pick counts** (Dec 24).
+- **Game Trends is background only (Dec 26):** no score, grade or play labels; the 60+ score went 50.2% on 3,131 replayed games (`docs/board-and-gameday.md`).
 - No new decorative emoji.
 
 ## Frozen until judged (don't tune these early)
