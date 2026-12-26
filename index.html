@@ -10484,7 +10484,7 @@ function ibHtml(sims) {
 // more compact"): Edges · Totals zone · Traps · Injuries · Line moves · Schedule & rest (NBA) · Weather (NFL/CFB). One section
 // at a time (`STORE.se.sub`); Traps opens the Trap Radar page under a copy of this strip, like Prop Finder's Outliers.
 // Historical splits, never inputs to simulation or grading.
-const GT={archive:[],at:0,pending:null,error:false,partial:false,bySport:new Map(),market:'all',window:20,min:10};
+const GT={archive:[],at:0,pending:null,error:false,partial:false,bySport:new Map(),market:'all',window:20,min:10,simming:false,tried:new Map()};
 const gtDate=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
 const gtDay=t=>gtDate.format(t);
 const gtValidOdds=x=>Number.isFinite(x)&&Math.abs(x)>=100;
@@ -10762,6 +10762,27 @@ function gtPaint(){
       <div class="gt-foot"><span class="muted">${rows.length} trend${rows.length===1?'':'s'} · last 90 days</span><button type="button" data-gtgame="${esc(ev.eventId)}">Gameday →</button></div></article>`).join('')}</div>
     ${list.length?'':`<div class="se-empty">${GT.pending?'Loading trends…':blank}</div>`}`;
   if(opened.size)for(const panel of el.querySelectorAll('details[data-gtid]'))if(opened.has(panel.dataset.gtid))panel.open=true;
+  gtSims(sp,list.map(c=>c.ev));
+}
+// The model % needs each game's sim: run the missing ones here (before, they only existed after opening Edges), one redraw at the end.
+async function gtSims(sp,evs){
+  const need=evs.filter(ev=>APP.simCache.get(sp+':'+ev.eventId)?.ev!==ev&&Date.now()-(GT.tried.get(ev.eventId)||0)>30e3);
+  if(GT.simming||!need.length)return;
+  GT.simming=true; let done=0;
+  try{
+    for(const ev of need){
+      if(APP.sport!==sp||APP.view!=='slate'||seSub()!=='trends')break;
+      const key=sp+':'+ev.eventId; GT.tried.set(ev.eventId,Date.now());
+      try{
+        const started=performance.now(),P=paramsFor(ev,10000),pr=projection(ev,P);
+        const scores=await mcAsyncScores(hashStr(ev.eventId),SPORTS[sp],pr,P);
+        if(REG.events.get(key)===ev&&APP.simCache.get(key)?.ev!==ev)APP.simCache.set(key,mcFinish(ev,P,pr,scores,started));
+        done++;
+      }catch(err){logReq('Trends','error',String(err));}
+      await new Promise(r=>setTimeout(r,12));
+    }
+  }finally{GT.simming=false;}
+  if(done&&APP.sport===sp&&APP.view==='slate'&&seSub()==='trends')gtRebuild();
 }
 document.addEventListener('change',e=>{
   const k=e.target.dataset?.gt;
