@@ -6681,32 +6681,26 @@ async function ensureBoxes(events, perTeam = 6) {
 }
 // defense profile of one team vs league, shrunk toward average by sample size
 const DEF_MEMO = new Map();
-// 🧪 Full-season defense by the five positions (NBA; asked for Dec 26 2026). OFF until tools/dvp-test.js shows smaller misses on real results.
-// Today's factor uses the box scores saved on this device (6 games a team by default) and only G / F / C. This one uses every game
-// of the season before `t1` and PG / SG / SF / PF / C: per-minute allowed ÷ league, the position pulled toward its group
-// (guards, forwards, centers) and the group toward average, each by min / (min + DVP_K). Results only, never betting lines.
-const DVP_FULL = false, DVP_K = 700, DVP_GRP = { PG: 'G', SG: 'G', SF: 'F', PF: 'F', C: 'C' };
-function nbaDefPos(T, posOf, teamId, t1 = Infinity, K = DVP_K) {
-  const S = ['pts', 'reb', 'ast', 'tpm'], mk = () => ({ min: 0, pts: 0, reb: 0, ast: 0, tpm: 0 }), me = {}, lg = {}; let n = 0;
-  for (const [tid, gs] of Object.entries(T)) for (const g of gs) { if (!(g.dt < t1)) continue; const own = tid === String(teamId); if (own) n++;
-    for (const l of g.against) { const p = posOf(l), G = DVP_GRP[p]; if (!G || !(l.min > 0)) continue;
-      for (const k of p === G ? [p] : [p, G]) for (const o of own ? [lg[k] ||= mk(), me[k] ||= mk()] : [lg[k] ||= mk()]) { o.min += l.min; for (const s of S) o[s] += l[s] || 0; } } }
-  if (n < 2) return null;
-  const out = { n, five: true, f: {}, raw: {} };
-  for (const p of ['G', 'F', 'C', 'PG', 'SG', 'SF', 'PF']) { const m = me[p], L = lg[p]; if (!(m?.min > 0)) continue; out.f[p] = {}; out.raw[p] = { min: m.min };
-    for (const s of S) { const r = clamp((m[s] / m.min) / (L[s] / L.min || 1), 0.6, 1.6), base = DVP_GRP[p] && p !== 'C' ? out.f[DVP_GRP[p]][s] : 1;
-      out.f[p][s] = base + (r - base) * m.min / (m.min + K); out.raw[p][s] = { per36: m[s] / m.min * 36, lg36: L[s] / L.min * 36 }; } }
-  return out;
+// 🛡️ NBA defense by the five positions, every game this season (Shuzon, Dec 26 2026: "the model is undershooting the importance of DvP").
+// The server builds one table (/api/nbadef, _nbadef.mjs) so every device uses the same numbers; until it's ready, or without it, the
+// old factor below (this device's saved box scores, G / F / C) is used. DVP_FULL = false = old numbers. Results only, never betting lines.
+const DVP_FULL = true, NBD = { d: null, t: 0, busy: false }, NBD_KEY = 'apexquant.nbadef';
+function nbaDefSet(d) {
+  const changed = NBD.d?.t !== d.t; NBD.d = d; if (!changed) return;
+  LINEUP_VER++; APP.simCache.clear();
+  if (APP.sport === 'NBA') { refreshAllSims(); try { if (APP.view === 'sim') runSelected(); } catch {} }
 }
-const DVP_FM = { key: '', m: new Map() };
-function nbaDefSeason(teamId) {   // null until the season's box scores are on this device
-  const { T } = msData(), k = MS.key + '|' + NBP.ver; if (DVP_FM.key !== k) { DVP_FM.key = k; DVP_FM.m.clear(); }
-  if (!DVP_FM.m.has(teamId)) DVP_FM.m.set(teamId, Object.keys(T).length >= 28 && (T[teamId]?.length || 0) >= 10
-    ? nbaDefPos(T, l => l.id == null ? '' : dvpNbaPos(l.id, NBA_POS5.includes(l.pos) ? l.pos : '', l.pos), teamId) : null);
-  return DVP_FM.m.get(teamId);
+function nbaDefLoad() {
+  if (!DVP_FULL || NBD.busy || Date.now() - NBD.t < 3 * 3600e3) return;
+  if (!NBD.d) try { const c = JSON.parse(localStorage.getItem(NBD_KEY) || 'null'); if (c?.d?.ready && Date.now() - c.at < 36 * 3600e3) { nbaDefSet(c.d); if (Date.now() - c.at < 3 * 3600e3) { NBD.t = c.at; return; } } } catch {}
+  NBD.busy = true;
+  fetch('/api/nbadef').then(r => r.ok ? r.json() : null).then(d => {
+    if (!d?.ready || !d.teams) { NBD.t = Date.now() - 3 * 3600e3 + 10 * 60e3; return; }   // still being built: ask again in 10 min
+    NBD.t = Date.now(); nbaDefSet(d); try { localStorage.setItem(NBD_KEY, JSON.stringify({ at: NBD.t, d })); } catch {}
+  }).catch(() => { NBD.t = Date.now() - 3 * 3600e3 + 10 * 60e3; }).finally(() => { NBD.busy = false; });
 }
-function defenseProfile(sport, teamId) {
-  if (DVP_FULL && sport === 'NBA') { const D = nbaDefSeason(String(teamId)); if (D) return D; }
+function defenseProfile(sport, teamId, old = false) {
+  if (DVP_FULL && !old && sport === 'NBA') { const T = NBD.d?.teams?.[String(teamId)]; if (T?.n >= 10) return { n: T.n, five: true, f: T.f, raw: T.raw }; }
   const key = `${sport}:${teamId}:${BOX.ver}`; if (DEF_MEMO.has(key)) return DEF_MEMO.get(key);
   const c = boxCache(), mine = { n: 0 }, lg = { n: 0 };
   const addTo = (T, A) => { T.n++; for (const [k, v] of Object.entries(A)) { if (k === 'n') continue; if (v && typeof v === 'object') { T[k] ||= {}; for (const [kk, vv] of Object.entries(v)) T[k][kk] = (T[k][kk] || 0) + vv; } else T[k] = (T[k] || 0) + v; } };
@@ -7060,7 +7054,7 @@ function applyMatchupLayer(ev, sim, rows, v = 0) {
   const sport = ev.sport;
   for (const side of ['away', 'home']) {
     const teamId = side === 'away' ? ev.awayTeamId : ev.homeTeamId, oppId = side === 'away' ? ev.homeTeamId : ev.awayTeamId, abbr = side === 'away' ? ev.awayAbbr : ev.homeAbbr;
-    const D = defenseProfile(sport, oppId);
+    const D = defenseProfile(sport, oppId), D0 = D?.five ? defenseProfile(sport, oppId, true) : null;   // D0 = the old factor, logged next to the new one (`df0`)
     const mine = rows.filter(r => r.team === abbr);
     if (sport === 'NBA') {
       const teamAvg = REG.auto[teamKey('NBA', teamId)]?.pf ?? 114, pts = (side === 'away' ? sim.avgAway : sim.avgHome) - (sim.totCal || 0) / 2 - (teamInjuryImpact('NBA', teamId).backNoRates || 0);   // props: without the game-total calibration, nor a returning player's points when he has no projection of his own
@@ -7083,15 +7077,18 @@ function applyMatchupLayer(ev, sim, rows, v = 0) {
         if (!R || !P) { for (const r of prs) r.thin = !R ? 'no game log for him yet' : 'not in tonight\'s minutes plan'; continue; }
         const usage = prs[0] ? (buildSlots('NBA', teamId, ev).find(s => s.player?.playerId === pid)?.usage ?? 1) : 1;
         const minutes = P.min * usage;
+        const g0 = pl?.group && ['G', 'F', 'C'].includes(pl.group) ? pl.group : null, defF0 = {};
         const proj = {}, defF = {}, oppAb = side === 'away' ? ev.homeAbbr : ev.awayAbbr;
         const SF = (() => { try { return nbaSchemeF(prs[0]?.name || pl?.playerName || '', abbr, oppAb, g); } catch { return null; } })();
         const U = UF.get(pid), useF = U?.f || { pts: 1, reb: 1, ast: 1, tpm: 1 };
         for (const s of ['pts', 'reb', 'ast', 'tpm']) {
           const pf = g && D?.f?.[g]?.[s] ? D.f[g][s] : 1;
           defF[s] = clamp(pf * (SF ? SF[s] : 1), 1 - DEF_CAP, 1 + DEF_CAP);   // tonight's defense: by position × by scheme
+          if (D?.five) defF0[s] = clamp((g0 && D0?.f?.[g0]?.[s] ? D0.f[g0][s] : 1) * (SF ? SF[s] : 1), 1 - DEF_CAP, 1 + DEF_CAP);
           proj[s] = R.rate[s] * minutes * env(s) * defF[s] * useF[s] * (s === 'pts' || s === 'tpm' ? teamF : s === 'ast' ? Math.sqrt(teamF) : 1);
         }
         defF.pra = (defF.pts * 0.65 + defF.reb * 0.2 + defF.ast * 0.15);
+        if (D?.five) defF0.pra = defF0.pts * 0.65 + defF0.reb * 0.2 + defF0.ast * 0.15;
         // his own-production half sees tonight's usage too (his last 10 mostly came with the absentees on the floor)
         const ownF = {}; for (const s of ['pts', 'reb', 'ast', 'tpm']) ownF[s] = defF[s] * useF[s];
         ownF.pra = ownF.pts * 0.65 + ownF.reb * 0.2 + ownF.ast * 0.15;
@@ -7115,7 +7112,7 @@ function applyMatchupLayer(ev, sim, rows, v = 0) {
               if (Math.abs(capped - r.mean) > 0.05) { r.capNote = `kept within 30% of his season average (${fmtN(avg)}); raw projection was ${fmtN(r.mean)}`; if (r.dist === 'normal') r.sd *= Math.sqrt(Math.max(capped, 0.5) / Math.max(r.mean, 0.5)); r.mean = capped; r.fair = fairLine(r); }
             }
           }
-          r.mx = { min: minutes, minBase: R.min, minSeason: R.minSeason, notes: P.notes, pos: g, posF: g && D?.f?.[g] ? D.f[g] : null, defN: D?.n || 0, n: R.n, teamF, ownW: OWN_W, defF: s ? defF[s] : r.market === 'nba_pra' ? defF.pra : null, sch: SF,
+          r.mx = { min: minutes, minBase: R.min, minSeason: R.minSeason, notes: P.notes, pos: g, posF: g && D?.f?.[g] ? D.f[g] : null, defN: D?.n || 0, n: R.n, teamF, ownW: OWN_W, defF: s ? defF[s] : r.market === 'nba_pra' ? defF.pra : null, defF0: D?.five ? (s ? defF0[s] : r.market === 'nba_pra' ? defF0.pra : null) : null, sch: SF,
             use: U ? { f: s ? U.f[s] : r.market === 'nba_pra' ? U.f.pts * 0.65 + U.f.reb * 0.2 + U.f.ast * 0.15 : 1, how: U.how, n: U.n, names: U.names } : null };
           if (s || r.market === 'nba_pra') r.basis = `${minutes.toFixed(1)} min × per-min rate, blended ${Math.round(OWN_W * 100)}% with his own last 10 + season${r.capNote ? ' · capped near season avg' : ''}`;
         }
@@ -13905,7 +13902,7 @@ async function preloadSlate(force = false) {
   const sport = APP.sport;
   if (sport === 'CBB') { cbbInjEnsure(force).catch(() => {}); return; }
   if (!SPORTS[sport].props) return;
-  if (sport === 'NBA') rfEnsureSched();
+  if (sport === 'NBA') { rfEnsureSched(); nbaDefLoad(); }
   if (sport === 'NFL' || sport === 'CFB') wxRefresh();
   const jobs = [];
   for (const ev of eventsForSport()) for (const side of ['away', 'home']) {
@@ -23971,7 +23968,7 @@ function logPredictions(sims = APP.simCache.values()) {
           const b=probAtLine({...r,...r.nflBefore},bk.line),den=b.over+b.under;
           if(den>0)preVolume=+(b.over/den).toFixed(6);
         }
-        up({ ...(ev.sport==='NFL'?{preVolume,normalP:nflNormalComparison(r,bk.line)}:{}), ...(mt ? { mt3: [...mt, r.mx.min, r.mean].map(x => +x.toFixed(2)) } : {}), lt: bk.t, k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, mn: r.mx?.min ? +r.mx.min.toFixed(1) : undefined, df: r.mx?.defF ? +r.mx.defF.toFixed(3) : undefined, us: r.mx?.use?.f ? +r.mx.use.f.toFixed(3) : undefined, sk: SKEW_ON && SKEW_MKTS.has(r.market) ? 1 : undefined, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pr: dr > 0 ? +(rw.over / dr).toFixed(4) : undefined, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
+        up({ ...(ev.sport==='NFL'?{preVolume,normalP:nflNormalComparison(r,bk.line)}:{}), ...(mt ? { mt3: [...mt, r.mx.min, r.mean].map(x => +x.toFixed(2)) } : {}), lt: bk.t, k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, mn: r.mx?.min ? +r.mx.min.toFixed(1) : undefined, df: r.mx?.defF ? +r.mx.defF.toFixed(3) : undefined, df0: r.mx?.defF0 ? +r.mx.defF0.toFixed(3) : undefined, us: r.mx?.use?.f ? +r.mx.use.f.toFixed(3) : undefined, sk: SKEW_ON && SKEW_MKTS.has(r.market) ? 1 : undefined, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pr: dr > 0 ? +(rw.over / dr).toFixed(4) : undefined, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
       }
     }
   }
