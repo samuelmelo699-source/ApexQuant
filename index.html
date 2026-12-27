@@ -6681,7 +6681,32 @@ async function ensureBoxes(events, perTeam = 6) {
 }
 // defense profile of one team vs league, shrunk toward average by sample size
 const DEF_MEMO = new Map();
+// 🧪 Full-season defense by the five positions (NBA; asked for Dec 26 2026). OFF until tools/dvp-test.js shows smaller misses on real results.
+// Today's factor uses the box scores saved on this device (6 games a team by default) and only G / F / C. This one uses every game
+// of the season before `t1` and PG / SG / SF / PF / C: per-minute allowed ÷ league, the position pulled toward its group
+// (guards, forwards, centers) and the group toward average, each by min / (min + DVP_K). Results only, never betting lines.
+const DVP_FULL = false, DVP_K = 700, DVP_GRP = { PG: 'G', SG: 'G', SF: 'F', PF: 'F', C: 'C' };
+function nbaDefPos(T, posOf, teamId, t1 = Infinity, K = DVP_K) {
+  const S = ['pts', 'reb', 'ast', 'tpm'], mk = () => ({ min: 0, pts: 0, reb: 0, ast: 0, tpm: 0 }), me = {}, lg = {}; let n = 0;
+  for (const [tid, gs] of Object.entries(T)) for (const g of gs) { if (!(g.dt < t1)) continue; const own = tid === String(teamId); if (own) n++;
+    for (const l of g.against) { const p = posOf(l), G = DVP_GRP[p]; if (!G || !(l.min > 0)) continue;
+      for (const k of p === G ? [p] : [p, G]) for (const o of own ? [lg[k] ||= mk(), me[k] ||= mk()] : [lg[k] ||= mk()]) { o.min += l.min; for (const s of S) o[s] += l[s] || 0; } } }
+  if (n < 2) return null;
+  const out = { n, five: true, f: {}, raw: {} };
+  for (const p of ['G', 'F', 'C', 'PG', 'SG', 'SF', 'PF']) { const m = me[p], L = lg[p]; if (!(m?.min > 0)) continue; out.f[p] = {}; out.raw[p] = { min: m.min };
+    for (const s of S) { const r = clamp((m[s] / m.min) / (L[s] / L.min || 1), 0.6, 1.6), base = DVP_GRP[p] && p !== 'C' ? out.f[DVP_GRP[p]][s] : 1;
+      out.f[p][s] = base + (r - base) * m.min / (m.min + K); out.raw[p][s] = { per36: m[s] / m.min * 36, lg36: L[s] / L.min * 36 }; } }
+  return out;
+}
+const DVP_FM = { key: '', m: new Map() };
+function nbaDefSeason(teamId) {   // null until the season's box scores are on this device
+  const { T } = msData(), k = MS.key + '|' + NBP.ver; if (DVP_FM.key !== k) { DVP_FM.key = k; DVP_FM.m.clear(); }
+  if (!DVP_FM.m.has(teamId)) DVP_FM.m.set(teamId, Object.keys(T).length >= 28 && (T[teamId]?.length || 0) >= 10
+    ? nbaDefPos(T, l => l.id == null ? '' : dvpNbaPos(l.id, NBA_POS5.includes(l.pos) ? l.pos : '', l.pos), teamId) : null);
+  return DVP_FM.m.get(teamId);
+}
 function defenseProfile(sport, teamId) {
+  if (DVP_FULL && sport === 'NBA') { const D = nbaDefSeason(String(teamId)); if (D) return D; }
   const key = `${sport}:${teamId}:${BOX.ver}`; if (DEF_MEMO.has(key)) return DEF_MEMO.get(key);
   const c = boxCache(), mine = { n: 0 }, lg = { n: 0 };
   const addTo = (T, A) => { T.n++; for (const [k, v] of Object.entries(A)) { if (k === 'n') continue; if (v && typeof v === 'object') { T[k] ||= {}; for (const [kk, vv] of Object.entries(v)) T[k][kk] = (T[k][kk] || 0) + vv; } else T[k] = (T[k] || 0) + v; } };
@@ -7048,13 +7073,13 @@ function applyMatchupLayer(ev, sim, rows, v = 0) {
       // shifts WHO scores and the team still adds up to its projected points
       const oppAb0 = side === 'away' ? ev.homeAbbr : ev.awayAbbr, UF = (() => { try { return nbaUsageF(teamId, [...plan.keys()]); } catch (e) { console.warn('usage', e); return new Map(); } })();
       let rawTeam = 0; const slotsT = buildSlots('NBA', teamId, ev);
-      for (const [pid2, P2] of plan) { const R2 = nbaRates(pid2); if (!R2) continue; const pl2 = REG.players.get(playerKey('NBA', teamId, pid2)), g2 = pl2?.group && ['G', 'F', 'C'].includes(pl2.group) ? pl2.group : null;
+      for (const [pid2, P2] of plan) { const R2 = nbaRates(pid2); if (!R2) continue; const pl2 = REG.players.get(playerKey('NBA', teamId, pid2)), g2 = D?.five ? dvpNbaPos(pid2, pl2?.posAbbr, pl2?.group) || null : pl2?.group && ['G', 'F', 'C'].includes(pl2.group) ? pl2.group : null;
         const SF2 = (() => { try { return nbaSchemeF(pl2?.playerName || '', abbr, oppAb0, g2); } catch { return null; } })();
         const dF2 = clamp((g2 && D?.f?.[g2]?.pts ? D.f[g2].pts : 1) * (SF2 ? SF2.pts : 1), 1 - DEF_CAP, 1 + DEF_CAP);
         rawTeam += R2.rate.pts * P2.min * (slotsT.find(s => s.player?.playerId === pid2)?.usage ?? 1) * env('pts') * dF2 * (UF.get(pid2)?.f.pts ?? 1); }
       const teamF = rawTeam > 0 ? clamp(pts / rawTeam, 0.82, 1.12) : 1;
       for (const [pid, prs] of byPlayer) {
-        const R = nbaRates(pid), P = plan.get(pid), pl = REG.players.get(playerKey('NBA', teamId, pid)), g = pl?.group && ['G', 'F', 'C'].includes(pl.group) ? pl.group : null;
+        const R = nbaRates(pid), P = plan.get(pid), pl = REG.players.get(playerKey('NBA', teamId, pid)), g = D?.five ? dvpNbaPos(pid, pl?.posAbbr, pl?.group) || null : pl?.group && ['G', 'F', 'C'].includes(pl.group) ? pl.group : null;
         if (!R || !P) { for (const r of prs) r.thin = !R ? 'no game log for him yet' : 'not in tonight\'s minutes plan'; continue; }
         const usage = prs[0] ? (buildSlots('NBA', teamId, ev).find(s => s.player?.playerId === pid)?.usage ?? 1) : 1;
         const minutes = P.min * usage;
@@ -9096,7 +9121,7 @@ function explainProp(id, offer, match) {
   if (sport === 'NBA' && mx?.pos && mx.posF) {
     const s = NBA_STATS[r.market] || (r.market === 'nba_pra' ? 'pts' : (r.market === 'nba_20' || r.market === 'nba_30') ? 'pts' : null);
     if (s && mx.posF[s]) {
-      const f = mx.posF[s], posName = { G: 'guards', F: 'forwards', C: 'centers' }[mx.pos], lab = { pts: 'points', reb: 'rebounds', ast: 'assists', tpm: 'threes' }[s];
+      const f = mx.posF[s], posName = { G: 'guards', F: 'forwards', C: 'centers', PG: 'point guards', SG: 'shooting guards', SF: 'small forwards', PF: 'power forwards' }[mx.pos], lab = { pts: 'points', reb: 'rebounds', ast: 'assists', tpm: 'threes' }[s];
       const D = defenseProfile('NBA', oppId), raw = D?.raw?.[mx.pos]?.[s];
       const lean = f >= 1.05 ? 'over' : f <= 0.95 ? 'under' : null;
       fact(`${esc(oppAbbr)} vs ${posName}`, `${f >= 1 ? '+' : ''}${Math.round((f - 1) * 100)}% ${lab}`, lean, raw ? `${fmtN(raw.per36)} per 36 min allowed · league ${fmtN(raw.lg36)} · last ${mx.defN} games` : `last ${mx.defN} games`);
@@ -9629,7 +9654,7 @@ function defStyleHtml(r, ev, sum) {
       if (v.oreb != null) { if (d.oreb >= 0.06) good.push(`<b>Glass:</b> teams grab ${pc(v.oreb)} of their own misses against ${opp} (league ${pc(L.oreb)}). They don't finish possessions on the boards.`); if (d.oreb <= -0.06) bad.push(`<b>Glass:</b> teams grab only ${pc(v.oreb)} of their own misses against ${opp} (league ${pc(L.oreb)}). They control the boards.`); }
       else { if (d.reb >= 0.05) good.push(`<b>Glass:</b> opponents grab ${f1(v.reb)} rebounds a game against ${opp} (league ${f1(L.reb)}).`); if (d.reb <= -0.05) bad.push(`<b>Glass:</b> opponents grab only ${f1(v.reb)} rebounds a game against ${opp} (league ${f1(L.reb)}).`); }
     }
-    const f = r.mx?.posF?.[NBA_STATS[mk] || 'pts'], posName = { G: 'guards', F: 'forwards', C: 'centers' }[pos];
+    const f = r.mx?.posF?.[NBA_STATS[mk] || 'pts'], posName = { G: 'guards', F: 'forwards', C: 'centers', PG: 'point guards', SG: 'shooting guards', SF: 'small forwards', PF: 'power forwards' }[pos];
     if (f && posName && Math.abs(f - 1) >= 0.05) (f > 1 ? good : bad).push(`<b>Vs his position:</b> ${opp} give ${posName} ${f > 1 ? '+' : ''}${Math.round((f - 1) * 100)}% ${({ pts: 'points', reb: 'rebounds', ast: 'assists', tpm: 'threes' })[NBA_STATS[mk] || 'pts']} compared with an average defense (recent box scores).`);
     if (r.mx?.use && Math.abs(r.mx.use.f - 1) >= 0.02) (r.mx.use.f > 1 ? good : bad).push(`<b>In the projection:</b> with ${esc(r.mx.use.names)} out, his per-minute rate for this stat moves ${r.mx.use.f > 1 ? '+' : ''}${Math.round((r.mx.use.f - 1) * 100)}% (${r.mx.use.how === 'split' ? `his ${r.mx.use.n} games without them this season` : 'their share of the team\'s production, too few games without them to measure'})`);
     if (r.mx?.defF && Math.abs(r.mx.defF - 1) >= 0.02) (r.mx.defF > 1 ? good : bad).push(`<b>In the projection:</b> tonight's defense moves this stat ${r.mx.defF > 1 ? '+' : ''}${Math.round((r.mx.defF - 1) * 100)}% (by position × by scheme${r.mx.sch?.why?.length ? ': ' + r.mx.sch.why.slice(0, 2).map(esc).join('; ') : ''}).`);
