@@ -56,3 +56,4 @@ History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run ol
 ## Search engines and the 404 page (Dec 27 2026)
 - `index.html` has a search title, a description and a canonical link. `sitemap.xml` lists the homepage only (the app is one page). `404.html` is what Netlify serves for any bad address; its links start with `/` because it can load at any depth.
 - `robots.txt` blocks `/api/odds/` only. Don't block all of `/api/`: Google needs `/api/public/home` and `/api/access` to draw the visitor homepage. Don't list `admin.html` there either: it already has `noindex`, and listing it would point people to it.
+- The `google-site-verification` tag in `index.html` proves the owner's Google Search Console account owns the site. It's public by design; keep it, or Google drops the verification.
