@@ -2636,6 +2636,10 @@ table.def-t tr.def-lg td{background:rgba(255,255,255,.03);border-top:1px solid r
 #view-first .fb-tt{margin-left:0}
 #view-first .fb-bp{align-items:center;white-space:nowrap}
 #view-first .fb-bp b{font-size:var(--fs-1);line-height:1.2}
+#view-first .fb-bc.miss{opacity:.5}#view-first .fb-bc.hit{border-color:#c9a861;border-top-color:#c9a861;box-shadow:0 0 0 1px #c9a861}
+.fb-tag.hit{border-color:#c9a861;background:rgba(201,168,97,.18);color:#e9d6a6;white-space:nowrap}.fb-pl.hit{background:rgba(201,168,97,.1)}
+.fb-won{color:#e9d6a6;font-weight:600;overflow:hidden;text-overflow:ellipsis;display:block!important}
+.fb-win{display:flex;align-items:center;gap:.7rem;margin-top:.7rem;padding:.6rem .7rem;border-radius:var(--r-ctl);border:1px solid rgba(201,168,97,.5);background:linear-gradient(90deg,color-mix(in srgb,var(--tc) 22%,transparent),rgba(201,168,97,.07))}.fb-win .fb-lab{color:#c9a861;margin:0}
 /* phones (Shuzon: smaller cards, "Tip Off Edge should hold more importance"): games first with a big tip %, small best-look cards under them */
 @media(max-width:700px){
   #view-first .fb-wrap{display:flex;flex-direction:column;align-items:stretch}#view-first .fb-wrap>*{min-width:0}
@@ -4648,11 +4652,13 @@ async function fetchSchedule(sport) {
   const season = ok[0].season?.year || new Date().getFullYear();
   const now = new Date().toISOString();
   const staleCut = Date.now() - 12 * 3600e3;                    // drop games that finished >12h ago
+  // First Basket keeps the whole NBA slate up until its last game ends, so a noon game stays while that night is still on
+  const openNight = new Set(sport === 'NBA' ? [...byId.values()].filter(ev => ev.status?.type?.state === 'in' || ev.status?.type?.state === 'pre' && Date.parse(ev.date) > Date.now() - FB_LATE).map(ev => scDay(ev.date)) : []);
   const nextEvents = new Map();
   let n = 0, bad = 0;
   for (const ev of byId.values()) {
     try {
-    if (ev.status?.type?.state === 'post' && new Date(ev.date).getTime() < staleCut) continue;
+    if (ev.status?.type?.state === 'post' && new Date(ev.date).getTime() < staleCut && !openNight.has(scDay(ev.date))) continue;
     const comp = ev.competitions?.[0];
     if (!comp) continue;
     const cs = comp.competitors || [];
@@ -10383,7 +10389,7 @@ const HELP = [
     <li><b>College blowouts</b> count as soon as they form after halftime. A game that was already a blowout play at halftime is skipped, and an NBA blowout alone is never a play: those won about half the time while the model said ~75%. The ones skipped are graded quietly as <b>Shadow</b> plays in the Model Report.</li>
     <li><b>Wait for</b> = the live total you'd need. Use the <b>alerts button at the top of the tab</b> to get a phone ping on every TAKE NOW, with an optional minimum % per phone.</li><li><b>Better number</b> (top of the tab) shows how to ask for 2 to 4 extra points with a Novig limit order.</li>
     <li><b>Today's plays</b> (gold bar) lists every TAKE NOW so far, live ones included, with the line and price. Games already taken stay pinned while live. Tempo (points per minute, seconds per possession) shows on each note.</li></ul>`, 'ue'],
-  ['fb', 'First Basket', `<p>An NBA tab: who scores first tonight. Games where one jumper is over 56% to win the tip are in their own list, the rest are under Other games. <b>First 3 minutes</b> shows each starter's chance to score 1+ point before the 9:00 mark.</p>`, 'first'],
+  ['fb', 'First Basket', `<p>An NBA tab: who scores first tonight. Games where one jumper is over 56% to win the tip are in their own list, the rest are under Other games. The page stays on the same night until every game is final. Numbers lock at tip-off, and a started game shows its real starters and who hit the first basket. <b>First 3 minutes</b> shows each starter's chance to score 1+ point before the 9:00 mark.</p>`, 'first'],
   ['more', 'More menu', `<ul><li><b>Bankroll Coach</b> (track stakes and results), <b>B.League · KBL · NBL</b>.</li>
     <li><b>Daily Recap</b> grades yesterday's picks; <b>Model Report</b> shows the long-run record by sport and bet type.</li>
     <li><b>Team Ratings</b>: every team's offense and defense numbers and the game settings.</li>
@@ -14205,7 +14211,7 @@ async function preloadSlate(force = false) {
 // 26 of them Monday–Wednesday, ~5 s of frozen page per refresh on a desktop). Daily sports: today's ET games (+ the open game);
 // NFL/CFB keep the whole week. Later games are simulated when something asks for them: opening the game, a Prop Finder search
 // that names a player or team in it, Trap Radar (next 36 h), Player Lab (simFor). Model numbers are unchanged.
-const simUpFront = ev => PF_WEEKLY.has(ev.sport) || ev.eventId === APP.eventId || scDay(ev.start) === scDay(Date.now());
+const simUpFront = ev => PF_WEEKLY.has(ev.sport) || ev.eventId === APP.eventId || scDay(ev.start) === scDay(Date.now()) || APP.view === 'first' && ev.sport === 'NBA' && scDay(ev.start) === fbSlateDay();
 function simFor(ev) {
   if (!ev) return null;
   const k = `${ev.sport}:${ev.eventId}`; let s = APP.simCache.get(k);
@@ -18983,8 +18989,8 @@ function fsModelIndex() {
       //   play-by-play, among tonight's five starters (official lineup once posted, else the projected five).
       // Projection: P(team scores first) incl. team strength × the player's share of the starters' projected scoring.
       const pts = rows.filter(r => r.market === 'nba_pts');
-      const official = nbaConfirmed(sim.ev);
-      const TS = tipStats(), tip = tipFor(sim.ev, TS);
+      const official = { ...nbaConfirmed(sim.ev), ...(STORE.fbRes?.[sim.ev.eventId]?.five || {}) };
+      const TS = tipStats(sim.ev.start), tip = tipFor(sim.ev, TS);
       for (const side of ['away', 'home']) {
         const abbr = side === 'away' ? sim.ev.awayAbbr : sim.ev.homeAbbr, teamId = side === 'away' ? sim.ev.awayTeamId : sim.ev.homeTeamId;
         const pTipMe = side === 'home' ? tip.pHome : tip.pAway, pWinMe = side === 'home' ? sim.pHome : sim.pAway;
@@ -18999,7 +19005,7 @@ function fsModelIndex() {
         const Ws = st.reduce((a, x) => a + x.w, 0), Wb = bn.reduce((a, x) => a + x.w, 0), share = st.length ? (bn.length ? 0.94 : 1) : 0;
         const proj = x => st.length ? (x.start ? share * x.w / Ws : (1 - share) * x.w / Wb) : x.w / (Ws + Wb);
         // data share: who took this team's first shot in recent games (+1 smoothing per starter); bench gets its own (rare) count
-        const FS = firstShotStats(teamId);
+        const FS = firstShotStats(teamId, sim.ev.start);
         const benchCnt = Object.entries(FS.cnt).filter(([id]) => !st.some(x => x.id === id)).reduce((a, [, v]) => a + v, 0);
         const Wd = st.reduce((a, x) => a + (FS.cnt[x.id] || 0) + 1, 0) + (bn.length ? benchCnt + 0.5 : 0);
         const data = x => !st.length ? proj(x) : x.start ? ((FS.cnt[x.id] || 0) + 1) / Wd : ((benchCnt + 0.5) / Wd) * (Wb ? x.w / Wb : 0);
@@ -19018,10 +19024,12 @@ function fsModelIndex() {
 // NBA TIP-OFF: who jumps tonight (each team's usual jumper among tonight's starters), each jumper's record in the
 // saved box scores (shrunk toward 50%), head-to-head odds, and how often the team that gets the ball first scores
 // the first basket (league rate from the same games).
-function tipStats() {
+// before = a game's start: only games that began earlier count, so its own result can't change its numbers
+const boxBefore = (b, before) => !before || !(Date.parse(b.date) >= Date.parse(before));
+function tipStats(before) {
   const c = boxCache(), jumper = {}, teamJ = {}; let games = 0, firstToPoss = 0;
   for (const [k, b] of Object.entries(c)) {
-    if (!k.startsWith('NBA:') || !b.tip) continue;
+    if (!k.startsWith('NBA:') || !b.tip || !boxBefore(b, before)) continue;
     games++; if (b.tip.first && b.tip.first === b.tip.poss) firstToPoss++;
     for (const j of b.tip.j) {
       const r = (jumper[j.id] ||= { n: 0, w: 0, name: j.n }); r.n++; if (j.t === b.tip.poss) r.w++;
@@ -19032,10 +19040,10 @@ function tipStats() {
   return { jumper, teamJ, games, rFirst: (firstToPoss + 0.56 * 20) / (games + 20) };   // shrink toward the long-run ~56%
 }
 // who takes each team's first shot (recent box scores): counts per player, games, newest first
-function firstShotStats(teamId) {
+function firstShotStats(teamId, before) {
   const c = boxCache(), cnt = {}, made = {}; let n = 0;
   for (const [k, b] of Object.entries(c)) {
-    if (!k.startsWith('NBA:') || !b.fs) continue; const f = b.fs[String(teamId)]; if (!f) continue;
+    if (!k.startsWith('NBA:') || !b.fs || !boxBefore(b, before)) continue; const f = b.fs[String(teamId)]; if (!f) continue;
     n++; cnt[f.shot] = (cnt[f.shot] || 0) + 1; if (f.make) made[f.make] = (made[f.make] || 0) + 1;
   }
   return { n, cnt, made };
@@ -19135,7 +19143,7 @@ async function scanFirst(force = false) {
     };
     await Promise.all([worker(), worker(), worker()]);
     const live = new Set(events.map(x => x.ev.id));
-    for (const k of [...FS.data.keys()]) if (!live.has(k)) FS.data.delete(k);
+    for (const [k, d] of [...FS.data]) if (!live.has(k) && !(Date.parse(d.ev?.commence_time) > now - 16 * 3600e3)) FS.data.delete(k);   // started games keep their pre-game prices
     try { localStorage.setItem(FS_CACHE_KEY, JSON.stringify(Object.fromEntries(Object.entries(cache).filter(([, v]) => now - v.t < 864e5).sort((a, b) => b[1].t - a[1].t).slice(0, 40)))); } catch {}
     FS.events = events.length;
   } catch (e) { FS.errors.push(e.message); }
@@ -23330,6 +23338,52 @@ function renderTips() {
 // Best looks tonight → game chips → one game: tip-off, who scores first, both teams' players (tap for the full card).
 // Model rows come from fsModelIndex (free, from the sims); book prices only after "Load prices" (scanFirst, 1 credit per game).
 const FB = { open: null };
+// 🔒 One slate at a time (Shuzon, Dec 28 2026): the page stays on a night's games until every one is final (past midnight too), then moves to the
+// next night with games. Each game's numbers freeze at tip-off (STORE.fbFrz, this browser); a game this browser never saw before tip is
+// worked out from the frozen projections and only earlier games. ESPN's play-by-play (free) gives the real starters and the first basket.
+const fbStarted = ev => ev.state !== 'pre' || Date.parse(ev.start) <= Date.now();
+const fbOver = ev => ev.state === 'post' || ev.state === 'pre' && Date.parse(ev.start) < Date.now() - FB_LATE;   // a "pre" game hours past its start was called off
+function fbSlateDay() {
+  const now = Date.now(), from = scDay(now - 864e5), days = [...new Set([...REG.events.values()].filter(e => e.sport === 'NBA' && !fbOver(e)).map(e => scDay(e.start)))].filter(d => d >= from).sort();
+  return days[0] || scDay(now);
+}
+function fbParse(d) {   // starters and the first field goal from an ESPN game summary
+  const five = {}, names = {}; for (const b of d.boxscore?.players || []) { const L = (b.statistics?.[0]?.athletes || []); for (const a of L) names[String(a.athlete?.id || '')] = a.athlete?.displayName || ''; const st = L.filter(a => a.starter).map(a => String(a.athlete?.id || '')).filter(Boolean); if (st.length === 5) five[String(b.team?.id || '')] = st; }
+  const p = (d.plays || []).find(x => x.scoringPlay && !/free throw/i.test(`${x.type?.text || ''} ${x.text || ''}`)), id = String(p?.participants?.[0]?.athlete?.id || ''), type = d.header?.competitions?.[0]?.status?.type;
+  const shot = !p ? '' : +p.scoreValue === 3 || /three point/i.test(p.text || '') ? 'three-pointer' : (String(p.text || '').match(/(dunk|layup|hook shot|jumper|jump shot|floating)/i) || [])[1]?.toLowerCase().replace('floating', 'floater').replace('jump shot', 'jumper') || 'two-pointer';
+  return { five, over: Boolean(type?.completed || type?.state === 'post'), first: p ? { id, n: names[id] || String(p.text || '').split(/ makes /i)[0], t: String(p.team?.id || ''), ck: p.clock?.displayValue || '', q: p.period?.number || 1, shot } : null };
+}
+const FBL = { at: {}, busy: false, sim: 0 };
+async function fbLive(evs) {   // started games without a first basket yet: at most one look every 40 s per game, only while this page is open
+  if (FBL.busy || document.hidden) return; const R = STORE.fbRes ||= {}, now = Date.now();
+  const L = evs.filter(e => fbStarted(e) && !fbOver({ ...e, state: e.state === 'post' ? 'in' : e.state }) && !R[e.eventId]?.first && !R[e.eventId]?.over && now - (FBL.at[e.eventId] || 0) > 40e3); if (!L.length) return;
+  FBL.busy = true; let ch = false;
+  try { await Promise.all([0, 1, 2].map(async () => { while (L.length) { const e = L.shift(); FBL.at[e.eventId] = Date.now();
+    try { const r = fbParse(await fetchJson(urlFor('NBA', `summary?event=${e.eventId}`), 12000, 0)); if (Object.keys(r.five).length || r.first || r.over) { const o = JSON.stringify(R[e.eventId]?.five || {}) + (R[e.eventId]?.first?.id || ''); R[e.eventId] = { start: e.start, ...r }; if (o !== JSON.stringify(r.five) + (r.first?.id || '')) ch = true; } } catch {} } })); }
+  finally { FBL.busy = false; }
+  if (ch) { frzSave(); if (APP.view === 'first') renderFirst(); }
+}
+setInterval(() => { if (APP.view === 'first' && !document.hidden) fbLive(fbSlate()); }, 30e3);
+const fbSlate = (day = fbSlateDay()) => [...REG.events.values()].filter(e => e.sport === 'NBA' && scDay(e.start) === day).sort((a, b) => new Date(a.start) - new Date(b.start));
+function fbFrozen(evs, MI, priceOf) {   // the slate's player rows + tip odds: live before tip, frozen after
+  const F = STORE.fbFrz ||= {}, out = [], tips = new Map(), r4 = v => v == null ? null : +(+v).toFixed(4), cut = Date.now() - 2 * 864e5; let ch = false;
+  for (const X of [F, STORE.fbRes ||= {}]) for (const [k, v] of Object.entries(X)) if (!(Date.parse(v.start) > cut)) delete X[k];
+  for (const ev of evs) {
+    const live = MI.filter(m => m.sim.ev.eventId === ev.eventId), go = fbStarted(ev), real = STORE.fbRes[ev.eventId]?.five || {}, old = F[ev.eventId];
+    const same = old && Object.values(real).every(five => five.every(id => old.rows.some(m => m.pid === id && m.lineup !== 'bench')) );
+    if (live.length && (!go || !old || !same && !old.real)) {
+      const t = tipFor(ev, tipStats(ev.start)), j = x => x && { id: x.id, name: x.name, w: x.w, n: x.n }, was = new Map((old?.rows || []).map(m => [m.pid, m.pr]));
+      F[ev.eventId] = { start: ev.start, at: Date.now(), real: go && Object.keys(real).length === 2, tip: { pAway: r4(t.pAway), pHome: r4(t.pHome), games: t.games, away: j(t.away), home: j(t.home) },
+        rows: live.map(m => { const pr = priceOf(m.name) || was.get(m.pid) || null; return { name: m.name, pid: m.pid, team: m.team, p: r4(m.p), pData: r4(m.pData), pProj: r4(m.pProj), mean: r4(m.mean), min: r4(m.min), lineup: m.lineup, rank: m.rank, shots: m.shots, games: m.games, ...(pr ? { pr: { price: pr.price, book: pr.book, ev: r4(pr.ev), nBooks: pr.nBooks, prices: (pr.prices || []).map(q => ({ title: q.title, price: q.price })) } } : {}) }; }) }; ch = true;
+    }
+    const f = F[ev.eventId]; if (!f) { tips.set(ev.eventId, tipFor(ev, tipStats(ev.start))); continue; }
+    tips.set(ev.eventId, f.tip); const isReal = Object.values(real).flat();
+    for (const m of f.rows) out.push({ ...m, ...(isReal.length === 10 ? { lineup: isReal.includes(m.pid) ? 'official starter' : 'bench' } : {}), sim: { ev } });
+  }
+  if (ch) frzSave();
+  return { MI: out, tips };
+}
+const fbHit = ev => STORE.fbRes?.[ev.eventId]?.first || null;
 // 🏀 First basket by position (owner, Dec 27 2026): each team's own first baskets by guard / forward / center next to what tonight's opponent
 // allows, from /api/nbafb (_nbafb.mjs: every game since October 2024). Display only, never in the model. Rank 1 = most, green = good for the scorer.
 const FBP = { d: null, at: 0, busy: false };
@@ -23359,16 +23413,17 @@ function fbBookEst(p) {
 }
 const fbBE = p => { const o = toAmerican(p), st = Math.abs(o) >= 200 ? 10 : 5; return fmtOdds(Math.max(100, (o < 0 ? Math.floor : Math.ceil)(Math.abs(o) / st) * st) * (o < 0 ? -1 : 1)); };   // break-even price, tidy steps
 const fbEst = (p, two) => two ? `<span class="mono b fb-est">≈ ${fmtOdds(fbBookEst(p))}</span><span class="xs muted">at books</span>` : `<span class="xs muted" title="About what a sportsbook would post for this chance, with its cut included. Press Load prices for the real ones.">books ≈ ${fmtOdds(fbBookEst(p))}</span>`;
+const FB_LATE = 7 * 3600e3;
 const FB_TIP = 0.56;   // a game is a tip-off edge when one jumper is over this to win the tip (owner: 57% Dec 21, 56% Dec 27 2026)
 const FB_TIP_N = 5;   // and he has at least this many tips on record, so a 1-0 jumper doesn't count
 const fbShort = n => String(n || '').split(' ').filter(w => !/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(w)).slice(-1)[0] || n;
 function fbTile(e, f, when, started, line, c = '') {   // one game in a "Pick a game" list
   return `<button type="button" class="fb-tl ${c ? 'edge' : ''} ${e.eventId === f.game ? 'on' : ''}" ${c ? `style="--tc:${c}"` : ''} data-fbg="${esc(e.eventId)}"><span class="fb-tt1"><span class="fb-em">${teamLogo(e.awayLogo, 20, e.awayAbbr)}<b>${esc(e.awayAbbr)}</b><span class="muted">@</span><b>${esc(e.homeAbbr)}</b>${teamLogo(e.homeLogo, 20, e.homeAbbr)}</span>
-      <span class="xs ${started(e) ? 'rose' : 'muted'}">${started(e) ? (e.state === 'post' ? 'Final' : 'Live') : when(e)}</span></span>${line ? `<span class="fb-tt2 xs">${line}</span>` : ''}</button>`;
+      <span class="xs ${started(e) ? 'rose' : 'muted'}">${started(e) ? (e.state === 'post' ? 'Final' : 'Live') : when(e)}</span></span>${line ? `<span class="fb-tt2 xs">${line}</span>` : ''}${fbHit(e) ? `<span class="fb-tt2 xs fb-won">First basket: ${esc(fbHit(e).n)}</span>` : ''}</button>`;
 }
 function fbBar(pa, ca, ch) { const a = Math.round(pa * 100); return `<div class="fb-split"><i style="width:${a}%;background:${ca}"></i><i style="width:${100 - a}%;background:${ch}"></i></div>`; }
 function fbPlayerRow(m, price, ev, max) {
-  const r = { name: m.name, playerId: m.pid }, open = FB.open === `${ev.eventId}|${m.pid}`;
+  const r = { name: m.name, playerId: m.pid }, open = FB.open === `${ev.eventId}|${m.pid}`, hit = fbHit(ev)?.id === m.pid;
   const tag = m.lineup === 'official starter' ? '<span class="fb-tag ok">Starter</span>' : m.lineup === 'projected starter' ? '<span class="fb-tag">Proj. starter</span>' : m.lineup === 'bench' ? '<span class="fb-tag dim">Bench</span>' : '';
   const shots = m.games ? `<span class="xs muted">1st shot ${m.shots}/${m.games}</span>` : '';
   const pr = price ? `<span class="mono b">${fmtOdds(price.price)}</span><span class="xs muted">${esc(price.book)}</span>${price.ev != null ? `<span class="fb-ev ${price.ev > 0 ? 'pos' : ''}">${price.ev >= 0 ? '+' : ''}${(price.ev * 100).toFixed(0)}%</span>` : ''}` : fbEst(m.p, true);
@@ -23378,8 +23433,8 @@ function fbPlayerRow(m, price, ev, max) {
       <div class="fb-kv"><span>Projection (scoring share)</span><b class="mono">${pct(m.pProj, 1)}</b><span>${m.mean != null ? `${fmtN(m.mean)} pts projected` : ''}</span></div>
       ${price ? `<div class="fb-kv"><span>Books</span><b class="mono">${fmtOdds(price.price)}</b><span>${price.prices.map(q => `<span class="badge s-unverified mono" style="margin:.1rem .2rem 0 0">${esc(q.title)} ${fmtOdds(q.price)}</span>`).join('')}</span></div>` : '<div class="xs muted">No book prices loaded for him: press Load prices.</div>'}
     </div>` : '';
-  return `<div class="fb-pl ${open ? 'open' : ''} ${m.lineup === 'bench' ? 'bn' : ''}" data-fbp="${esc(ev.eventId)}|${esc(m.pid)}">
-    <div class="fb-pl-row">${pfFace(r, 34)}<div class="fb-who"><div class="b">${esc(m.name)}</div><div class="fb-sub">${tag}${shots}</div></div>
+  return `<div class="fb-pl ${open ? 'open' : ''} ${hit ? 'hit' : ''} ${m.lineup === 'bench' ? 'bn' : ''}" data-fbp="${esc(ev.eventId)}|${esc(m.pid)}">
+    <div class="fb-pl-row">${pfFace(r, 34)}<div class="fb-who"><div class="b">${esc(m.name)}</div><div class="fb-sub">${hit ? '<span class="fb-tag hit">First basket</span>' : ''}${tag}${shots}</div></div>
       <div class="fb-p"><div class="mono xb">${pct(m.p, 1)}</div><div class="fb-mini"><i style="width:${Math.min(100, m.p / max * 100).toFixed(0)}%"></i></div></div>
       <div class="fb-pr">${pr}</div></div>${det}</div>`;
 }
@@ -23389,9 +23444,9 @@ function fbPlayerRow(m, price, ev, max) {
 const F3 = { busy: false, done: 0, total: 0, asked: new Set(), memo: null }, F3_K = 10, F3_GAMES = 12;
 const F3_PTS = 1;   // the bet is "1+ point in the first 3 minutes" (owner, Dec 21 2026)
 function f3FitC(rs, hits) { let lo = 0, hi = 12; for (let i = 0; i < 22; i++) { const c = (lo + hi) / 2; let x = 0; for (const r of rs) x += 1 - Math.exp(-c * r); x < hits ? lo = c : hi = c; } return (lo + hi) / 2; }
-function f3Stats() {
-  if (F3.memo && F3.memo.ver === BOX.ver) return F3.memo;
-  const G = Object.entries(boxCache()).filter(([k, b]) => k.startsWith('NBA:') && b.f3 && b.pl?.length).map(x => x[1]).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+function f3Stats(before) {   // before = the slate's first tip, so tonight's finished games don't move the numbers
+  before ||= F3.memo?.before || ''; if (F3.memo && F3.memo.ver === BOX.ver && F3.memo.before === before) return F3.memo;
+  const G = Object.entries(boxCache()).filter(([k, b]) => k.startsWith('NBA:') && b.f3 && b.pl?.length && boxBefore(b, before)).map(x => x[1]).sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const P = {}, rs = [], chk = []; let hits = 0, c = 1.4, day = '', pend = [];
   const flush = () => { for (const { o, pts, sh, r, date } of pend) { o.g.push({ date, pts, sh }); o.n++; if (pts >= F3_PTS) o.h++; if (r > 0) { rs.push(r); if (pts >= F3_PTS) hits++; } } pend = []; if (rs.length >= 60) c = f3FitC(rs, hits); };
   for (const b of G) {
@@ -23401,7 +23456,7 @@ function f3Stats() {
       o.min += l[4]; o.tot += l[5]; }
   }
   flush();
-  return F3.memo = { ver: BOX.ver, P, c, chk, games: G.length, base: rs.length ? hits / rs.length : null };
+  return F3.memo = { ver: BOX.ver, before, P, c, chk, games: G.length, base: rs.length ? hits / rs.length : null };
 }
 function f3Prob(m, S = f3Stats()) {
   const o = S.P[m.pid] || { g: [], n: 0, h: 0, min: 0, tot: 0 }, r = m.min > 0 && m.mean > 0 ? m.mean / m.min : o.min > 0 ? o.tot / o.min : null;
@@ -23433,10 +23488,10 @@ function f3Row(m, q, ev, max) {
       <div class="fb-pr">${q ? `<span class="mono b">${fbBE(q.p)}</span><span class="xs muted">or better</span>` : ''}</div></div>${det}</div>`;
 }
 function renderFirst3(evs, MI, when, started) {
-  const f = STORE.fs, S = f3Stats(), Q = new Map(), st = MI.filter(m => m.lineup !== 'bench'); for (const m of st) Q.set(m, f3Prob(m, S));
+  const f = STORE.fs, S = f3Stats(evs[0]?.start), Q = new Map(), st = MI.filter(m => m.lineup !== 'bench'); for (const m of st) Q.set(m, f3Prob(m, S));
   const up = evs.filter(e => !started(e)); setTimeout(() => f3Load(up.length ? up : evs), 0);
   $('fsStatus').innerHTML += F3.busy ? `<div class="inset xs muted"><span class="pf-spin"></span> Reading how recent games opened: <span id="f3Load">${F3.done}/${F3.total}</span> (first time only)</div>` : '';
-  const pre = new Set(up.map(e => e.eventId)), best = st.filter(m => pre.has(m.sim.ev.eventId) && Q.get(m) && (Q.get(m).o.n >= 3)).sort((a, b) => Q.get(b).p - Q.get(a).p).slice(0, 6);
+  const best = st.filter(m => Q.get(m) && (Q.get(m).o.n >= 3)).sort((a, b) => Q.get(b).p - Q.get(a).p).slice(0, 6);
   const hi = S.chk.filter(x => x.p >= 0.6), lo = S.chk.filter(x => x.p < 0.5), hr = a => a.reduce((x, y) => x + y.y, 0) / a.length;
   const check = S.chk.length >= 100 && hi.length >= 20 ? `<div class="xs muted f3-chk">Checked on ${S.chk.length.toLocaleString()} past starts, each predicted from earlier games only: at 60%+ they scored <b>${pct(hr(hi), 0)}</b> of the time (${hi.length})${lo.length >= 20 ? `, under 50% <b>${pct(hr(lo), 0)}</b> (${lo.length})` : ''}.</div>` : '';
   $('fsBest').innerHTML = (best.length ? `<div class="fb-sec">Best looks · 1+ point in the first 3 minutes</div><div class="fb-best">${best.map((m, i) => { const q = Q.get(m), ev = m.sim.ev, P = teamPal(ev);
@@ -23444,7 +23499,7 @@ function renderFirst3(evs, MI, when, started) {
         <span class="fb-bw"><b>${esc(m.name)}</b><span class="xs muted">${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}<span class="fb-bx"> · ${q.o.h} of ${q.o.n} starts</span></span></span>
         <span class="fb-bp"><b class="mono">${pct(q.p, 0)}</b><span class="xs muted">${fbBE(q.p)} or better</span></span></button>`; }).join('')}</div>` : S.games < 20 && !F3.busy && evs.length && MI.length ? '<div class="inset xs muted">Loading recent openings from ESPN…</div>' : '') + check;
   if (!evs.some(e => e.eventId === f.game)) f.game = (up[0] || evs[0])?.eventId || null;
-  $('fsTips').innerHTML = evs.length ? `<div class="fb-sec">Pick a game</div><div class="fb-tiles">${evs.map(e => fbTile(e, f, when, started, '')).join('')}</div>` : '<div class="inset xs muted">No NBA games today.</div>';
+  $('fsTips').innerHTML = evs.length ? `<div class="fb-sec">Pick a game</div><div class="fb-tiles">${evs.map(e => fbTile(e, f, when, started, '')).join('')}</div>` : '<div class="inset xs muted">No NBA games coming up.</div>';
   const ev = evs.find(e => e.eventId === f.game); if (!ev) { $('fsBody').innerHTML = ''; return; }
   const P = teamPal(ev), mine = st.filter(m => m.sim.ev.eventId === ev.eventId), max = Math.max(0.01, ...mine.map(m => Q.get(m)?.p || 0));
   const col = (abbr, logo, c) => { const L = mine.filter(m => m.team === abbr).sort((a, b) => (Q.get(b)?.p || 0) - (Q.get(a)?.p || 0));
@@ -23464,41 +23519,40 @@ function renderFirst0() {
   $('fsKey').value = STORE.ol.key;
   $('fsOnlyPos').checked = f.onlyPos; $('fsMinEV').value = f.minEV; $('fsMinBooks').value = f.minBooks; $('fsSearch').value = f.q;
   $('fsCost').textContent = `Prices: 1 Odds API credit per game (10 books, one market)${FS.events ? ` · ${FS.events} games ≈ ${FS.events} credits` : ''} · games cached under ${STORE.ol.ttl} min are free${OL.credits !== null ? ` · ${OL.credits} credits left` : ''}`;
-  const q = normName(f.q), today = scDay(Date.now());
-  const evs = [...REG.events.values()].filter(e => e.sport === 'NBA' && scDay(e.start) === today).sort((a, b) => new Date(a.start) - new Date(b.start));
+  const q = normName(f.q), day = fbSlateDay(), evs = fbSlate(day);
   let MI = []; try { MI = [...fsModelIndex().values()].filter(m => m.sim.ev.sport === 'NBA'); } catch {}
-  const priceOf = fbPriceOf(), started = ev => ev.state !== 'pre' || Date.parse(ev.start) <= Date.now();
+  const loaded = fbPriceOf(), started = fbStarted, FZ = fbFrozen(evs, MI, loaded), kept = new Map(FZ.MI.filter(m => m.pr).map(m => [normName(m.name), m.pr])), priceOf = name => loaded(name) || kept.get(normName(name)) || null; MI = FZ.MI;
+  if (APP.sport === 'NBA' && Date.now() - FBL.sim > 30e3 && evs.some(e => !STORE.fbFrz[e.eventId] && !APP.simCache.has(`NBA:${e.eventId}`))) { FBL.sim = Date.now(); refreshAllSims(); }   // the shown night isn't today's: its games need a run
+  setTimeout(() => fbLive(evs), 0);
   const when = ev => new Date(ev.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const lastScan = Math.max(0, ...[...FS.data.values()].map(d => d.t || 0));
-  $('fsSub').textContent = `NBA · ${new Date().toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })} · ${evs.length} game${evs.length === 1 ? '' : 's'}${lastScan && !m3 ? ` · prices ${new Date(lastScan).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}`;
+  $('fsSub').textContent = `NBA · ${scFmtDay(day)} · ${evs.length} game${evs.length === 1 ? '' : 's'}${lastScan && !m3 ? ` · prices ${new Date(lastScan).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}`;
   $('fsStatus').innerHTML = (FS.errors.length ? `<div class="banner bad">${FS.errors.map(esc).join('<br>')}</div>` : '')
     + (APP.sport !== 'NBA' ? '<div class="inset xs muted">Pick <b>NBA</b> at the top (or press Load prices) to load tonight\'s model.</div>' : !MI.length && evs.length ? '<div class="inset xs muted"><span class="pf-spin"></span> Loading tonight\'s lineups and model…</div>' : '');
   if (m3) return renderFirst3(evs, MI, when, started);
   const ok = m => !q || normName(m.name).includes(q) || normName(m.team).includes(q);
   const passPrice = m => { const pr = priceOf(m.name); if (!f.onlyPos) return true; return pr && pr.ev != null && pr.ev > 0 && pr.ev * 100 >= f.minEV && pr.nBooks >= f.minBooks; };
-  // ⭐ Best looks tonight: pre-game starters, highest model %, with the best price when loaded
-  const pre = new Set(evs.filter(e => !started(e)).map(e => e.eventId));
-  const TS = tipStats(), tips = new Map(evs.map(e => [e.eventId, tipFor(e, TS)]));
+  // ⭐ Best looks: the slate's starters by model %, the same six all night (a started game stays and shows whether he hit)
+  const TS = tipStats(evs[0]?.start), tips = FZ.tips;
   const tipEdge = e => { const t = tips.get(e.eventId); if (!t) return null; const home = t.pHome >= t.pAway, pr = Math.max(t.pHome, t.pAway), j = home ? t.home : t.away; return j && j.n >= FB_TIP_N && pr > FB_TIP ? { p: pr, home, j, o: home ? t.away : t.home, abbr: home ? e.homeAbbr : e.awayAbbr } : null; };
-  const best = MI.filter(m => pre.has(m.sim.ev.eventId) && m.lineup !== 'bench' && ok(m) && passPrice(m)).sort((a, b) => b.p - a.p).slice(0, 6);
-  $('fsBest').innerHTML = best.length ? `<div class="fb-sec">Best looks · tonight</div><div class="fb-best">${best.map((m, i) => { const pr = priceOf(m.name), ev = m.sim.ev, P = teamPal(ev), te = tipEdge(ev), c = m.team === ev.awayAbbr ? P.a.c : P.h.c;
-      return `<button type="button" class="fb-bc" style="--tc:${c}" data-fbjump="${esc(ev.eventId)}|${esc(m.pid)}"><span class="fb-rk">${i + 1}</span>${pfFace({ name: m.name, playerId: m.pid }, 40)}
+  const best = MI.filter(m => m.lineup !== 'bench' && ok(m) && passPrice(m)).sort((a, b) => b.p - a.p).slice(0, 6);
+  $('fsBest').innerHTML = best.length ? `<div class="fb-sec">Best looks · tonight</div><div class="fb-best">${best.map((m, i) => { const pr = priceOf(m.name), ev = m.sim.ev, P = teamPal(ev), te = tipEdge(ev), c = m.team === ev.awayAbbr ? P.a.c : P.h.c, w = fbHit(ev), hit = w?.id === m.pid;
+      return `<button type="button" class="fb-bc ${w ? hit ? 'hit' : 'miss' : ''}" style="--tc:${c}" data-fbjump="${esc(ev.eventId)}|${esc(m.pid)}"><span class="fb-rk">${i + 1}</span>${pfFace({ name: m.name, playerId: m.pid }, 40)}
         <span class="fb-bw"><b>${esc(m.name)}</b><span class="xs muted">${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}<span class="fb-bx"> · ${when(ev)}</span>${te && te.abbr === m.team ? ` <span class="fb-tt">Tip ${pct(te.p, 0)}</span>` : ''}</span></span>
-        <span class="fb-bp"><b class="mono">${pct(m.p, 1)}</b>${pr ? `<span class="mono xs">${fmtOdds(pr.price)} <span class="muted">${esc(pr.book)}</span></span>` : fbEst(m.p)}</span></button>`; }).join('')}</div>` : '';
+        <span class="fb-bp"><b class="mono">${pct(m.p, 1)}</b>${pr ? `<span class="mono xs">${fmtOdds(pr.price)} <span class="muted">${esc(pr.book)}</span></span>` : fbEst(m.p)}${hit ? '<span class="fb-tag hit">First basket</span>' : ''}</span></button>`; }).join('')}</div>` : '';
   // 🎛 Tip-off edges first (one jumper over FB_TIP to win the tip), the rest folded under "Other games" (owner, Dec 21 2026)
-  const edges = evs.map(e => ({ e, t: tipEdge(e) })).filter(x => x.t).sort((a, b) => started(a.e) - started(b.e) || b.t.p - a.t.p), inEdge = new Set(edges.map(x => x.e.eventId)), rest = evs.filter(e => !inEdge.has(e.eventId));
+  const edges = evs.map(e => ({ e, t: tipEdge(e) })).filter(x => x.t).sort((a, b) => b.t.p - a.t.p), inEdge = new Set(edges.map(x => x.e.eventId)), rest = evs.filter(e => !inEdge.has(e.eventId));
   if (!evs.some(e => e.eventId === f.game)) f.game = (edges.find(x => !started(x.e))?.e || evs.find(e => !started(e)) || evs[0])?.eventId || null;
   const tile = e => { const t = tipEdge(e), raw = tips.get(e.eventId), P = teamPal(e), home = raw ? raw.pHome >= raw.pAway : true, j = t?.j || (home ? raw?.home : raw?.away), pr = raw ? Math.max(raw.pHome, raw.pAway) : 0.5;
     return fbTile(e, f, when, started, j ? `<span class="fb-tj">${t ? `<b>${esc(fbShort(j.name))}</b> wins tip` : `Tip · ${esc(fbShort(j.name))}`}</span><b class="mono fb-tp">${pct(pr, 0)}</b>` : '<span class="fb-tj">Tip unknown</span>', t ? (t.home ? P.h.c : P.a.c) : ''); };
-  rest.sort((x, y) => started(x) - started(y) || new Date(x.start) - new Date(y.start));
   const list = (title, sub, L, none) => `<div class="fb-lh"><b>${title}</b><span class="xs muted">${L.length} · ${sub}</span></div>${L.length ? `<div class="fb-tiles">${L.map(tile).join('')}</div>` : `<div class="xs muted fb-none">${none}</div>`}`;
-  $('fsTips').innerHTML = !evs.length ? '<div class="inset xs muted">No NBA games today.</div>'
+  $('fsTips').innerHTML = !evs.length ? '<div class="inset xs muted">No NBA games coming up.</div>'
     : `<div class="fb-sec">Pick a game</div>${list('Tip-off edge', `one player over ${pct(FB_TIP, 0)} to win the tip`, edges.map(x => x.e), TS.games ? `No jumper with 5+ tips on record is over ${pct(FB_TIP, 0)} tonight.` : 'Shows up once recent box scores load.')}${rest.length ? list('Other games', 'closer tips, or too few on record', rest, '') : ''}`;
   // the chosen game
   const ev = evs.find(e => e.eventId === f.game);
   if (!ev) { $('fsBody').innerHTML = ''; return; }
   const P = teamPal(ev), t = tips.get(ev.eventId), mine = MI.filter(m => m.sim.ev.eventId === ev.eventId);
-  const posted = Object.keys(nbaConfirmed(ev)).length > 0;
+  const posted = Object.keys(nbaConfirmed(ev)).length > 0, won = fbHit(ev), wonM = won && mine.find(m => m.pid === won.id), wonT = won && (won.t === ev.homeTeamId ? 'h' : 'a');
   const firstA = mine.filter(m => m.team === ev.awayAbbr).reduce((a, m) => a + m.p, 0), firstH = mine.filter(m => m.team === ev.homeAbbr).reduce((a, m) => a + m.p, 0);
   const sfA = firstA + firstH > 0 ? firstA / (firstA + firstH) : 0.5, max = Math.max(0.01, ...mine.map(m => m.p));
   const jr = j => j ? `<b>${esc(fbShort(j.name))}</b> <span class="mono muted">${j.w}-${j.n - j.w}</span>` : '<span class="muted">unknown</span>';
@@ -23509,10 +23563,11 @@ function renderFirst0() {
       ${bn.length ? `<details class="fb-bench"><summary class="xs muted">Bench · ${bn.length}</summary>${bn.map(m => fbPlayerRow(m, priceOf(m.name), ev, max)).join('')}</details>` : ''}</div>`; };
   $('fsBody').innerHTML = `<div class="fb-game">
     <div class="fb-gh"><span class="fb-mu">${teamLogo(ev.awayLogo, 30, ev.awayAbbr)}<b>${esc(ev.awayName || ev.awayAbbr)}</b><span class="muted">@</span><b>${esc(ev.homeName || ev.homeAbbr)}</b>${teamLogo(ev.homeLogo, 30, ev.homeAbbr)}</span>
-      <span class="xs muted">${when(ev)}${posted ? ' · <span class="green">lineups posted</span>' : ' · projected lineups'}</span></div>
+      <span class="xs muted">${started(ev) ? (ev.state === 'post' ? 'Final' : 'Live') + (STORE.fbRes?.[ev.eventId]?.five && Object.keys(STORE.fbRes[ev.eventId].five).length ? ' · <span class="green">starting lineups</span>' : '') : when(ev) + (posted ? ' · <span class="green">lineups posted</span>' : ' · projected lineups')}</span></div>
+    ${won ? `<div class="fb-win" style="--tc:${P[wonT].c}">${pfFace({ name: won.n, playerId: won.id }, 44)}<div class="fb-who"><div class="fb-lab">First basket</div><div class="b">${esc(won.n)} <span class="muted">${esc(wonT === 'h' ? ev.homeAbbr : ev.awayAbbr)}</span></div><div class="xs muted">${esc(won.shot)}${won.ck ? ` with ${esc(won.ck)} left in the ${won.q === 1 ? '1st' : `Q${won.q}`}` : ''}</div></div>${wonM ? `<div class="fb-p"><div class="mono xb">${pct(wonM.p, 1)}</div><div class="xs muted" style="white-space:nowrap">before tip</div></div>` : ''}</div>` : started(ev) && ev.state !== 'post' ? '<div class="xs muted" style="margin-top:.5rem">Waiting for the first basket…</div>' : ''}
     <div class="fb-tip">
       <div><div class="fb-lab">Tip-off</div><div class="row between xs">${jr(t?.away)}<span class="muted">jump ball</span>${jr(t?.home)}</div>${fbBar(t?.pAway ?? 0.5, P.a.c, P.h.c)}<div class="row between xs mono"><span>${pct(t?.pAway ?? 0.5, 0)}</span><span>${pct(t?.pHome ?? 0.5, 0)}</span></div></div>
-      <div><div class="fb-lab">Scores first</div><div class="row between xs"><b>${esc(ev.awayAbbr)}</b><span class="muted">${TS.games ? `from ${TS.games} opening tips` : ''}</span><b>${esc(ev.homeAbbr)}</b></div>${fbBar(sfA, P.a.c, P.h.c)}<div class="row between xs mono"><span>${pct(sfA, 0)}</span><span>${pct(1 - sfA, 0)}</span></div></div>
+      <div><div class="fb-lab">Scores first</div><div class="row between xs"><b>${esc(ev.awayAbbr)}</b><span class="muted">${t?.games ? `from ${t.games} opening tips` : ''}</span><b>${esc(ev.homeAbbr)}</b></div>${fbBar(sfA, P.a.c, P.h.c)}<div class="row between xs mono"><span>${pct(sfA, 0)}</span><span>${pct(1 - sfA, 0)}</span></div></div>
     </div>
     <div class="fb-cols">${col(ev.awayAbbr, ev.awayLogo, P.a.c)}${col(ev.homeAbbr, ev.homeLogo, P.h.c)}</div>${fbPosHtml(ev, P)}</div>`;
 }

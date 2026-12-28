@@ -57,6 +57,13 @@ for (const dir of dirs) {
     assert.deepEqual(errors, []); for (const [sp, [a, b]] of Object.entries(S)) assert.deepEqual(a, b, sp);
   });
 }
+await t('First Basket stays on a slate until every game is final', async () => {
+  const { page, errors } = await open(dirs[0], 1280), r = await page.evaluate(() => {
+    const H = 36e5, now = Date.now(), T = scDay(now), Y = scDay(now - 24 * H), at = (d, h) => Date.parse(`${d}T${h}:00:00-05:00`), N = scDay(now + 24 * H);
+    const set = L => { for (const k of [...REG.events.keys()]) if (k.startsWith('NBA:')) REG.events.delete(k); L.forEach(([st, t], i) => REG.events.set('NBA:s' + i, { eventId: 's' + i, sport: 'NBA', state: st, start: new Date(t).toISOString() })); return fbSlateDay(); };
+    const out = [set([['post', at(Y, 19)], ['in', at(Y, 22)], ['pre', at(N, 19)]]) === Y, set([['post', at(Y, 19)], ['pre', at(N, 19)]]) === N, set([['pre', now - 9 * H], ['pre', at(N, 19)]]) === N, set([]) === T]; set([]); return out; });
+  await page.close(); assert.deepEqual(errors, []); assert.deepEqual(r, [true, true, true, true], 'late game, all final, called off, no games');
+});
 if (got.length === 2) await t('the built site gives the same numbers as the source', () => assert.equal(got[1], got[0]));
 if (got[0]) await t('UnderEdge rules', () => {
   const U = JSON.parse(got[0])[1]; if (process.env.SHOW) console.log(U.join('\n') + '\n' + JSON.stringify(JSON.parse(got[0])[0]));
