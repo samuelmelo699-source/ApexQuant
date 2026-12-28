@@ -13568,6 +13568,8 @@ function pvrClick(b) {
 // 🎟 The share images wear the page's vintage ticket (owner, Dec 28 2026): cream paper, rust banner, navy double rule, punched edges, hit-rate stamp.
 const PVT = { ink: '#202d38', rust: '#923727', paper: '#f1e2c0', green: '#14523a', tan: '#947550', serif: "Georgia,'Times New Roman','Noto Serif',serif", mono: "'Courier New',Courier,monospace",
   mc: 'M132 174H224L273 277Q254 290 241 309L190 212L174 408C171 447 189 453 218 458V462H106V458C136 453 152 443 155 409L178 228C182 191 164 182 132 178Z M275 372Q276 340 290 314L315 365L404 174H492V178C453 182 443 196 444 226L444 236Q473 239 502 252L509 304H506C475 256 433 236 384 245L389 236L403 235L402 205L304 431Z M403 248Q424 247 444 254L449 406Q450 450 486 456L481 462H362V458C392 454 406 443 405 407Z M371 238L366 248C307 267 269 310 270 371C271 440 327 495 399 495C454 495 491 459 519 404H522L507 470C479 489 435 504 385 504C295 504 220 451 220 379C220 314 284 253 371 238Z' };
+// average price of the legs on a share image (owner, Dec 28 2026): averaged as win chances, then turned back into odds; voided legs left out
+function pvrAvgOdds(L) { const g = L.filter(x => x.y !== null), q = g.length ? g : L; return fmtOdds(toAmerican(q.reduce((a, x) => a + implied(x.price), 0) / q.length)); }
 function pvtKit(W, H, cut) {   // cut = y of the tear line between the two halves, if any
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const X = cv.getContext('2d'), P = PVT, m = 22;
   const box = (x, y, w, h, c) => { X.fillStyle = c; X.fillRect(x, y, w, h); }, disc = (x, y, r, c) => { X.beginPath(); X.arc(x, y, r, 0, Math.PI * 2); X.fillStyle = c; X.fill(); };
@@ -13602,8 +13604,8 @@ async function pvrImage(day, eid, style = 'record') {
   const W = 1080, rh = 118, top = 400, H = Math.max(700, top + 70 * games + rh * rows.length + 120), K = pvtKit(W, H, top - 26), { X, txt, box, dash, disc, P } = K, mono = P.mono;
   K.banner(70, 84, 56); txt('MODELCITIZENS', 70, 194, 25, { f: mono, c: P.rust }); txt(APP.sport + ' · ' + pvrLab(day).toUpperCase(), W - 70, 194, 25, { f: mono, a: 'right' });
   const status = T.n ? (T.wait ? 'In progress' : !T.l && !T.v ? 'Undefeated' : 'Final') : T.wait ? 'Locked in' : 'Void';   // no pick count (owner, Dec 24 2026)
-  if (T.n) { txt(T.w + '–' + T.l, 70, 340, 156, { max: 440 }); txt(status, 545, 292, 46, { max: 270 }); txt(groups.length + (groups.length === 1 ? ' game' : ' games'), 545, 332, 26, { f: mono, c: P.rust, max: 270 }); K.stamp(W - 156, 287, 76, pct(T.w / T.n, 0), 'HIT RATE'); }
-  else { txt(status, 70, 308, 92, { max: 620 }); txt(T.wait ? 'Before tip-off' : 'No result', W - 70, 300, 28, { f: mono, c: P.rust, a: 'right', max: 320 }); }
+  if (T.n) { txt(T.w + '–' + T.l, 70, 340, 156, { max: 440 }); txt(status, 545, 272, 46, { max: 270 }); txt(groups.length + (groups.length === 1 ? ' game' : ' games'), 545, 309, 26, { f: mono, c: P.rust, max: 270 }); txt('Avg leg ' + pvrAvgOdds(L), 545, 343, 26, { f: mono, max: 280 }); K.stamp(W - 156, 287, 76, pct(T.w / T.n, 0), 'HIT RATE'); }
+  else { txt(status, 70, 308, 92, { max: 620 }); txt(T.wait ? 'Before tip-off' : 'No result', W - 70, 280, 28, { f: mono, c: P.rust, a: 'right', max: 320 }); txt('Avg leg ' + pvrAvgOdds(L), W - 70, 318, 28, { f: mono, a: 'right', max: 320 }); }
   let y = top;
   rows.forEach((x, i) => {
     if (!i || rows[i-1].eid !== x.eid) {
@@ -13678,9 +13680,10 @@ async function pvrRecordImage(day,eid,withUnits=false,round=0){
   // below the tear line: no pick counts (owner, Dec 24 2026), the record, hit rate and units only
   const status=T.wait?(T.n?'In progress':'Before tip-off'):!T.n?'Void':sweep?'Undefeated':'Final',games=new Set(L.map(x=>x.eid)).size;
   if(T.n)txt(T.w+'–'+T.l,66,886,units?186:214,{max:units?420:560});else txt(T.wait?'Locked in':'No result',66,862,124,{max:640});
-  if(T.n)K.stamp(units?610:850,820,units?88:104,pct(T.w/T.n,0),'HIT RATE');else K.stamp(860,820,96,games,games===1?'GAME':'GAMES');
+  if(T.n)K.stamp(units?610:850,806,units?88:100,pct(T.w/T.n,0),'HIT RATE');else K.stamp(860,806,96,games,games===1?'GAME':'GAMES');
   if(units){const c=T.u<0?P.rust:P.green;txt(pvrUn(T.u),W-70,836,76,{c,a:'right',max:270});txt('NET UNITS',W-70,874,24,{f:mono,a:'right',c});}
-  txt([status,eid?L[0].game:T.n?games+(games===1?' game':' games'):''].filter(Boolean).join(' · '),70,944,28,{f:mono,max:560});
+  txt([status,eid?L[0].game:T.n?games+(games===1?' game':' games'):''].filter(Boolean).join(' · '),70,944,28,{f:mono,max:520});
+  txt('Avg leg odds '+pvrAvgOdds(L),W-70,944,28,{f:mono,a:'right',max:400});
   box(66,966,W-132,3,P.ink);box(66,972,W-132,2,P.ink);
   txt('modelcitizensapp.com',units?70:540,1014,32,{a:units?'left':'center',max:480});
   if(units)txt('To win 1u per pick',W-70,1013,23,{f:mono,c:P.rust,a:'right',max:400});
