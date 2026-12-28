@@ -27,7 +27,7 @@ const size = {};
 for (const f of ['index.html', 'admin.html']) { const s = await readFile(path.join(root, f), 'utf8'), r = await html(s); await writeFile(path.join(out, f), r); size[f] = [s.length, r.length]; }
 for (const f of (await readdir(path.join(root, 'js'))).filter(f => f.endsWith('.js'))) { const s = await readFile(path.join(root, 'js', f), 'utf8'), r = await js(s); await writeFile(path.join(out, 'js', f), r); size['js/' + f] = [s.length, r.length]; }
 await writeFile(path.join(out, 'sw.js'), await js(await readFile(path.join(root, 'sw.js'), 'utf8')));
-await cp(path.join(root, 'manifest.webmanifest'), path.join(out, 'manifest.webmanifest'));
+for (const f of ['manifest.webmanifest', 'robots.txt', 'sitemap.xml', '404.html']) await cp(path.join(root, f), path.join(out, f));
 for (const d of ['img', 'data']) await cp(path.join(root, d), path.join(out, d), { recursive: true });
 const page = await readFile(path.join(out, 'index.html'), 'utf8');
 for (const need of ['function simulate(', 'function accInit(', 'function ueEval(', 'function logPredictions(', 'id="viewNav"']) if (!page.includes(need)) throw new Error(`build lost ${need}`);
