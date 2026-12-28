@@ -13565,70 +13565,63 @@ function pvrClick(b) {
   if (k === 'open') PVR.open = !(PVR.open ?? false); else if (k === 'units') { STORE.pf = { ...(STORE.pf || {}), pvrU: !STORE.pf?.pvrU }; save(); } else { const n = pvrShift(d, k === 'prev' ? -1 : 1); PVR.day = n > today ? today : n; pvrLoad(PVR.day); }
   renderPropFinder();
 }
+// 🎟 The share images wear the page's vintage ticket (owner, Dec 28 2026): cream paper, rust banner, navy double rule, punched edges, hit-rate stamp.
+const PVT = { ink: '#202d38', rust: '#923727', paper: '#f1e2c0', green: '#14523a', tan: '#947550', serif: "Georgia,'Times New Roman','Noto Serif',serif", mono: "'Courier New',Courier,monospace",
+  mc: 'M132 174H224L273 277Q254 290 241 309L190 212L174 408C171 447 189 453 218 458V462H106V458C136 453 152 443 155 409L178 228C182 191 164 182 132 178Z M275 372Q276 340 290 314L315 365L404 174H492V178C453 182 443 196 444 226L444 236Q473 239 502 252L509 304H506C475 256 433 236 384 245L389 236L403 235L402 205L304 431Z M403 248Q424 247 444 254L449 406Q450 450 486 456L481 462H362V458C392 454 406 443 405 407Z M371 238L366 248C307 267 269 310 270 371C271 440 327 495 399 495C454 495 491 459 519 404H522L507 470C479 489 435 504 385 504C295 504 220 451 220 379C220 314 284 253 371 238Z' };
+function pvtKit(W, H, cut) {   // cut = y of the tear line between the two halves, if any
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const X = cv.getContext('2d'), P = PVT, m = 22;
+  const box = (x, y, w, h, c) => { X.fillStyle = c; X.fillRect(x, y, w, h); }, disc = (x, y, r, c) => { X.beginPath(); X.arc(x, y, r, 0, Math.PI * 2); X.fillStyle = c; X.fill(); };
+  const txt = (t, x, y, size, o = {}) => { X.font = `${o.w || 'bold'} ${size}px ${o.f || P.serif}`; X.fillStyle = o.c || P.ink; X.textAlign = o.a || 'left'; X.fillText(String(t), x, y, o.max || W - 140); };
+  const ring = (x, y, r, w, c) => { X.beginPath(); X.arc(x, y, r, 0, Math.PI * 2); X.strokeStyle = c; X.lineWidth = w; X.stroke(); };
+  const dash = (y, x1 = 76, x2 = W - 76, c = P.tan) => { X.save(); X.strokeStyle = c; X.lineWidth = 3; X.setLineDash([12, 10]); X.beginPath(); X.moveTo(x1, y); X.lineTo(x2, y); X.stroke(); X.restore(); };
+  const mono = (x, y, h, c) => { const k = h / 330; X.save(); X.translate(x, y); X.scale(k, k); X.translate(-106, -174); X.fillStyle = c; X.fill(new Path2D(P.mc)); X.restore(); return 416 * k; };
+  const banner = (y, h, size) => { const t = 'CITIZEN LOCKS'; box(66, y, W - 132, h, P.rust); X.font = `bold ${size}px ${P.serif}`; const lh = size * .92, gap = size * .35, w = Math.min(X.measureText(t).width, W - 330), x = (W - w - lh * 416 / 330 - gap) / 2;
+    const lw = mono(x, y + (h - lh) / 2, lh, '#f6ca6c'); txt(t, x + lw + gap, y + h / 2 + size * .35, size, { c: P.paper, max: w }); };
+  const stamp = (x, y, r, big, small, c = P.rust) => { X.save(); X.translate(x, y); X.rotate(-.1); ring(0, 0, r, 7, c); ring(0, 0, r - 13, 3, c); txt(big, 0, r * .17, r * .62, { c, a: 'center', max: r * 1.6 }); txt(small, 0, r * .5, r * .2, { c, a: 'center', f: P.mono, max: r * 1.4 }); X.restore(); };
+  const face = (img, name, x, y, r, color, pop) => { ring(x, y, r + 8, 3, P.rust); disc(x, y, r, P.ink); X.save(); X.beginPath(); X.arc(x, y, r - 5, 0, Math.PI * 2); X.clip(); const g = X.createRadialGradient(x, y - r * .2, r * .1, x, y, r); g.addColorStop(0, '#f8edcf'); g.addColorStop(.35, color); g.addColorStop(1, color); X.globalAlpha = .9; box(x - r, y - r, 2 * r, 2 * r, g); X.restore();
+    X.save(); X.beginPath(); X.arc(x, y, r - 5, 0, Math.PI); if (pop) X.lineTo(x - r + 5, y - r * 1.5); else X.arc(x, y, r - 5, Math.PI, Math.PI * 2); if (pop) X.lineTo(x + r - 5, y - r * 1.5); X.closePath(); X.clip();
+    if (img) { const w = r * 2.75, h = w * img.naturalHeight / img.naturalWidth; X.drawImage(img, x - w / 2, y + r - h, w, h); } else txt(name.split(/\s+/).slice(0, 2).map(q => q[0]).join(''), x, y + r * .25, r * .75, { c: P.paper, a: 'center' }); X.restore();
+    X.beginPath(); X.arc(x, y, r - 2, 0, pop ? Math.PI : Math.PI * 2); X.strokeStyle = P.ink; X.lineWidth = 6; X.stroke(); };   // pop: his head may rise over the top of the ring
+  // paper
+  box(0, 0, W, H, '#12161c'); const g = X.createLinearGradient(0, 0, W, H * .3); [[0, '#ead6ad'], [.36, P.paper], [.7, '#f8edcf'], [1, '#edd9b1']].forEach(q => g.addColorStop(...q)); box(m, m, W - 2 * m, H - 2 * m, g);
+  let sd = 7; const rnd = () => (sd = (sd * 9301 + 49297) % 233280) / 233280; for (let i = 0; i < W * H / 900; i++) box(m + rnd() * (W - 2 * m), m + rnd() * (H - 2 * m), 2, 2, rnd() > .5 ? 'rgba(110,78,40,.10)' : 'rgba(255,255,255,.22)');   // paper grain
+  const n = Math.round((H - 2 * m) / 36), st = (H - 2 * m) / n; for (let i = 0; i <= n; i++) for (const x of [m, W - m]) disc(x, m + i * st, 9, '#12161c');
+  X.strokeStyle = P.ink; X.lineWidth = 4; X.strokeRect(m + 22, m + 18, W - 2 * m - 44, H - 2 * m - 36); X.lineWidth = 2; X.strokeRect(m + 30, m + 26, W - 2 * m - 60, H - 2 * m - 52);
+  if (cut) { for (const x of [m, W - m]) disc(x, cut, 30, '#12161c'); dash(cut, m + 40, W - m - 40, P.rust); }
+  return { cv, X, box, disc, txt, ring, dash, banner, stamp, face, P };
+}
 // share image: the night or one game. Misses always count in the record and are shown; before tip-off it's the locked list.
 async function pvrImage(day, eid, style = 'record') {
   if (style !== 'picks') return pvrRecordImage(day, eid, style === 'units');
   const L = pvrList(day, eid), T = pvrTally(L); if (!L.length) return;
-  await clipFonts().catch(() => {});
   // Group by game while retaining the full record and accounting for overflow.
   const groups = [...new Set(L.map(x => x.eid))].map(id => L.filter(x => x.eid === id))
     .sort((a,b) => Date.parse(a[0].start) - Date.parse(b[0].start));
   const rows = groups.flat().slice(0, 8), games = new Set(rows.map(x => x.eid)).size;
-  const lg = APP.sport === 'NFL' ? 'nfl' : 'nba', img = await Promise.all(rows.map(x => shotImg(`https://a.espncdn.com/i/headshots/${lg}/players/full/${encodeURIComponent(x.pid)}.png`).catch(() => null))), logo = await shotImg('img/logo-192.png').catch(() => null);
-  const W = 1080, rh = 121, H = Math.max(640, 322 + 76 * games + rh * rows.length + 122);
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const X = cv.getContext('2d'), gold = '#efc371', ink = '#102238', muted = '#505e6b', rule = '#d8d5cc';
-  function text(s,x,y,size,color=ink,align='left',max=970,weight=800) {
-    X.font = weight + ' ' + size + 'px ' + CLIP_FONT;
-    X.fillStyle = color; X.textAlign = align; X.fillText(String(s),x,y,max);
-  }
-  function box(x,y,w,h,c) { X.fillStyle = c; X.fillRect(x,y,w,h); }
-  function circle(x,y,r,c) { X.beginPath(); X.arc(x,y,r,0,Math.PI*2); X.fillStyle=c; X.fill(); }
-  box(0,0,W,H,'#f6f3eb');
-  const bg = X.createLinearGradient(0,0,W,322);
-  bg.addColorStop(0,'#101726'); bg.addColorStop(1,'#24354a'); box(0,0,W,322,bg);
-  X.save(); X.beginPath(); X.rect(0,0,W,322); X.clip(); X.strokeStyle='#ffffff12'; X.lineWidth=3;
-  for (const r of [102,245,275,391]) { X.beginPath(); X.arc(900,170,r,0,Math.PI*2); X.stroke(); }
-  X.restore(); box(0,0,W,8,gold);
-  if (logo) X.drawImage(logo,50,34,68,68);
-  text('MODELCITIZENS',logo ? 135 : 58,79,32,gold);
-  text(APP.sport+'   /   '+pvrLab(day).toUpperCase(),1020,78,28,'white','right',510);
-  const score = T.n ? T.w+' – '+T.l : '', width = 310, tx = score ? width+76 : 58;   // no pick count (owner, Dec 24 2026)
-  if (score) text(score,46,265,184,gold,'left',width,900);
-  text('CITIZEN LOCKS',tx,207,76,'white','left',1020-tx,900);
-  const summary = T.n ? (T.wait ? 'In progress' : !T.l && !T.v ? 'Perfect night' : 'Final')+'  /  '+pct(T.w/T.n,0)+' hit rate'
-    : T.wait ? 'Locked before tip-off' : 'All picks void';
-  text(summary,tx,267,34,T.n && T.w>T.l ? '#62e5bc' : gold,'left',1020-tx);
-  let y=322;
-  rows.forEach((x,i) => {
+  const lg = APP.sport === 'NFL' ? 'nfl' : 'nba', img = await Promise.all(rows.map(x => shotImg(`https://a.espncdn.com/i/headshots/${lg}/players/full/${encodeURIComponent(x.pid)}.png`).catch(() => null)));
+  const W = 1080, rh = 118, top = 400, H = Math.max(700, top + 70 * games + rh * rows.length + 120), K = pvtKit(W, H, top - 26), { X, txt, box, dash, disc, P } = K, mono = P.mono;
+  K.banner(70, 84, 56); txt('MODELCITIZENS', 70, 194, 25, { f: mono, c: P.rust }); txt(APP.sport + ' · ' + pvrLab(day).toUpperCase(), W - 70, 194, 25, { f: mono, a: 'right' });
+  const status = T.n ? (T.wait ? 'In progress' : !T.l && !T.v ? 'Undefeated' : 'Final') : T.wait ? 'Locked in' : 'Void';   // no pick count (owner, Dec 24 2026)
+  if (T.n) { txt(T.w + '–' + T.l, 70, 340, 156, { max: 440 }); txt(status, 545, 292, 46, { max: 270 }); txt(groups.length + (groups.length === 1 ? ' game' : ' games'), 545, 332, 26, { f: mono, c: P.rust, max: 270 }); K.stamp(W - 156, 287, 76, pct(T.w / T.n, 0), 'HIT RATE'); }
+  else { txt(status, 70, 308, 92, { max: 620 }); txt(T.wait ? 'Before tip-off' : 'No result', W - 70, 300, 28, { f: mono, c: P.rust, a: 'right', max: 320 }); }
+  let y = top;
+  rows.forEach((x, i) => {
     if (!i || rows[i-1].eid !== x.eid) {
       const time = Number.isFinite(Date.parse(x.start)) ? new Date(x.start).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'})+' ET' : '';
-      text(x.game,58,y+52,30,'#92550f','left',650); text(time,1020,y+52,26,muted,'right',300);
-      box(58,y+69,964,2,rule); y+=76;
+      box(66, y + 12, W - 132, 44, P.ink); txt(x.game, 84, y + 43, 27, { c: P.paper, max: 600 }); txt(time, W - 84, y + 42, 23, { f: mono, c: P.paper, a: 'right', max: 260 }); y += 70;
     }
-    const v=y+60, win=x.y===1, loss=x.y===0, graded=win||loss;
-    X.save(); circle(104,v,45,'#172131'); X.clip();
-    if (img[i]) { const w=135,h=w*img[i].naturalHeight/img[i].naturalWidth; X.drawImage(img[i],104-w/2,v+45-h,w,h); }
-    else text(x.name.split(/\s+/).slice(0,2).map(a=>a[0]).join(''),104,v+11,30,'white','center',76);
-    X.restore();
-    text(x.name,174,v-5,38,ink,'left',530);
-    text((x.ou==='o'?'Over ':'Under ')+x.line+' '+x.lab,174,v+37,30,muted,'left',530,500);
-    const right=graded || x.y===null || T.n ? 892 : 1020;
-    text(fmtOdds(x.price),right,v-5,37,ink,'right',162);
-    text(x.book || '',right,v+35,25,muted,'right',166,500);
-    if (graded) {
-      const col=win?'#007356':'#ae3044';
-      circle(978,v-14,27,col); text(win?'✓':'×',978,v-3,32,'white','center',44);
-      text(x.act ?? (win?'HIT':'MISS'),978,v+39,25,col,'center',100);
-    } else if (x.y===null || T.n) text(x.y===null?'VOID':'TBD',978,v+9,22,muted,'center',98);
-    y+=rh;
-    if (rows[i+1]?.eid===x.eid) box(174,y,843,2,rule);
+    const v = y + 54, win = x.y === 1, loss = x.y === 0;
+    K.face(img[i], x.name, 118, v, 45, pvrTeam(x).color);
+    txt(x.name, 186, v - 4, 37, { max: 470 }); txt((x.ou === 'o' ? 'Over ' : 'Under ') + x.line + ' ' + x.lab, 186, v + 33, 26, { f: mono, max: 470 });
+    const right = T.n || x.y === null ? 886 : W - 74;
+    txt(fmtOdds(x.price), right, v - 4, 34, { a: 'right', max: 170 }); txt(x.book || '', right, v + 33, 22, { f: mono, a: 'right', max: 190 });
+    if (win || loss) { const c = win ? P.green : P.rust; disc(966, v - 12, 27, c); txt(win ? '✓' : '×', 966, v - 1, 32, { c: P.paper, a: 'center', max: 44, f: CLIP_FONT }); txt(x.act ?? (win ? 'HIT' : 'MISS'), 966, v + 42, 25, { c, a: 'center', max: 100, f: mono }); }
+    else if (x.y === null || T.n) txt(x.y === null ? 'VOID' : 'TBD', 966, v + 8, 24, { f: mono, a: 'center', c: P.tan, max: 98 });
+    y += rh; if (rows[i + 1]?.eid === x.eid) dash(y - 5, 186, W - 74);
   });
-  box(58,H-108,964,2,rule);
-  const status=L.length>rows.length ? ['MORE ON THE SITE'] : [];
-  text('modelcitizensapp.com',58,H-44,30);
-  text(status.join('  ·  ') || (T.n ? 'FINAL' : 'PREGAME')+'   /   '+games+(games===1?' GAME':' GAMES'),1020,H-44,26,'#92550f','right',540);
-  shotModal(cv, `citizen-locks-${day}${eid ? '-' + L[0].game.replace(/\W+/g, '') : ''}.png`); pvrStyles(day, eid, 'picks');
+  box(66, H - 112, W - 132, 3, P.ink); box(66, H - 106, W - 132, 2, P.ink);
+  txt('modelcitizensapp.com', 70, H - 66, 30); if (L.length > rows.length) txt('MORE ON THE SITE', W - 70, H - 66, 23, { f: mono, c: P.rust, a: 'right', max: 420 });
+  shotModal(K.cv, `citizen-locks-${day}${eid ? '-' + L[0].game.replace(/\W+/g, '') : ''}.png`); pvrStyles(day, eid, 'picks');
 }
 // 🖼 the two share styles (owner, Dec 23 2026: "another version of the card that is more focused on the record for the night and the unit
 // count … select either one"): Record = pvrRecordImage, Picks = pvrImage. Record always opens without units.
@@ -13665,68 +13658,33 @@ function pvrTeam(x){
 let pvrSeq=0;
 async function pvrRecordImage(day,eid,withUnits=false,round=0){
   const seq=++pvrSeq,L=pvrList(day,eid),T=pvrTally(L);if(!L.length)return;
-  const who=pvrFaces(L,T,day,round),teams=who.map(pvrTeam),lg=L[0].sport==='NFL'?'nfl':'nba';
-  const [logo,img,marks]=await Promise.all([shotImg('img/logo-192.png'),Promise.all(who.map(x=>shotImg('https://a.espncdn.com/i/headshots/'+lg+'/players/full/'+encodeURIComponent(x.pid)+'.png'))),Promise.all(teams.map(t=>t.logo?shotImg(t.logo):null)),clipFonts().catch(()=>{})]);
+  const who=pvrFaces(L,T,day,round),teams=who.map(pvrTeam),sp=L[0].sport||APP.sport,lg=sp==='NFL'?'nfl':'nba';
+  const img=await Promise.all(who.map(x=>shotImg('https://a.espncdn.com/i/headshots/'+lg+'/players/full/'+encodeURIComponent(x.pid)+'.png').catch(()=>null)));
   if(seq!==pvrSeq)return;
-  const cv=document.createElement('canvas');cv.width=cv.height=1080;
-  const X=cv.getContext('2d'),gold='#f9ce7d',navy='#0d1b30',paper='#fcf7ed',mint='#8bf2cc',units=withUnits&&T.n>0;
-  const sweep=T.n>0&&!T.l&&!T.wait,accent=sweep?gold:mint;
-  function box(x,y,w,h,c){X.fillStyle=c;X.fillRect(x,y,w,h);}
-  function txt(s,x,y,size,color=paper,align='left',width=960,w=800){
-    X.font=w+' '+size+'px '+CLIP_FONT;X.textAlign=align;X.fillStyle=color;X.fillText(String(s),x,y,width);
-  }
-  function fade(x,y,x2,y2,colors){const g=X.createLinearGradient(x,y,x2,y2);colors.forEach((s,i)=>g.addColorStop(i/(colors.length-1),s));return g;}
-  box(0,0,1080,1080,navy);box(0,0,1080,9,gold);
-  const step=984/Math.max(3,who.length),cx=i=>540+(i-(who.length-1)/2)*step;
-  X.save();X.beginPath();X.rect(0,9,1080,672);X.clip();
-  teams.forEach((t,i)=>{
-    const g=X.createRadialGradient(cx(i),440,5,cx(i),440,430);
-    g.addColorStop(0,t.color);g.addColorStop(.52,t.color+'cc');g.addColorStop(1,t.color+'00');
-    box(0,8,1080,685,g);
-  });
-  if(sweep)box(0,8,1080,675,fade(0,30,0,680,['#e7ab3f63','#ffdf9100','#ffcc5577']));
-  X.strokeStyle=sweep?'#ffdc8a55':'#ffffff1a';X.lineWidth=3;
-  for(const r of [258,428,477]){X.beginPath();X.arc(540,545,r,0,Math.PI*2);X.stroke();}
-  teams.forEach((t,i)=>{
-    X.save();X.globalAlpha=.24;
-    if(marks[i])X.drawImage(marks[i],cx(i)-165,224,330,330);
-    else txt(t.team,cx(i),442,173,'white','center',306,900);
-    X.restore();
-  });
-  const order=who.length===3?[0,2,1]:who.map((_,i)=>i);
-  for(const i of order){
-    const x=cx(i),middle=who.length===3&&i===1,w=middle?512:454;
-    X.save();X.shadowColor='#00000052';X.shadowBlur=22;
-    if(img[i]){
-      const h=w*img[i].naturalHeight/img[i].naturalWidth;
-      X.drawImage(img[i],x-w/2,625-h,w,h);
-    }else txt(who[i].name.split(/\s+/).slice(0,2).map(a=>a[0]).join(''),x,493,92,paper,'center',275);
-    X.restore();
-  }
-  box(0,464,1080,218,fade(0,464,0,670,['#08132500','#081325dc','#081325']));
+  const units=withUnits&&T.n>0,sweep=T.n>0&&!T.l&&!T.wait,W=1080,cut=690,K=pvtKit(W,1080,cut),{X,txt,box,P}=K,mono=P.mono;
+  const cx=i=>who.length===1?540:who.length===2?[330,750][i]:[222,540,858][i];
+  // sunburst behind the players
+  X.save();X.beginPath();X.rect(60,212,W-120,cut-250);X.clip();
+  for(let i=0;i<32;i+=2){X.beginPath();X.moveTo(540,470);X.arc(540,470,760,i*Math.PI/16,(i+1)*Math.PI/16);X.closePath();X.fillStyle=sweep?'rgba(201,150,50,.24)':'rgba(146,55,39,.09)';X.fill();}
   X.restore();
-  if(logo)X.drawImage(logo,52,44,62,62);
-  txt('MODELCITIZENS',logo?131:54,86,30,gold);
-  txt((L[0].sport||APP.sport)+'   /   '+pvrLab(day).toUpperCase(),1026,85,28,paper,'right',463);
-  txt('CITIZEN LOCKS',54,208,76,paper,'left',690,900);
-  const status=T.wait?(T.n?'IN PROGRESS':'PREGAME'):!T.n?'VOID':sweep?'UNDEFEATED':'FINAL';
-  txt(status,1026,199,30,accent,'right',260);
+  K.banner(70,96,66);
+  txt('MODELCITIZENS',70,206,25,{f:mono,c:P.rust});txt(sp+' · '+pvrLab(day).toUpperCase(),W-70,206,25,{f:mono,a:'right'});
+  for(const i of who.length===3?[0,2,1]:who.map((_,i)=>i)){const mid=who.length<3||i===1,r=mid?138:114;K.face(img[i],who[i].name,cx(i),mid?432:446,r,teams[i].color,true);}
   who.forEach((x,i)=>{
-    txt(fbShort(x.name).toUpperCase(),cx(i),589,36,paper,'center',301,900);
-    txt([teams[i].team,T.n?x.count+(x.count===1?' HIT':' HITS'):''].filter(Boolean).join('  /  '),cx(i),630,24,gold,'center',285);
+    txt(fbShort(x.name),cx(i),620,38,{a:'center',max:296});
+    txt([teams[i].team,T.n?x.count+(x.count===1?' hit':' hits'):''].filter(Boolean).join(' · '),cx(i),654,24,{f:mono,c:P.rust,a:'center',max:290});
   });
-  if(!who.length)txt(T.n?'No winning picks':'No graded picks',540,453,54,paper,'center');
-  box(0,673,1080,304,sweep?fade(0,680,1080,927,['#ffe3a0','#fff6da','#e9b960']):paper);
-  const games=new Set(L.map(x=>x.eid)).size;
-  // no pick counts on the share images (owner, Dec 24 2026): the record, hit rate and units only
-  if(T.n)txt(T.w+'–'+T.l,43,874,202,navy,'left',units?438:540,900);else txt(T.wait?'LOCKED IN':'NO RESULT',50,850,118,navy,'left',690,900);
-  const stat=(value,lab,x,width,color=navy)=>{txt(value,x,821,units?77:103,color,'center',width,900);txt(lab,x,872,24,navy,'center',width);};
-  stat(T.n?pct(T.w/T.n,0):games,T.n?'HIT RATE':games===1?'GAME':'GAMES',units?635:848,units?235:330);
-  if(units)stat(pvrUn(T.u),'NET UNITS',902,242,T.u<0?'#9a2333':'#06553c');
-  txt([eid?L[0].game:games+(games===1?' game':' games'),T.n&&T.wait?'In progress':''].filter(Boolean).join('   /   '),54,938,28,navy,'left',970,700);
-  txt('modelcitizensapp.com',units?54:540,1042,30,paper,units?'left':'center',456);
-  if(units)txt('To win 1u per pick',1026,1040,23,gold,'right',440);
-  shotModal(cv,'citizen-locks-record'+(units?'-units':'')+'-'+day+(eid?'-'+L[0].game.replace(/\W+/g,''):'')+'.png');
+  if(!who.length)txt(T.n?'No winning picks':'No graded picks',540,470,56,{a:'center'});
+  // below the tear line: no pick counts (owner, Dec 24 2026), the record, hit rate and units only
+  const status=T.wait?(T.n?'In progress':'Before tip-off'):!T.n?'Void':sweep?'Undefeated':'Final',games=new Set(L.map(x=>x.eid)).size;
+  if(T.n)txt(T.w+'–'+T.l,66,886,units?186:214,{max:units?420:560});else txt(T.wait?'Locked in':'No result',66,862,124,{max:640});
+  if(T.n)K.stamp(units?610:850,820,units?88:104,pct(T.w/T.n,0),'HIT RATE');else K.stamp(860,820,96,games,games===1?'GAME':'GAMES');
+  if(units){const c=T.u<0?P.rust:P.green;txt(pvrUn(T.u),W-70,836,76,{c,a:'right',max:270});txt('NET UNITS',W-70,874,24,{f:mono,a:'right',c});}
+  txt([status,eid?L[0].game:T.n?games+(games===1?' game':' games'):''].filter(Boolean).join(' · '),70,944,28,{f:mono,max:560});
+  box(66,966,W-132,3,P.ink);box(66,972,W-132,2,P.ink);
+  txt('modelcitizensapp.com',units?70:540,1014,32,{a:units?'left':'center',max:480});
+  if(units)txt('To win 1u per pick',W-70,1013,23,{f:mono,c:P.rust,a:'right',max:400});
+  shotModal(K.cv,'citizen-locks-record'+(units?'-units':'')+'-'+day+(eid?'-'+L[0].game.replace(/\W+/g,''):'')+'.png');
   pvrStyles(day,eid,units?'units':'record',round);
   const tabs=document.querySelector('#shotModal [aria-label="Image style"]');
   if(tabs && new Set(L.filter(x=>T.n?x.y===1:x.y===undefined).map(x=>x.pid)).size>1){
