@@ -6,6 +6,16 @@ export const rawP = r => r.kind === 'ou' && r.pr != null ? r.pr : r.p;
 // pick is PV2.p+. NBA + NFL. Days before PV2_FROM keep the old stat × side × line-size spots, so past cards don't change.
 export const PV2_FROM = '2026-12-24', PV2 = { from: '2026-10-01', g: 6, hit: 0.6, edge: 0.05, p: 0.63 };
 const PC_K = 0.75; export const PV2_RAW = 1 / (1 + Math.pow((1 - PV2.p) / PV2.p, 1 / PC_K));   // PV2.p on the raw % scale (PC_K = index.html)
+// The shown % of a raw prop %, same curves as the app (index.html NFL_K / nflTail / PC_K; tests/server.mjs checks they match). NFL has its own,
+// much stronger cut since Dec 25 2026, so 63% shown needs a raw % of 81–95 there, not the 67 of the NBA curve.
+export const PV2_NFL_FROM = '2026-12-28';   // games from this day on use the NFL curve; earlier days keep the old bar so past cards and records don't change
+const NFL_K = { rush_att: .36, rush_yds: .38, rec_yds: .44, pass_yds: .44, pass_att: .52, pass_td: .55, pass_cmp: .60, pass_int: .60, rec: .57, rush_rec_yds: .42 };
+export function pvShown(sport, market, raw) {
+  const q = Math.min(1 - 1e-4, Math.max(1e-4, raw)), nfl = sport === 'NFL', p = 1 / (1 + Math.pow((1 - q) / q, nfl ? NFL_K[market] ?? .55 : PC_K)), d = Math.abs(p - .5);
+  return !nfl || d <= .08 ? p : .5 + Math.sign(p - .5) * (.08 + (d - .08) * (market === 'rush_att' || market === 'rush_yds' ? .30 : .40));
+}
+// is this pick at Proven's 63%? raw = the raw % on the pick's side, day = the game's Eastern day
+export const pvBar = (sport, market, raw, day) => sport === 'NFL' && day >= PV2_NFL_FROM ? pvShown(sport, market, raw) >= PV2.p - 1e-9 : raw >= PV2_RAW;
 export function pvpDay(recs) {   // one day's leans per player: 'NBA|id' → [picks, hits, books' % summed, picks with a books' %, games, name, team]
   const out = {}, gs = {};
   for (const r of recs) {

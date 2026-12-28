@@ -25014,12 +25014,17 @@ const pvRank = c => (c.hit - c.books) * (c.g ? c.g / (c.g + 6) : 1);   // short 
 function rpPvFor(day) { const P = PV.d; if (!P) { pvLoad(); return null; } if (!day || day < P.from) return null; if (Date.now() - PV.at > 20 * 60e3) pvLoad(); return P.days?.[day] || null; }
 const pvLb = l => l <= 1.5 ? '1.5 or less' : l < 10 ? '2–9.5' : l < 20 ? '10–19.5' : '20+';
 const pvKeyOf = r => `${String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, '')}|${r.p >= 0.5 ? 'Over' : 'Under'}|${pvLb(r.line)}`;
+// Proven's 63% on a graded pick's raw %: NFL uses its own curve for games from Dec 28 2026 on (same as pvBar in _proven.mjs), so older cards don't change
+function pvBarOK(r, raw) {
+  const P = PV.d?.p || 0.63;
+  return r.sport === 'NFL' && etDayOf(Date.parse(r.start)) >= '2026-12-28' ? nflTail(pcPow(raw, pcSlope('NFL', r.market)), r.market) >= P - 1e-9 : raw >= pcPow(P, 1 / PC_K);
+}
 function recapPlays(recs, pv = null) {
   const c = { sp: [], ml: [], prop: [] }, pp = [];
   for (const r of recs) {
     if (r.y !== 0 && r.y !== 1) continue;
     if (pv && r.kind === 'ou' && r.p != null) { const me = pv[`P:${r.sport}|${r.pid}`], cell = me || pv[pvKeyOf(r)], over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, rw = over ? recRaw(r) : 1 - recRaw(r), price = over ? r.oA : r.oB;
-      if (cell && price && (me ? rw >= pcPow(PV.d?.p || 0.63, 1 / PC_K) : rw >= 0.55 && rw <= 0.80)) { const fair = r.pm != null ? (over ? r.pm : 1 - r.pm) : amImp(price);
+      if (cell && price && (me ? pvBarOK(r, rw) : rw >= 0.55 && rw <= 0.80)) { const fair = r.pm != null ? (over ? r.pm : 1 - r.pm) : amImp(price);
         if (rw - fair >= 0) { const lab = String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, ''), a = Number(r.act);
           pp.push({ r, type: 'prop', pv: cell, who: r.player, pick: `${over ? 'Over' : 'Under'} ${r.line} ${lab}`, p: ps, e: ps - fair, price, hit: (over ? r.y : 1 - r.y) === 1, had: r.act != null ? `had ${r.act}` : '',
             big: Number.isFinite(a) ? String(a) : '', unit: (WHY_UNIT[r.market] || lab).toUpperCase(), diff: Number.isFinite(a) ? `${+Math.abs(a - r.line).toFixed(1)} ${over ? 'over' : 'under'} the line` : '' }); } } }

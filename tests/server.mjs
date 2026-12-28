@@ -16,6 +16,16 @@ await t('no keys or email addresses in the code', async () => {
     assert.ok(!/discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]{20,}/.test(s), f + ' has a Discord webhook'); assert.ok(!/apiKey=[0-9a-f]{32}/.test(s), f + ' has an Odds API key'); assert.ok(!/[\w.]+@(gmail|yahoo|outlook|icloud|hotmail)\.com/i.test(s), f + ' has an email address'); }
 });
 await t('every server function loads', async () => { for (const f of await readdir(new URL('../netlify/functions/', import.meta.url))) await import('../netlify/functions/' + f); });
+await t('Proven uses the same % on the server and in the app, and older days keep the old bar', async () => {
+  const V = await import('../netlify/functions/_proven.mjs'), pick = re => { const m = src.match(re); assert.ok(m, String(re)); return m[0]; };
+  const app = new Function(`const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));${pick(/const NFL_K=\{[^}]*\};/)}${pick(/const PC_K = [\d.]+/)};${pick(/const pcSlope=.*/)}\n${pick(/const pcPow = .*/)}\n${pick(/function nflTail\([\s\S]*?\n\}/)}
+    const PV={d:{p:.63}},etDayOf=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(t);${pick(/function pvBarOK\([\s\S]*?\n\}/)};return {NFL_K,shown:(sp,m,p)=>{const b=pcPow(p,pcSlope(sp,m));return sp==='NFL'?nflTail(b,m):b},pvBarOK}`)();
+  for (const [sp, ms] of [['NBA', ['nba_pts']], ['NFL', [...Object.keys(app.NFL_K), 'other']]]) for (const m of ms) for (let p = .5; p < .999; p += .003) {
+    assert.ok(Math.abs(app.shown(sp, m, p) - V.pvShown(sp, m, p)) < 1e-9, `${sp} ${m} ${p}`);
+    for (const day of ['2026-12-24', '2026-12-27', '2026-12-28', '2027-01-03']) { const srv = V.pvBar(sp, m, p, day);
+      assert.equal(app.pvBarOK({ sport: sp, market: m, start: day + 'T18:00:00Z' }, p), srv, `${sp} ${m} ${p} ${day}`);
+      if (sp === 'NBA' || day < V.PV2_NFL_FROM) assert.equal(srv, p >= V.PV2_RAW); } }
+});
 await t('markets taken off the site are off everywhere', async () => {
   const lists = []; for (const f of ['index.html', 'netlify/functions/data.mjs', 'netlify/functions/public.mjs', 'netlify/functions/snapshot.mjs']) lists.push((await readFile(new URL('../' + f, import.meta.url), 'utf8')).match(/REMOVED_MKT\s*=\s*new Set\(\[([^\]]*)\]/)?.[1].replace(/\s/g, ''));
   assert.ok(lists[0]); assert.equal(new Set(lists).size, 1, lists.join(' | '));

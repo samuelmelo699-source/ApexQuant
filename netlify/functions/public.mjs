@@ -7,7 +7,7 @@
 // Picks use the same rule as the Daily Recap's 📣 Model plays card (RP_RULE / RP_CARD in index.html): chosen only from
 // what was logged before each game, never from results. Never calls The Odds API.
 import { store, getJSON, json, sameSite } from './_shared.mjs';
-import { rawP, PV2_FROM, PV2, PV2_RAW, pvpDay, pvpTable } from './_proven.mjs';
+import { rawP, PV2_FROM, PV2, pvBar, pvpDay, pvpTable } from './_proven.mjs';
 
 const TTL = 20 * 60e3;
 const DISCORD_CHANNEL = process.env.DISCORD_RECAP_CHANNEL || '1566672088549560501';
@@ -65,7 +65,7 @@ const pvRank = c => (c.hit - c.books) * (c.g ? c.g / (c.g + PV2.g) : 1);   // sh
 function pvCandidate(r, pv) {
   if (r.kind !== 'ou' || r.p == null) return null;
   const me = pv[`P:${r.sport}|${r.pid}`], cell = me || pv[pvKey(r)]; if (!cell) return null;
-  const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, rw = over ? rawP(r) : 1 - rawP(r), price = over ? r.oA : r.oB; if (!price || (me ? rw < PV2_RAW : rw < 0.55 || rw > 0.80)) return null;
+  const over = r.p >= 0.5, ps = over ? r.p : 1 - r.p, rw = over ? rawP(r) : 1 - rawP(r), price = over ? r.oA : r.oB; if (!price || (me ? !pvBar(r.sport, r.market, rw, etDay(Date.parse(r.start))) : rw < 0.55 || rw > 0.80)) return null;
   const fair = r.pm != null ? (over ? r.pm : 1 - r.pm) : amImp(price); if (rw - fair < 0) return null;
   const a = Number(r.act);
   return { type: 'prop', pv: cell, eid: r.eid, sport: r.sport, who: r.player, team: r.team, game: r.game, start: r.start, pick: `${over ? 'Over' : 'Under'} ${r.line} ${cleanLab(r.lab)}`, p: ps, e: rw - fair, price,
