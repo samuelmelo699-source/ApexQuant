@@ -4,9 +4,6 @@ Code: `refreshAllSims`, `SNAP`, `sw.js`, `tools/build-site.mjs`, `tests/`
 
 History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run oldest to newest: when two notes disagree, the later date wins, and the code beats any note. Notes from before Dec 21 use the old tab names (table in CLAUDE.md). "Hard rule n" means the list in CLAUDE.md.
 
-## On hold: run the model without a device open (Dec 6 2026)
-- **Run the model without a device open (Dec 6 2026)**: options offered: (1) GitHub Actions headless browser on the live site in a watcher mode that never makes paid Odds API calls (the repo was thought to be private; GitHub shows it public on Dec 23 2026: every 20–30 min 3–11 PM ET on NBA days), (2) the same on the owner's Windows PC scheduled task, (3) port the model to Netlify functions (not recommended). Owner: "keep that change in the back burner". **Built Dec 23 2026 as option 1, see `docs/cloud.md`.**
-
 ## ⚡ Speed pass (owner, Dec 9 2026: "sluggish since the new UI")
 - Measured on a 4× throttled CPU with a 480-card slate: opening Prop Finder took ~1.3 s, almost all of it the browser laying out every card (≈36 elements each, ~17,000 in all), not the app's code. Now ~0.2 s (0.1 s after the first open).
 - **Progressive list** (`PFL`, `pfLimit`, `pfMoreHtml`, `pfMoreWatch`, `pfShowMore`): Props cards / table and Locked In build only the first `PF_STEP` 60 rows; a bottom marker (`.pf-loadmore`, `data-pfmore`; NOT `.pf-more`, that class is the Filters panel) adds `PF_MORE` 80 when it comes within 900px (IntersectionObserver) or on "Show more". Resets when sub-tab / search / market / game / sort / view / side / best / Top 10 / sport change (`pfSig`). Summary counts still use all rows.

@@ -23,7 +23,7 @@ Use the new names in anything users read. Code names didn't change.
 | Slate & Edges (`view-slate`, `se*`) | **The Board** |
 | Strongest / Stacked / Owed Meter | **Spotlight** / **Overload** / **Heat Check** |
 
-Main bar: Gameday · The Board · UnderEdge (under NCAAB only) · NCAAW (under NCAAB only) · Prop Finder · Simulator · First Basket (NBA only) · More. Outliers, Player Lab and Defense vs Position open from Prop Finder; Traps from The Board. Each device reorders tabs by its own use. UnderEdge's Live | Simulator switch is now Live | Practice; Team Ratings' Simulator settings are "Game settings". `#nmHint` can be removed after Jan 4 2027. Parlay Pieces has two kinds: Player props and Alternate lines.
+Main bar: Gameday · The Board · UnderEdge (under NCAAB only) · NCAAW (under NCAAB only) · Prop Finder · Defense vs Position (NFL only) · Simulator · First Basket (NBA only) · More. Outliers, Player Lab and (NBA) Defense vs Position open from Prop Finder; Traps from The Board. Each device reorders tabs by its own use. UnderEdge's Live | Simulator switch is now Live | Practice; Team Ratings' Simulator settings are "Game settings". `#nmHint` can be removed after Jan 4 2027. Parlay Pieces has two kinds: Player props and Alternate lines.
 
 ## Hard rules (the owner has set these; don't break them)
 1. **The model's % never uses Vegas or betting lines.** `projection()` ignores the lines (the anchoring branch is `if (false && ...)`). Vegas numbers may be *shown next to* the model for comparison, but never fed into the sims or the model %.
