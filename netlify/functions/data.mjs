@@ -9,7 +9,7 @@ import { requirePro, whoIs, isEditor, robotReq } from './_access.mjs';
 //   GET/POST /api/data/clicks                         anonymous sport / tab click counts (last 14 days)
 //   GET/POST /api/data/lineup                         today's manual lineup picks / status changes (site-wide; POST = editors only)
 import { store, getJSON, sameSite, json, etDayOf } from './_shared.mjs';
-import { pvpAsOf } from './_proven.mjs';
+import { pvpAsOf, lockOK } from './_proven.mjs';
 const etDay = t => Number.isFinite(t) ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t) : null;
 // a graded record wins; otherwise the one logged closest to the start (latest t); grades are never lost
 // Explicit product keys only. Unknown sports and NCAA basketball are retained.
@@ -305,12 +305,12 @@ export default async (req) => {
   if (what === 'pieces') {
     const okDay = x => /^\d{4}-\d{2}-\d{2}$/.test(x || ''), now = Date.now(), pay = o => o > 0 ? o / 100 : 100 / -o;
     // Only proven players count (owner, Dec 23 2026: "apply this new rule format retroactively to the record from yesterday and today"). Every
-    // locked pick is marked once: pv 1 = a proven player going by the days BEFORE that night, pv 0 = not. pv 0 picks stay saved and graded but
+    // locked pick is marked once: pv 1 = a proven player going by the days BEFORE that night (NBA from Dec 28: the tougher `lockOK` bar), pv 0 = not. pv 0 picks stay saved and graded but
     // aren't sent or counted. Not marked yet (the player table isn't ready) = still shown.
     const counts = x => !x.retired && x.pv !== 0;
     const mark = async (k, D) => { const L = Object.values(D).filter(x => x.pv === undefined); if (!L.length) return false;
       const T = pvpAsOf(await getJSON(st, 'preds/pvp', null), await getJSON(st, 'preds/index', {}), k); if (!T) return false;
-      for (const x of L) x.pv = T[`P:${x.sport}|${x.pid}`] ? 1 : 0; return true; };
+      for (const x of L) x.pv = lockOK(x.sport, k, T[`P:${x.sport}|${x.pid}`]) ? 1 : 0; return true; };
     const addUp = D => { const S = {}; for (const x of Object.values(D).filter(counts)) { const s = S[x.sport] ||= { n: 0, w: 0, l: 0, v: 0, u: 0 }; s.n++; if (x.y === 1) { s.w++; s.u++; } else if (x.y === 0) { s.l++; s.u -= 1 / pay(x.price); } else if (x.y === null) s.v++; s.u = +s.u.toFixed(3); } return S; };
     if (req.method === 'POST') {
       if (!sameSite(req)) return json({ error: 'forbidden' }, 403);

@@ -59,6 +59,11 @@ await t('saved line snapshots boil down to the most-posted number', () => {
   assert.deepEqual(o.s[0].slice(0, 5), [1, -3, 0.5, -110, -110]);
 });
 
+await t('Citizen Locks: tougher NBA player bar from Dec 28, NFL and earlier days unchanged', async () => {
+  const { lockOK } = await import('../netlify/functions/_proven.mjs'), c = (g, hit, books) => ({ g, hit, books });
+  for (const [sp, day, x, want] of [['NBA', '2026-12-28', c(12, .65, .55), true], ['NBA', '2026-12-28', c(11, .8, .5), false], ['NBA', '2026-12-28', c(20, .64, .5), false], ['NBA', '2026-12-28', c(20, .66, .57), false],
+    ['NBA', '2026-12-27', c(6, .6, .5), true], ['NFL', '2026-12-28', c(6, .6, .5), true], ['NBA', '2026-12-28', undefined, false]]) assert.equal(lockOK(sp, day, x), want, `${sp} ${day} ${JSON.stringify(x)}`);
+});
 await t('proven picks: locked before tip, first line kept, graded once from the stat', async () => {
   const real = Date.now, start = new Date(real() + 36e5).toISOString(), id = 'NBA|1|2|nba_pts', day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(Date.parse(start));
   const pick = x => ({ id, sport: 'NBA', name: 'A', ou: 'o', line: 20.5, price: -300, start, ...x }), get = async () => (await call('pieces?day=' + day)).list;
