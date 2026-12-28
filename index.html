@@ -265,7 +265,6 @@
   .pvr button { border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.03); color: var(--text); border-radius: var(--r-ctl); min-height: 34px; padding: .3rem .75rem; font-size: var(--fs-5); font-weight: 700; cursor: pointer; } .pvr button:disabled { opacity: .35; } .pvr button.go { background: #c9a861; border-color: #c9a861; color: #14110a; }
   .pvr-r { display: flex; gap: 1.1rem; align-items: flex-start; } .pvr-r .pvr-u { min-height: 32px; padding: .2rem .6rem; font-size: var(--fs-6); color: var(--muted, #94a3b8); border: 1px solid rgba(255,255,255,.14); border-radius: 999px; background: none; } .pvr-r .pvr-u.on { color: #e9d6a6; border-color: rgba(201,168,97,.5); } .pvr-un { flex-basis: 100%; } .pvr-r b { font: 700 var(--fs-3)/1.3 var(--mono); } .pvr-r i { display: block; font: 600 var(--fs-6) var(--mono); } .pvr-b { display: flex; gap: .45rem; }
   .pvr-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr)); gap: .8rem 1.2rem; margin-top: .8rem; border-top: 1px solid rgba(255,255,255,.08); padding-top: .8rem; } .pvr-gh { display: flex; align-items: center; gap: .6rem; font-size: var(--fs-4); } .pvr-gh > span { margin-left: auto; color: var(--muted); font-size: var(--fs-5); }
-  .pvr ul { list-style: none; margin: .4rem 0 0; padding: 0; } .pvr li { display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .35rem 0; border-top: 1px solid rgba(255,255,255,.06); font-size: var(--fs-5); } .pvr li em { font-style: normal; font-weight: 700; color: var(--muted); white-space: nowrap; } .pvr li.w em { color: #4ade80; } .pvr li.l em { color: #fb7185; }
   @media (max-width: 640px) { .pvr-b { width: 100%; } .pvr-b button { flex: 1; min-height: 40px; } .pvr-nav button { min-width: 40px; min-height: 40px; } }
   .nm-hint { display: flex; align-items: center; gap: .4rem .7rem; padding: .45rem .7rem; border: 1px solid rgba(201,168,97,.4); border-radius: var(--r-ctl); font-size: var(--fs-5); color: #cbd5e1; } .nm-hint.hidden { display: none; } .nm-hint span { flex: 1; min-width: 0; } .nm-hint button { border: 0; background: none; color: #f0dcae; font-weight: 700; font-size: var(--fs-5); min-height: 34px; padding: .2rem .4rem; cursor: pointer; white-space: nowrap; }
   /* Parlay Pieces cards */
@@ -2896,6 +2895,19 @@ html:has(#mcPlayerWhy[open]){overflow:hidden}
  #pfBody .pvr.mini .pvr-h .pvr-b button{font-size:11px}
 }
 
+/* Citizen Locks tab: same cards as Pieces, grouped by game */
+#ppTabs{margin:.2rem 0 .1rem}
+#view-props.pp-locks :is(.pf-main>.pf-bar,#pfChips,#pfActive,#pfSummary,#pfAutoBtn){display:none!important}
+#pfBody .pvr .pvr-g{display:grid;grid-template-columns:minmax(0,1fr);gap:1.1rem;border:0;padding:0;margin-top:1rem}
+#pfBody .pvr-g .pvr-gh{margin-bottom:.6rem}
+#pfBody .pvr-g .pvr-gh>span{margin-left:0}
+#pfBody .pvr-g .pvr-gh>button{margin-left:auto}
+.pc-pick i.pc-res{margin-left:auto;white-space:nowrap}
+.pc-pick:has(.pc-res){flex-wrap:nowrap}
+.pc-pick:has(.pc-res)>b{white-space:nowrap}
+#ppTabs button.on{background:#efcb8217!important;color:#efcb82!important;box-shadow:inset 0 0 0 1px #efcb8259!important}
+.pc-pick i.pc-res.w{color:#86efac;border-color:rgba(34,197,94,.45);background:rgba(34,197,94,.14)}
+.pc-pick i.pc-res.l{color:#fda4af;border-color:rgba(244,63,94,.45);background:rgba(244,63,94,.14)}
 /* Upper navigation only */
 body.tp.hy.bk #viewNav {
  background:#0c0e11!important; border:0!important; border-bottom:1px solid #282b31!important;
@@ -3651,6 +3663,7 @@ try {
       <div id="pfStackBar" class="pf-strongbar hidden"><span>Players the model has over on several stats tonight: the more of their lines it likes, the higher they rank.</span>
         <label>Model at least <select id="stMinP"><option value="58">56%</option><option value="60">58%</option><option value="65">61%</option></select> on the over</label>
         <label>on at least <select id="stMinN"><option value="3">3 stats</option><option value="4">4 stats</option><option value="5">5 stats</option></select></label></div>
+      <div class="fb-tabs hidden" id="ppTabs" role="tablist" aria-label="Parlay Pieces sections"><button type="button" role="tab" data-pptab="pieces">Pieces</button><button type="button" role="tab" data-pptab="locks">Citizen Locks</button></div>
       <div id="pfPiecesBar" class="pf-strongbar hidden">
         <label>Pieces <select id="ppKind"><option value="players">Player props</option><option value="alt">Alternate lines</option></select></label>
         <label class="hidden">Game <select id="ppAltGame" style="max-width: min(74vw,22rem)"><option value="all">All games</option></select></label>
@@ -10548,7 +10561,7 @@ const HELP = [
     <li><b>Alternate lines</b>: one spread and one total for every game (NBA, NFL, NCAAB). Tap <b>Load alternate lines</b> once and every game fills in. Each line is the one priced about halfway between Gameday's fair odds and your odds limit.</li>
     <li><b>On the card</b>: the line vs the projection, the last 10, <b>Model</b> (its chance at that exact line), <b>Fair odds</b>, <b>Careful</b> (halfway between the model and the books) and <b>Needs</b> (what the price needs to break even). Careful turns <span style="color:#22c55e">green</span> when it beats Needs.</li>
     <li><b>Top 2 / 3 / 4 legs</b>: the best cards from different games, added up for you.</li>
-    <li><b>Proven only</b>: players the model has been right about 60%+ of the time this season. Their picks lock before the game as <b>Citizen Locks</b>, a graded record you can share as an image. Locks need more: 65%+ over 12+ games in the NBA, or 6+ games in the NFL with one pick per player.</li></ul>
+    <li><b>Proven only</b>: players the model has been right about 60%+ of the time this season. Their picks are saved before the game as <b>Citizen Locks</b>, a graded record you can share as an image. Locks need more: 65%+ over 12+ games in the NBA, or 6+ games in the NFL with one pick per player.</li></ul>
     <p class="muted">Even good legs lose: four 75% legs all hit about 32% of the time.</p>`, 'props'],
   ['sb', 'Simulator', `<p>Open the <b>Simulator</b> tab. It shows how the model's 10,000 games for one matchup actually played out.</p>
     <ul><li><b>Pick a game</b> from the chips at the top (it follows the sport you picked).</li>
@@ -12537,7 +12550,10 @@ function pfSubPaint() {
   $('pfStrongBar').classList.toggle('hidden', sub !== 'strong');
   $('pfStackBar').classList.toggle('hidden', sub !== 'stacked');
   $('pfOwedBar').classList.toggle('hidden', sub !== 'owed');
-  $('pfPiecesBar').classList.toggle('hidden', sub !== 'pieces');
+  $('pfPiecesBar').classList.toggle('hidden', sub !== 'pieces' || pvrTabOn());
+  $('ppTabs').classList.toggle('hidden', sub !== 'pieces' || !['NBA', 'NFL'].includes(APP.sport));
+  $('view-props').classList.toggle('pp-locks', pvrTabOn());   // the filters don't touch the locks, so they're hidden there
+  document.querySelectorAll('#ppTabs [data-pptab]').forEach(b => { const on = (b.dataset.pptab === 'locks') === pvrTabOn(); b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
   document.querySelector('.pf-main .pf-bar')?.classList.toggle('hidden',ppAltOn());
   for (const id of PF_CTL.props) ($(id).closest('label') || $(id)).classList.toggle('hidden', !pfCtl(id) || id === 'pfChips' && ppAltOn());   // only controls this sub-tab uses
   if (!pfCtl('pfMoreBtn')) { if($('pfMore').hasAttribute('popover')) mvDismiss(); $('pfMore').classList.add('hidden'); $('pfMoreBtn').setAttribute('aria-expanded', 'false'); }
@@ -12992,6 +13008,7 @@ function renderPropFinder(now = true) {
     fltPaint('pfActive', { n, total: null, noun: owed ? 'heat checks' : 'players', list: FL, scope: `${APP.sport}|${STORE.pf.sub}` }); pfPaint(html, now); return; }
   if (all.length) setTimeout(() => pvrLog(all), 0);   // lock tonight's proven picks before tip-off
   if (STORE.pf.sub === 'pieces' && !all.length && pvrHtml()) { fltPaint('pfActive', { n: null }); pfPaint(pvrHtml(), now); return; }
+  if (STORE.pf.sub === 'pieces' && pvrTabOn()) { fltPaint('pfActive', { n: null }); pfPaint(pvrHtml(), now); return; }
   if (STORE.pf.sub === 'pieces' && all.length) { pfPaint(pvrHtml() + ppHtml(all, FL.filter(f => f.k !== 'side')), now); return; }
   pfPaint(!all.length ? `<div class="pf-empty">${APP.loading || !eventsForSport().length ? skel(4,'card','Loading players and projections…') : 'No games with loaded rosters yet. They fill in by themselves as the rosters load.'}</div>` : view === 'table' ? propTable(lim.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(lim.filter(r => r.binary), true)}` : '') + pfMoreHtml(rows.length) : t10 ? propCardsByStat(rows, markets) : propCards(lim) + pfMoreHtml(rows.length), now);
 }
@@ -13406,26 +13423,27 @@ function ppPieces(rows, rowFl = [], fixed = null) {   // fixed = {o, P}: the rec
 // 🧱 one piece = one card (owner, Dec 21 2026: "A redesign of the tab would be better, for the cards mostly")
 function ppCard(x, i) {
   const r = x.r, over = x.ou === 'o', side = over ? 'Over' : 'Under', L = pfPosLab(r), stat = String(r.label || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, '');
-  const lg = (() => { try { return logAll(APP.sport, r.playerId, r.market) || []; } catch { return []; } })(), won = v => v === x.line ? null : over ? v > x.line : v < x.line;
+  const k = x.lock, lg = (() => { try { const g = logAll(APP.sport, r.playerId, r.market) || []; return k ? g.filter(q => !(Date.parse(q.date) >= Date.parse(k.start) - 36e5)) : g; } catch { return []; } })(), won = v => v === x.line ? null : over ? v > x.line : v < x.line;
+  if (k) { const h = lg.slice(0, 10).map(g => won(g.v)).filter(v => v != null); x.hit = h.length ? { hits: h.filter(Boolean).length, n: h.length } : null; }   // a lock's last 10 = the games BEFORE that night
   const l10 = lg.slice(0, 10).reverse(), sz = lg.map(g => won(g.v)).filter(v => v != null), szn = sz.length ? sz.filter(Boolean).length / sz.length : null;
   // cushion track: the line and the projection on one scale
   const hi = Math.max(x.line, r.mean) * 1.18, a = x.line / hi * 100, b = r.mean / hi * 100, ok = x.careful >= x.imp, open = PP.why === r.id;
   const ev = x.ev || APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev;
   const sideKey = ev && r.team ? r.team === ev.homeAbbr ? 'h' : r.team === ev.awayAbbr ? 'a' : null : null;
   const tint = sideKey && (sideKey === 'h' ? ev.homeColors : ev.awayColors)?.length ? teamPal(ev)[sideKey].c : '#c9a861';
-  return `<article class="pc" style="--pc-team:${tint};--pc-glow:${tint}30" data-ppcard="${i}" data-ppid="${esc(r.id)}">
+  return `<article class="pc" style="--pc-team:${tint};--pc-glow:${tint}30" data-ppcard="${k ? 'lock' : i}" data-ppid="${esc(r.id)}">
     <div class="pc-h">${pfFace(r, 46)}<div class="pc-who"><b>${esc(r.name)}</b><small>${pfMatchup(r)}${L.pos ? ` · ${esc(L.pos)}` : ''}</small></div>
       <div class="pc-px"><b>${fmtOdds(x.price)}</b><small>${esc(x.book || '')}</small></div></div>
-    <div class="pc-pick"><b>${side} ${x.line}</b><span>${esc(stat)}</span>${x.alt ? '<i title="Alternate line, not the main one">Alt</i>' : ''}</div>
-    <div class="pc-track" title="Projection ${r.mean.toFixed(1)} vs the line ${x.line}"><div class="pc-bar"><i style="left:${Math.min(a, b).toFixed(1)}%;width:${Math.abs(b - a).toFixed(1)}%"></i><em style="left:${a.toFixed(1)}%"></em><u style="left:${b.toFixed(1)}%"></u></div>
-      <div class="pc-lab"><span>Line <b>${x.line}</b></span><span>Projected <b>${r.mean.toFixed(1)}</b> <strong>${Math.round(x.cush * 100)}% ${over ? 'over' : 'under'}</strong></span></div></div>
+    <div class="pc-pick"><b>${side} ${x.line}</b><span>${esc(stat)}</span>${x.alt ? '<i title="Alternate line, not the main one">Alt</i>' : ''}${k ? pvrChip(k) : ''}</div>
+    ${r.mean == null ? '' : `<div class="pc-track" title="Projection ${r.mean.toFixed(1)} vs the line ${x.line}"><div class="pc-bar"><i style="left:${Math.min(a, b).toFixed(1)}%;width:${Math.abs(b - a).toFixed(1)}%"></i><em style="left:${a.toFixed(1)}%"></em><u style="left:${b.toFixed(1)}%"></u></div>
+      <div class="pc-lab"><span>Line <b>${x.line}</b></span><span>Projected <b>${r.mean.toFixed(1)}</b> <strong>${Math.round(x.cush * 100)}% ${over ? 'over' : 'under'}</strong></span></div></div>`}
     <div class="pc-l10">${l10.length ? `<span class="pc-sq">${l10.map(g => { const w = won(g.v); return `<i class="${w == null ? 'p' : w ? 'w' : 'l'}" title="${esc(g.opp || '')} ${g.v}">${fmtN(g.v)}</i>`; }).join('')}</span><b>${x.hit ? `${x.hit.hits}/${x.hit.n}` : '—'}</b>` : '<small>Game log still loading</small>'}</div>
-    <div class="pc-st"><div title="The model's own chance at this exact line"><small>Model</small><b>${pct(x.p, 0)}</b></div>
-      <div title="The odds the model's chance is worth. Longer than this at a book = good value"><small>Fair odds</small><b>${fmtOdds(toAmerican(x.p))}</b></div>
-      <div title="Halfway between the model and the books' no-vig %: the safer number to trust"><small>Careful</small><b class="${ok ? 'green' : 'amber'}">${pct(x.careful, 0)}</b></div>
+    <div class="pc-st"><div title="The model's own chance at this exact line"><small>Model</small><b>${x.p == null ? '—' : pct(x.p, 0)}</b></div>
+      <div title="The odds the model's chance is worth. Longer than this at a book = good value"><small>Fair odds</small><b>${x.p == null ? '—' : fmtOdds(toAmerican(x.p))}</b></div>
+      ${k ? '' : `<div title="Halfway between the model and the books' no-vig %: the safer number to trust"><small>Careful</small><b class="${ok ? 'green' : 'amber'}">${pct(x.careful, 0)}</b></div>`}
       <div title="What this price needs to break even"><small>Needs</small><b>${pct(x.imp, 0)}</b></div>
       <div title="How often he cleared this line this season"><small>Season</small><b>${szn == null ? '—' : pct(szn, 0)}</b></div></div>
-    <footer><button type="button" data-ppwhy="${esc(r.id)}" aria-expanded="${open}" title="Matchup, recent games and the reasons for and against this line">Why ${open ? '▴' : '▾'}</button><button type="button" data-pfshot data-ppshot="${i}" title="Save or share an image of this card" aria-label="Share an image of ${esc(r.name)}'s card">Share</button></footer>${open ? `<div class="pf-whybox"><button class="mv-done" type="button">Done</button>${whyHtml(r.id, { line: x.line, price: x.price, book: x.book, side: over ? 'O' : 'U', pWin: x.cons, pLose: 1 - x.cons, snap: true })}</div>` : ''}
+    <footer>${k && !x.why ? '' : `<button type="button" data-ppwhy="${esc(r.id)}" aria-expanded="${open}" title="Matchup, recent games and the reasons for and against this line">Why ${open ? '▴' : '▾'}</button>`}<button type="button" data-pfshot data-ppshot="${k ? 'lock:' + esc(k.id) : i}" title="Save or share an image of this card" aria-label="Share an image of ${esc(r.name)}'s card">Share</button></footer>${open && (!k || x.why) ? `<div class="pf-whybox"><button class="mv-done" type="button">Done</button>${whyHtml(r.id, { line: x.line, price: x.price, book: x.book, side: over ? 'O' : 'U', pWin: x.cons, pLose: 1 - x.cons, snap: true })}</div>` : ''}
   </article>`;
 }
 /* 📒 Proven record (owner, Dec 21 2026: "at the end of the slate or game by game, there is a record … And also make a shareable image").
@@ -13433,6 +13451,7 @@ function ppCard(x, i) {
    A confirmed late starter change can replace the affected game before tip-off; the server refuses a pick once its game has started. DNP / push = void.
    Blobs pieces/<ET day> through /api/data/pieces. Graded from ESPN box scores (getFinal / gradeOne). 0 Odds API credits. */
 const PVR = { days: {}, sum: {}, at: {}, day: null, open: null, games: new Set(), busy: false, logAt: 0, known: new Set(), chk: 0 };
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-pptab]'); if (!b) return; PVR.open = b.dataset.pptab === 'locks'; PP.why = null; renderPropFinder(true); });
 const PVR_SET = { o: { lo: -400, hi: -175, minCush: 15, minHit: 0, sort: 'cush', book: 'best' }, P: { side: 'all', proven: true } };
 const pvrPost = body => serverJSON('/api/data/pieces', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 // Canonicalize names and ignore position changes or a different ordering of the same five.
@@ -13544,6 +13563,24 @@ function pvrDay() {
 }
 const pvrList = (day, eid) => (PVR.days[day] || []).filter(x => x.sport === APP.sport && (!eid || x.eid === eid));
 const pvrUn = u => `${u >= 0 ? '+' : '−'}${Math.abs(u).toFixed(1)}u`;
+// 🃏 Citizen Locks tab (owner, Dec 28 2026: "integrate a tab for the citizen locks … shows the same card styles as the rest of the parlay pieces").
+// Each saved lock on the Pieces card with the numbers saved when it locked. Careful isn't shown: the books' no-vig % was never saved with a lock.
+const pvrTabOn = () => STORE.pf?.sub === 'pieces' && Boolean(PVR.open) && ['NBA', 'NFL'].includes(APP.sport);
+function pvrChip(k) { const live = k.y === undefined && Date.parse(k.start) < Date.now();
+  if (k.y === undefined && !live) return '';   // no "Locked" tag (owner, Dec 28 2026: "take away the word locked … confusing")
+  return `<i class="pc-res ${k.y === 1 ? 'w' : k.y === 0 ? 'l' : ''}">${k.y === 1 ? `Hit · ${esc(k.act)}` : k.y === 0 ? `Miss · ${esc(k.act)}` : k.y === null ? 'Void' : 'Playing'}</i>`; }
+function pvrPiece(k) {
+  if (!k) return null; const sim = APP.simCache.get(`${k.sport}:${k.eid}`), row = sim?.players?.find(r => String(r.playerId) === k.pid && r.market === k.mk), imp = implied(k.price), mean = k.mu > 0 ? k.mu : null;
+  return { lock: k, why: Boolean(row) && k.y === undefined && Date.parse(k.start) > Date.now(), ev: sim?.ev || REG.events.get(`${k.sport}:${k.eid}`), ou: k.ou, line: k.line, price: k.price, book: k.book, p: k.p, imp, cons: imp * .955, careful: null,
+    cush: mean == null ? 0 : (k.ou === 'o' ? mean - k.line : k.line - mean) / k.line, r: { id: row?.id || k.id, eventId: k.eid, playerId: k.pid, name: k.name, team: k.team, game: k.game, market: k.mk, label: k.lab, slot: row?.slot || '', mean } };
+}
+// game logs for the shown night's players (free ESPN), a few at a time, then one redraw
+async function pvrLogsFor(L) {
+  if (PVR.logs) return; const tried = PVR.tried ||= new Map(), want = [...new Set(L.map(x => `${x.sport}:${x.pid}`))].filter(k => !logFresh(k) && Date.now() - (tried.get(k) || 0) > LOG_RETRY_MS); if (!want.length) return;
+  PVR.logs = true; const q = want.slice();
+  try { await Promise.all(Array.from({ length: 4 }, async () => { for (let k; (k = q.shift());) { tried.set(k, Date.now()); const [sp, pid] = k.split(':'); try { await fetchGamelog(sp, pid); } catch {} } })); } finally { PVR.logs = false; }
+  if (APP.view === 'props' && pvrTabOn()) renderPropFinder(false);
+}
 function pvrHtml() {
   if (!['NBA', 'NFL'].includes(APP.sport)) return '';
   const today = etDayOf(Date.now()), day = pvrDay(); setTimeout(() => { pvrLoad(today); if (day !== today) pvrLoad(day); }, 0);
@@ -13551,13 +13588,13 @@ function pvrHtml() {
   const btn = (k, t, x = '') => `<button type="button" data-pvr="${k}" ${x}>${t}</button>`;
   const uBtn = all.w + all.l || done ? btn('units', 'Units', `class="pvr-u ${uOn ? 'on' : ''}" aria-pressed="${uOn}" title="Show units, every pick sized to win 1u: at -280 that risks 2.8u, so a miss costs 2.8u"`) : '';
   const games = [...new Set(L.map(x => x.eid))].map(eid => { const g = L.filter(x => x.eid === eid); return { eid, g, t: pvrTally(g) }; }).sort((a, b) => a.g[0].start.localeCompare(b.g[0].start));
-  const row = x => `<li class="${x.y === 1 ? 'w' : x.y === 0 ? 'l' : ''}"><span><b>${esc(x.name)}</b><small>${x.ou === 'o' ? 'Over' : 'Under'} ${x.line} ${esc(x.lab)} · ${fmtOdds(x.price)} ${esc(x.book)}</small></span><em>${x.y === 1 ? `Hit · ${x.act}` : x.y === 0 ? `Missed · ${x.act}` : x.y === null ? 'Void' : Date.parse(x.start) < Date.now() ? 'Playing' : 'Locked'}</em></li>`;
+  if (open) setTimeout(() => pvrLogsFor(L), 0);
   return `<section class="pvr ${open ? '' : 'mini'}"><div class="pvr-h"><div class="mc-stub"><small>Citizen Locks</small><div class="mc-score"><b class="pvr-wl">${done ? `${T.w}-${T.l}` : L.length ? `${L.length} pick${L.length === 1 ? '' : 's'}` : '—'}</b>${done ? `<span class="mc-stamp">${pct(T.w/T.n,0)}<small>Hit rate</small></span>` : ''}</div><span class="mc-serial">${APP.sport} · No. ${day.slice(5,7)}${day.slice(8,10)}${day.slice(2,4)}</span></div>
       <div class="pvr-mid"><div class="pvr-nav">${btn('prev', '‹', 'aria-label="Day before"')}<span>${day === today ? 'Tonight' : pvrLab(day)}</span>${btn('next', '›', `aria-label="Day after" ${day >= today ? 'disabled' : ''}`)}</div>
-        <span>${done ? `Break-even rate ${pct(T.need, 0)}${uOn ? ` · <b class="${T.u >= 0 ? 'green' : 'rose'}">${pvrUn(T.u)}</b>` : ''}${T.wait ? ` · ${T.wait} still to finish` : ''}${T.v ? ` · ${T.v} void` : ''}` : L.length ? (open ? `Pregame · starter changes checked near tip · average price ${fmtOdds(T.avg)}. Results fill in game by game.` : `Locked before tip · average price ${fmtOdds(T.avg)}`) : 'Picks lock here before tip, then get graded.'}</span><small>${APP.sport === 'NFL' ? 'One pick per player · 65%+ over 6+ games' : '65%+ over 12+ games'}</small></div>
+        <span>${done ? `Break-even rate ${pct(T.need, 0)}${uOn ? ` · <b class="${T.u >= 0 ? 'green' : 'rose'}">${pvrUn(T.u)}</b>` : ''}${T.wait ? ` · ${T.wait} still to finish` : ''}${T.v ? ` · ${T.v} void` : ''}` : L.length ? (open ? `Pregame · starter changes checked near tip · average price ${fmtOdds(T.avg)}. Results fill in game by game.` : `Before tip · average price ${fmtOdds(T.avg)}`) : 'Picks show here before tip, then get graded.'}</span><small>${APP.sport === 'NFL' ? 'One pick per player · 65%+ over 6+ games' : '65%+ over 12+ games'}</small></div>
       <div class="pvr-r">${[['7 days', wk], ['All time', all]].map(([l, t]) => `<div><small>${l}</small><b>${t.w + t.l ? `${t.w}-${t.l}` : '—'}</b>${uOn && t.w + t.l ? `<i class="${t.u >= 0 ? 'green' : 'rose'}">${pvrUn(t.u)}</i>` : ''}</div>`).join('')}${open ? uBtn : ''}</div>${uOn && open ? '<div class="xs muted pvr-un">To win 1u per pick. At −280, a hit is +1u and a miss is −2.8u.</div>' : ''}
-      ${L.length || all.w + all.l ? `<div class="pvr-b">${open ? '' : uBtn}${L.length ? btn('open', open ? 'Hide games' : 'Game by game', `aria-expanded="${open}"`) + btn('share', 'Share image', 'class="go"') : ''}</div>` : ''}</div>
-    ${open && L.length ? `<div class="pvr-g">${games.map(({ eid, g, t }) => `<div><div class="pvr-gh"><b>${esc(g[0].game)}</b><span>${t.n ? `<b class="${t.w >= t.l ? 'green' : 'rose'}">${t.w}-${t.l}</b>` : Date.parse(g[0].start) < Date.now() ? 'In progress' : new Date(g[0].start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) + ' ET'}</span>${btn('shareg', 'Share', `data-eid="${esc(eid)}"`)}</div><ul>${g.slice().sort((a, b) => (b.y ?? -1) - (a.y ?? -1)).map(row).join('')}</ul></div>`).join('')}</div>` : ''}</section>`;
+      ${L.length || all.w + all.l ? `<div class="pvr-b">${open ? '' : uBtn}${L.length ? (open ? '' : btn('open', 'See the picks')) + btn('share', 'Share image', 'class="go"') : ''}</div>` : ''}</div>
+    ${open && L.length ? `<div class="pvr-g">${games.map(({ eid, g, t }) => `<div><div class="pvr-gh"><b>${esc(g[0].game)}</b><span>${t.n ? `<b class="${t.w >= t.l ? 'green' : 'rose'}">${t.w}-${t.l}</b>` : Date.parse(g[0].start) < Date.now() ? 'In progress' : new Date(g[0].start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) + ' ET'}</span>${btn('shareg', 'Share game', `data-eid="${esc(eid)}"`)}</div><div class="pc-grid">${g.slice().sort((a, b) => (b.y ?? -1) - (a.y ?? -1) || (b.p || 0) - (a.p || 0)).map(x => ppCard(pvrPiece(x))).join('')}</div></div>`).join('')}</div>` : ''}</section>`;
 }
 function pvrClick(b) {
   const k = b.dataset.pvr, today = etDayOf(Date.now()), d = pvrDay();
@@ -13603,7 +13640,7 @@ async function pvrImage(day, eid, style = 'record') {
   const lg = APP.sport === 'NFL' ? 'nfl' : 'nba', img = await Promise.all(rows.map(x => shotImg(`https://a.espncdn.com/i/headshots/${lg}/players/full/${encodeURIComponent(x.pid)}.png`).catch(() => null)));
   const W = 1080, rh = 118, top = 400, H = Math.max(700, top + 70 * games + rh * rows.length + 120), K = pvtKit(W, H, top - 26), { X, txt, box, dash, disc, P } = K, mono = P.mono;
   K.banner(70, 84, 56); txt('MODELCITIZENS', 70, 194, 25, { f: mono, c: P.rust }); txt(APP.sport + ' · ' + pvrLab(day).toUpperCase(), W - 70, 194, 25, { f: mono, a: 'right' });
-  const status = T.n ? (T.wait ? 'In progress' : !T.l && !T.v ? 'Undefeated' : 'Final') : T.wait ? 'Locked in' : 'Void';   // no pick count (owner, Dec 24 2026)
+  const status = T.n ? (T.wait ? 'In progress' : !T.l && !T.v ? 'Undefeated' : 'Final') : T.wait ? 'Today\'s picks' : 'Void';   // no pick count (owner, Dec 24 2026)
   if (T.n) { txt(T.w + '–' + T.l, 70, 340, 156, { max: 440 }); txt(status, 545, 272, 46, { max: 270 }); txt(groups.length + (groups.length === 1 ? ' game' : ' games'), 545, 309, 26, { f: mono, c: P.rust, max: 270 }); txt('Avg leg ' + pvrAvgOdds(L), 545, 343, 26, { f: mono, max: 280 }); K.stamp(W - 156, 287, 76, pct(T.w / T.n, 0), 'HIT RATE'); }
   else { txt(status, 70, 308, 92, { max: 620 }); txt(T.wait ? 'Before tip-off' : 'No result', W - 70, 280, 28, { f: mono, c: P.rust, a: 'right', max: 320 }); txt('Avg leg ' + pvrAvgOdds(L), W - 70, 318, 28, { f: mono, a: 'right', max: 320 }); }
   let y = top;
@@ -13679,7 +13716,7 @@ async function pvrRecordImage(day,eid,withUnits=false,round=0){
   if(!who.length)txt(T.n?'No winning picks':'No graded picks',540,470,56,{a:'center'});
   // below the tear line: no pick counts (owner, Dec 24 2026), the record, hit rate and units only
   const status=T.wait?(T.n?'In progress':'Before tip-off'):!T.n?'Void':sweep?'Undefeated':'Final',games=new Set(L.map(x=>x.eid)).size;
-  if(T.n)txt(T.w+'–'+T.l,66,886,units?186:214,{max:units?420:560});else txt(T.wait?'Locked in':'No result',66,862,124,{max:640});
+  if(T.n)txt(T.w+'–'+T.l,66,886,units?186:214,{max:units?420:560});else txt(T.wait?'Today\'s picks':'No result',66,852,98,{max:660});
   if(T.n)K.stamp(units?610:850,806,units?88:100,pct(T.w/T.n,0),'HIT RATE');else K.stamp(860,806,96,games,games===1?'GAME':'GAMES');
   if(units){const c=T.u<0?P.rust:P.green;txt(pvrUn(T.u),W-70,836,76,{c,a:'right',max:270});txt('NET UNITS',W-70,874,24,{f:mono,a:'right',c});}
   txt([status,eid?L[0].game:T.n?games+(games===1?' game':' games'):''].filter(Boolean).join(' · '),70,944,28,{f:mono,max:520});
@@ -13700,7 +13737,7 @@ async function pvrRecordImage(day,eid,withUnits=false,round=0){
 // line, best line per game). Model % and projection come from the sims only. Paid lines load only on a tap: 2 credits a game, shared cache.
 const ppAlt = {timer:0,boards:new Map(),pending:new Set(),errors:new Map(),dist:new WeakMap(),run:null,max:30,fl:[],list:[]};
 const ppKey = ev => ev.sport+':'+ev.eventId;
-const ppAltOn = () => STORE.pf?.sub==='pieces' && $('ppKind')?.value==='alt';
+const ppAltOn = () => STORE.pf?.sub==='pieces' && $('ppKind')?.value==='alt' && !pvrTabOn();
 const ppAltTtl = ev => Math.max(30,Math.min(120,propTtlMin(ev.sport,Date.parse(ev.start))))*60e3;
 function ppAltEvents(){
   return eventsForSport().filter(e=>e.state==='pre' && Date.parse(e.start)>Date.now() && Date.parse(e.start)<Date.now()+864e5*(OL_SPORTS[e.sport]?.days||1))
@@ -26577,7 +26614,7 @@ function bind() {
     const as = e.target.closest('[data-altshot]');
     if (as) { const x = ppAlt.list[+as.dataset.altshot]; if (x) cardShot(as.closest('.pc'), `alt-${ppAltName(x)}`, [], { ev: x.ev, team: x.total ? null : x.first ? x.ev.homeAbbr : x.ev.awayAbbr, stat: x.total ? 'Alternate total' : 'Alternate spread', rank: null }); return; }
     const ps = e.target.closest('[data-ppshot]');
-    if (ps) { const x = PP.list[+ps.dataset.ppshot]; if (x) cardShot(ps.closest('.pc'), `piece-${x.r.name}`, [], { ev: x.ev, team: x.r.team, stat: x.r.label, rank: null }); return; }
+    if (ps) { const x = ps.dataset.ppshot.startsWith('lock:') ? pvrPiece(Object.values(PVR.days).flat().find(q => q.id === ps.dataset.ppshot.slice(5))) : PP.list[+ps.dataset.ppshot]; if (x) cardShot(ps.closest('.pc'), `piece-${x.r.name}`, [], { ev: x.ev, team: x.r.team, stat: x.r.label, rank: null }); return; }
     const sh = e.target.closest('[data-pfshot]');
     if (sh) { const row = sh.closest('[data-pfrow]'); if (!row) return; const r = propFinderRows().find(x => x.id === row.dataset.pfrow);
       const ev = r && (APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev || REG.events.get(`${APP.sport}:${r.eventId}`)), rk = /#(\d+)/.exec(row.querySelector('.pf-rank')?.textContent || '');
