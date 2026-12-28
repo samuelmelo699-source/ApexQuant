@@ -2632,11 +2632,29 @@ table.def-t tr.def-lg td{background:rgba(255,255,255,.03);border-top:1px solid r
 #view-first .fb-rk{position:absolute;top:.6rem;left:.6rem;font-size:var(--fs-5)}
 #view-first .fb-bw{align-items:center;width:100%;flex:1}
 #view-first .fb-bw>b{max-width:100%;font-size:var(--fs-4)}
-#view-first .fb-bw>.xs{display:flex;flex-wrap:wrap;justify-content:center;gap:3px 6px;white-space:normal}
+#view-first .fb-bw>.xs{white-space:normal}#view-first .fb-bw .fb-tt{display:inline-block}
 #view-first .fb-tt{margin-left:0}
 #view-first .fb-bp{align-items:center;white-space:nowrap}
 #view-first .fb-bp b{font-size:var(--fs-1);line-height:1.2}
-@media(max-width:700px){#view-first .fb-bc{flex:0 0 150px}}
+/* phones (Shuzon: smaller cards, "Tip Off Edge should hold more importance"): games first with a big tip %, small best-look cards under them */
+@media(max-width:700px){
+  #view-first .fb-wrap{display:flex;flex-direction:column;align-items:stretch}#view-first .fb-wrap>*{min-width:0}
+  #view-first .fb-wrap:has(.fb-lh)>:is(#fsBest,#fsBody,#fsNote,#fsNote3){order:1}
+  #view-first .fb-bc{flex:0 0 106px;gap:.2rem;padding:.4rem .35rem;border-top-width:2px}
+  #view-first .fb-bc .pf-face{width:36px!important;height:36px!important;font-size:.8rem}
+  #view-first .fb-rk{top:.3rem;left:.4rem}
+  #view-first .fb-bw>b{font-size:var(--fs-5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #view-first .fb-bw>.xs{gap:0 4px;font-size:.66rem;line-height:1.3}#view-first .fb-bx,#view-first .fb-bw .fb-tt{display:none}
+  #view-first .fb-bp b{font-size:var(--fs-3)}#view-first .fb-bp>:not(b){font-size:.66rem}
+  #view-first .fb-lh b{font-size:var(--fs-3)}#view-first .fb-lh+.fb-tiles:has(.edge){display:grid;grid-template-columns:minmax(0,1fr);gap:.35rem;overflow:visible}
+  #view-first .fb-tiles .fb-tl{flex:0 0 228px;padding:.45rem .6rem;gap:.15rem}
+  #view-first .fb-tiles .fb-tl.edge{position:relative;padding:.5rem 5rem .5rem .7rem;box-shadow:none}
+  #view-first .fb-tl.edge .fb-tp{position:absolute;right:.7rem;top:50%;transform:translateY(-50%);font-size:1.45rem;font-weight:800}
+}
+@media(min-width:701px) and (max-width:1099px){#view-first .fb-best{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:1fr}}
+@media(max-width:1099px){#view-first .fb-tiles .fb-tl{background:rgba(255,255,255,.025)!important;border-color:rgba(255,255,255,.1)!important;border-left-width:1px}
+  #view-first .fb-tiles .fb-tl.on{background:rgba(201,168,97,.12)!important;border-color:#c9a861!important;box-shadow:none!important;color:inherit!important}
+}
 /* First Basket, desktop (Dec 28 2026): games in a left column, best looks and the open game on the right */
 @media(min-width:1100px){
   #view-first .fb-wrap{display:grid;grid-template-columns:clamp(250px,22vw,310px) minmax(0,1fr);grid-template-rows:auto auto auto auto auto minmax(0,1fr);column-gap:20px;align-items:start}
@@ -23423,7 +23441,7 @@ function renderFirst3(evs, MI, when, started) {
   const check = S.chk.length >= 100 && hi.length >= 20 ? `<div class="xs muted f3-chk">Checked on ${S.chk.length.toLocaleString()} past starts, each predicted from earlier games only: at 60%+ they scored <b>${pct(hr(hi), 0)}</b> of the time (${hi.length})${lo.length >= 20 ? `, under 50% <b>${pct(hr(lo), 0)}</b> (${lo.length})` : ''}.</div>` : '';
   $('fsBest').innerHTML = (best.length ? `<div class="fb-sec">Best looks · 1+ point in the first 3 minutes</div><div class="fb-best">${best.map((m, i) => { const q = Q.get(m), ev = m.sim.ev, P = teamPal(ev);
       return `<button type="button" class="fb-bc" style="--tc:${m.team === ev.awayAbbr ? P.a.c : P.h.c}" data-fbjump="${esc(ev.eventId)}|${esc(m.pid)}"><span class="fb-rk">${i + 1}</span>${pfFace({ name: m.name, playerId: m.pid }, 40)}
-        <span class="fb-bw"><b>${esc(m.name)}</b><span class="xs muted">${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)} · ${q.o.h} of ${q.o.n} starts</span></span>
+        <span class="fb-bw"><b>${esc(m.name)}</b><span class="xs muted">${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}<span class="fb-bx"> · ${q.o.h} of ${q.o.n} starts</span></span></span>
         <span class="fb-bp"><b class="mono">${pct(q.p, 0)}</b><span class="xs muted">${fbBE(q.p)} or better</span></span></button>`; }).join('')}</div>` : S.games < 20 && !F3.busy && evs.length && MI.length ? '<div class="inset xs muted">Loading recent openings from ESPN…</div>' : '') + check;
   if (!evs.some(e => e.eventId === f.game)) f.game = (up[0] || evs[0])?.eventId || null;
   $('fsTips').innerHTML = evs.length ? `<div class="fb-sec">Pick a game</div><div class="fb-tiles">${evs.map(e => fbTile(e, f, when, started, '')).join('')}</div>` : '<div class="inset xs muted">No NBA games today.</div>';
@@ -23465,7 +23483,7 @@ function renderFirst0() {
   const best = MI.filter(m => pre.has(m.sim.ev.eventId) && m.lineup !== 'bench' && ok(m) && passPrice(m)).sort((a, b) => b.p - a.p).slice(0, 6);
   $('fsBest').innerHTML = best.length ? `<div class="fb-sec">Best looks · tonight</div><div class="fb-best">${best.map((m, i) => { const pr = priceOf(m.name), ev = m.sim.ev, P = teamPal(ev), te = tipEdge(ev), c = m.team === ev.awayAbbr ? P.a.c : P.h.c;
       return `<button type="button" class="fb-bc" style="--tc:${c}" data-fbjump="${esc(ev.eventId)}|${esc(m.pid)}"><span class="fb-rk">${i + 1}</span>${pfFace({ name: m.name, playerId: m.pid }, 40)}
-        <span class="fb-bw"><b>${esc(m.name)}</b><span class="xs muted">${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)} · ${when(ev)}${te && te.abbr === m.team ? ` <span class="fb-tt">Tip ${pct(te.p, 0)}</span>` : ''}</span></span>
+        <span class="fb-bw"><b>${esc(m.name)}</b><span class="xs muted">${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)}<span class="fb-bx"> · ${when(ev)}</span>${te && te.abbr === m.team ? ` <span class="fb-tt">Tip ${pct(te.p, 0)}</span>` : ''}</span></span>
         <span class="fb-bp"><b class="mono">${pct(m.p, 1)}</b>${pr ? `<span class="mono xs">${fmtOdds(pr.price)} <span class="muted">${esc(pr.book)}</span></span>` : fbEst(m.p)}</span></button>`; }).join('')}</div>` : '';
   // 🎛 Tip-off edges first (one jumper over FB_TIP to win the tip), the rest folded under "Other games" (owner, Dec 21 2026)
   const edges = evs.map(e => ({ e, t: tipEdge(e) })).filter(x => x.t).sort((a, b) => started(a.e) - started(b.e) || b.t.p - a.t.p), inEdge = new Set(edges.map(x => x.e.eventId)), rest = evs.filter(e => !inEdge.has(e.eventId));
