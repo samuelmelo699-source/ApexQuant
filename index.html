@@ -1856,6 +1856,8 @@ body.tp.hy.bk #view-ue .ue-pill { background:transparent; border:1px solid rgba(
 .fb-split i{display:block;height:100%}
 .fb-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.8rem}
 .fb-game,.fb-wrap{min-width:0;overflow:hidden}
+.fb-pos{margin-top:1rem;padding-top:.75rem;border-top:1px solid rgba(255,255,255,.09)}.fb-pos .fb-cols{margin:.5rem 0}
+.fb-pt{width:100%;border-collapse:collapse;font-size:var(--fs-4)}.fb-pt :is(th,td){padding:.45rem .2rem;text-align:right;white-space:nowrap}.fb-pt :is(th,td):first-child{text-align:left}.fb-pt th{font-size:var(--fs-5);font-weight:600;color:var(--muted)}.fb-pt th b{color:var(--text)}.fb-pt td{border-top:1px solid rgba(255,255,255,.06)}.fb-pt .ms-rk{margin-left:.25rem}
 .fb-hd .row{flex-wrap:nowrap}.fb-hd button{padding:.4rem .8rem;font-size:var(--fs-5)}
 .fb-team{border-top:2px solid var(--tc)}
 .fb-th{display:flex;align-items:center;gap:.4rem;padding:.5rem .2rem}
@@ -3316,7 +3318,7 @@ try {
         <select id="pfSide" aria-label="Show"><option value="all">Overs &amp; unders</option><option value="O">Overs only</option><option value="U">Unders only</option></select>
         <label class="pf-tog" title="Only props with a real sportsbook line"><input type="checkbox" id="pfPriced"><span>Priced only</span></label>
         <label class="pf-tog" title="The 10 best props in each category (points, rebounds, passing yards…) across the whole slate, ranked by the Sort choice. Pick a game to see its top 10."><input type="checkbox" id="pfTop10"><span>Top 10 per stat</span></label>
-        <label class="pf-tog" title="Only proven players: the model's picks on him this season hit 60%+ over 6+ games and beat the books' own % by 5+ points, and in Prop Finder tonight's pick is 63%+"><input type="checkbox" id="pfProven"><span>Proven only</span></label>
+        <label class="pf-tog" title="Only proven players: the model's picks on him this season hit 60%+ over 6+ games and beat the books' own % by 5+ points, and in Prop Finder tonight's pick is 63%+ (NFL about 61%+)"><input type="checkbox" id="pfProven"><span>Proven only</span></label>
         <button type="button" id="pfMoreBtn" class="pf-morebtn" aria-expanded="false">Filters<b id="pfMoreN"></b></button>
         <div class="pf-more hidden" id="pfMore"><button class="mv-done" type="button">Done</button>
         <select id="pfHitWin" aria-label="Hit-rate window" title="Hit-rate window: used by the hit-rate sort and the min hit rate / min games filters"><option value="L5">Hits: L5</option><option value="L10">Hits: L10</option><option value="L15">Hits: L15</option><option value="S">Hits: Season</option></select>
@@ -9895,11 +9897,12 @@ function pfHit(r, wnd = STORE.pf?.hitWin || 'L10', side) {
 }
 // 🏅 Proven = the player (owner, Dec 23 2026: "players that have been hitting at above a proposed rate according to the model"): the model's
 // graded picks on him this season, all props together, hit 60%+ over 6+ games and 5+ pts over the books' no-vig %, and tonight's pick is his
-// main line at 63%+ (shown %). NBA + NFL. The table comes from public.mjs (`pvpTable`) with /api/public/home.
+// main line at 63%+ (shown %; NFL a little lower, see pvNflBar). NBA + NFL. The table comes from public.mjs (`pvpTable`) with /api/public/home.
 const pvPlayer = r => (r && !r.binary && PV.d?.now?.[`P:${String(r.id || '').split(':')[0]}|${r.playerId}`]) || null;   // the player part alone: Parlay Pieces + Citizen Locks (owner: 63% too left 3 of 172 locks)
 function pvOf(r, side) {
   const c = pvPlayer(r); if (!c) return null;
-  const x = propEval(r), d = x.p.over + x.p.under, p = d > 0 ? (side === 'O' ? x.p.over : x.p.under) / d : 0; return p >= (PV.d.p || 0.63) - 1e-9 ? c : null;
+  const x = propEval(r), d = x.p.over + x.p.under, p = d > 0 ? (side === 'O' ? x.p.over : x.p.under) / d : 0, P = PV.d.p || 0.63;
+  return (String(r.id).startsWith('NFL:') ? pvNflBar(r.market, pcUncut('NFL', p, r.market), P) : p >= P - 1e-9) ? c : null;
 }
 const pvRec = c => `${c.w}–${c.n - c.w}`;
 const pfIsProven = (r, L) => Boolean(L && pvOf(r, L.side));
@@ -23090,6 +23093,23 @@ function renderTips() {
 // Best looks tonight → game chips → one game: tip-off, who scores first, both teams' players (tap for the full card).
 // Model rows come from fsModelIndex (free, from the sims); book prices only after "Load prices" (scanFirst, 1 credit per game).
 const FB = { open: null };
+// 🏀 First basket by position (owner, Dec 27 2026): each team's own first baskets by guard / forward / center next to what tonight's opponent
+// allows, from /api/nbafb (_nbafb.mjs: every game since October 2024). Display only, never in the model. Rank 1 = most, green = good for the scorer.
+const FBP = { d: null, at: 0, busy: false };
+function fbPosLoad() {
+  if (FBP.busy || document.hidden || Date.now() - FBP.at < (FBP.d?.ready ? 3 * 3600e3 : 10 * 60e3)) return; FBP.busy = true;
+  fetch('/api/nbafb').then(r => r.ok ? r.json() : null).then(d => { if (d) { FBP.d = d; if (APP.view === 'first') renderFirst(); } }).catch(() => {}).finally(() => { FBP.busy = false; FBP.at = Date.now(); });
+}
+function fbPosHtml(ev, P) {
+  setTimeout(fbPosLoad, 0); const d = FBP.d; if (!d) return '';
+  const A = d.teams?.[ev.awayTeamId], H = d.teams?.[ev.homeTeamId], lab = '<div class="fb-lab">First basket by position</div>';
+  if (!d.ready) return `<div class="fb-pos">${lab}<div class="xs muted">Still reading past games: ${(d.games || 0).toLocaleString()} so far. It shows up here once every team has enough.</div></div>`;
+  if (!A || !H) return '';
+  const N = Object.keys(d.teams).length, cell = ([v, r], t) => `<td><b class="mono">${pct(v, 0)}</b> <i class="ms-rk ${msHeat(N + 1 - r, N)}" title="${esc(t)}: #${r} of ${N} (#1 = most)">${r}</i></td>`;
+  const box = (T, O, abbr, opp, logo, c) => `<div class="fb-team" style="--tc:${c}"><table class="fb-pt"><thead><tr><th><span class="fb-em">${teamLogo(logo, 22, abbr)}<b>${esc(abbr)}</b></span></th><th>${esc(abbr)} scores it</th><th>${esc(opp)} allows it</th></tr></thead><tbody>${[['G', 'Guards'], ['F', 'Forwards'], ['C', 'Centers']].map(([g, l]) => `<tr><td>${l}</td>${cell(T.s[g], `${abbr} ${l.toLowerCase()} score it`)}${cell(O.a[g], `${opp} allows it to ${l.toLowerCase()}`)}</tr>`).join('')}</tbody></table></div>`;
+  return `<div class="fb-pos">${lab}<div class="fb-cols">${box(A, H, ev.awayAbbr, ev.homeAbbr, ev.awayLogo, P.a.c)}${box(H, A, ev.homeAbbr, ev.awayAbbr, ev.homeLogo, P.h.c)}</div>
+    <div class="xs muted">Who makes each team's first basket of the game, ${d.games.toLocaleString()} games since ${new Date(d.from).toLocaleDateString([], { month: 'short', year: 'numeric' })}. The number in the box is the league rank: #1 is the most, and green is good for that position. For reading matchups; the model's % doesn't use it.</div></div>`;
+}
 function fbPriceOf() {   // player name → best FS row (prices), per game when names repeat
   const m = new Map(); for (const r of FS.rows) m.set(normName(r.player), r); return name => m.get(normName(name)) || null;
 }
@@ -23257,7 +23277,7 @@ function renderFirst0() {
       <div><div class="fb-lab">Tip-off</div><div class="row between xs">${jr(t?.away)}<span class="muted">jump ball</span>${jr(t?.home)}</div>${fbBar(t?.pAway ?? 0.5, P.a.c, P.h.c)}<div class="row between xs mono"><span>${pct(t?.pAway ?? 0.5, 0)}</span><span>${pct(t?.pHome ?? 0.5, 0)}</span></div></div>
       <div><div class="fb-lab">Scores first</div><div class="row between xs"><b>${esc(ev.awayAbbr)}</b><span class="muted">${TS.games ? `from ${TS.games} opening tips` : ''}</span><b>${esc(ev.homeAbbr)}</b></div>${fbBar(sfA, P.a.c, P.h.c)}<div class="row between xs mono"><span>${pct(sfA, 0)}</span><span>${pct(1 - sfA, 0)}</span></div></div>
     </div>
-    <div class="fb-cols">${col(ev.awayAbbr, ev.awayLogo, P.a.c)}${col(ev.homeAbbr, ev.homeLogo, P.h.c)}</div></div>`;
+    <div class="fb-cols">${col(ev.awayAbbr, ev.awayLogo, P.a.c)}${col(ev.homeAbbr, ev.homeLogo, P.h.c)}</div>${fbPosHtml(ev, P)}</div>`;
 }
 function trackFirst(id) {
   const r = FS.rows.find(x => x.id === id);
@@ -25015,9 +25035,10 @@ function rpPvFor(day) { const P = PV.d; if (!P) { pvLoad(); return null; } if (!
 const pvLb = l => l <= 1.5 ? '1.5 or less' : l < 10 ? '2–9.5' : l < 20 ? '10–19.5' : '20+';
 const pvKeyOf = r => `${String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, '')}|${r.p >= 0.5 ? 'Over' : 'Under'}|${pvLb(r.line)}`;
 // Proven's 63% on a graded pick's raw %: NFL uses its own curve for games from Dec 28 2026 on (same as pvBar in _proven.mjs), so older cards don't change
+const PV_NFL_EASE = 0.05, pvNflBar = (market, raw, P) => nflTail(pcPow(raw + PV_NFL_EASE, pcSlope('NFL', market)), market) >= P - 1e-9;   // NFL: 5 points under the raw % that shows as 63% (owner, Dec 27 2026)
 function pvBarOK(r, raw) {
   const P = PV.d?.p || 0.63;
-  return r.sport === 'NFL' && etDayOf(Date.parse(r.start)) >= '2026-12-28' ? nflTail(pcPow(raw, pcSlope('NFL', r.market)), r.market) >= P - 1e-9 : raw >= pcPow(P, 1 / PC_K);
+  return r.sport === 'NFL' && etDayOf(Date.parse(r.start)) >= '2026-12-28' ? pvNflBar(r.market, raw, P) : raw >= pcPow(P, 1 / PC_K);
 }
 function recapPlays(recs, pv = null) {
   const c = { sp: [], ml: [], prop: [] }, pp = [];

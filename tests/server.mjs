@@ -19,12 +19,26 @@ await t('every server function loads', async () => { for (const f of await readd
 await t('Proven uses the same % on the server and in the app, and older days keep the old bar', async () => {
   const V = await import('../netlify/functions/_proven.mjs'), pick = re => { const m = src.match(re); assert.ok(m, String(re)); return m[0]; };
   const app = new Function(`const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));${pick(/const NFL_K=\{[^}]*\};/)}${pick(/const PC_K = [\d.]+/)};${pick(/const pcSlope=.*/)}\n${pick(/const pcPow = .*/)}\n${pick(/function nflTail\([\s\S]*?\n\}/)}
-    const PV={d:{p:.63}},etDayOf=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(t);${pick(/function pvBarOK\([\s\S]*?\n\}/)};return {NFL_K,shown:(sp,m,p)=>{const b=pcPow(p,pcSlope(sp,m));return sp==='NFL'?nflTail(b,m):b},pvBarOK}`)();
+    const PV={d:{p:.63}};${pick(/const PV_NFL_EASE = .*/)}\nconst etDayOf=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(t);${pick(/function pvBarOK\([\s\S]*?\n\}/)};return {NFL_K,shown:(sp,m,p)=>{const b=pcPow(p,pcSlope(sp,m));return sp==='NFL'?nflTail(b,m):b},pvBarOK}`)();
   for (const [sp, ms] of [['NBA', ['nba_pts']], ['NFL', [...Object.keys(app.NFL_K), 'other']]]) for (const m of ms) for (let p = .5; p < .999; p += .003) {
     assert.ok(Math.abs(app.shown(sp, m, p) - V.pvShown(sp, m, p)) < 1e-9, `${sp} ${m} ${p}`);
     for (const day of ['2026-12-24', '2026-12-27', '2026-12-28', '2027-01-03']) { const srv = V.pvBar(sp, m, p, day);
       assert.equal(app.pvBarOK({ sport: sp, market: m, start: day + 'T18:00:00Z' }, p), srv, `${sp} ${m} ${p} ${day}`);
       if (sp === 'NBA' || day < V.PV2_NFL_FROM) assert.equal(srv, p >= V.PV2_RAW); } }
+});
+await t('first basket by position: free throws skipped, both teams read, shares add to 100%, backfill finishes', async () => {
+  const { readFirst, fbTable, nbaFbUpdate } = await import('../netlify/functions/_nbafb.mjs'), real = globalThis.fetch, now = Date.parse('2024-10-26T16:00:00Z');
+  const sum = (a, h, seed) => { const L = ['G', 'F', 'C'], ath = t => L.map((l, i) => ({ athlete: { id: `${t}0${i}`, displayName: `P${t}${l}`, position: { abbreviation: l } } })), play = (t, i, x) => ({ scoringPlay: true, scoreValue: 2, team: { id: t }, participants: [{ athlete: { id: `${t}0${i}` } }], text: 'makes layup', ...x });
+    return { header: { competitions: [{ status: { type: { completed: true } }, competitors: [{ homeAway: 'home', team: { id: h } }, { homeAway: 'away', team: { id: a } }] }] }, boxscore: { players: [a, h].map(t => ({ team: { id: t }, statistics: [{ athletes: ath(t) }] })) },
+      plays: [play(h, 0, { scoreValue: 1, text: 'makes free throw 1 of 2' }), play(h, 2, { scoringPlay: false, text: 'misses' }), play(a, seed % 3), play(a, 2), play(h, 1), play(h, 0)] }; };
+  const r = readFirst(sum('5', '9', 1)); assert.deepEqual([r.pa, r.ph, r.first], ['501', '901', 0]); assert.equal(readFirst(sum('99', '9', 1)), null);
+  const games = {}; let k = 0; for (const day of ['20241022', '20241023', '20241024', '20241025']) for (let i = 1; i <= 30; i += 2) games[String(++k)] = { day, a: String(i), h: String(i + 1) };
+  globalThis.fetch = async u => { const s = new URL(u), ev = s.searchParams.get('event'), d = s.searchParams.get('dates'), body = ev ? sum(games[ev].a, games[ev].h, +ev) : { events: Object.entries(games).filter(([, g]) => g.day === d).map(([id]) => ({ id, date: '2024-10-22T23:00Z', status: { type: { completed: true } }, season: { type: 2 } })) }; return { ok: true, json: async () => body }; };
+  try { const mem2 = {}, st = { get: async x => mem2[x] ? JSON.parse(mem2[x]) : null, setJSON: async (x, v) => { mem2[x] = JSON.stringify(v); } }; let o; for (let i = 0; i < 3; i++) o = await nbaFbUpdate(st, { now, maxGames: 25 });
+    assert.deepEqual([o.games, o.left, o.days], [60, 0, 0]); assert.equal(o.ready, false); assert.equal(o.teams['2'].s.F[0], 1);   // home side always F
+    for (const x of Object.values(o.teams)) for (const z of ['s', 'a']) assert.ok(Math.abs(x[z].G[0] + x[z].F[0] + x[z].C[0] - 1) < .003);
+    assert.equal(o.teams['1'].a.F[0], 1); assert.equal(o.teams['1'].a.F[1], 1);
+  } finally { globalThis.fetch = real; }
 });
 await t('markets taken off the site are off everywhere', async () => {
   const lists = []; for (const f of ['index.html', 'netlify/functions/data.mjs', 'netlify/functions/public.mjs', 'netlify/functions/snapshot.mjs']) lists.push((await readFile(new URL('../' + f, import.meta.url), 'utf8')).match(/REMOVED_MKT\s*=\s*new Set\(\[([^\]]*)\]/)?.[1].replace(/\s/g, ''));
