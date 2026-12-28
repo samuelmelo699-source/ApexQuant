@@ -10215,7 +10215,7 @@ const HELP = [
     <li><b>College blowouts</b> count as soon as they form after halftime. A game that was already a blowout play at halftime is skipped, and an NBA blowout alone is never a play: those won about half the time while the model said ~75%. The ones skipped are graded quietly as <b>Shadow</b> plays in the Model Report.</li>
     <li><b>Wait for</b> = the live total you'd need. Use the <b>alerts button at the top of the tab</b> to get a phone ping on every TAKE NOW, with an optional minimum % per phone.</li><li><b>Better number</b> (top of the tab) shows how to ask for 2 to 4 extra points with a Novig limit order.</li>
     <li><b>Today's plays</b> (gold bar) lists every TAKE NOW so far, live ones included, with the line and price. Games already taken stay pinned while live. Tempo (points per minute, seconds per possession) shows on each note.</li></ul>`, 'ue'],
-  ['fb', 'First Basket', `<p>An NBA tab: who scores first tonight. Games where one jumper is over 57% to win the tip are in their own list, the rest are under Other games. <b>First 3 minutes</b> shows each starter's chance to score 1+ point before the 9:00 mark.</p>`, 'first'],
+  ['fb', 'First Basket', `<p>An NBA tab: who scores first tonight. Games where one jumper is over 56% to win the tip are in their own list, the rest are under Other games. <b>First 3 minutes</b> shows each starter's chance to score 1+ point before the 9:00 mark.</p>`, 'first'],
   ['more', 'More menu', `<ul><li><b>Bankroll Coach</b> (track stakes and results), <b>B.League · KBL · NBL</b>.</li>
     <li><b>Daily Recap</b> grades yesterday's picks; <b>Model Report</b> shows the long-run record by sport and bet type.</li>
     <li><b>Team Ratings</b>: every team's offense and defense numbers and the game settings.</li>
@@ -23122,7 +23122,7 @@ function fbBookEst(p) {
 }
 const fbBE = p => { const o = toAmerican(p), st = Math.abs(o) >= 200 ? 10 : 5; return fmtOdds(Math.max(100, (o < 0 ? Math.floor : Math.ceil)(Math.abs(o) / st) * st) * (o < 0 ? -1 : 1)); };   // break-even price, tidy steps
 const fbEst = (p, two) => two ? `<span class="mono b fb-est">≈ ${fmtOdds(fbBookEst(p))}</span><span class="xs muted">at books</span>` : `<span class="xs muted" title="About what a sportsbook would post for this chance, with its cut included. Press Load prices for the real ones.">books ≈ ${fmtOdds(fbBookEst(p))}</span>`;
-const FB_TIP = 0.57;   // a game is a tip-off edge when one jumper is over this to win the tip (owner, Dec 21 2026)
+const FB_TIP = 0.56;   // a game is a tip-off edge when one jumper is over this to win the tip (owner: 57% Dec 21, 56% Dec 27 2026)
 const FB_TIP_N = 5;   // and he has at least this many tips on record, so a 1-0 jumper doesn't count
 const fbShort = n => String(n || '').split(' ').filter(w => !/^(jr\.?|sr\.?|ii|iii|iv)$/i.test(w)).slice(-1)[0] || n;
 function fbTile(e, f, when, started, line, c = '') {   // one game in a "Pick a game" list
@@ -23248,7 +23248,7 @@ function renderFirst0() {
       return `<button type="button" class="fb-bc" style="--tc:${c}" data-fbjump="${esc(ev.eventId)}|${esc(m.pid)}"><span class="fb-rk">${i + 1}</span>${pfFace({ name: m.name, playerId: m.pid }, 40)}
         <span class="fb-bw"><b>${esc(m.name)}</b><span class="xs muted">${esc(ev.awayAbbr)} @ ${esc(ev.homeAbbr)} · ${when(ev)}${te && te.abbr === m.team ? ` <span class="fb-tt">Tip ${pct(te.p, 0)}</span>` : ''}</span></span>
         <span class="fb-bp"><b class="mono">${pct(m.p, 1)}</b>${pr ? `<span class="mono xs">${fmtOdds(pr.price)} <span class="muted">${esc(pr.book)}</span></span>` : fbEst(m.p)}</span></button>`; }).join('')}</div>` : '';
-  // 🎛 Tip-off edges first (one jumper over 57% to win the tip), the rest folded under "Other games" (owner, Dec 21 2026)
+  // 🎛 Tip-off edges first (one jumper over FB_TIP to win the tip), the rest folded under "Other games" (owner, Dec 21 2026)
   const edges = evs.map(e => ({ e, t: tipEdge(e) })).filter(x => x.t).sort((a, b) => started(a.e) - started(b.e) || b.t.p - a.t.p), inEdge = new Set(edges.map(x => x.e.eventId)), rest = evs.filter(e => !inEdge.has(e.eventId));
   if (!evs.some(e => e.eventId === f.game)) f.game = (edges.find(x => !started(x.e))?.e || evs.find(e => !started(e)) || evs[0])?.eventId || null;
   const tile = e => { const t = tipEdge(e), raw = tips.get(e.eventId), P = teamPal(e), home = raw ? raw.pHome >= raw.pAway : true, j = t?.j || (home ? raw?.home : raw?.away), pr = raw ? Math.max(raw.pHome, raw.pAway) : 0.5;
@@ -23256,7 +23256,7 @@ function renderFirst0() {
   rest.sort((x, y) => started(x) - started(y) || new Date(x.start) - new Date(y.start));
   const list = (title, sub, L, none) => `<div class="fb-lh"><b>${title}</b><span class="xs muted">${L.length} · ${sub}</span></div>${L.length ? `<div class="fb-tiles">${L.map(tile).join('')}</div>` : `<div class="xs muted fb-none">${none}</div>`}`;
   $('fsTips').innerHTML = !evs.length ? '<div class="inset xs muted">No NBA games today.</div>'
-    : `<div class="fb-sec">Pick a game</div>${list('Tip-off edge', 'one player over 57% to win the tip', edges.map(x => x.e), TS.games ? 'No jumper with 5+ tips on record is over 57% tonight.' : 'Shows up once recent box scores load.')}${rest.length ? list('Other games', 'closer tips, or too few on record', rest, '') : ''}`;
+    : `<div class="fb-sec">Pick a game</div>${list('Tip-off edge', `one player over ${pct(FB_TIP, 0)} to win the tip`, edges.map(x => x.e), TS.games ? `No jumper with 5+ tips on record is over ${pct(FB_TIP, 0)} tonight.` : 'Shows up once recent box scores load.')}${rest.length ? list('Other games', 'closer tips, or too few on record', rest, '') : ''}`;
   // the chosen game
   const ev = evs.find(e => e.eventId === f.game);
   if (!ev) { $('fsBody').innerHTML = ''; return; }
