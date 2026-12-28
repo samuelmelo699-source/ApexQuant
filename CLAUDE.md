@@ -101,7 +101,7 @@ Main bar: Gameday · The Board · UnderEdge (under NCAAB only) · NCAAW (under N
 |---|---|---|
 | UnderEdge blowout rule (plays that form after halftime) | 50 new plays from Dec 24 | still clearly profitable |
 | OverEdge v3 (admin only, never alerts) | 60 bets from Dec 24 | 58%+ and in profit, else drop it |
-| Proven players (NBA Citizen Locks have their own tougher bar since Dec 28, Melo OK'd it; everything else stays frozen) | Jan 7 2027 | NBA, NFL and Parlay Pieces judged separately |
+| Proven players (Citizen Locks have their own tougher rules since Dec 28, NBA and NFL, Melo OK'd both; everything else stays frozen) | Jan 7 2027 | NBA, NFL and Parlay Pieces judged separately |
 | NBA defense by position (`df` vs `df0`, on since Dec 27; Proven players and Citizen Locks records from then on include it) | about 1,500 graded props | misses by less than the old factor overall and in both halves, else `DVP_FULL = false` |
 | Silent NBA minutes test (`mt3`) | about Dec 31 | misses by 0.2+ fewer minutes and no stat gets worse |
 

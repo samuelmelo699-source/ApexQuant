@@ -37,8 +37,14 @@ export function pvpTable(days, before) {   // saved days → the proven players 
 // 🔒 Citizen Locks, NBA (Shuzon, Dec 28 2026: "50+ picks is a bit too much"): a tougher bar than Proven, only for the locks. On the 137 graded NBA
 // locks of Dec 23–27 it kept 32-4 and cut 79-22; on the full log its players' regular props hit 60.8% vs the books' 52.5% (699 picks).
 // Every NBA night is scored with it, Dec 23–27 re-scored afterwards (Shuzon, Dec 28: "please grade it retroactively as well"; the card and images say so).
-export const LOCK2 = { g: 12, hit: 0.65, edge: 0.10 };
-export const lockOK = (sport, c) => Boolean(c) && (sport !== 'NBA' || c.g >= LOCK2.g && c.hit >= LOCK2.hit && c.hit - c.books >= LOCK2.edge - 1e-9);
+// NFL (Shuzon, Dec 28): the same 65% and 10 pts over 6+ games (nobody has 12 yet), and one lock per player a game, his highest model %. 47-12 → 19-2.
+export const LOCK2 = { NBA: { g: 12, hit: 0.65, edge: 0.10 }, NFL: { g: 6, hit: 0.65, edge: 0.10 } };
+export const lockOK = (sport, c) => { const b = LOCK2[sport]; return Boolean(c && b) && c.g >= b.g && c.hit >= b.hit && c.hit - c.books >= b.edge - 1e-9; };
+export function lockOne(L) {   // NFL: of each player's locks in a game, only the highest model % stays (pv 1); picked from pre-game numbers, never from results
+  const best = {}, k = x => x.eid + '|' + x.pid, A = L.filter(x => x.sport === 'NFL' && x.pv === 1 && !x.retired);
+  for (const x of A) { const b = best[k(x)]; if (!b || (x.p || 0) > (b.p || 0) || (x.p || 0) === (b.p || 0) && x.id < b.id) best[k(x)] = x; }
+  for (const x of A) if (best[k(x)] !== x) x.pv = 0;
+}
 // the proven players as of day d, or null while a day before it hasn't been added up yet
 export function pvpAsOf(pvp, index, d) {
   const need = Object.keys(index || {}).filter(x => x >= PV2.from && x < d); return need.length && need.every(x => pvp?.days?.[x]) ? pvpTable(pvp.days, d) : null;

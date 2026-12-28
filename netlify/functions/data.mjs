@@ -9,7 +9,7 @@ import { requirePro, whoIs, isEditor, robotReq } from './_access.mjs';
 //   GET/POST /api/data/clicks                         anonymous sport / tab click counts (last 14 days)
 //   GET/POST /api/data/lineup                         today's manual lineup picks / status changes (site-wide; POST = editors only)
 import { store, getJSON, sameSite, json, etDayOf } from './_shared.mjs';
-import { pvpAsOf, lockOK } from './_proven.mjs';
+import { pvpAsOf, lockOK, lockOne } from './_proven.mjs';
 const etDay = t => Number.isFinite(t) ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t) : null;
 // a graded record wins; otherwise the one logged closest to the start (latest t); grades are never lost
 // Explicit product keys only. Unknown sports and NCAA basketball are retained.
@@ -305,13 +305,13 @@ export default async (req) => {
   if (what === 'pieces') {
     const okDay = x => /^\d{4}-\d{2}-\d{2}$/.test(x || ''), now = Date.now(), pay = o => o > 0 ? o / 100 : 100 / -o;
     // Only proven players count (owner, Dec 23 2026: "apply this new rule format retroactively to the record from yesterday and today"). Every
-    // locked pick is marked once: pv 1 = a proven player going by the days BEFORE that night (NBA: the tougher `lockOK` bar; picks marked before it was added are marked once more, `lk` 2), pv 0 = not. pv 0 picks stay saved and graded but
+    // locked pick is marked once: pv 1 = a proven player going by the days BEFORE that night (the tougher `lockOK` bar, and in the NFL one per player, `lockOne`; picks marked before that was added are marked once more, `lk` 2), pv 0 = not. pv 0 picks stay saved and graded but
     // aren't sent or counted. Not marked yet (the player table isn't ready) = still shown.
     const counts = x => !x.retired && x.pv !== 0;
-    const toMark = x => x.pv === undefined || x.sport === 'NBA' && x.pv === 1 && x.lk !== 2;
+    const toMark = x => x.pv === undefined || x.pv === 1 && x.lk !== 2, LK = 3;   // LK: a night's total is up to date with the current rules
     const mark = async (k, D) => { const L = Object.values(D).filter(toMark); if (!L.length) return false;
       const T = pvpAsOf(await getJSON(st, 'preds/pvp', null), await getJSON(st, 'preds/index', {}), k); if (!T) return false;
-      for (const x of L) { x.pv = lockOK(x.sport, T[`P:${x.sport}|${x.pid}`]) ? 1 : 0; if (x.sport === 'NBA') x.lk = 2; } return true; };
+      for (const x of L) { x.pv = lockOK(x.sport, T[`P:${x.sport}|${x.pid}`]) ? 1 : 0; x.lk = 2; } lockOne(Object.values(D)); return true; };
     const addUp = D => { const S = {}; for (const x of Object.values(D).filter(counts)) { const s = S[x.sport] ||= { n: 0, w: 0, l: 0, v: 0, u: 0 }; s.n++; if (x.y === 1) { s.w++; s.u++; } else if (x.y === 0) { s.l++; s.u -= 1 / pay(x.price); } else if (x.y === null) s.v++; s.u = +s.u.toFixed(3); } return S; };
     if (req.method === 'POST') {
       if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
@@ -373,9 +373,9 @@ export default async (req) => {
     const day = okDay(url.searchParams.get('day')) ? url.searchParams.get('day') : etDayOf(now);
     const [list, sum] = await Promise.all([getJSON(st, `pieces/${day}`, {}), getJSON(st, 'pieces/sum', {})]);
     // nights locked before the player rule are marked the first time anyone opens the tab after it went live
-    let ch = false; for (const k of new Set([day, ...Object.keys(sum).sort().slice(-12).filter(k => !sum[k].pv || sum[k].lk !== 2)])) { const D = k === day ? list : await getJSON(st, `pieces/${k}`, {});
+    let ch = false; for (const k of new Set([day, ...Object.keys(sum).sort().slice(-12).filter(k => !sum[k].pv || sum[k].lk !== LK)])) { const D = k === day ? list : await getJSON(st, `pieces/${k}`, {});
       if (await mark(k, D)) { await st.setJSON(`pieces/${k}`, D); sum[k] = addUp(D); ch = true; }
-      if (sum[k] && (!sum[k].pv || sum[k].lk !== 2) && k < etDayOf(now) && !Object.values(D).some(toMark)) { sum[k].pv = 1; sum[k].lk = 2; ch = true; } }
+      if (sum[k] && (!sum[k].pv || sum[k].lk !== LK) && k < etDayOf(now) && !Object.values(D).some(toMark)) { sum[k].pv = 1; sum[k].lk = LK; ch = true; } }
     if (ch) await st.setJSON('pieces/sum', sum);
     return json({ day, list: Object.values(list).filter(counts), sum });
   }
