@@ -91,6 +91,8 @@ History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run ol
 - **Player props** (`ppPieces`): `pbLegs(sim, book, true)` for every pre-game sim (main + alternate lines, Prop Finder's saved lines as fallback). A leg needs the odds range, the model's % at 50%+ and the projection on the same side. One piece per player + stat = the line with the most room. Ordered by `ppBeat`. 0 credits.
 - **Book filter** (`#ppBook`, `PB_BOOKS`): that book's own lines only (`ppBookIs`: key or display name, Caesars = `williamhill_us`).
 - Careful % = halfway between the model and the books' no-vig %. Needs = the price's break-even.
+- **No real % on these cards** (owner, Dec 28 2026): it was built, corrected for alternate lines, and turned down before going live: "too close to the careful and model %'s".
+- Longest odds in the menu: −500 (−600 removed, owner, Dec 28 2026).
 - **NFL works like NBA**: `nflSharedMarkets` (main + alt + every NFL model market, incl. `player_rush_reception_yds`, 16 markets) via `sharedMarkets(sport)`, used by both `olMarketsFor('NFL')` and autofill's `reqMk`, so one shared pull per game serves Prop Finder, Prop Outliers and Parlay Pieces.
 
 ## 🎚️ Prop Finder line adjuster (owner, Dec 21 2026: "keep the way the cards look now … work on that line adjustment one to show the odds as they change")
