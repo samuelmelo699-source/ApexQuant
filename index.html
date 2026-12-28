@@ -13192,6 +13192,7 @@ function ppCard(x, i) {
    A confirmed late starter change can replace the affected game before tip-off; the server refuses a pick once its game has started. DNP / push = void.
    Blobs pieces/<ET day> through /api/data/pieces. Graded from ESPN box scores (getFinal / gradeOne). 0 Odds API credits. */
 const PVR = { days: {}, sum: {}, at: {}, day: null, open: null, games: new Set(), busy: false, logAt: 0, known: new Set(), chk: 0 };
+const PVR_BAR = '2026-12-28';   // NBA locks: nights before this were re-scored with the tougher bar (_proven.mjs lockOK), and say so
 const PVR_SET = { o: { lo: -400, hi: -175, minCush: 15, minHit: 0, sort: 'cush', book: 'best' }, P: { side: 'all', proven: true } };
 const pvrPost = body => serverJSON('/api/data/pieces', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 // Canonicalize names and ignore position changes or a different ordering of the same five.
@@ -13312,7 +13313,7 @@ function pvrHtml() {
   const row = x => `<li class="${x.y === 1 ? 'w' : x.y === 0 ? 'l' : ''}"><span><b>${esc(x.name)}</b><small>${x.ou === 'o' ? 'Over' : 'Under'} ${x.line} ${esc(x.lab)} · ${fmtOdds(x.price)} ${esc(x.book)}</small></span><em>${x.y === 1 ? `Hit · ${x.act}` : x.y === 0 ? `Missed · ${x.act}` : x.y === null ? 'Void' : Date.parse(x.start) < Date.now() ? 'Playing' : 'Locked'}</em></li>`;
   return `<section class="pvr"><div class="pvr-h"><div><small>Citizen Locks</small><b class="pvr-wl">${done ? `${T.w}-${T.l}` : L.length ? `${L.length} pick${L.length === 1 ? '' : 's'}` : '—'}</b></div>
       <div class="pvr-mid"><div class="pvr-nav">${btn('prev', '‹', 'aria-label="Day before"')}<span>${day === today ? 'Tonight' : pvrLab(day)}</span>${btn('next', '›', `aria-label="Day after" ${day >= today ? 'disabled' : ''}`)}</div>
-        <span>${done ? `${pct(T.w / T.n, 0)} hit · prices needed ${pct(T.need, 0)}${uOn ? ` · <b class="${T.u >= 0 ? 'green' : 'rose'}">${pvrUn(T.u)}</b>` : ''}${T.wait ? ` · ${T.wait} still to finish` : ''}${T.v ? ` · ${T.v} void` : ''}` : L.length ? `Pregame · starter changes checked near tip · average price ${fmtOdds(T.avg)}. Results fill in game by game.` : APP.sport === 'NBA' ? 'Picks on our most proven players are locked here before the game starts, then graded when it ends.' : 'Every Proven pick is locked here before its game starts, then graded when it ends.'}</span>${day <= '2026-12-23' ? '<span class="xs muted" style="display:block;margin-top:.25rem">Re-scored with the Proven player rule picked on Dec 23.</span>' : APP.sport === 'NBA' && day >= '2026-12-28' ? '<span class="xs muted" style="display:block;margin-top:.25rem">Tougher player bar since Dec 28: 65%+ on the model\'s picks over 12+ games.</span>' : ''}</div>
+        <span>${done ? `${pct(T.w / T.n, 0)} hit · prices needed ${pct(T.need, 0)}${uOn ? ` · <b class="${T.u >= 0 ? 'green' : 'rose'}">${pvrUn(T.u)}</b>` : ''}${T.wait ? ` · ${T.wait} still to finish` : ''}${T.v ? ` · ${T.v} void` : ''}` : L.length ? `Pregame · starter changes checked near tip · average price ${fmtOdds(T.avg)}. Results fill in game by game.` : APP.sport === 'NBA' ? 'Picks on our most proven players are locked here before the game starts, then graded when it ends.' : 'Every Proven pick is locked here before its game starts, then graded when it ends.'}</span>${APP.sport === 'NBA' ? `<span class="xs muted" style="display:block;margin-top:.25rem">${day < PVR_BAR ? 'Re-scored with the tougher player bar picked on Dec 28, after these games.' : 'Players at 65%+ on the model\'s picks over 12+ games. All time includes Dec 23–27, re-scored with this bar.'}</span>` : day <= '2026-12-23' ? '<span class="xs muted" style="display:block;margin-top:.25rem">Re-scored with the Proven player rule picked on Dec 23.</span>' : ''}</div>
       <div class="pvr-r">${[['7 days', wk], ['All time', all]].map(([l, t]) => `<div><small>${l}</small><b>${t.w + t.l ? `${t.w}-${t.l}` : '—'}</b>${uOn && t.w + t.l ? `<i class="${t.u >= 0 ? 'green' : 'rose'}">${pvrUn(t.u)}</i>` : ''}</div>`).join('')}${all.w + all.l || done ? btn('units', 'Units', `class="pvr-u ${uOn ? 'on' : ''}" aria-pressed="${uOn}" title="Show units, every pick sized to win 1u: at -280 that risks 2.8u, so a miss costs 2.8u"`) : ''}</div>${uOn ? '<div class="xs muted pvr-un">To win 1u per pick. At −280, a hit is +1u and a miss is −2.8u.</div>' : ''}
       ${L.length ? `<div class="pvr-b">${btn('open', open ? 'Hide games' : 'Game by game', `aria-expanded="${open}"`)}${btn('share', 'Share image', 'class="go"')}</div>` : ''}</div>
     ${open && L.length ? `<div class="pvr-g">${games.map(({ eid, g, t }) => `<div><div class="pvr-gh"><b>${esc(g[0].game)}</b><span>${t.n ? `<b class="${t.w >= t.l ? 'green' : 'rose'}">${t.w}-${t.l}</b>` : Date.parse(g[0].start) < Date.now() ? 'In progress' : new Date(g[0].start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) + ' ET'}</span>${btn('shareg', 'Share', `data-eid="${esc(eid)}"`)}</div><ul>${g.slice().sort((a, b) => (b.y ?? -1) - (a.y ?? -1)).map(row).join('')}</ul></div>`).join('')}</div>` : ''}</section>`;
@@ -13383,7 +13384,7 @@ async function pvrImage(day, eid, style = 'record') {
     if (rows[i+1]?.eid===x.eid) box(174,y,843,2,rule);
   });
   box(58,H-108,964,2,rule);
-  const status=[L.length>rows.length ? 'MORE ON THE SITE' : ''].filter(Boolean);
+  const status=[L.length>rows.length ? 'MORE ON THE SITE' : '', L[0].sport==='NBA'&&day<PVR_BAR ? 'RE-SCORED DEC 28' : ''].filter(Boolean);
   text('modelcitizensapp.com',58,H-44,30);
   text(status.join('  ·  ') || (T.n ? 'FINAL' : 'PREGAME')+'   /   '+games+(games===1?' GAME':' GAMES'),1020,H-44,26,'#92550f','right',540);
   shotModal(cv, `citizen-locks-${day}${eid ? '-' + L[0].game.replace(/\W+/g, '') : ''}.png`); pvrStyles(day, eid, 'picks');
@@ -13482,6 +13483,7 @@ async function pvrRecordImage(day,eid,withUnits=false,round=0){
   stat(T.n?pct(T.w/T.n,0):games,T.n?'HIT RATE':games===1?'GAME':'GAMES',units?635:848,units?235:330);
   if(units)stat(pvrUn(T.u),'NET UNITS',902,242,T.u<0?'#9a2333':'#06553c');
   txt([eid?L[0].game:games+(games===1?' game':' games'),T.n&&T.wait?'In progress':''].filter(Boolean).join('   /   '),54,938,28,navy,'left',970,700);
+  if(L[0].sport==='NBA'&&day<PVR_BAR)txt('Re-scored with the rule picked Dec 28',1026,938,24,navy,'right',470,700);
   txt('modelcitizensapp.com',units?54:540,1042,30,paper,units?'left':'center',456);
   if(units)txt('To win 1u per pick',1026,1040,23,gold,'right',440);
   shotModal(cv,'citizen-locks-record'+(units?'-units':'')+'-'+day+(eid?'-'+L[0].game.replace(/\W+/g,''):'')+'.png');

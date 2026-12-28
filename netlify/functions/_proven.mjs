@@ -36,8 +36,9 @@ export function pvpTable(days, before) {   // saved days → the proven players 
 }
 // 🔒 Citizen Locks, NBA (Shuzon, Dec 28 2026: "50+ picks is a bit too much"): a tougher bar than Proven, only for the locks. On the 137 graded NBA
 // locks of Dec 23–27 it kept 32-4 and cut 79-22; on the full log its players' regular props hit 60.8% vs the books' 52.5% (699 picks).
-export const LOCK2_FROM = '2026-12-28', LOCK2 = { g: 12, hit: 0.65, edge: 0.10 };
-export const lockOK = (sport, day, c) => Boolean(c) && (sport !== 'NBA' || day < LOCK2_FROM || c.g >= LOCK2.g && c.hit >= LOCK2.hit && c.hit - c.books >= LOCK2.edge - 1e-9);
+// Every NBA night is scored with it, Dec 23–27 re-scored afterwards (Shuzon, Dec 28: "please grade it retroactively as well"; the card and images say so).
+export const LOCK2 = { g: 12, hit: 0.65, edge: 0.10 };
+export const lockOK = (sport, c) => Boolean(c) && (sport !== 'NBA' || c.g >= LOCK2.g && c.hit >= LOCK2.hit && c.hit - c.books >= LOCK2.edge - 1e-9);
 // the proven players as of day d, or null while a day before it hasn't been added up yet
 export function pvpAsOf(pvp, index, d) {
   const need = Object.keys(index || {}).filter(x => x >= PV2.from && x < d); return need.length && need.every(x => pvp?.days?.[x]) ? pvpTable(pvp.days, d) : null;
