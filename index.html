@@ -1118,6 +1118,10 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
   #view-ue .ue-pill { flex: none; border-radius: var(--r-ctl); font-size:var(--fs-5); padding: .36rem .75rem; }
   #view-ue .ue-pill.on { border-color: var(--ue-g); color: #6ee7b7; background: rgba(16,185,129,.1); }
   #view-ue .ue-note { font-size:var(--fs-5); color: #fcd34d; }
+  #view-ue .ue-stale { grid-column: 1 / -1; flex: 1 1 100%; width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid rgba(239,203,130,.4); border-radius: var(--r-ctl); background: rgba(239,203,130,.08); }
+  #view-ue .ue-stale b { display: block; color: #efcb82; } #view-ue .ue-stale span { font-size: var(--fs-5); color: #c6cdd8; }
+  #view-ue .ue-stale .ue-pill, body.tp.hy.bk #view-ue .ue-stale .ue-pill { min-height: 40px; justify-content: center; text-align: center; background: #efcb82 !important; border-color: #efcb82 !important; color: #15181d !important; font-weight: 700; }
+  @media (max-width: 520px) { #view-ue .ue-stale { flex-direction: column; align-items: stretch; } }
   #view-ue .ue-sec { display: flex; flex-direction: column; gap: 10px; }
   #view-ue .ue-h3 { font-size:var(--fs-5); font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; }
   #view-ue .ue-count { background: var(--ue-card); border: 1px solid var(--ue-line); border-radius: 999px; padding: 0 8px; font-size:var(--fs-6); color: var(--text); letter-spacing: 0; }
@@ -17186,19 +17190,31 @@ function ueLogRow(e, now) {
 function ueShadowRow(e, now) {
   const g = e.g; return { id: g.id, lg: g.lg, m: `${g.a} @ ${g.h}`, line: e.live, price: e.price, p: +e.p.toFixed(3), trig: e.trig.map(x => x.k).join('+'), at: now, score: e.pts, el: +e.el.toFixed(1), y: null, mg: e.margin, ld: (g.hs || 0) > (g.as || 0) ? 'h' : 'a', hc: g.hc ?? null, ac: g.ac ?? null };
 }
+// 🔄 A tab left open keeps the rules it loaded with (La Salle–BYU, Dec 22 2026: an old tab logged a play the new rules skip). The build stamps
+// the page and /ue-rules.json with a fingerprint of the UnderEdge rules (tools/build-site.mjs). When they differ the tab says so and stops
+// saving, sounding or sending plays until it's refreshed. Looked at every 2 min while UnderEdge is on; a failed look changes nothing. 0 credits.
+const UE_RULES_V = '__UE_RULES__', UE_VER_MS = 120e3;
+function ueVerWait() {   // true = don't take plays now: old rules, or a look is due and not back yet (10 s at most)
+  if (UE.stale) return true; if (UE_RULES_V.startsWith('__') || !/^https?:$/.test(location.protocol)) return false;
+  const now = Date.now(); if (now - (UE.verAt || 0) < UE_VER_MS) return false;
+  if (!UE.verBusy) { UE.verBusy = now;
+    fetch('/ue-rules.json', { cache: 'no-store', signal: AbortSignal.timeout(9000) }).then(r => r.ok ? r.json() : null).then(d => { if (typeof d?.v === 'string' && d.v !== UE_RULES_V) UE.stale = true; }).catch(() => {})
+      .finally(() => { UE.verAt = Date.now(); UE.verBusy = 0; if (UE.stale && APP.view === 'ue') renderUE(); }); }
+  return now - UE.verBusy < 10e3;
+}
 // remember pre-game totals ESPN shows before tip, log signals, chime on new ones, grade finished games
 function ueAfterData(quiet = false) {
   const st = ueSt(), now = Date.now();
   for (const g of UE.games) { const L = st.lines[g.id] ||= {}; if (g.pre != null && L.preAuto == null) L.preAuto = g.pre; if (g.pre == null && L.preAuto != null) g.pre = L.preAuto; }
   // just opened or back after a while: hold a blowout play up to 15 s until the list of halftime blowouts is in
   if (st.mode !== 'sim' && /^https?:$/.test(location.protocol) && now - (UE.shAt || 0) > 6 * 60e3) UE.shWait ||= now; else UE.shWait = 0;
-  const evs = UE.games.map(g => ueEval(g));
+  const evs = UE.games.map(g => ueEval(g)), hold = st.mode !== 'sim' && ueVerWait();
   let chime = false;
   for (const e of evs) {
     const was = UE.prev[e.g.id]; UE.prev[e.g.id] = e.status;
     if (e.status === 'TAKE') {
-      if (was && was !== 'TAKE') chime = true;
-      if (st.mode !== 'sim' && !st.log.some(x => x.id === e.g.id)) {   // first TAKE NOW per game only, so the record isn't padded
+      if (was && was !== 'TAKE' && !(UE.stale && st.mode !== 'sim')) chime = true;
+      if (hold) {} else if (st.mode !== 'sim' && !st.log.some(x => x.id === e.g.id)) {   // first TAKE NOW per game only, so the record isn't padded
         st.log.push(ueLogRow(e, now));
         if (st.log.length > 1000) st.log.splice(0, st.log.length - 1000);
         UE.dirty = true; uePush(e);
@@ -17208,7 +17224,7 @@ function ueAfterData(quiet = false) {
       }
     }
     // shadow log (owner, Dec 16 2026): a halftime blowout the wait rule held back that would have been TAKE NOW → logged apart, never shown or pushed
-    if (e.status !== 'TAKE' && !e.checking && e.blowWait && st.mode !== 'sim' && !e.g.sim && !st.log.some(x => x.id === e.g.id) && !(st.shadow ||= []).some(x => x.id === e.g.id)) {
+    if (!hold && e.status !== 'TAKE' && !e.checking && e.blowWait && st.mode !== 'sim' && !e.g.sim && !st.log.some(x => x.id === e.g.id) && !(st.shadow ||= []).some(x => x.id === e.g.id)) {
       const s0 = ueEval(e.g, { noWait: true });
       if (s0.status === 'TAKE') { st.shadow.push(ueShadowRow(s0, now));
         if (st.shadow.length > 600) st.shadow.splice(0, st.shadow.length - 600); UE.shDirty = true; }
@@ -17571,12 +17587,15 @@ function ueCheckCsv() {   // every saved checkpoint (graded or not) as one CSV; 
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-ueckcsv]')) { e.preventDefault(); ueCheckCsv(); } });
+// the shown record starts with the Dec 24 rules (owner, Dec 28 2026: "shouldn't you reset the shadow's record"): the after-halftime blowouts
+// it used to hold are real plays now. Older rows stay saved, just not counted here.
+const UE_SH_FROM = Date.parse('2026-12-24T05:00:00Z');
 function ueShadowHtml(sum, uTxt, cls) {
-  const S = (ueSt().shadow || []).filter(x => x.lg !== 'FIBA'), gr = S.filter(x => x.y === 0 || x.y === 1), pend = S.filter(x => x.y == null && !x.push).length;
+  const S = (ueSt().shadow || []).filter(x => x.lg !== 'FIBA' && x.at >= UE_SH_FROM), gr = S.filter(x => x.y === 0 || x.y === 1), pend = S.filter(x => x.y == null && !x.push).length;
   const s = sum(gr), mp = gr.length ? gr.reduce((a, x) => a + (x.p || 0), 0) / gr.length : null;
   const last = gr.slice(-8).reverse().map(x => `<div class="uep-r"><span class="uep-c ${x.y ? 'w' : 'l'}">${x.y ? 'W' : 'L'}</span><span class="uep-m"><b>${esc(x.m)}</b><span>${esc(x.lg === 'WNCAA' ? 'NCAA W' : x.lg)} · ${esc(scDay(new Date(x.at)))} · ${Math.round((x.p || 0) * 100)}%</span></span><span class="uep-l">U${x.line}<span>final ${x.fin ?? '—'}</span></span></div>`).join('');
   return `<details class="ue-shadow"><summary><b>Shadow · blowouts skipped</b> <span class="muted">${S.length ? `${s.w}-${s.l} if taken${gr.length ? ` · <span class="${cls(-s.u)}">skipping ${s.u <= 0 ? 'saved' : 'cost'} ${Math.abs(s.u).toFixed(2)}u</span>` : ''}${pend ? ` · ${pend} pending` : ''}` : 'none yet'}</span></summary>
-    <p class="note" style="margin:.35rem 0">Since Dec 24: college blowouts that were already there at halftime, and NBA blowouts any time. Before that, also 2nd-half blowouts the old wait rule held back. Saved at the first moment they would have been taken, so most are from halftime. Not counted above and never sent as TAKE NOW. A losing record here means skipping them is paying off.${mp != null ? ` Model said ${Math.round(mp * 100)}% on these; they won ${Math.round(s.hit * 100)}%.` : ''}</p>
+    <p class="note" style="margin:.35rem 0">Reset on Dec 24, when blowouts that form after halftime became real plays. Only the ones UnderEdge still skips are here: college blowouts already there at halftime, and NBA blowouts any time. They're not counted above and never sent as TAKE NOW. A losing record here means skipping them is paying off.${mp != null ? ` Model said ${Math.round(mp * 100)}% on these; they won ${Math.round(s.hit * 100)}%.` : ''}</p>
     ${last ? `<div class="uep-list">${last}</div>` : ''}</details>`;
 }
 function ueConfHtml(gr, sum, uTxt, cls) {
@@ -17693,6 +17712,7 @@ function renderUE() {
       <button type="button" class="ue-pill ${st.hideTraps ? 'on' : ''}" data-ueact="traps">Hide traps</button>
     </div>
     ${notes.length ? `<div class="ue-note">${notes.map(esc).join(' · ')}</div>` : ''}
+    ${UE.stale && st.mode !== 'sim' ? `<div class="ue-stale" role="status"><div><b>UnderEdge rules were updated</b><span>This tab is on the old ones. New plays here won't be saved or sent to phones until you refresh.</span></div><button type="button" class="ue-pill" data-ueact="reload">Refresh now</button></div>` : ''}
   </div>
   ${recHtml}
   <section class="ue-sec"><div class="ue-h3">Actionable unders <span class="muted" style="font-weight:500">NCAA 57%+ · NBA &amp; NCAA W 60%+</span>${takes.length ? ` <span class="ue-count">${takes.length}</span>` : ''}</div>
@@ -18609,6 +18629,7 @@ function ueInit() {
     if (a) {
       const k = a.dataset.ueact; if (k === 'tip') { ueTipOpen(); return; }
       if (k === 'refresh') return ueRefresh(true);
+      if (k === 'reload') { save(); location.assign('/?view=ue'); return; }
       if (k === 'alerts') return ueAlrToggle();
       if (k === 'sound') { st.sound = !st.sound; save(); if (st.sound) ueChime(); return renderUE(); }
       if (k === 'traps') { st.hideTraps = !st.hideTraps; save(); return renderUE(); }
