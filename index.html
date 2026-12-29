@@ -13433,7 +13433,7 @@ function ppPieces(rows, rowFl = [], fixed = null) {   // fixed = {o, P}: the rec
 function ppDvp(x) {
   const r = x.r, k = x.lock; if (k && etDayOf(Date.parse(k.start)) !== etDayOf(Date.now())) return '';
   const D = pfDvp(r), me = D?.rows?.find(q => q.hl) || D?.rows?.find(q => q.fp); if (!me) return D?.loading ? '<div class="pc-dvp"><small>Matchup loading…</small></div>' : '';
-  const c = olRkCls(me.rank, me.n), cls = x.ou === 'o' ? c : { g: 'r', l: 'o', n: 'n', o: 'l', r: 'g' }[c], d = me.avg > 0 ? (me.v / me.avg - 1) * 100 : 0, win = MDV_WIN[APP.sport]?.find(w => w[0] === D.W)?.[1] || 'Season';
+  const cls = dvpPickCls(me.rank, me.n, x.ou !== 'o'), d = me.avg > 0 ? (me.v / me.avg - 1) * 100 : 0, win = MDV_WIN[APP.sport]?.find(w => w[0] === D.W)?.[1] || 'Season';
   const how = { g: 'good', l: 'fairly good', n: 'average', o: 'fairly tough', r: 'tough' }[cls];
   return `<div class="pc-dvp" title="${esc(D.oppAbbr)} allow ${me.v.toFixed(mdvDec(me.k))} ${esc(me.lab)} a game to ${esc(D.pos)} (${esc(win)}), ${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(0)}% vs the league average, #${me.rank} of ${me.n}. #1 allows the most. A ${how} matchup for this ${x.ou === 'o' ? 'over' : 'under'}."><span class="pf-dvp ${cls}">DvP <b>#${me.rank}</b></span><span class="pc-dv">${esc(D.oppAbbr)} vs ${esc(D.pos)} · <b>${me.v.toFixed(mdvDec(me.k))}</b> ${esc(me.lab)}</span><b class="pc-dd">${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(0)}%</b><small>${{ L5: 'L5', L14: '14d', S: 'Szn' }[D.W] || esc(D.W)}</small></div>`;
 }
@@ -14057,12 +14057,14 @@ function pfDvp(r) {
   PFDVP.m.set(k, { D, t: Date.now() });
   return D;
 }
-function pfDvpBadge(r) {
+// green = good for the pick, red = bad: an under wants a tough defense, so its color flips (owner, Dec 29 2026: Prop Finder and Parlay Pieces match)
+const dvpPickCls = (rank, n, under) => { const c = olRkCls(rank, n); return under ? { g: 'r', l: 'o', n: 'n', o: 'l', r: 'g' }[c] : c; };
+function pfDvpBadge(r, side = 'O') {
   const D = pfDvp(r), me = D?.rows?.find(x => x.hl) || D?.rows?.find(x => x.fp);
   if (!me) return '';
-  const cls = olRkCls(me.rank, me.n), q = (me.rank - 1) / Math.max(1, me.n - 1), word = q < .2 ? 'soft' : q < .4 ? 'soft-ish' : q < .6 ? 'average' : q < .8 ? 'tough-ish' : 'tough';
+  const cls = dvpPickCls(me.rank, me.n, side === 'U'), q = (me.rank - 1) / Math.max(1, me.n - 1), word = q < .2 ? 'soft' : q < .4 ? 'soft-ish' : q < .6 ? 'average' : q < .8 ? 'tough-ish' : 'tough';
   const d = me.avg > 0 ? (me.v / me.avg - 1) * 100 : 0;
-  return `<span class="pf-dvp ${cls}" title="${esc(D.oppAbbr)} allow ${me.v.toFixed(mdvDec(me.k))} ${esc(me.lab)} per game to ${esc(D.pos)} (${d >= 0 ? '+' : ''}${d.toFixed(0)}% vs league), #${me.rank} of ${me.n}: ${word} matchup. #1 = allows the most.">DvP <b>#${me.rank}</b></span>`;
+  return `<span class="pf-dvp ${cls}" title="${esc(D.oppAbbr)} allow ${me.v.toFixed(mdvDec(me.k))} ${esc(me.lab)} per game to ${esc(D.pos)} (${d >= 0 ? '+' : ''}${d.toFixed(0)}% vs league), #${me.rank} of ${me.n}: ${word} defense, ${{ g: 'good', l: 'fairly good', n: 'average', o: 'fairly tough', r: 'tough' }[cls]} for this ${side === 'U' ? 'under' : 'over'}. #1 = allows the most.">DvP <b>#${me.rank}</b></span>`;
 }
 // the Why panel's top block: DvP bars on the left, scheme / coverage highlights + how his game fits on the right
 function pfMatchupSnap(r, ev) {
@@ -14081,9 +14083,9 @@ function pfMatchupSnap(r, ev) {
   return `<div class="why-sec ms-snap"><div class="why-h">Matchup snapshot <span class="muted">defense vs his position · scheme &amp; coverage</span></div>
     <div class="ms-grid"><div class="ms-dvp">${graph || '<p class="muted xs">No verified position matchup for this game yet.</p>'}</div>${side}</div></div>`;
 }
-function pfMeta(r, stat) {
+function pfMeta(r, stat, side) {
   const P = pfPosLab(r), gt = pfGameTag(r);
-  return `<div class="pf-meta">${pfMatchup(r)}${P.pos ? `<span class="pf-pos" title="${esc(r.slot ? 'lineup slot ' + r.slot : '')}">${esc(P.pos)}</span>` : ''}${P.bn ? '<span class="pf-pos bn">Bench</span>' : ''}<span class="pf-st">${esc(stat)}</span>${(() => { try { return pfDvpBadge(r); } catch { return ''; } })()}${gt ? ' ' + gt : ''}</div>`;
+  return `<div class="pf-meta">${pfMatchup(r)}${P.pos ? `<span class="pf-pos" title="${esc(r.slot ? 'lineup slot ' + r.slot : '')}">${esc(P.pos)}</span>` : ''}${P.bn ? '<span class="pf-pos bn">Bench</span>' : ''}<span class="pf-st">${esc(stat)}</span>${(() => { try { return pfDvpBadge(r, side); } catch { return ''; } })()}${gt ? ' ' + gt : ''}</div>`;
 }
 function mcOpenWhy(r,source){
   if (typeof HTMLDialogElement==='undefined'||!HTMLDialogElement.prototype.showModal) return false;
@@ -14165,7 +14167,7 @@ function pfCard(r) {
   const explanation = open ? whyHtml(r.id,undefined,undefined,parts) : '';
   return `<div class="pf-row t-${tier.k} sd-${L.side} ${top ? 'top' : ''} ${thin ? 'pf-warn' : ''}" ${mcCardTone(r)} data-pfrow="${esc(r.id)}">
     <div class="pf-who">${top ? `<span class="pf-flame">Best in game</span>` : ''}<div class="pf-name">${pfFace(r)}${esc(r.name)}${thin ? ` <span class="pf-chk" title="${esc(thin)}">⚠ Model may be missing something</span>` : pfGradeChip(pfGrade(r, L.side, L.p))}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
-      ${pfMeta(r, r.label)}${(t => t ? `<div class="pf-blowrow">${t}</div>` : '')(pfBlowTag(r))}</div>
+      ${pfMeta(r, r.label, L.side)}${(t => t ? `<div class="pf-blowrow">${t}</div>` : '')(pfBlowTag(r))}</div>
     <div class="pf-proj" data-pfadj="${esc(r.id)}"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>${spl != null ? `<div class="pf-typ" title="Split signal: his average (${r.mean.toFixed(1)}) is ${r.mean > line ? 'above' : 'below'} the line, but his typical night (median ${spl.toFixed(1)}) is ${spl > line ? 'above' : 'below'} it — a few big games pull the average up. The % follows the typical night.">typical night ${spl.toFixed(1)}</div>` : ''}
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
     <div class="pf-pick"><span class="pf-pill ${tier.k} sd-${L.side}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2">${tier.t.replace(/^\S+ /, '')}</span>${pfTrueHtml(r, L, price)}</div>
