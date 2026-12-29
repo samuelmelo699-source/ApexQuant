@@ -12213,7 +12213,7 @@ function slBoard(rows, sPct) {
       ${list.map((x, i) => `<button type="button" class="lb-row" data-lbfind="${esc(x.r.name)}" title="Show ${esc(x.r.name)} in Prop Finder">
         <span class="lb-rk ${i < 3 ? 'top' : ''}">${i + 1}</span>
         <span class="lb-who"><b>${esc(x.r.name)}${x.rocket ? ' <i class="lb-rocket" title="Spotlight: projection at or past your % over the line"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></i>' : ''}</b><em>${esc(x.r.team || '')} · ${esc(x.r.game || '')} ${pfGameTag(x.r)}</em>
-          <span class="lb-line">${x.bin ? 'To score a TD' : `Over <b>${x.line}</b> · proj <b>${x.r.mean.toFixed(1)}</b>`}</span></span>
+          <span class="lb-line">${x.bin ? 'To score a TD' : `Over <b>${x.line}</b> · proj <b>${x.r.mean.toFixed(1)}</b>`}</span>${x.rocket?ladderBadge(x.r,x.line):''}</span>
         <span class="lb-num"><span class="lb-gap ${x.bin ? 'td' : ''}">${x.bin ? pct(x.p, 0) : '+' + Math.round(x.gap * 100) + '%'}</span>
           <span class="lb-meta">${!x.bin && x.p != null ? `<span class="lb-chip">${pct(x.p, 0)}</span>` : ''}${x.price != null ? `<span class="lb-chip">${fmtOdds(x.price)}</span>` : ''}${hit(x)}</span></span>
       </button>`).join('')}</section>`; };
@@ -12706,31 +12706,41 @@ document.addEventListener('touchend',e=>{
   }
 },{passive:true});
 
-const MV_EASE = 'cubic-bezier(.22,.8,.3,1)', MV_RM = matchMedia('(prefers-reduced-motion: reduce)'), MV = { nums: new Map(), t: 0 };
+const MV_EASE = 'cubic-bezier(.2,.78,.25,1)', MV_RM = matchMedia('(prefers-reduced-motion: reduce)'), MV = { nums: new Map(), t: 0 };
 const mvOn = () => !MV_RM.matches && !document.hidden && typeof Element!=="undefined" && Boolean(Element.prototype.animate);
 const mvSeen = r => r.bottom > 0 && r.top < innerHeight && r.width > 0;
-const mvFade = el => el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+function mvEnter(el, transform, opacity, ms, travel=0){
+ if(!mvOn())return;
+ if(!window.mcEase?.play(el,{transform,opacity},ms,travel))
+  el.animate([{transform,opacity},{transform:'none',opacity:1}],{duration:ms,easing:MV_EASE});
+}
+const mvFade = el => window.mcEase?.play(el,{opacity:.5},135)||el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
 const mvRects = body => { const m = new Map(); for (const el of body.querySelectorAll('[data-pfrow]')) { const r = el.getBoundingClientRect(); if (mvSeen(r)) m.set(el.dataset.pfrow, r); else if (m.size) break; if (m.size >= 24) break; } return m; };
 function mvGlide(body, before) {   // FLIP: only cards on screen, before or after
-  let n = 0; for (const el of body.querySelectorAll('[data-pfrow]')) { const r = el.getBoundingClientRect(); if (!mvSeen(r)) { if (n) break; continue; } if (++n > 24) break;
-    const o = before.get(el.dataset.pfrow); if (o) { const dx = o.left - r.left, dy = o.top - r.top; if (Math.abs(dx) + Math.abs(dy) > 2) el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 190, easing: MV_EASE }); }
-    else el.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'ease-out' }); }
+  const moves=[]; let n = 0; for (const el of body.querySelectorAll('[data-pfrow]')) { const r = el.getBoundingClientRect(); if (!mvSeen(r)) { if (n) break; continue; } if (++n > 24) break;
+    moves.push([el,r]); }
+  for(const [el,r] of moves){
+    const o = before.get(el.dataset.pfrow); if (o) { const dx = o.left - r.left, dy = o.top - r.top; if (Math.abs(dx)+Math.abs(dy)>2) {
+      const travel=Math.hypot(dx,dy);
+      if(travel>Math.min(innerHeight*.65,520))mvFade(el);
+      else mvEnter(el,`translate(${dx}px,${dy}px)`,1,145,travel);
+    }} else mvEnter(el,'translateY(5px)',.55,155); }
 }
 // the selected pill glides from the old tab to the new one (rows with exactly one selected button)
 const MV_ON = b => b.matches('.on,.pill-on');
 document.addEventListener('click', e => {
   if (!e.isTrusted || !mvOn()) return; const btn = e.target.closest('button'), row = btn?.parentElement; if (!row || btn.disabled) return;
   const on = [...row.children].filter(x => x.tagName === 'BUTTON' && MV_ON(x)); if (on.length !== 1 || on[0] === btn) { mvPanels(btn); return; }
-  const from = on[0].getBoundingClientRect(), at = btn.getBoundingClientRect(), cx = at.left + at.width / 2, cy = at.top + at.height / 2; mvPanels(btn);
+  MV.clean?.(); const token=MV.token=Symbol(); const from = on[0].getBoundingClientRect(), at = btn.getBoundingClientRect(), cx = at.left + at.width / 2, cy = at.top + at.height / 2; mvPanels(btn);
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    const b = btn.isConnected ? btn : document.elementFromPoint(cx, cy)?.closest('button'); if (!b || !MV_ON(b)) return;
+    if(MV.token!==token||!mvOn())return; const b = btn.isConnected ? btn : document.elementFromPoint(cx, cy)?.closest('button'); if (!b || !MV_ON(b)) return;
     const to = b.getBoundingClientRect(); if (!to.width || !from.width || Math.abs(to.top - from.top) > 6) return;   // the page moved: no glide
     const cs = getComputedStyle(b), g = document.createElement('i'); g.className = 'mv-pill'; g.setAttribute('aria-hidden', 'true');
     Object.assign(g.style, { left: to.left + 'px', top: to.top + 'px', width: to.width + 'px', height: to.height + 'px', borderRadius: cs.borderRadius, border: cs.border, background: cs.backgroundColor, boxShadow: cs.boxShadow });
     if (b.closest('#viewNav,#pfChips,#olStatChips,.ue-filters')) Object.assign(g.style,{top:to.bottom-2+'px',height:'2px',border:0,background:'#e9c368',boxShadow:'none'});
     document.body.appendChild(g); b.classList.add('mv-wait');
-    const done = () => { g.remove(); b.classList.remove('mv-wait'); };
-    g.animate([{ transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scaleX(${from.width/to.width})`, transformOrigin:"left" }, { transform: 'none', transformOrigin:'left' }], { duration: 170, easing: MV_EASE }).onfinish = done; setTimeout(done, 400);
+    const done = MV.clean = () => { if(MV.clean!==done)return; MV.clean=null; g.remove(); b.classList.remove('mv-wait'); };
+    g.animate([{ transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scaleX(${from.width/to.width})`, transformOrigin:"left" }, { transform: 'none', transformOrigin:'left' }], { duration: 155, easing: MV_EASE }).onfinish = done; setTimeout(done, 240);
   }));
 }, true);
 // a panel that shows up right after a tap opens softly (Why, box score, breakdown drawer…); redraws later don't replay it
@@ -12739,7 +12749,8 @@ function mvPanels(btn) {
   const had = new Set(document.querySelectorAll(MV_PANEL)), n0 = had.size; clearTimeout(MV.t);
   MV.t = setTimeout(() => { const now = [...document.querySelectorAll(MV_PANEL)]; if (now.length <= n0) return;
     const el = now.find(x => !had.has(x) && mvSeen(x.getBoundingClientRect())); if (!el || el.hasAttribute('popover')) return;
-    el.animate(el.matches('.ue-drawer') ? [{ transform: innerWidth <= 700 ? 'translateY(40px)' : 'translateX(40px)', opacity: 0 }, { transform: 'none', opacity: 1 }] : [{ transform: 'translateY(-8px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: el.matches('.ue-drawer') ? 240 : 190, easing: MV_EASE }); }, 30);
+    const drawer=el.matches('.ue-drawer');
+    mvEnter(el,drawer?(innerWidth<=700?'translateY(16px)':'translateX(18px)'):'translateY(6px)',.42,drawer?215:175); }, 30);
 }
 document.addEventListener('toggle', e => { const d = e.target; if (d.tagName !== 'DETAILS' || !d.open || !mvOn() || Date.now() - PFP.touch > 600) return;
   for (const c of [...d.children].slice(1, 3)) c.animate([{ transform: 'translateY(-6px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 180, easing: MV_EASE }); }, true);
@@ -12747,7 +12758,9 @@ document.addEventListener('toggle', e => { const d = e.target; if (d.tagName !==
 function mvNums(root) {
   const next = [];
   for (const el of root.querySelectorAll('[data-nk]')) { const k = el.dataset.nk, v = el.textContent, p = MV.nums.get(k); next.push([k, v]);
-    if (p == null || p === v || !mvOn() || !mvSeen(el.getBoundingClientRect())) continue; const up = parseFloat(v) >= parseFloat(p), c = getComputedStyle(el).color;
+    if (p == null || p === v || !mvOn() || !mvSeen(el.getBoundingClientRect())) continue;
+    if (/^(gd|ua|uh(?!p))/.test(k) && window.mcEase?.score(el,p,v)) continue;
+    const up = parseFloat(v) >= parseFloat(p), c = getComputedStyle(el).color;
     if (getComputedStyle(el).display === 'inline') el.style.display = 'inline-block';
     el.animate([{ transform: `translateY(${up ? 18 : -18}%)`, opacity: 0, color: '#f5d27a' }, { transform: 'none', opacity: 1, color: '#f5d27a', offset: .35 }, { transform: 'none', opacity: 1, color: c }], { duration: 180, easing: 'ease-out' }); }
   if (MV.nums.size > 800) MV.nums.clear(); for (const [k, v] of next) MV.nums.set(k, v);
@@ -13366,7 +13379,7 @@ function pfStrongCards(rows, markets, gap) {   // owner, Dec 10 2026: one Spotli
   const n = +(STORE.pf.lbN || 10);
   return markets.filter(([k]) => rows.some(r => r.market === k)).map(([k, l]) => { const all = rows.filter(r => r.market === k), g = all.slice(0, n);
     return `<section class="sg-sec"><div class="sg-hd"><b>${esc(l)}</b><span>top ${g.length}${all.length > g.length ? ` of ${all.length}` : ''} · all games</span></div>${g.map((r, i) => { const v = gap(r);
-      return `<div class="sg-card ${i < 3 ? 'sg-top' : ''}">${pfCard(r).replace('<div class="pf-who">', `<div class="pf-who"><span class="sg-tags"><span class="sg-rk">${i + 1}</span><span class="sg-gap ${v < 0 ? 'dn' : ''}">${v > 0 ? '+' : ''}${Math.round(v * 100)}% vs line</span></span>`)}</div>`; }).join('')}</section>`; }).join('');
+      return `<div class="sg-card ${i < 3 ? 'sg-top' : ''}">${pfCard(r).replace('<div class="pf-who">', `<div class="pf-who"><span class="sg-tags"><span class="sg-rk">${i + 1}</span><span class="sg-gap ${v < 0 ? 'dn' : ''}">${v > 0 ? '+' : ''}${Math.round(v * 100)}% vs line</span></span>`)}${ladderBadge(r,propEval(r).bk?.line)}</div>`; }).join('')}</section>`; }).join('');
 }
 // 🧱 Parlay Pieces (Prop Finder sub-tab, owner Nov 2026): heavy favorites (−400 to −175 by default) the model rates
 // above the price, for bankroll-builder parlays. Every line the books post (main + alternates, best book, via pbLegs) at
@@ -15092,12 +15105,13 @@ function computeOutliers() {
           player: g.player, market: g.base, mLabel: g.meta.label, side: g.meta.dist === 'binary' ? 'Yes' : (/^over$/i.test(top.side) ? 'O' : 'U'),
           sideRaw: top.side, line: top.line, price: top.price, book: top.title, bookKey: top.book, alt: top.alt,
           pWin: fair.pWin, pLose: fair.pLose, fairOdds: toAmerican(fair.pWin / Math.max(1e-9, fair.pWin + fair.pLose)), ev: evv, nBooks: books.size,
-          prices: qs.map(q => ({ book: q.title, price: q.price })), method: fair.method, modelP, pid: model?.playerId || null, mm: g.meta.model || null,
+          prices: qs.map(q => ({ book: q.title, price: q.price })), method: fair.method, modelP, ladderBase:model&&sport==="NBA"?STORE.propBook?.[model.id]?.line:null, pid: model?.playerId || null, mm: g.meta.model || null,
           ageMin, lagMin, stale: (lagMin !== null && lagMin > 10) || (ageMin !== null && ageMin > STORE.ol.maxAge) });
       }
     }
   }
   for (const r of rows) r.id = `${r.eventId}|${normName(r.player)}|${r.market}|${r.line}|${r.side}`;
+  ladderApply(rows);
   OL.rows = rows;
 }
 
@@ -15367,7 +15381,7 @@ function mcWhyPanel(r, model) {
   const sum = reviewGap+`<div class="nx-sum">${esc(r.book)} <b>${fmtOdds(r.price)}</b> needs <b>${pct(impliedP)}</b> · books' fair <b>${fair == null ? '—' : pct(fair)}</b> · model <b>${r.modelP == null ? '—' : pct(r.modelP)}</b>${real != null ? ` · real ≈ <b>${pct(real)}</b>` : ''} · ${r.nBooks} books${r.stale ? ' · <span class="amber">⚠ maybe stale</span>' : ''}</div>`;
   let body = '';
   if (T === 'f') {
-    body = `${olHitStrip(r)}${hit ? mcCurve(r, hit.m) : ''}${r.alt ? '<p class="muted xs">Alternate line: real % only covers main lines.</p>' : ''}` || '<p class="muted xs">No game log loaded yet.</p>';
+    body = `${olHitStrip(r)}${hit ? mcCurve(r, hit.m) : ''}${r.alt ? '<p class="muted xs">Alternate line. The curve shows the original estimate. Validated adjustments appear on the card.</p>' : ''}` || '<p class="muted xs">No game log loaded yet.</p>';
   } else if (T === 'x') {
     let short = '', full = '';
     try {
@@ -15494,6 +15508,7 @@ function mcCard(r,model,details) {
     <div class="nx-line">${tier?`<span class="pf-pill ${tier.k}">${binary?'YES':r.side==='O'?'OVER '+r.line:'UNDER '+r.line}</span>`:`<b>${line}</b>`}<span class="muted">${esc(r.mLabel)}${r.alt?' · Alt':''}</span>
       <span class="nx-px"><b class="mono">${fmtOdds(r.price)}</b> <small>${esc(r.book)}</small></span></div>
     ${warning?`<div class="amber xs">⚠ ${warning}</div>`:''}
+    ${r.ladderRaw==null?'':`<div class="xs muted">Ladder adjusted · raw ${pct(r.ladderRaw,1)} · calibrated ${pct(r.modelP,1)}</div>`}
     <div class="nx-stats"><div title="the model's own chance on this side"><small>Model</small><b>${r.modelP==null?'—':pct(r.modelP,0)}</b>${real!=null?`<em title="Estimate from graded main-line picks">real ≈ ${pct(real,0)}</em>`:''}</div>
       <div title="the books' no-vig chance (fair ${fmtOdds(r.fairOdds)})"><small>Fair</small><b>${fairP==null?'—':pct(fairP,0)}</b></div>
       <div class="nx-x" title="what this price needs to break even"><small>Implied</small><b>${pct(1/(1+payout(r.price)),0)}</b></div>
@@ -24499,7 +24514,7 @@ function logPredictions(sims = APP.simCache.values()) {
           const b=probAtLine({...r,...r.nflBefore},bk.line),den=b.over+b.under;
           if(den>0)preVolume=+(b.over/den).toFixed(6);
         }
-        up({ ...(ev.sport==='NFL'?{preVolume,normalP:nflNormalComparison(r,bk.line)}:{}), ...(mt ? { mt3: [...mt, r.mx.min, r.mean].map(x => +x.toFixed(2)) } : {}), lt: bk.t, k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, mn: r.mx?.min ? +r.mx.min.toFixed(1) : undefined, df: r.mx?.defF ? +r.mx.defF.toFixed(3) : undefined, df0: r.mx?.defF0 ? +r.mx.defF0.toFixed(3) : undefined, us: r.mx?.use?.f ? +r.mx.use.f.toFixed(3) : undefined, sk: SKEW_ON && SKEW_MKTS.has(r.market) ? 1 : undefined, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pr: dr > 0 ? +(rw.over / dr).toFixed(4) : undefined, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
+        up({ ...(ev.sport==='NBA'?{lad1:ladderTrace(r,bk.line)}:{}), ...(ev.sport==='NFL'?{preVolume,normalP:nflNormalComparison(r,bk.line)}:{}), ...(mt ? { mt3: [...mt, r.mx.min, r.mean].map(x => +x.toFixed(2)) } : {}), lt: bk.t, k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, mn: r.mx?.min ? +r.mx.min.toFixed(1) : undefined, df: r.mx?.defF ? +r.mx.defF.toFixed(3) : undefined, df0: r.mx?.defF0 ? +r.mx.defF0.toFixed(3) : undefined, us: r.mx?.use?.f ? +r.mx.use.f.toFixed(3) : undefined, sk: SKEW_ON && SKEW_MKTS.has(r.market) ? 1 : undefined, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pr: dr > 0 ? +(rw.over / dr).toFixed(4) : undefined, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
       }
     }
   }
@@ -24803,19 +24818,170 @@ function tdcPaint() {
     ${tbl('Stars only, by edge', [['Stars, edge 2+ pts', x => x.o <= 120 && x.e >= TD_EDGE.lean], ['Stars, edge under 2', x => x.o <= 120 && x.e < TD_EDGE.lean]])}
     ${tbl('All', [['Every graded TD pick', () => true]])}`;
 }
+// NBA ladder audit. One prediction per player, game and market. No sportsbook requests.
+const ladderMarkets={nba_pts:'Points',nba_reb:'Rebounds',nba_ast:'Assists',nba_3pm:'Threes',nba_pra:'PRA',nba_pr:'Pts + Reb',nba_pa:'Pts + Ast',nba_ra:'Reb + Ast'};
+const ladderKey='mc-ladder-v1';
+const ladderBand=(mu,line)=> mu*100+1e-8>=150*line?'50%+':mu*100+1e-8>=135*line?'35–<50%':'25–<35%';
+const ladderEligible=(mu,line)=>Number.isFinite(mu)&&Number.isFinite(line)&&line>0&&mu*100+1e-8>=125*line&&(line>=2||mu-line>=.75);
+function ladderTrace(r,line){
+ if(!r.id?.startsWith('NBA:')||!Object.hasOwn(ladderMarkets,r.market)||!Number.isFinite(line)||line<=0||!(r.mean>0)||!Number.isFinite(r.mean)||!(PC_K<1)||!PC_SPORTS.has('NBA'))return null;
+ const f=r.dist==='poisson'?'p':SKEW_ON&&SKEW_MKTS.has(r.market)?'g':'n';
+ return [2,r.mean,f==='p'?1:sdEff(r),f,pcSlope('NBA',r.market),POIS_MIX[r.market]??.25];
+}
+function ladderProb(trace,k){
+ if(!trace)return null;
+ const [,mu,sd,f,slope,mix]=trace,t=k-.5;
+ const over=f==='p'?[1-mix,1,1+mix].reduce((a,l,i)=>a+(i===1?.5:.25)*(1-poissonCdf(k-1,Math.max(mu*l,.01))),0):
+ f==='g'&&t>=2?1-gammaCdf(t,mu,sd):1-normCdf((t-mu)/sd);
+ const p=pcPow(clamp(over,0,1),slope);
+ return Number.isFinite(p)&&p>=0&&p<=1?p:null;
+}
+function ladderCollect(recs){
+ const byKey=new Map();
+ for(const r of recs){
+  if(r?.sport!=='NBA'||r.kind!=='ou'||!Object.hasOwn(ladderMarkets,r.market)||!r.k||![0,1].includes(r.y))continue;
+  const t=Date.parse(r.start),a=Number(r.act);
+  if(!Number.isFinite(t)||!Number.isFinite(r.mu)||!Number.isFinite(r.line)||r.line<=0||r.mu<=0||r.line>=160||r.mu>160||!/^\d+(\.0+)?$/.test(String(r.act))||a===r.line||Number(a>r.line)!==r.y||r.t!=null&&!(Number(r.t)<t))continue;
+  const id=r.eid&&r.pid?[r.eid,r.pid,r.market].join('|'):r.k;
+  const prev=byKey.get(id);
+  if(!prev||Number(r.t||0)>Number(prev.t||0))byKey.set(id,r);
+ }
+ return [...byKey.values()];
+}
+function ladderShift(p,c){
+ return p>=.5?p:p-c*p*(1-2*p);
+}
+function ladderFit(samples){
+ const days=[...new Set(samples.map(x=>x.day))].sort(),cut=days[Math.floor(days.length*.7)];
+ const train=samples.filter(x=>x.day<cut),test=samples.filter(x=>x.day>=cut);
+ const result={train:train.length,test:test.length,c:0};
+ if(days.length<35||train.length<250||test.length<100)return result;
+ // Each player-game contributes one average loss, regardless of ladder length.
+ const sum=(a,k)=>a.reduce((s,x)=>s+x[k],0);
+ const c=Math.max(0,Math.min(.40,sum(train,'xy')/(sum(train,'xx')+1)));
+ const perDay=new Map();
+ for(const x of test){
+  const delta=c*c*x.xx-2*c*x.xy;
+  const v=perDay.get(x.day)||[0,0];v[0]+=delta;v[1]++;perDay.set(x.day,v);
+ }
+ const d=[...perDay.values()].map(([v,n])=>v/n);
+ const avg=d.reduce((a,b)=>a+b,0)/d.length;
+ const se=Math.sqrt(d.reduce((s,v)=>s+(v-avg)**2,0)/(d.length*(d.length-1)));
+ const raw=sum(test,'loss')/test.length,after=raw+(c*c*sum(test,'xx')-2*c*sum(test,'xy'))/test.length;
+ const bias=sum(test,'bias'),newBias=bias-c*sum(test,'x');
+ if(c>0&&avg+2.6*se<0&&after<raw&&Math.abs(newBias)<Math.abs(bias))result.c=c;
+ return {...result,raw,after};
+}
+async function ladderPrepare(recs){
+ const g=ladderBatches(recs);
+ for(;;){
+  const step=g.next();if(step.done)return step.value;
+  OC.msg='Checking NBA ladders · '+step.value+' props…';
+  if(step.value%800===0)ocPaint();
+  await new Promise(resolve=>setTimeout(resolve,0));
+ }
+}
+function* ladderBatches(recs){
+ let i=0; const dates=new Map();
+ const groups=new Map(),steps=new Map(),fits=new Map(),bins=new Map();
+ const add=(map,key)=>{if(!map.has(key))map.set(key,{n:0,h:0,b:0,np:0,p:0,ph:0});return map.get(key)};
+ for(const r of ladderCollect(recs)){
+  if(++i%80===0)yield i;
+  const {market:m,line,mu}=r,a=+r.act,first=Math.floor(line)+1,target=Math.ceil(mu),label=ladderMarkets[m];
+  const strong=ladderEligible(mu,line),gap=ladderBand(mu,line);
+  if(strong){
+   for(const key of [label,label+' · '+gap,label+' · '+line+' → '+target+'+',target===first?'Same as base':'Above base']){
+    const v=add(groups,key);v.n++;v.h+=+(a>=target);v.b+=r.y;
+   }
+  }
+  const z0=r.lad1;
+  const trace=Number.isFinite(r.t)&&r.t>0&&Array.isArray(z0)&&z0[0]===2&&[1,2,4,5].every(j=>Number.isFinite(z0[j]))&&z0[2]>0&&z0[4]>0&&z0[5]>=0&&z0[5]<1&&['p','g','n'].includes(z0[3])&&Math.abs(z0[1]-mu)<=.005001?z0:null;
+  if(!strong&&!trace)continue;
+  const end=Math.min(160,Math.max(target+5,first+12,{nba_pts:70,nba_ast:25,nba_reb:34,nba_3pm:16,nba_pra:100,nba_pr:90,nba_pa:90,nba_ra:55}[m]));
+  if(trace&&!dates.has(r.start))dates.set(r.start,etDayOf(Date.parse(r.start)));
+  const x={day:dates.get(r.start),n:0,xx:0,xy:0,x:0,bias:0,loss:0};
+  for(let k=first;k<=end;k++){
+   const p=ladderProb(trace,k),hit=+(a>=k);
+   if(strong){
+    for(const key of [label+' · '+line+' → '+k+'+',label+' · '+gap+' · base + '+(k-first)]){
+     const v=add(steps,key);v.n++;v.h+=hit;
+     if(p!==null){v.np++;v.p+=p;v.ph+=hit}
+    }
+   }
+   if(k===first||p===null||p>=.5||p<=0||line%1!==.5)continue;
+   const bin=Math.floor(p*10)*10,v=add(bins,label+' · '+bin+'–<'+(bin+10)+'%');
+   v.np++;v.p+=p;v.ph+=hit;
+   const z=p*(1-2*p),e=p-hit;
+   x.n++;x.xx+=z*z;x.xy+=z*e;x.x+=z;x.bias+=e;x.loss+=e*e;
+  }
+  if(x.n){
+   for(const key of ['xx','xy','x','bias','loss'])x[key]/=x.n;
+   if(!fits.has(m))fits.set(m,[]);
+   fits.get(m).push(x);
+  }
+ }
+ return {groups,steps,bins,fits:new Map([...fits].map(([m,x])=>[m,ladderFit(x)]))};
+}
+let ladderState={};
+try{ladderState=JSON.parse(localStorage.getItem(ladderKey)||'{}')||{}}catch{}
+function ladderApply(rows){
+ const active=ladderState.until>Date.now();
+ for(const r of rows){
+  if(r.sport!=='NBA'||!r.alt||r.side!=='O'||!Number.isFinite(r.modelP)||r.line%1!==.5)continue;
+  if(r.ladderRaw!=null)r.modelP=r.ladderRaw;
+  delete r.ladderRaw;
+  const c=ladderState.coeff?.[r.mm];
+  if(!active||!Number.isFinite(c)||c<=0||c>.4||r.modelP<=0||r.modelP>=.5||!Number.isFinite(r.ladderBase)||r.ladderBase%1!==.5||r.line<=r.ladderBase)continue;
+  r.ladderRaw=r.modelP;r.modelP=ladderShift(r.modelP,c);
+ }
+}
+function ladderBadge(r,line){
+ if(!r.id?.startsWith('NBA:')||!Number.isFinite(r.mean)||!ladderEligible(+r.mean.toFixed(2),line)||!Object.hasOwn(ladderMarkets,r.market))return '';
+ const k=Math.ceil(+r.mean.toFixed(2)),label=ladderMarkets[r.market],key=label+' · '+line+' → '+k+'+';
+ const v=ladderState.until>Date.now()?ladderState.stats?.[key]:null;
+ const rate=v&&Number.isInteger(v.n)&&Number.isInteger(v.h)&&v.n>=30? ' · '+v.h+'/'+v.n+' similar props ('+Math.round(v.h*100/v.n)+'%)':'';
+ return '<span class="xs muted" style="display:block;padding:4px 8px">Target '+k+'+'+rate+'</span>';
+}
+function ladderReport(a,complete){
+ const stats={},coeff={};
+ for(const [key,v] of a.groups)if(v.n>=30&&key.includes('→'))stats[key]={n:v.n,h:v.h};
+ for(const [m,v] of a.fits)if(v.c)coeff[m]=v.c;
+ if(complete){
+  ladderState={stats,coeff,until:Date.now()+7*86400000};
+  try{localStorage.setItem(ladderKey,JSON.stringify(ladderState))}catch{}
+  ladderApply(OL.rows);
+  OL_THIN.src=null;
+ }
+ const ratio=(n,d)=>d?n+'/'+d+' ('+(100*n/d).toFixed(1)+'%)':'—';
+ const cmp=new Intl.Collator('en',{numeric:true});
+ const table=(title,map,head,fn)=>'<details><summary>'+title+'</summary><div class="tbl-wrap" style="max-height:340px;overflow:auto"><table class="tbl xs"><thead><tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+([...map].sort(([x],[y])=>cmp.compare(x,y)).map(([key,v])=>'<tr><td>'+esc(key)+'</td>'+fn(v).map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')||'<tr><td>No eligible records yet</td></tr>')+'</tbody></table></div></details>';
+ const pred=v=>v.np?(100*v.p/v.np).toFixed(1)+'%':'—';
+ const info=complete?'Complete archive request · validated adjustments last seven days on this device.':'Partial archive · no new adjustments applied.';
+ return '<section class="inset stack"><b>NBA · Projection attainment</b><small>'+info+'</small><p class="xs">Eligible graded props 25%+ above the line, including misses. Targets round up. Pushes and voids excluded. Base means the first winning whole number. Rows overlap. Ladders stop at market limits (up to 160). Historical target hits do not imply a sportsbook offered that price.</p>'+
+ table('Spotlight · By stat, gap and exact target',a.groups,['Group','Beat line','Reached target','Reached among winners','Won short'],v=>[ratio(v.b,v.n),ratio(v.h,v.n),ratio(v.h,v.b),v.b-v.h])+
+ table('Ladders · Exact thresholds and steps above base',a.steps,['Stat / target','Reached','Forecast','Actual with forecast'],v=>[ratio(v.h,v.n),pred(v),ratio(v.ph,v.np)])+
+ '<p class="xs">Calibration uses saved pregame ladder forecasts only, including non-Spotlight props. Higher half-line overs below 50%. Several thresholds can share one outcome. A dash means no forecast history.</p>'+
+ table('Outliers · Forecast reliability',a.bins,['Stat / raw chance','Forecast','Actual'],v=>[pred(v),ratio(v.ph,v.np)])+
+ table('Market checks · Lower Brier is better',new Map([...a.fits].map(([m,v])=>[ladderMarkets[m],v])),['Stat','Earlier props','Later props','Raw','Candidate','Decision'],v=>[v.train,v.test,v.raw?.toFixed(4)??'—',v.after?.toFixed(4)??'—',!complete?'Incomplete':v.c?'Reduce high estimates':'Keep raw'])+'</section>';
+}
+
 async function ocLoad() {
+  OC.ladderComplete=true;
   let idx = {}; try { idx = await serverJSON('/api/data/predsindex') || {}; } catch {}
   const days = Object.keys(idx).sort(), out = [];
+  if(!days.length) OC.ladderComplete=false;
   for (let i = 0; i < days.length; i += 6) {
     OC.msg = `Loading ${Math.min(i + 6, days.length)}/${days.length} days…`; ocPaint();
-    try { const recs = await serverJSON(`/api/data/preds?days=${days.slice(i, i + 6).join(',')}`); for (const r of recs || []) if (keepRecord(r) && r && r.kind === 'ou' && (r.y === 0 || r.y === 1)) out.push(r); } catch {}
+    try { const recs = await serverJSON(`/api/data/preds?days=${days.slice(i, i + 6).join(',')}`); if(!Array.isArray(recs)||!recs.length||recs.length<days.slice(i,i+6).reduce((n,d)=>n+(Number(idx[d])||0),0)) OC.ladderComplete=false;
+    for (const r of recs || []) if (keepRecord(r) && r && r.kind === 'ou' && (r.y === 0 || r.y === 1)) out.push(r); } catch { OC.ladderComplete=false; }
   }
-  for (const r of PRED.list) if (r.kind === 'ou' && (r.y === 0 || r.y === 1) && !out.some(x => x.k === r.k)) out.push(r);
+  const existing=new Set(out.map(x=>x.k));
+  for (const r of PRED.list) if (r.kind === 'ou' && (r.y === 0 || r.y === 1) && !existing.has(r.k)) out.push(r);
   return out;
 }
 async function ocRun(sport) {
   if (OC.busy) return; OC.busy = true; OC.sport = sport;
-  try { if (!OC.recs) OC.recs = await ocLoad(); OC.msg = ''; } finally { OC.busy = false; }
+  try { if (!OC.recs || OC.ladderComplete===false || OC.ladderDay!==etDayOf(Date.now())) { OC.recs = await ocLoad(); OC.ladderDay=etDayOf(Date.now()); } if(OC.sport==='NBA'&&OC.ladderSource!==OC.recs){OC.ladderHtml=''; const a=await ladderPrepare(OC.recs); OC.ladderHtml=ladderReport(a,OC.ladderComplete); OC.ladderSource=OC.recs;} OC.msg = ''; } finally { OC.busy = false; }
   ocPaint();
 }
 function ocRows(recs) {
@@ -24841,8 +25007,9 @@ function ocPaint() {
   const el = $('ocOut'); if (!el) return;
   if (OC.busy || OC.msg) { el.innerHTML = `<span class="xs muted">${esc(OC.msg || 'Loading…')}</span>`; return; }
   if (!OC.recs) { el.innerHTML = ''; return; }
+  const ladder=OC.sport==='NBA'?(OC.ladderHtml||''):'';
   const rows = ocRows(OC.recs.filter(r => r.sport === OC.sport));
-  if (!rows.length) { el.innerHTML = '<span class="xs muted">No graded props for this sport yet.</span>'; return; }
+  if (!rows.length) { el.innerHTML = ladder+'<span class="xs muted">No qualifying 52% leans yet.</span>'; return; }
   const days = [...new Set(rows.map(x => x.r.start?.slice(0, 10)))].sort();
   const gapB = x => x.pms == null ? null : (d => d < 0 ? 'a ≤0 (books higher)' : d < 0.05 ? 'b 0–5 pts' : d < 0.10 ? 'c 5–10 pts' : d < 0.15 ? 'd 10–15 pts' : 'e 15+ pts')(x.ps - x.pms);
   const lineB = x => x.r.line == null ? null : x.r.line <= 1.5 ? 'a ≤1.5' : x.r.line < 10 ? 'b 2–9.5' : x.r.line < 20 ? 'c 10–19.5' : 'd 20+';
@@ -24854,6 +25021,7 @@ function ocPaint() {
   const strip = (f) => x => { const k = f(x); return k == null ? null : String(k).replace(/^[a-e] /, ''); };
   const nO = rows.filter(x => x.side === 'O'), nU = rows.filter(x => x.side === 'U'), hr = a => a.reduce((s, x) => s + x.hit, 0) / Math.max(1, a.length);
   el.innerHTML = `<div class="xs muted">${rows.length} graded ${esc(OC.sport)} props with a lean of 52%+ · ${days[0]} → ${days[days.length - 1]} · overs ${nO.length} (${pct(hr(nO), 1)} hit) · unders ${nU.length} (${pct(hr(nU), 1)} hit) · break-even at −110 = 52.4%. "Avg result vs line" = how far past the line the result landed on the model's side (negative = missed).</div>
+    ${ladder}
     ${ocTable('By how sure the model was', rows, strip(pB), ['52–60%', '60–70%', '70–80%', '80%+'])}
     ${ocTable('By stat', rows, x => x.mkt)}
     ${ocTable('By how far the model sat from the books', rows, strip(gapB), ['≤0 (books higher)', '0–5 pts', '5–10 pts', '10–15 pts', '15+ pts'])}
@@ -26768,6 +26936,172 @@ document.addEventListener('DOMContentLoaded', async () => {
   startAutoRefresh();
   serverInit();
 });
+</script>
+<script type="module">
+/*!
+motion
+The MIT License (MIT)
+
+Copyright (c) 2024 [Motion](https://motion.dev) B.V.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+motion-dom
+The MIT License (MIT)
+
+Copyright (c) 2024 [Motion](https://motion.dev) B.V.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+motion-utils
+The MIT License (MIT)
+
+Copyright (c) 2024 [Motion](https://motion.dev) B.V.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+framer-motion
+The MIT License (MIT)
+
+Copyright (c) 2018 Framer B.V.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+bezier-easing
+Copyright (c) 2014 Gaëtan Renaudeau
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+number-flow
+MIT License
+
+Copyright (c) 2024 Maxwell Barvian
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+esm-env
+Copyright 2022 Benjamin McCann
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the “Software”), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+tslib
+Copyright (c) Microsoft Corporation.
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+PERFORMANCE OF THIS SOFTWARE.
+*/
+(()=>{var E=()=>{};function Q(e){let t;return()=>(t===void 0&&(t=e()),t)}var Y=e=>e;var w=e=>e*1e3,S=e=>e/1e3;var tt=e=>Array.isArray(e)&&typeof e[0]=="number";var xt=(e,t,i=10)=>{let r="",o=Math.max(Math.round(t/i),2);for(let n=0;n<o;n++)r+=Math.round(e(n/(o-1))*1e4)/1e4+", ";return`linear(${r.substring(0,r.length-2)})`};var Gt=e=>e!==null;function yt(e,{repeat:t,repeatType:i="loop"},r,o=1){let n=e.filter(Gt),s=o<0||t&&i!=="loop"&&t%2===1?0:n.length-1;return!s||r===void 0?n[s]:r}var R=class{constructor(){this.updateFinished()}get finished(){return this._finished}updateFinished(){this._finished=new Promise(t=>{this.resolve=t})}notifyFinished(){this.resolve()}then(t,i){return this.finished.then(t,i)}};function et(e){for(let t=1;t<e.length;t++)e[t]??(e[t]=e[t-1])}var B=e=>e.startsWith("--");function vt(e,t,i){B(t)?e.style.setProperty(t,i):e.style[t]=i}var bt={};function N(e,t){let i=Q(e);return()=>bt[t]??i()}var wt=N(()=>window.ScrollTimeline!==void 0,"scrollTimeline");var L=N(()=>{try{document.createElement("div").animate({opacity:0},{easing:"linear(0, 1)"})}catch{return!1}return!0},"linearEasing");var v=([e,t,i,r])=>`cubic-bezier(${e}, ${t}, ${i}, ${r})`;var it={linear:"linear",ease:"ease",easeIn:"ease-in",easeOut:"ease-out",easeInOut:"ease-in-out",circIn:v([0,.65,.55,1]),circOut:v([.55,0,1,.45]),backIn:v([.31,.01,.66,-.59]),backOut:v([.33,1.53,.69,.99])};function rt(e,t){if(e)return typeof e=="function"?L()?xt(e,t):"ease-out":tt(e)?v(e):Array.isArray(e)?e.map(i=>rt(i,t)||it.easeOut):it[e]}function Tt(e,t,i,{delay:r=0,duration:o=300,repeat:n=0,repeatType:a="loop",ease:s="easeOut",times:m}={},l=void 0){let p={[t]:i};m&&(p.offset=m);let f=rt(s,o);Array.isArray(f)&&(p.easing=f);let c={delay:r,duration:o,easing:Array.isArray(f)?"linear":f,fill:"both",iterations:n+1,direction:a==="reverse"?"alternate":"normal"};return l&&(c.pseudoElement=l),e.animate(p,c)}function _t(e){return typeof e=="function"&&"applyToOptions"in e}function Et({type:e,...t}){return _t(e)&&L()?e.applyToOptions(t):(t.duration??(t.duration=300),t.ease??(t.ease="easeOut"),t)}var A=class extends R{constructor(t){if(super(),this.finishedTime=null,this.isStopped=!1,this.manualStartTime=null,!t)return;let{element:i,name:r,keyframes:o,pseudoElement:n,allowFlatten:a=!1,finalKeyframe:s,onComplete:m}=t;this.isPseudoElement=!!n,this.allowFlatten=a,this.options=t,E(typeof t.type!="string",`Mini animate() doesn't support "type" as a string.`,"mini-spring");let l=Et(t);this.animation=Tt(i,r,o,l,n),l.autoplay===!1&&this.animation.pause(),this.animation.onfinish=()=>{if(this.finishedTime=this.time,!n){let p=yt(o,this.options,s,this.speed);this.updateMotionValue&&this.updateMotionValue(p),vt(i,r,p),this.animation.cancel()}m?.(),this.notifyFinished()}}play(){this.isStopped||(this.manualStartTime=null,this.animation.play(),this.state==="finished"&&this.updateFinished())}pause(){this.animation.pause()}complete(){this.animation.finish?.()}cancel(){try{this.animation.cancel()}catch{}}stop(){if(this.isStopped)return;this.isStopped=!0;let{state:t}=this;t==="idle"||t==="finished"||(this.updateMotionValue?this.updateMotionValue():this.commitStyles(),this.isPseudoElement||this.cancel())}commitStyles(){let t=this.options?.element;!this.isPseudoElement&&t?.isConnected&&this.animation.commitStyles?.()}get duration(){let t=this.animation.effect?.getComputedTiming?.().duration||0;return S(Number(t))}get iterationDuration(){let{delay:t=0}=this.options||{};return this.duration+S(t)}get time(){return S(Number(this.animation.currentTime)||0)}set time(t){let i=this.finishedTime!==null;this.manualStartTime=null,this.finishedTime=null,this.animation.currentTime=w(t),i&&this.animation.pause()}get speed(){return this.animation.playbackRate}set speed(t){t<0&&(this.finishedTime=null),this.animation.playbackRate=t}get state(){return this.finishedTime!==null?"finished":this.animation.playState}get startTime(){return this.manualStartTime??Number(this.animation.startTime)}set startTime(t){this.manualStartTime=this.animation.startTime=t}attachTimeline({timeline:t,rangeStart:i,rangeEnd:r,observe:o}){return this.allowFlatten&&this.animation.effect?.updateTiming({easing:"linear"}),this.animation.onfinish=null,t&&wt()?(this.animation.timeline=t,i&&(this.animation.rangeStart=i),r&&(this.animation.rangeEnd=r),Y):o(this)}};var F=class{constructor(t){this.stop=()=>this.runAll("stop"),this.animations=t.filter(Boolean)}get finished(){return Promise.all(this.animations.map(t=>t.finished))}getAll(t){return this.animations[0][t]}setAll(t,i){for(let r=0;r<this.animations.length;r++)this.animations[r][t]=i}attachTimeline(t){let i=this.animations.map(r=>r.attachTimeline(t));return()=>{i.forEach((r,o)=>{r&&r(),this.animations[o].stop()})}}get time(){return this.getAll("time")}set time(t){this.setAll("time",t)}get speed(){return this.getAll("speed")}set speed(t){this.setAll("speed",t)}get state(){return this.getAll("state")}get startTime(){return this.getAll("startTime")}get duration(){return St(this.animations,"duration")}get iterationDuration(){return St(this.animations,"iterationDuration")}runAll(t){this.animations.forEach(i=>i[t]())}play(){this.runAll("play")}pause(){this.runAll("pause")}cancel(){this.runAll("cancel")}complete(){this.runAll("complete")}};function St(e,t){let i=0;for(let r=0;r<e.length;r++){let o=e[r][t];o!==null&&o>i&&(i=o)}return i}var V=class extends F{then(t,i){return this.finished.finally(t).then(()=>{})}};var At=new WeakMap,ot=(e,t="")=>`${e}:${t}`;function nt(e){let t=At.get(e);return t||(t=new Map,At.set(e,t)),t}function Vt(e,t){if(e?.inherit&&t){let{inherit:i,...r}=e;return{...t,...r}}return e}function st(e,t){let i=e?.[t]??e?.default??e;return i!==e?Vt(i,e):i}var Mt=["borderTopLeftRadius","borderTopRightRadius","borderBottomRightRadius","borderBottomLeftRadius"];var Ct=new Set(["borderWidth","borderTopWidth","borderRightWidth","borderBottomWidth","borderLeftWidth","borderRadius",...Mt,"width","maxWidth","height","maxHeight","top","right","bottom","left","inset","insetBlock","insetBlockStart","insetBlockEnd","insetInline","insetInlineStart","insetInlineEnd","padding","paddingTop","paddingRight","paddingBottom","paddingLeft","paddingBlock","paddingBlockStart","paddingBlockEnd","paddingInline","paddingInlineStart","paddingInlineEnd","margin","marginTop","marginRight","marginBottom","marginLeft","marginBlock","marginBlockStart","marginBlockEnd","marginInline","marginInlineStart","marginInlineEnd","fontSize","backgroundPositionX","backgroundPositionY"]);function at(e,t){for(let i=0;i<e.length;i++)typeof e[i]=="number"&&Ct.has(t)&&(e[i]=e[i]+"px")}function lt(e,t,i){if(e==null)return[];if(e instanceof EventTarget)return[e];if(typeof e=="string"){let r=document;t&&(r=t.current);let o=i?.[e]??r.querySelectorAll(e);return o?Array.from(o):[]}return Array.from(e).filter(r=>r!=null)}function I(e,t){let i=window.getComputedStyle(e);return B(t)?i.getPropertyValue(t):i[t]}function $t(e,t,i,r){if(e==null)return[];let o=lt(e,r),n=o.length;E(!!n,"No valid elements provided.","no-valid-elements");let a=[];for(let m=0;m<n;m++){let l=o[m],p={...i};typeof p.delay=="function"&&(p.delay=p.delay(m,n));for(let f in t){let c=t[f];Array.isArray(c)||(c=[c]);let u={...st(p,f)};u.duration&&(u.duration=w(u.duration)),u.delay&&(u.delay=w(u.delay));let _=nt(l),h=ot(f,u.pseudoElement||""),d=_.get(h);d&&d.stop(),a.push({map:_,key:h,unresolvedKeyframes:c,options:{...u,element:l,name:f,allowFlatten:!p.type&&!p.ease}})}}for(let m=0;m<a.length;m++){let{unresolvedKeyframes:l,options:p}=a[m],{element:f,name:c,pseudoElement:u}=p;!u&&l[0]===null&&(l[0]=I(f,c)),et(l),at(l,c),!u&&l.length<2&&l.unshift(I(f,c)),p.keyframes=l}let s=[];for(let m=0;m<a.length;m++){let{map:l,key:p,options:f}=a[m],c=new A(f);l.set(p,c),c.finished.finally(()=>l.delete(p)),s.push(c)}return s}var Kt=e=>{function t(i,r,o){return new V($t(i,r,o,e))}return t},pt=Kt();function kt(e){return e<=0?0:e>=1?1:e}var{min:Dt,max:Pt,cbrt:Ht,sqrt:O,acos:qt,cos:Zt}=Math,Jt=(e,t,i,r)=>{let o=1/Pt(r,O(e)),n=e*o,a=n*o,s=r*o,m=i*a,l=s*s+m,p=-s*(s*s+1.5*m)-t*n*a,f=p*p-l*l*l,c;if(!l||f>1e-12*p*p){let u=-Ht(p<0?p-O(f):p+O(f));c=u+l/u||0}else{let u=O(l);c=2*u*Zt(qt(Pt(-1,Dt(1,-p/(l*u))))/3)}return Dt(1,n/(c+s))},Xt=(e,t,i,r)=>((t*e+i)*e+r)*e;function mt(e,t,i,r){if(!(0<=e&&e<=1&&0<=i&&i<=1))throw new Error("bezier x values must be in [0, 1] range");if(e===t&&i===r)return kt;let o=(3*e-3*i+1)/2,n=i-2*e,a=e,s=3*t-3*r+1,m=3*(r-2*t),l=3*t;return function(f){return f>0&&f<1?Xt(Jt(f,o,n,a),s,m,l):kt(f)}}var g=!0;var Rt=globalThis.process?.env?.NODE_ENV,Qt=Rt&&!Rt.toLowerCase().startsWith("prod");var Gi=String.raw,ct=String.raw,Bt=g&&(()=>{try{document.createElement("div").animate({opacity:0},{easing:"linear(0, 1)"})}catch{return!1}return!0})(),Nt=g&&typeof CSS<"u"&&CSS.supports&&CSS.supports("line-height","mod(1,1)"),W=g&&typeof matchMedia<"u"?matchMedia("(prefers-reduced-motion: reduce)"):null,C="--_number-flow-d-opacity",z="--_number-flow-d-width",M="--_number-flow-dx",G="--_number-flow-d",Lt=(()=>{try{return CSS.registerProperty({name:C,syntax:"<number>",inherits:!1,initialValue:"0"}),CSS.registerProperty({name:M,syntax:"<length>",inherits:!0,initialValue:"0px"}),CSS.registerProperty({name:z,syntax:"<number>",inherits:!1,initialValue:"0"}),CSS.registerProperty({name:G,syntax:"<number>",inherits:!0,initialValue:"0"}),!0}catch{return!1}})(),U="round(nearest, calc(var(--number-flow-mask-height, 0.25em) / 2), 1px)",x=`calc(${U} * 2)`,ft="var(--number-flow-mask-width, 0.5em)",b=`calc(${ft} / var(--scale-x))`,j="#000 0, transparent 71%",K=ct`:host{display:inline-block;direction:ltr;white-space:nowrap;isolation:isolate;line-height:1}.number,.number__inner{display:inline-block;transform-origin:left top}:host([data-will-change]) :is(.number,.number__inner,.section,.digit,.digit__num,.symbol){will-change:transform}.number{--scale-x:calc(1 + var(${z}) / var(--width));transform:translateX(var(${M})) scaleX(var(--scale-x));margin:0 calc(-1 * ${ft});position:relative;-webkit-mask-image:linear-gradient(to right,transparent 0,#000 ${b},#000 calc(100% - ${b}),transparent ),linear-gradient(to bottom,transparent 0,#000 ${x},#000 calc(100% - ${x}),transparent 100% ),radial-gradient(at bottom right,${j}),radial-gradient(at bottom left,${j}),radial-gradient(at top left,${j}),radial-gradient(at top right,${j});-webkit-mask-size:100% calc(100% - ${x} * 2),calc(100% - ${b} * 2) 100%,${b} ${x},${b} ${x},${b} ${x},${b} ${x};-webkit-mask-position:center,center,top left,top right,bottom right,bottom left;-webkit-mask-repeat:no-repeat}.number__inner{padding:${U} ${ft};transform:scaleX(calc(1 / var(--scale-x))) translateX(calc(-1 * var(${M})))}:host > :not(.number){z-index:5}.section,.symbol{display:inline-block;position:relative;isolation:isolate}.section::after{content:'\200b';display:inline-block}.section--justify-left{transform-origin:center left}.section--justify-right{transform-origin:center right}.section > [inert],.symbol > [inert]{margin:0 !important;position:absolute !important;z-index:-1}.digit{display:inline-block;position:relative;--c:var(--current) + var(${G})}.digit__num,.number .section::after{padding:${U} 0}.digit__num{display:inline-block;--offset-raw:mod(var(--length) + var(--n) - mod(var(--c),var(--length)),var(--length));--offset:calc( var(--offset-raw) - var(--length) * round(down,var(--offset-raw) / (var(--length) / 2),1) );--y:clamp(-100%,var(--offset) * 100%,100%);transform:translateY(var(--y))}.digit__num[inert]{position:absolute;top:0;left:50%;transform:translateX(-50%) translateY(var(--y))}.digit:not(.is-spinning) .digit__num[inert]{display:none}.symbol__value{display:inline-block;mix-blend-mode:plus-lighter;white-space:pre}.section--justify-left .symbol > [inert]{left:0}.section--justify-right .symbol > [inert]{right:0}.animate-presence{opacity:calc(1 + var(${C}))}`,Ft=g&&typeof HTMLElement<"u"?HTMLElement:class{},It=ct`:host{display:inline-block;direction:ltr;white-space:nowrap;line-height:1}span{display:inline-block}:host([data-will-change]) span{will-change:transform}.number,.digit{padding:${U} 0}.symbol{white-space:pre}`;var Ot=(e="")=>ct`:where(number-flow${e}){line-height:1}number-flow${e} > span{font-kerning:none;display:inline-block;padding:${x} 0}`;var y=(e,t,i)=>{let r=document.createElement(e),[o,n]=Array.isArray(t)?[void 0,t]:[t,i];return o&&Object.assign(r,o),n?.forEach(a=>r.appendChild(a)),r},ee=(e,t)=>{var i;return t==="left"?e.offsetLeft:(((i=e.offsetParent instanceof HTMLElement?e.offsetParent:null)==null?void 0:i.offsetWidth)??0)-e.offsetWidth-e.offsetLeft},ie=e=>e.offsetWidth>0&&e.offsetHeight>0,jt=(e,t)=>{g&&typeof HTMLElement<"u"&&typeof customElements<"u"&&!customElements.get(e)&&customElements.define(e,t)};function re(e,t,{reverse:i=!1}={}){let r=e.length;for(let o=i?r-1:0;i?o>=0:o<r;i?o--:o++)t(e[o],o)}function Ut(e,t,i,r){let o=t.formatToParts(e);i&&o.unshift({type:"prefix",value:i}),r&&o.push({type:"suffix",value:r});let n=[],a=[],s=[],m=[],l={},p=h=>`${h}:${l[h]=(l[h]??-1)+1}`,f="",c=!1,u=!1;for(let h of o){f+=h.value;let d=h.type==="minusSign"||h.type==="plusSign"?"sign":h.type;d==="integer"?(c=!0,a.push(...h.value.split("").map(X=>({type:d,value:parseInt(X)})))):d==="group"?a.push({type:d,value:h.value}):d==="decimal"?(u=!0,s.push({type:d,value:h.value,key:p(d)})):d==="fraction"?s.push(...h.value.split("").map(X=>({type:d,value:parseInt(X),key:p(d),pos:-1-l[d]}))):(c||u?m:n).push({type:d,value:h.value,key:p(d)})}let _=[];for(let h=a.length-1;h>=0;h--){let d=a[h];_.unshift(d.type==="integer"?{...d,key:p(d.type),pos:l[d.type]}:{...d,key:p(d.type)})}return{pre:n,integer:_,fraction:s,post:m,valueAsString:f,value:typeof e=="string"?parseFloat(e):e}}var ut=Nt&&Bt&&Lt,$=class extends Ft{constructor(){super(),this.created=!1,this.batched=!1,this._preUpdated=!1;let{animated:t,...i}=this.constructor.defaultProps;this._animated=this.computedAnimated=t,Object.assign(this,i)}get animated(){return this._animated}set animated(t){var i;this.animated!==t&&(this._animated=t,(i=this.shadowRoot)==null||i.getAnimations().forEach(r=>r.finish()))}set data(t){var i,r;if(t==null||t===this._data)return;let{pre:o,integer:n,fraction:a,post:s,value:m}=t;if(this.created){let l=this._data;this._data=t,this.computedTrend=typeof this.trend=="function"?this.trend(l.value,m):this.trend,this.computedAnimated=ut&&this._animated&&(!this.respectMotionPreference||!((i=W)!=null&&i.matches))&&ie(this)&&this.ownerDocument.visibilityState==="visible",(r=this.plugins)==null||r.forEach(p=>{var f;return(f=p.onUpdate)==null?void 0:f.call(p,t,l,this)}),this.batched||this.willUpdate(),this._pre.update(o),this._num.update({integer:n,fraction:a}),this._post.update(s),this.batched||this.didUpdate()}else{this._data=t,this.attachShadow({mode:"open"});try{this._internals??(this._internals=this.attachInternals()),this._internals.role="img"}catch{}let l=document.createElement("style");this.nonce&&(l.nonce=this.nonce),l.textContent=K,this.shadowRoot.appendChild(l),this._pre=new Z(this,o,{justify:"right",part:"left"}),this.shadowRoot.appendChild(this._pre.el),this._num=new dt(this,n,a),this.shadowRoot.appendChild(this._num.el),this._post=new Z(this,s,{justify:"left",part:"right"}),this.shadowRoot.appendChild(this._post.el),this.created=!0}try{this._internals.ariaLabel=t.valueAsString}catch{}}willUpdate(){var t;this._preUpdated=ut&&this._animated&&(!this.respectMotionPreference||!((t=W)!=null&&t.matches))&&this.ownerDocument.visibilityState==="visible",this._preUpdated&&(this._pre.willUpdate(),this._num.willUpdate(),this._post.willUpdate())}didUpdate(){if(!this.computedAnimated||!this._preUpdated)return;this._abortAnimationsFinish?this._abortAnimationsFinish.abort():this.dispatchEvent(new Event("animationsstart")),this._pre.didUpdate(),this._num.didUpdate(),this._post.didUpdate();let t=new AbortController;Promise.all(this.shadowRoot.getAnimations().map(i=>i.finished)).then(()=>{t.signal.aborted||(this.dispatchEvent(new Event("animationsfinish")),this._abortAnimationsFinish=void 0)}),this._abortAnimationsFinish=t}};$.defaultProps={transformTiming:{duration:900,easing:"linear(0,.005,.019,.039,.066,.096,.129,.165,.202,.24,.278,.316,.354,.39,.426,.461,.494,.526,.557,.586,.614,.64,.665,.689,.711,.731,.751,.769,.786,.802,.817,.831,.844,.856,.867,.877,.887,.896,.904,.912,.919,.925,.931,.937,.942,.947,.951,.955,.959,.962,.965,.968,.971,.973,.976,.978,.98,.981,.983,.984,.986,.987,.988,.989,.99,.991,.992,.992,.993,.994,.994,.995,.995,.996,.996,.9963,.9967,.9969,.9972,.9975,.9977,.9979,.9981,.9982,.9984,.9985,.9987,.9988,.9989,1)"},spinTiming:void 0,opacityTiming:{duration:450,easing:"ease-out"},animated:!0,trend:(e,t)=>Math.sign(t-e),respectMotionPreference:!0,plugins:void 0,digits:void 0};var dt=class{constructor(t,i,r,{className:o,...n}={}){this.flow=t,this._integer=new q(t,i,{justify:"right",part:"integer"}),this._fraction=new q(t,r,{justify:"left",part:"fraction"}),this._inner=y("span",{className:"number__inner"},[this._integer.el,this._fraction.el]),this.el=y("span",{...n,part:"number",className:`number ${o??""}`},[this._inner])}willUpdate(){this._prevWidth=this.el.offsetWidth,this._prevLeft=this.el.getBoundingClientRect().left,this._integer.willUpdate(),this._fraction.willUpdate()}update({integer:t,fraction:i}){this._integer.update(t),this._fraction.update(i)}didUpdate(){let t=this.el.getBoundingClientRect();this._integer.didUpdate(),this._fraction.didUpdate();let i=this._prevLeft-t.left,r=this.el.offsetWidth,o=this._prevWidth-r;this.el.style.setProperty("--width",String(r)),this.el.animate({[M]:[`${i}px`,"0px"],[z]:[o,0]},{...this.flow.transformTiming,composite:"accumulate"})}},H=class{constructor(t,i,{justify:r,className:o,...n},a){this.flow=t,this.children=new Map,this.onCharRemove=m=>()=>{this.children.delete(m)},this.justify=r;let s=i.map(m=>this.addChar(m).el);this.el=y("span",{...n,className:`section section--justify-${r} ${o??""}`},a?a(s):s)}addChar(t,{startDigitsAtZero:i=!1,...r}={}){let o=t.type==="integer"||t.type==="fraction"?new D(this,t.type,i?0:t.value,t.pos,{...r,onRemove:this.onCharRemove(t.key)}):new ht(this,t.type,t.value,{...r,onRemove:this.onCharRemove(t.key)});return this.children.set(t.key,o),o}unpop(t){t.el.removeAttribute("inert"),t.el.style.top="",t.el.style[this.justify]=""}pop(t){t.forEach(i=>{i.el.style.top=`${i.el.offsetTop}px`,i.el.style[this.justify]=`${ee(i.el,this.justify)}px`}),t.forEach(i=>{i.el.setAttribute("inert",""),i.present=!1})}addNewAndUpdateExisting(t){let i=new Map,r=new Map,o=this.justify==="left",n=o?"prepend":"append";if(re(t,a=>{let s;this.children.has(a.key)?(s=this.children.get(a.key),r.set(a,s),this.unpop(s),s.present=!0):(s=this.addChar(a,{startDigitsAtZero:!0,animateIn:!0}),i.set(a,s)),this.el[n](s.el)},{reverse:o}),this.flow.computedAnimated){let a=this.el.getBoundingClientRect();i.forEach(s=>{s.willUpdate(a)})}i.forEach((a,s)=>{a.update(s.value)}),r.forEach((a,s)=>{a.update(s.value)})}willUpdate(){let t=this.el.getBoundingClientRect();this._prevOffset=t[this.justify],this.children.forEach(i=>i.willUpdate(t))}didUpdate(){let t=this.el.getBoundingClientRect();this.children.forEach(o=>o.didUpdate(t));let i=t[this.justify],r=this._prevOffset-i;r&&this.children.size&&this.el.animate({transform:[`translateX(${r}px)`,"none"]},{...this.flow.transformTiming,composite:"accumulate"})}},q=class extends H{update(t){let i=new Map;this.children.forEach((r,o)=>{t.find(n=>n.key===o)||i.set(o,r),this.unpop(r)}),this.addNewAndUpdateExisting(t),i.forEach(r=>{r instanceof D&&r.update(0)}),this.pop(i)}},Z=class extends H{update(t){let i=new Map;this.children.forEach((r,o)=>{t.find(n=>n.key===o)||i.set(o,r)}),this.pop(i),this.addNewAndUpdateExisting(t)}},k=class{constructor(t,i,{onRemove:r,animateIn:o=!1}={}){this.flow=t,this.el=i,this._present=!0,this._remove=()=>{var n;this.el.remove(),(n=this._onRemove)==null||n.call(this)},this.el.classList.add("animate-presence"),this.flow.computedAnimated&&o&&this.el.animate({[C]:[-.9999,0]},{...this.flow.opacityTiming,composite:"accumulate"}),this._onRemove=r}get present(){return this._present}set present(t){if(this._present!==t){if(this._present=t,t?this.el.removeAttribute("inert"):this.el.setAttribute("inert",""),!this.flow.computedAnimated){t||this._remove();return}this.el.style.setProperty("--_number-flow-d-opacity",t?"0":"-.999"),this.el.animate({[C]:t?[-.9999,0]:[.999,0]},{...this.flow.opacityTiming,composite:"accumulate"}),t?this.flow.removeEventListener("animationsfinish",this._remove):this.flow.addEventListener("animationsfinish",this._remove,{once:!0})}}},J=class extends k{constructor(t,i,r,o){super(t.flow,r,o),this.section=t,this.value=i,this.el=r}},D=class extends J{constructor(t,i,r,o,n){var a,s;let m=(((s=(a=t.flow.digits)==null?void 0:a[o])==null?void 0:s.max)??9)+1,l=Array.from({length:m}).map((f,c)=>{let u=y("span",{className:"digit__num"},[document.createTextNode(String(c))]);return c!==r&&u.setAttribute("inert",""),u.style.setProperty("--n",String(c)),u}),p=y("span",{part:`digit ${i}-digit`,className:"digit"},l);p.style.setProperty("--current",String(r)),p.style.setProperty("--length",String(m)),super(t,r,p,n),this.pos=o,this._onAnimationsFinish=()=>{this.el.classList.remove("is-spinning")},this._numbers=l,this.length=m}willUpdate(t){let i=this.el.getBoundingClientRect();this._prevValue=this.value;let r=i[this.section.justify]-t[this.section.justify],o=i.width/2;this._prevCenter=this.section.justify==="left"?r+o:r-o}update(t){this.el.style.setProperty("--current",String(t)),this._numbers.forEach((i,r)=>r===t?i.removeAttribute("inert"):i.setAttribute("inert","")),this.value=t}didUpdate(t){let i=this.el.getBoundingClientRect(),r=i[this.section.justify]-t[this.section.justify],o=i.width/2,n=this.section.justify==="left"?r+o:r-o,a=this._prevCenter-n;a&&this.el.animate({transform:[`translateX(${a}px)`,"none"]},{...this.flow.transformTiming,composite:"accumulate"});let s=this.getDelta();s&&(this.el.classList.add("is-spinning"),this.el.animate({[G]:[-s,0]},{...this.flow.spinTiming??this.flow.transformTiming,composite:"accumulate"}),this.flow.addEventListener("animationsfinish",this._onAnimationsFinish,{once:!0}))}getDelta(){var t;if(this.flow.plugins)for(let o of this.flow.plugins){let n=(t=o.getDelta)==null?void 0:t.call(o,this.value,this._prevValue,this);if(n!=null)return n}let i=this.value-this._prevValue,r=this.flow.computedTrend||Math.sign(i);return r<0&&this.value>this._prevValue?this.value-this.length-this._prevValue:r>0&&this.value<this._prevValue?this.length-this._prevValue+this.value:i}},ht=class extends J{constructor(t,i,r,o){let n=y("span",{className:"symbol__value",textContent:r});super(t,r,y("span",{part:`symbol ${i}`,className:"symbol"},[n]),o),this.type=i,this._children=new Map,this._onChildRemove=a=>()=>{this._children.delete(a)},this._children.set(r,new k(this.flow,n,{onRemove:this._onChildRemove(r)}))}willUpdate(t){if(this.type==="decimal")return;let i=this.el.getBoundingClientRect();this._prevOffset=i[this.section.justify]-t[this.section.justify]}update(t){if(this.value!==t){let i=this._children.get(this.value);i&&(i.present=!1);let r=this._children.get(t);if(r)r.present=!0;else{let o=y("span",{className:"symbol__value",textContent:t});this.el.appendChild(o),this._children.set(t,new k(this.flow,o,{animateIn:!0,onRemove:this._onChildRemove(t)}))}}this.value=t}didUpdate(t){if(this.type==="decimal")return;let i=this.el.getBoundingClientRect()[this.section.justify]-t[this.section.justify],r=this._prevOffset-i;r&&this.el.animate({transform:[`translateX(${r}px)`,"none"]},{...this.flow.transformTiming,composite:"accumulate"})}};var Wt=e=>[It,Ot(e),K];var lr=Wt(),oe="number-flow-connect",ne="number-flow-update";var P=class extends ${constructor(){super(...arguments),this.connected=!1}connectedCallback(){this.connected=!0,this.dispatchEvent(new Event(oe,{bubbles:!0}))}disconnectedCallback(){this.connected=!1}get value(){return this._value}update(t){(!this._formatter||this._prevFormat!==this.format||this._prevLocales!==this.locales)&&(this._formatter=new Intl.NumberFormat(this.locales,this.format),this._prevFormat=this.format,this._prevLocales=this.locales),t!=null&&(this._value=t),this.dispatchEvent(new Event(ne,{bubbles:!0})),this.data=Ut(this._value,this._formatter,this.numberPrefix,this.numberSuffix)}};jt("number-flow",P);var se=mt(.3,.65,.5,1),T=new Map,gt=matchMedia("(prefers-reduced-motion: reduce)");function zt(){for(let e of T.values())e.cancel();T.clear()}gt.addEventListener?.("change",zt);document.addEventListener("visibilitychange",()=>{document.hidden&&zt()});window.mcEase={play(e,t,i,r=0){if(gt.matches||document.hidden)return!1;try{T.get(e)?.cancel();let o={opacity:[t.opacity,1]};t.transform&&(o.transform=[t.transform,"none"]);let n=(i+Math.round(65*se(Math.min(1,Math.abs(r)/360))))/1e3,a=[e.style.opacity,e.style.transform],s=pt([e],o,{duration:n,ease:[.2,.78,.25,1]});T.set(e,s);let m=()=>{T.get(e)===s&&(T.delete(e),e.style.opacity==="1"&&(e.style.opacity=a[0]),t.transform&&e.style.transform==="none"&&(e.style.transform=a[1]))};return s.then(m,m),setTimeout(()=>{e.isConnected||m()},500),!0}catch{return!1}},score(e,t,i){if(gt.matches||document.hidden||!/^\d{1,3}$/.test(t)||!/^\d{1,3}$/.test(i)||Math.abs(+i-t)>6)return!1;try{let r=new P;return r.transformTiming={duration:260,easing:"cubic-bezier(.2,.75,.25,1)"},r.spinTiming=r.transformTiming,r.opacityTiming={duration:125,easing:"ease-out"},r.textContent=i,r.update(+t),e.replaceChildren(r),r.update(+i),!0}catch{return e.textContent=i,!1}}};})();
 </script>
 </body>
 </html>
