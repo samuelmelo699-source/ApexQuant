@@ -105,3 +105,10 @@ The blowout rule changed on Dec 11, 16, 19, 22 and 24; only the last one is live
 - Why: on Dec 22 a tab opened before a rule change logged La Salle @ BYU, which the new rules skip.
 - The build stamps the page (`UE_RULES_V`) and `/ue-rules.json` with a fingerprint of the pieces that decide a play (`RULES` in `tools/build-ue-rules.mjs`; comments and design don't move it). `ueVerWait` compares them every 2 min while UnderEdge runs and before the first play after opening or coming back. Different = a "rules were updated" bar with Refresh now, and no new play is saved, sounded or sent from that tab. A failed look changes nothing. Tabs opened before this shipped don't have it. Test: `tests/mock/uerules.cjs` (runs on `out/index.html`, so build first).
 - **Watcher vs screens, Dec 21–28**: both 2, watcher only 3, screen only 5 (one old tab; four had just reached the 5-point buffer, replayed on that day's code). The watcher looks once a minute, a screen every 3 s, so it can miss a play that lasts seconds. Not sped up on purpose while the 50-play test runs.
+
+## 📱 Layout (owner, Dec 29 2026: "buggy in terms of the layout on mobile")
+- **Cause**: a long tag on a trap card couldn't wrap, so the page became 534 px wide on a 390 px phone and the game panel (fixed to the right edge) opened half off screen. `.ue-chip` wraps now, and `#view-ue` clips sideways overflow as a guard. A missing `</div>` had also put every section inside the title box.
+- Header: title + Live | Practice, then filters, then tools; phones show every filter (no sideways strip).
+- **Only live games get the full card.** Upcoming and finished games are one-line cards (`ueMini`), 12 shown + Show all (`UE.more`). A 114-game day used to be a 24,000 px page on a phone. Tapping still opens the panel.
+- Game panel: the title and ✕ stay on top while it scrolls. The bar under Model has the color of its %.
+- Test: `tests/mock/uelayout.cjs` (320–1440 px: nothing cut, hidden, overlapping or wider than the screen).
