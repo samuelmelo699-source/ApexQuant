@@ -777,7 +777,7 @@ body.hdr-min #hdrGate{display:none}
 .pf-gauge{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,rgba(244,63,94,.35),rgba(148,163,184,.15) 50%,rgba(34,197,94,.35));margin-top:.35rem}.pf-gl{position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--text);opacity:.6}
 .pf-gp{position:absolute;top:50%;width:11px;height:11px;border-radius:50%;transform:translate(-50%,-50%);border:2px solid #0b1220}.pf-gp.up{background:#4ade80}.pf-gp.dn{background:#fb7185}
 .pf-tdbar{background:rgba(148,163,184,.15)}.pf-tdfill{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#22c55e,#4ade80)}
-.pf-pick{display:flex;flex-direction:column;align-items:flex-start;gap:.2rem}.pf-pill{font-weight:900;font-size:var(--fs-5);border-radius:999px;padding:.28rem .65rem;white-space:nowrap}.pf-pill.strong{background:#22c55e;color:#04140a}.pf-pill.lean{background:#eab308;color:#1a1305}.pf-pill.pass{background:rgba(244,63,94,.18);color:#fda4af}.pf-pill.split{background:rgba(168,85,247,.2);color:#e9d5ff;box-shadow:inset 0 0 0 1px rgba(168,85,247,.6)}.pf-typ{font-size:var(--fs-6);color:#c4b5fd;font-family:var(--mono)}.pf-tier2{font-size:var(--fs-6);color:var(--muted)}.pf-true{font-size:var(--fs-6);color:#fbbf24;white-space:nowrap}.pf-true b{color:#fde68a}
+.pf-pick{display:flex;flex-direction:column;align-items:flex-start;gap:.2rem}.pf-pill{font-weight:900;font-size:var(--fs-5);border-radius:999px;padding:.28rem .65rem;white-space:nowrap}.pf-pill.strong{background:#22c55e;color:#04140a}.pf-pill.lean{background:#eab308;color:#1a1305}.pf-pill.pass{background:rgba(244,63,94,.18);color:#fda4af}.pf-pill.proj{background:rgba(148,163,184,.14);color:var(--text)}.pf-pill.split{background:rgba(168,85,247,.2);color:#e9d5ff;box-shadow:inset 0 0 0 1px rgba(168,85,247,.6)}.pf-typ{font-size:var(--fs-6);color:#c4b5fd;font-family:var(--mono)}.pf-tier2{font-size:var(--fs-6);color:var(--muted)}.pf-true{font-size:var(--fs-6);color:#fbbf24;white-space:nowrap}.pf-true b{color:#fde68a}
 .pf-price .nw{white-space:nowrap}.pf-hmini{display:flex;gap:.45rem;font-family:var(--mono,ui-monospace,monospace);font-size:var(--fs-6);white-space:nowrap}.pf-price,.pf-ev,.pf-hit{display:flex;flex-direction:column;gap:.1rem;font-size:var(--fs-5);color:var(--muted)}.pf-price b{color:var(--text);font-size:var(--fs-3)}
 .pf-ev{font-family:var(--mono);font-weight:900;font-size:var(--fs-3);color:var(--text)}.pf-ev span{font-family:inherit;font-weight:400;font-size:var(--fs-6);color:var(--muted)}.pf-ev.up{color:#4ade80}.pf-ev.dn{color:#fb7185}
 .pf-dots{display:flex;gap:3px}.pf-dots i{width:8px;height:8px;border-radius:2px;background:var(--line-2)}.pf-dots i.w{background:#22c55e}.pf-dots i.l{background:#f43f5e;opacity:.75}.pf-dots i.push{background:#94a3b8}
@@ -6697,7 +6697,7 @@ function nflRush(teamId, abbr, opp, pid, market) {
   }
   const yds = car * me.y * (me.k === 'R' ? F.D[opp] ?? 1 : 1), m = market === 'rush_att' ? car : yds; if (!(m > 0)) return null;
   const cv = market === 'rush_att' ? clamp(0.2 + 2.8 / m, 0.3, 1.2) : me.k === 'R' ? clamp(0.42 + 15 / m, 0.55, 1.3) : clamp(1.45 - 0.025 * m, 0.7, 1.3), err = PROJ_ERR[market];
-  return { mean: m, sd: m * Math.sqrt(Math.max(0.01, cv * cv - err * err)), basis: `${car.toFixed(1)} carries × ${market === 'rush_att' ? `${Math.round(100 * car / (F.T[abbr] || 27))}% of the team's` : `${me.y.toFixed(1)} yards`}${me.k === 'R' && market === 'rush_yds' ? ` · defense ${F.D[opp] ?? 1}` : ''}` };
+  return { qb: me.k === 'Q', mean: m, sd: m * Math.sqrt(Math.max(0.01, cv * cv - err * err)), basis: `${car.toFixed(1)} carries × ${market === 'rush_att' ? `${Math.round(100 * car / (F.T[abbr] || 27))}% of the team's` : `${me.y.toFixed(1)} yards`}${me.k === 'R' && market === 'rush_yds' ? ` · defense ${F.D[opp] ?? 1}` : ''}` };
 }
 // 🏈 receiving yards (owner: "Lets adjust the formula", then "Average of both … This looks good", Dec 30 2026): his targets a game × his yards a target ×
 // the defense against his position (feed `rush.rec`, _recv.mjs), averaged 50/50 with the older projection, both the number and the chance at a line.
@@ -6714,11 +6714,11 @@ function nflPass(abbr, opp, pid, market = 'pass_yds') {
   return m > 0 ? { mean: m, cv: 0.33, basis: `${att.toFixed(1)} attempts × ${me.y.toFixed(1)} yards · defense ${d}` } : null;
 }
 // The new rushing, receiving and passing numbers go in last, after the matchup and team-volume steps, so what's shown is exactly the version that was tested.
-// `rf` = rushing or pass attempts row on the new formula; `rx` = receiving or passing row that is an average: o / n = the old and new projections as a share of the average
+// `rf` = rushing or pass attempts row on the new formula (2 = a QB's rushing); `rx` = receiving or passing row that is an average: o / n = the old and new projections as a share of the average
 function nflNewYards(ev, rows) {
   for (const r of rows) {
     const home = r.team === ev.homeAbbr, opp = home ? ev.awayAbbr : ev.homeAbbr, q = r.status === 'questionable' ? 0.92 : 1;
-    if (r.market === 'rush_yds' || r.market === 'rush_att') { const f = nflRush(home ? ev.homeTeamId : ev.awayTeamId, r.team, opp, r.playerId, r.market); if (!f) continue; Object.assign(r, { mean: f.mean * q, sd: f.sd * q, basis: f.basis, rf: 1 }); }
+    if (r.market === 'rush_yds' || r.market === 'rush_att') { const f = nflRush(home ? ev.homeTeamId : ev.awayTeamId, r.team, opp, r.playerId, r.market); if (!f) continue; Object.assign(r, { mean: f.mean * q, sd: f.sd * q, basis: f.basis, rf: f.qb ? 2 : 1 }); }
     else if (r.market === 'pass_att') { const f = nflPass(r.team, opp, r.playerId, 'pass_att'); if (!f) continue; const m = f.mean * q; Object.assign(r, { mean: m, sd: m * Math.sqrt(f.cv ** 2 - PROJ_ERR.pass_att ** 2), basis: f.basis, rf: 1 }); }   // the new number on its own: averaging tested worse
     else if ((r.market === 'rec_yds' || r.market === 'pass_yds') && r.mean > 0) { const f = (r.market === 'rec_yds' ? nflRecv : nflPass)(r.team, opp, r.playerId); if (!f) continue; const n = f.mean * q, avg = (r.mean + n) / 2;
       Object.assign(r, { rx: { o: r.mean / avg, n: n / avg, s: Math.sqrt(Math.max(0.01, f.cv ** 2 - PROJ_ERR[r.market] ** 2)) }, sd: r.sd * avg / r.mean, mean: avg, basis: `${r.basis} · averaged with ${f.basis}` }); }
@@ -10324,14 +10324,21 @@ function nflGradeLimit(r,side,p,offer=null){
   const t=rcP('NFL',side,pcUncut('NFL',p,r.market),r,line);
   return t?.proven?.nb>=150&&t.p>1/(1+payout(price))?'':'Limited historical support';
 }
+// NFL props are a signal or a projection, no Strong / Lean / Pass (owner, Dec 30 2026: "adjust the leans and etc. to match"). An outlier's price counts
+// only at the book's main line, where the rules were tested, and not when it's stale
+function pfNflTier(r,side,offer){
+  const bk=STORE.propBook?.[r.id];
+  if(offer&&(offer.stale||bk?.line!=null&&offer.line!==bk.line))return PF_PROJ_T;
+  return nflSigRow(r,{side},offer?offer.line:bk?.line,offer?offer.price:side==='O'?bk?.over:bk?.under)?PF_SIG_T:PF_PROJ_T;
+}
+const pfNflRow=r=>Boolean(r&&!r.binary&&String(r.id).startsWith('NFL:')&&NFL_SIG[r.market]);
 function pfOfferTier(r,p,ev,side,offer=null,sp=APP.sport){
-  const tier=pfTier(p,ev,sp);
-  if(sp!=='NFL'||tier.k!=='strong'||r?.binary)return tier;
-  if(!r||nflGradeLimit(r,side,p,offer))return {k:'lean',t:'🟡 Review'};
-  return tier;
+  if(pfNflRow(r))return pfNflTier(r,side,offer);
+  if(sp==='NFL'&&r?.binary)return nflTdSig(p,offer?offer.price:STORE.tdBook?.[r.id])&&!offer?.stale?PF_SIG_T:PF_PROJ_T;
+  return sp==='NFL'?PF_PROJ_T:pfTier(p,ev,sp);
 }
 function pfTierRow(r, p, ev) {
-  if (!r.binary) return pfOfferTier(r,p,ev,PF_HL?.lean.get(r.id)?.side||'O');
+  if (!r.binary || String(r.id).startsWith('NFL:')) return pfOfferTier(r,p,ev,PF_HL?.lean.get(r.id)?.side||'O',null,r.binary?'NFL':undefined);
   const pB = tdFair(r.id), e = pB == null ? null : p - pB;   // edge over the books' fair %, not EV (Dec 19 2026); no price → by chance
   const k = e == null ? (p >= 0.5 ? 2 : p >= 0.35 ? 1 : 0) : e >= TD_EDGE.strong && p >= 0.15 ? 2 : e >= TD_EDGE.lean ? 1 : 0;
   return [{ k: 'pass', t: '🔴 Pass' }, { k: 'lean', t: '🟡 Lean' }, { k: 'strong', t: '🟢 Strong' }][k];
@@ -10407,10 +10414,10 @@ function propTable(rows, withGame) {
       const dM = Math.max(1e-9, x.p.over + x.p.under), mO = x.p.over / dM;
       const bF = x.bk?.over && x.bk?.under ? devig(x.bk.over, x.bk.under) : null;
       const L = hl ? hl.lean.get(r.id) || { side: mO >= 0.5 ? 'O' : 'U', p: Math.max(mO, 1 - mO) } : null, top = hl && hl.best.has(r.id);
-      const sideEv = !hl ? null : L.side === 'O' ? x.evO : x.evU, tier = hl ? (pfSplit(r, L.side, x.line) != null ? PF_SPLIT_T : pfOfferTier(r,L.p,sideEv,L.side)) : null;
+      const sideEv = !hl ? null : L.side === 'O' ? x.evO : x.evU, tier = hl ? (!pfNflRow(r) && pfSplit(r, L.side, x.line) != null ? PF_SPLIT_T : pfOfferTier(r,L.p,sideEv,L.side)) : null;
       return `<tr class="${top ? 'pf-top' : ''}">
         ${withGame ? `<td class="mono">${esc(r.game)}</td>` : ''}
-        <td>${top ? `<div class="pf-best">Best in game · ${esc(r.label)} ${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</div>` : ''}${hl ? `<span class="pf-tier ${tier.k} sd-${L.side}">${tier.t.replace(/^\S+ /, '')}</span> ` : ''}<b>${esc(r.name)}</b> <span class="muted mono">${esc(r.team)}</span>${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}<div style="margin-top:.25rem">${whyBtn(r.id)}</div></td>
+        <td>${top ? `<div class="pf-best">Best in game · ${esc(r.label)} ${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</div>` : ''}${hl && tier.k !== 'proj' ? `<span class="pf-tier ${tier.k} sd-${L.side}">${tier.t.replace(/^\S+ /, '')}</span> ` : ''}<b>${esc(r.name)}</b> <span class="muted mono">${esc(r.team)}</span>${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}<div style="margin-top:.25rem">${whyBtn(r.id)}</div></td>
         <td class="mono">${r.slot}</td><td>${r.label}</td>
         <td class="mono b green">${r.mean.toFixed(1)}<div class="xs muted">${esc(r.basis || 'role')}</div></td>
         <td class="mono">${r.fair.toFixed(1)}</td>
@@ -10651,7 +10658,8 @@ const HELP = [
     <li><b>Depth chart</b> (NBA + NFL, in Matchup Sheet): both teams' starters, bench and who's out, with season per-game numbers, fantasy points (NBA DraftKings, NFL PPR) and tonight's projection. It follows the same lineup the model uses. Tap a name to open him in Prop Finder.</li>
     <li><b>Lineup</b>, at the bottom of the page: who starts and the rotation.</li></ul>`, 'sim'],
   ['props', 'Prop Finder', `<ul><li>Opens on <b>Top 10 per stat</b> with <b>Priced only</b> (props the books have posted). Untick either for the full board, or pick one game.</li>
-    <li><b>Pill color = how strong the pick is</b>: <span style="color:#22c55e">green = Strong</span>, <span style="color:#eab308">yellow = Lean</span>, <span style="color:#fb7185">red = Pass</span> (NBA and NFL: Strong = 63%+ with EV +6% or better, Lean = 54%+ with EV +2%), <span style="color:#c084fc">purple = Split</span> (his average and his typical night disagree — tread carefully). The pill says OVER or UNDER. Outlier cards use the same colors.</li>
+    <li><b>Pill color = how strong the pick is</b>: <span style="color:#22c55e">green = Strong</span>, <span style="color:#eab308">yellow = Lean</span>, <span style="color:#fb7185">red = Pass</span> (NBA: Strong = 63%+ with EV +6% or better, Lean = 54%+ with EV +2%), <span style="color:#c084fc">purple = Split</span> (his average and his typical night disagree — tread carefully). The pill says OVER or UNDER. Outlier cards use the same colors.</li>
+    <li><b>NFL props are a signal or a projection</b>: a green pill with <b>Signal</b> under it means the pick meets that stat's own rule, and those are the ones we track. No pill = a projection: the numbers are there to use, but it isn't one of our picks.</li>
     <li>The boxes along the bottom: <b>Model</b> % · <b>Implied</b> (the price's own %, vig included) · <b>No-vig</b> (the books' fair %) · <b>Projection</b> · <b>Last 10</b> at this line. Phones show Model, No-vig and Last 10.</li>
     <li>On each card: projection vs the line, best price + book, EV, the model %, <b>real ≈ %</b> (how often picks like this have actually hit) and the last 10 games as squares.</li>
     <li><b>Headshot + letter grade</b> on each pick: the grade blends the model %, his last 10, his season and tonight's defense. <b>Blowout risk</b> tag: the model has a lopsided game, so starters may sit the fourth quarter. A <b>greyed card with ⚠</b> means the model may be missing data on that player (no recent games, or a big under on thin numbers): don't trust that one.</li>
@@ -13062,7 +13070,7 @@ function renderPropFinder(now = true) {
   // only props with a real sportsbook line count (the model's own fair line is ~50/50 by design), and not ones where
   // the model and the books are 25+ points apart (usually missing news: minutes, injury, role)
   const eligible = r => { if (r.binary) return Boolean(STORE.tdBook[r.id]); const e = evaluate(r), bk = e.bk; if (bk?.line == null) return false;
-    if(APP.sport==='NFL'&&nflGradeLimit(r,lean(r).side,lean(r).p))return false;
+    if(pfNflRow(r)&&pfNflTier(r,lean(r).side).k!=='strong')return false;   // NFL: the best in game is always a signal
     if (bk.over && bk.under) { const d = Math.max(1e-9, e.p.over + e.p.under); if (Math.abs(e.p.over / d - devig(bk.over, bk.under)) > 0.25) return false; } return true; };
   for (const r of all) { const L = lean(r); leanOf.set(r.id, L); if (!eligible(r)) continue; const k = `${r.game}|${r.market}`, cur = bestBy.get(k); if (!cur || L.p > leanOf.get(cur.id).p) bestBy.set(k, r); }
   PF_HL = { best: new Set([...bestBy.values()].map(r => r.id)), lean: leanOf };
@@ -13109,7 +13117,7 @@ function renderPropFinder(now = true) {
   const view = 'cards';   // owner, Dec 11 2026: Table view removed, cards only
   const priced = rows.filter(r => evaluate(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = evaluate(r); return pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k === 'strong'; }).length;
   const own = ['pieces', 'stacked', 'owed'].includes(STORE.pf.sub);   // these build their own list: the prop counts below aren't theirs
-  $('pfSummary').innerHTML = all.length && own ? pfqNote(all) + pfRunHtml() : all.length ? `<span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span class="pf-s-x"><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 strong</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> best in game</span>` + pfqNote(all) + pfRunHtml() : '';
+  $('pfSummary').innerHTML = all.length && own ? pfqNote(all) + pfRunHtml() : all.length ? `<span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span class="pf-s-x"><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 ${APP.sport === 'NFL' ? 'signals' : 'strong'}</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> best in game</span>` + pfqNote(all) + pfRunHtml() : '';
   if (!own || !all.length) fltPaint('pfActive', { n: all.length ? rows.length : null, total: pool.length, noun: strongTab ? 'Spotlight props' : 'props', list: FL, scope: `${APP.sport}|${STORE.pf.sub}`, key: rows.map(r => r.id).sort().join() });
   if (provenWait && all.length) { fltPaint('pfActive', { n: null }); pfPaint(skel(6, 'card', 'Loading the graded track record that decides which players are proven…'), now); return; }
   if (!own && pool.length && !rows.length) { pfPaint(fltEmpty(FL, 'props'), now); return; }
@@ -14263,27 +14271,32 @@ function mcWhyBrief(r, side, line, p, price) {
 const NFL_SIG = {
   rec: (o, line, raw, pr) => (!o && line >= 4.5 && raw >= .6 && pr <= -111 && pr >= -150) || (raw >= .7 && pr <= -131) || (o && line >= 2.5 && line <= 4.5 && pr <= -111) || (o && line < 2 && pr <= -151) ? pcPow(raw, .6) : null,
   pass_cmp: (o, line, raw, pr) => !o && pr <= -111 && pr >= -150 ? .59 : null,
-  rush_yds: (o, line, raw) => nflTail(pcPow(raw, pcSlope('NFL', 'rush_yds')), 'rush_yds'), rush_att: (o, line, raw) => nflTail(pcPow(raw, pcSlope('NFL', 'rush_att')), 'rush_att'),
-  rec_yds: (o, line, raw) => raw >= .6 ? nflTail(pcPow(raw, pcSlope('NFL', 'rec_yds')), 'rec_yds') : null,
+  rush_yds: (o, line, raw, pr, qb) => qb && raw < .6 ? null : nflTail(pcPow(raw, pcSlope('NFL', 'rush_yds')), 'rush_yds'), rush_att: (o, line, raw) => nflTail(pcPow(raw, pcSlope('NFL', 'rush_att')), 'rush_att'),
+  rec_yds: (o, line, raw) => line >= 15 && raw >= (line < 50 ? .62 : .59) ? nflTail(pcPow(raw, pcSlope('NFL', 'rec_yds')), 'rec_yds') : null,
   pass_yds: (o, line, raw) => raw >= .65 ? nflTail(pcPow(raw, pcSlope('NFL', 'pass_yds')), 'pass_yds') : null,
-  pass_att: (o, line, raw) => raw >= .6 ? nflTail(pcPow(raw, pcSlope('NFL', 'pass_att')), 'pass_att') : null
+  pass_att: (o, line, raw) => raw >= .6 ? nflTail(pcPow(raw, pcSlope('NFL', 'pass_att')), 'pass_att') : null,
+  pass_td: () => null, pass_int: () => null, rush_rec_yds: () => null
 };
 // owner's rule for a stat, Dec 30 2026: overs + unders positive together = its picks are signals; negative = only its higher-confidence picks. Rushing is positive,
 // so both sides count, at the card's normal %, but only on the new formula (`rf`): a pick on the old fallback is a projection. On trial.
-// Receiving yards are negative as a whole, so raw 60%+ only (about 54% shown), and only when the average of both projections is in (`rx`). On trial.
-// Passing yards: the same, raw 65%+ (about 57% shown). Pass attempts: new formula only (`rf`), raw 60%+ (about 55% shown). Both on trial
-const nflSig = (market, over, line, raw, price) => NFL_SIG[market] && price && line != null && price >= -200 ? NFL_SIG[market](over, line, raw, price) : null;   // the signal's %, or null for a projection
+// Each stat has its own cutoff (owner, Dec 30: no "strict 60% on all"), found on one half of the season and checked on the other. QB rush yards: raw 60%+.
+// Receiving yards: none on lines under 15, raw 62%+ to 49.5, 59%+ from 50, and only when the average of both projections is in (`rx`). On trial.
+// Passing yards: the same, raw 65%+ (about 57% shown). Pass attempts: new formula only (`rf`), raw 60%+ (about 55% shown).
+// Passing TDs, interceptions, anytime TD (nflTdSig) and rush + rec yards: projections until Melo has gone through them
+const nflSig = (market, over, line, raw, price, qb = false) => NFL_SIG[market] && price && line != null && price >= -200 ? NFL_SIG[market](over, line, raw, price, qb) : null;   // the signal's %, or null for a projection
+const nflTdSig = (p, price) => false;   // anytime TD: no rule yet (p = the model's %, price = the best Yes price)
+const PF_SIG_T = { k: 'strong', t: '· Signal' }, PF_PROJ_T = { k: 'proj', t: '· Projection' };
 function nflSigRow(r, L, line, price) {   // undefined = not NFL, or no rules for this stat yet: the card stays as it was
   if (!String(r.id).startsWith('NFL:') || r.binary || !NFL_SIG[r.market]) return undefined;
   if (line == null || pfThin(r) || (/^(rush|pass_att)/.test(r.market) && !r.rf) || (/^(rec|pass)_yds$/.test(r.market) && !r.rx)) return null;
-  const q = probAtLineRaw(r, line), o = L.side === 'O'; return nflSig(r.market, o, line, (o ? q.over : q.under) / Math.max(1e-9, q.over + q.under), price);
+  const q = probAtLineRaw(r, line), o = L.side === 'O'; return nflSig(r.market, o, line, (o ? q.over : q.under) / Math.max(1e-9, q.over + q.under), price, r.rf === 2);
 }
 function pfCard(r) {
   if (r.binary) return pfCardTd(r);
   const x = propEval(r), L = PF_HL?.lean.get(r.id) || { side: 'O', p: 0.5 }, top = PF_HL?.best.has(r.id);
   let ev = L.side === 'O' ? x.evO : x.evU; const bk = x.bk, line = x.line, spl = pfSplit(r, L.side, line), thin = pfThin(r), sg = nflSigRow(r, L, line, L.side === 'O' ? bk?.over : bk?.under), P = sg ?? L.p;
   if (sg) ev = evPerDollar(sg, 1 - sg, L.side === 'O' ? bk.over : bk.under);
-  const tier = sg !== undefined ? { k: sg ? 'strong' : 'proj', t: '· Signal' } : spl != null ? PF_SPLIT_T : pfOfferTier(r,L.p,ev,L.side);
+  const tier = sg !== undefined ? sg ? PF_SIG_T : PF_PROJ_T : spl != null ? PF_SPLIT_T : pfOfferTier(r,L.p,ev,L.side);
   const bF = bk?.over && bk?.under ? devig(bk.over, bk.under) : null, bookSide = bF == null ? null : L.side === 'O' ? bF : 1 - bF;
   const price = L.side === 'O' ? bk?.over : bk?.under, book = L.side === 'O' ? bk?.overBook : bk?.underBook;
   const nvO = bk?.fairO ?? bF, nvSide = nvO == null ? null : L.side === 'O' ? nvO : 1 - nvO;   // the books' consensus no-vig %
@@ -14390,9 +14403,9 @@ function pfCardTd(r) {
       ${pfMeta(r, 'Anytime TD')}</div>
     <div class="pf-proj"><div class="pf-nums"><span class="pf-big">${pct(r.prob, 0)}</span><span class="pf-vs">to score</span>${tdChanceChip(r.prob)}<span class="pf-mtag">fair ${fmtOdds(toAmerican(r.prob))}</span></div>
       <div class="pf-gauge pf-tdbar"><span class="pf-tdfill" style="width:${w.toFixed(0)}%"></span>${pB != null ? `<span class="pf-gl" style="left:${Math.min(99, pB * 100).toFixed(0)}%" title="books ${pct(pB, 0)}"></span>` : ''}</div></div>
-    <div class="pf-pick"><span class="pf-pill ${tier.k}">YES ${pct(r.prob, 0)}</span><span class="pf-tier2">${tier.t}</span></div>
+    <div class="pf-pick">${tier.k === 'proj' ? '' : `<span class="pf-pill ${tier.k}">YES ${pct(r.prob, 0)}</span><span class="pf-tier2">${tier.t.replace(/^· /, '')}</span>`}</div>
     <div class="pf-price">${o ? `<b class="mono">${fmtOdds(o)}</b><span>${esc(x.bk.book || 'your price')}${x.bk.nBooks ? ` · best of ${x.bk.nBooks}` : ''}</span>` : '<span class="muted">no price yet</span>'}${pB != null ? `<span>Books ${pct(pB, 0)}</span>` : ''}</div>
-    <div class="pf-ev ${x.edge == null ? '' : x.edge > 0 ? 'up' : 'dn'}" title="Edge = the model's chance minus the books' own fair chance (juice taken out). TD props carry heavy juice, so EV at the price is rarely positive on stars; the edge shows whether the model likes him more than the market does.">${x.edge == null ? '<span class="muted">—</span>' : `${x.edge > 0 ? '+' : ''}${(x.edge * 100).toFixed(1)} pts`}<span>edge${ev == null ? '' : ` · EV ${ev > 0 ? '+' : ''}${(ev * 100).toFixed(0)}%`}</span></div>
+    <div class="pf-ev ${x.edge == null || tier.k === 'proj' ? '' : x.edge > 0 ? 'up' : 'dn'}" title="Edge = the model's chance minus the books' own fair chance (juice taken out). TD props carry heavy juice, so EV at the price is rarely positive on stars; the edge shows whether the model likes him more than the market does.">${x.edge == null ? '<span class="muted">—</span>' : `${x.edge > 0 ? '+' : ''}${(x.edge * 100).toFixed(1)} pts`}<span>edge${ev == null ? '' : ` · EV ${ev > 0 ? '+' : ''}${(ev * 100).toFixed(0)}%`}</span></div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>TD in ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
     <div class="pf-btns"><button type="button" class="pf-ib" data-pflab="${esc(r.id)}" title="Open him in the Player Lab (game log, hit rates, usage, minutes, injury news, model history)"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-11V2"/><path d="M7 15h10"/></svg></button><button type="button" class="pf-ib ${open ? 'on' : ''}" aria-haspopup="dialog" aria-expanded="${open}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Type your own price">✎</button><button type="button" class="pf-ib pf-shot" data-pfshot="${esc(r.id)}" title="Save or share an image of this card (for X)"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7"/><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/></svg></button></div>
     ${edit ? `<div class="pf-edit"><label>Yes price<input type="number" step="5" class="mono" data-td="${esc(r.id)}" value="${o ?? ''}" placeholder="+150"></label><span class="xs muted">Model fair price ${fmtOdds(toAmerican(r.prob))}${o ? ` · edge vs books' fair ${((r.prob - tdFair(r.id)) * 100).toFixed(1)} pts` : ''}</span></div>` : ''}
@@ -15624,7 +15637,7 @@ function mcCard(r,model,details) {
   return `<article data-mc-key="${id}" class="mc-card nx${tier?' mx-'+tier.k:''}">
     <div class="mc-head"><span class="mc-face">${esc(initials)}${shot}</span><div><strong>${esc(r.player)}</strong><small>${esc(r.label)}</small></div>
     <div class="mc-ev"><small>EV</small><b class="${warning?'amber':r.ev<0?'rose':'green'}">${mcPercent(r.ev)}</b></div></div>
-    <div class="nx-line">${tier?`<span class="pf-pill ${tier.k}">${binary?'YES':r.side==='O'?'OVER '+r.line:'UNDER '+r.line}</span>`:`<b>${line}</b>`}<span class="muted">${esc(r.mLabel)}${r.alt?' · Alt':''}</span>
+    <div class="nx-line">${tier&&tier.k!=='proj'?`<span class="pf-pill ${tier.k}">${binary?'YES':r.side==='O'?'OVER '+r.line:'UNDER '+r.line}</span>`:`<b>${line}</b>`}<span class="muted">${esc(r.mLabel)}${r.alt?' · Alt':''}</span>
       <span class="nx-px"><b class="mono">${fmtOdds(r.price)}</b> <small>${esc(r.book)}</small></span></div>
     ${warning?`<div class="amber xs">⚠ ${warning}</div>`:''}
     ${r.ladderRaw==null?'':`<div class="xs muted">Ladder adjusted · raw ${pct(r.ladderRaw,1)} · calibrated ${pct(r.modelP,1)}</div>`}
@@ -22943,9 +22956,9 @@ const DVE_MKT = { NBA: { pts: 'nba_pts', reb: 'nba_reb', ast: 'nba_ast', tpm: 'n
 const DVE_LAB = { nba_pts: 'PTS', nba_reb: 'REB', nba_ast: 'AST', nba_3pm: '3PM', pass_yds: 'PASS YDS', pass_td: 'PASS TD', pass_cmp: 'CMP', pass_att: 'ATT', rush_yds: 'RUSH YDS', rush_att: 'CAR', rec: 'REC', rec_yds: 'REC YDS', anytime_td: 'TD' };
 function dveChip(r) {
   const lab = DVE_LAB[r.market] || r.label, d = r.mx?.defF, dTxt = Number.isFinite(d) && Math.abs(d - 1) >= 0.01 ? `<span class="dve-d ${d > 1 ? 'up' : 'dn'}" title="tonight's defense moves this projection ${d > 1 ? '+' : ''}${Math.round((d - 1) * 100)}% (already in the model)">D ${d > 1 ? '+' : ''}${Math.round((d - 1) * 100)}%</span>` : '';
-  if (r.binary) return `<span class="dve-c" title="${esc(r.name)} · ${esc(r.label)}"><span class="dve-st">${lab}</span><span class="pf-pill ${r.prob >= 0.5 ? 'strong' : r.prob >= 0.35 ? 'lean' : 'pass'}">YES ${pct(r.prob, 0)}</span></span>`;
+  if (r.binary) return `<span class="dve-c" title="${esc(r.name)} · ${esc(r.label)}"><span class="dve-st">${lab}</span><span class="pf-pill ${String(r.id).startsWith('NFL:') ? pfTierRow(r, r.prob).k : r.prob >= 0.5 ? 'strong' : r.prob >= 0.35 ? 'lean' : 'pass'}">YES ${pct(r.prob, 0)}</span></span>`;
   const x = propEval(r), d0 = Math.max(1e-9, x.p.over + x.p.under), pO = x.p.over / d0, side = pO >= 0.5 ? 'O' : 'U', p = Math.max(pO, 1 - pO), line = x.line, hasBk = x.bk?.line != null;
-  const ev = side === 'O' ? x.evO : x.evU, tier = pfSplit(r, side, line) != null ? PF_SPLIT_T : pfOfferTier(r,p,ev,side);
+  const ev = side === 'O' ? x.evO : x.evU, tier = !pfNflRow(r) && pfSplit(r, side, line) != null ? PF_SPLIT_T : pfOfferTier(r,p,ev,side);
   return `<span class="dve-c" title="${esc(r.name)} · ${esc(r.label)}: projection ${r.mean.toFixed(1)} vs ${hasBk ? 'book line' : "the model's own fair line"} ${line}"><span class="dve-st">${lab}</span><span class="mono">${r.mean.toFixed(1)}</span><span class="dve-vs">${hasBk ? 'vs ' + line : 'no line'}</span>${dTxt}${hasBk ? `<span class="pf-pill ${tier.k} sd-${side}">${side} ${pct(p, 0)}</span>` : ''}</span>`;
 }
 function dvpEdgesHtml(sp, evs, win, teams) {
