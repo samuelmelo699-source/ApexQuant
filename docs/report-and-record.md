@@ -70,6 +70,6 @@ Owner: customers see each bet type and a total, nothing else ("We dont need the 
 
 ## NFL signals, going line by line (owner, Dec 30 2026; not built yet)
 Graded picks Nov 2 - Dec 28 (119 games with a moneyline). Tracking was checked and is clean: the losses come from the % being too sure, not from grading. Citizen Locks aren't touched.
-- **Moneylines (locked, on trial):** model 60%+ and −300 or better: 36-15, +3.1u. The owner first said −200 (18-9, +1.9u), then moved it to −300 for NFL moneylines only; every other line keeps −200. `ML_GAP` (6+ points over the books) doesn't apply to these. Under 60% went 11-19, −10.0u at −200 or better.
+- **Moneylines (locked; owner: "doesnt need to be on trial"):** model 60%+ and −300 or better: 36-15, +3.1u. The owner first said −200 (18-9, +1.9u), then moved it to −300 for NFL moneylines only; every other line keeps −200. `ML_GAP` (6+ points over the books) doesn't apply to these. Under 60% went 11-19, −10.0u at −200 or better.
 - **Receptions unders (proposed):** line 4.5+, raw 60%+, −200 or better: 84-43, +24.0u (43-25 before Dec 1, 41-18 since).
 - Still to go through: completions, rush attempts, rush yards, spread favorites, then the rest.
