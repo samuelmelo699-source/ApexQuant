@@ -7,7 +7,10 @@ import { getJSON } from './_shared.mjs';
 import { posOf } from './_nbadef.mjs';
 
 const API = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/', FROM = '20241022', GRP = { PG: 'G', SG: 'G', SF: 'F', PF: 'F', C: 'C' };
-export const FB_POS = ['G', 'F', 'C'], FB_MIN = 30;   // a team needs this many games before it's shown
+export const FB_POS = ['G', 'F', 'C'], FB_MIN = 10;   // a team needs this many games before it's shown
+// owner, Dec 30 2026: this season only ("I want to see if this helps"). false = every game since October 2024 again; the raw games are all kept either way
+export const FB_SEASON_ONLY = true;
+const seasonStart = now => { const d = etDay(now), y = +d.slice(0, 4); return Date.parse(`${+d.slice(4, 6) >= 9 ? y : y - 1}-09-01T12:00Z`); };
 const getJ = async (path, ms = 9000) => { const r = await fetch(API + path, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(ms) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
 const etDay = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t).replace(/-/g, '');
 const nbaTeam = id => +id >= 1 && +id <= 30;   // ESPN's NBA teams; leaves out All-Star and exhibition sides
@@ -50,8 +53,9 @@ export async function nbaFbUpdate(st, { budgetMs = 20000, now = Date.now(), maxD
     try { const b = readFirst(await getJ('summary?event=' + q[0])); changed = true; if (!b) { if (++q[2] >= 3) done.add(q[0]); continue; }   // no play-by-play, All-Star: give up after 3
       R.games[q[0]] = [q[1], b.a, b.h, b.pa, b.ph, b.first]; Object.assign(R.pl, b.pl); done.add(q[0]); ok++; } catch (e) { why = 'game: ' + String(e?.message || e).slice(0, 50); } } }));
   R.todo = R.todo.filter(x => !done.has(x[0])); if (changed) await st.setJSON('nba/fb-raw', R);
-  const old = await getJSON(st, 'nba/fb-pos', null), teams = ok || !old ? fbTable(R, (await getJSON(st, 'nba/pos', null))?.p) : old.teams, dts = Object.values(R.games).map(g => g[0]);
-  const out = { t: Date.now(), games: dts.length, left: R.todo.length, days: Math.max(0, days.length - okDays), from: dts.length ? Math.min(...dts) : null, ready: Object.values(teams).filter(t => t.n >= FB_MIN).length >= 30, why: why || null, teams };
-  if (ok || !old || out.left !== old.left || out.days !== old.days || out.why !== old.why) await st.setJSON('nba/fb-pos', out);
+  const old = await getJSON(st, 'nba/fb-pos', null), min = FB_SEASON_ONLY ? seasonStart(now) : 0, games = Object.fromEntries(Object.entries(R.games).filter(([, g]) => g[0] >= min));
+  const redo = !old || (old.min || 0) !== min, teams = ok || redo ? fbTable({ ...R, games }, (await getJSON(st, 'nba/pos', null))?.p) : old.teams, dts = Object.values(games).map(g => g[0]);
+  const out = { t: Date.now(), min, games: dts.length, left: R.todo.length, days: Math.max(0, days.length - okDays), from: dts.length ? Math.min(...dts) : null, ready: Object.values(teams).filter(t => t.n >= FB_MIN).length >= 30, why: why || null, teams };
+  if (ok || redo || out.left !== old.left || out.days !== old.days || out.why !== old.why) await st.setJSON('nba/fb-pos', out);
   return out;
 }

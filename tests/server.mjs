@@ -38,6 +38,10 @@ await t('first basket by position: free throws skipped, both teams read, shares 
     assert.deepEqual([o.games, o.left, o.days], [60, 0, 0]); assert.equal(o.ready, false); assert.equal(o.teams['2'].s.F[0], 1);   // home side always F
     for (const x of Object.values(o.teams)) for (const z of ['s', 'a']) assert.ok(Math.abs(x[z].G[0] + x[z].F[0] + x[z].C[0] - 1) < .003);
     assert.equal(o.teams['1'].a.F[0], 1); assert.equal(o.teams['1'].a.F[1], 1);
+    // this season only: last season's games leave the table (raw kept), and a table built the old way is rebuilt without waiting for a new game
+    const raw = await st.get('nba/fb-raw'); raw.games.old = [Date.parse('2024-03-01T23:00Z'), '1', '2', '100', '200', 0]; await st.setJSON('nba/fb-raw', raw);
+    const was = await st.get('nba/fb-pos'); delete was.min; was.games = 999; await st.setJSON('nba/fb-pos', was);
+    o = await nbaFbUpdate(st, { now }); assert.equal(o.games, 60); assert.equal((await st.get('nba/fb-pos')).games, 60); assert.ok((await st.get('nba/fb-raw')).games.old);
   } finally { globalThis.fetch = real; }
 });
 await t('markets taken off the site are off everywhere', async () => {

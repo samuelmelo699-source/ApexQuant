@@ -23762,7 +23762,7 @@ function fbFrozen(evs, MI, priceOf) {   // the slate's player rows + tip odds: l
 }
 const fbHit = ev => STORE.fbRes?.[ev.eventId]?.first || null;
 // 🏀 First basket by position (owner, Dec 27 2026): each team's own first baskets by guard / forward / center next to what tonight's opponent
-// allows, from /api/nbafb (_nbafb.mjs: every game since October 2024). Display only, never in the model. Rank 1 = most, green = good for the scorer.
+// allows, from /api/nbafb (_nbafb.mjs: this season's games, owner Dec 30 2026). Display only, never in the model. Rank 1 = most, green = good for the scorer.
 const FBP = { d: null, at: 0, busy: false };
 function fbPosLoad() {
   if (FBP.busy || document.hidden || Date.now() - FBP.at < (FBP.d?.ready ? 3 * 3600e3 : 10 * 60e3)) return; FBP.busy = true;
@@ -23776,7 +23776,7 @@ function fbPosHtml(ev, P) {
   const N = Object.keys(d.teams).length, cell = ([v, r], t) => `<td><b class="mono">${pct(v, 0)}</b> <i class="ms-rk ${msHeat(N + 1 - r, N)}" title="${esc(t)}: #${r} of ${N} (#1 = most)">${r}</i></td>`;
   const box = (T, O, abbr, opp, logo, c) => `<div class="fb-team" style="--tc:${c}"><table class="fb-pt"><thead><tr><th><span class="fb-em">${teamLogo(logo, 22, abbr)}<b>${esc(abbr)}</b></span></th><th>${esc(abbr)} scores it</th><th>${esc(opp)} allows it</th></tr></thead><tbody>${[['G', 'Guards'], ['F', 'Forwards'], ['C', 'Centers']].map(([g, l]) => `<tr><td>${l}</td>${cell(T.s[g], `${abbr} ${l.toLowerCase()} score it`)}${cell(O.a[g], `${opp} allows it to ${l.toLowerCase()}`)}</tr>`).join('')}</tbody></table></div>`;
   return `<div class="fb-pos">${lab}<div class="fb-cols">${box(A, H, ev.awayAbbr, ev.homeAbbr, ev.awayLogo, P.a.c)}${box(H, A, ev.homeAbbr, ev.awayAbbr, ev.homeLogo, P.h.c)}</div>
-    <div class="xs muted">Who makes each team's first basket of the game, ${d.games.toLocaleString()} games since ${new Date(d.from).toLocaleDateString([], { month: 'short', year: 'numeric' })}. The number in the box is the league rank: #1 is the most, and green is good for that position. For reading matchups; the model's % doesn't use it.</div></div>`;
+    <div class="xs muted">Who makes each team's first basket of the game, ${d.min ? `this season only (${d.games.toLocaleString()} games)` : `${d.games.toLocaleString()} games since ${new Date(d.from).toLocaleDateString([], { month: 'short', year: 'numeric' })}`}. The number in the box is the league rank: #1 is the most, and green is good for that position. For reading matchups; the model's % doesn't use it.</div></div>`;
 }
 function fbPriceOf() {   // player name → best FS row (prices), per game when names repeat
   const m = new Map(); for (const r of FS.rows) m.set(normName(r.player), r); return name => m.get(normName(name)) || null;
