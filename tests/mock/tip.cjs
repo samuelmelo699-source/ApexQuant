@@ -1,0 +1,9 @@
+// Opening tip: a traded or out jumper never shows (Dec 30 2026)
+const open = require('./base.cjs');
+(async () => { let bad = 0; const ok = (n, c, x = '') => { console.log(c ? 'ok  ' : 'FAIL', n, c ? '' : JSON.stringify(x)); if (!c) bad++; };
+  const { page, browser, errors } = await open(1280, { route: () => null }); await page.waitForTimeout(2000);
+  const o = await page.evaluate(() => { const put = (t, id, status = 'verified') => REG.players.set(playerKey('NBA', t, id), { sport: 'NBA', teamId: t, playerId: id, playerName: 'P' + id, status }), ev = { sport: 'NBA', eventId: 'x', awayTeamId: '27', homeTeamId: '28', awayAbbr: 'WSH', homeAbbr: 'TOR' };
+    const J = (id, n) => Array.from({ length: n }, (_, i) => ({ id, date: '2026-12-' + (28 - i), name: 'P' + id })), jumper = { ad: { n: 20, w: 12, name: 'Davis' }, sarr: { n: 6, w: 3, name: 'Sarr' }, ayt: { n: 15, w: 7, name: 'Ayton' }, h: { n: 9, w: 5, name: 'Home' } }, TS = { jumper, teamJ: { 27: [...J('ad', 9), ...J('sarr', 3)], 28: J('h', 8) }, games: 50, rFirst: .56 }, who = () => { const t = tipFor(ev, TS); return [t.away?.name, t.home?.name]; };
+    const o = { empty: who() }; for (let i = 0; i < 9; i++) { put('27', 'w' + i); put('28', 't' + i); } put('28', 'h'); put('27', 'ad'); o.before = who(); REG.players.delete(playerKey('NBA', '27', 'ad')); put('27', 'sarr'); put('27', 'ayt'); o.traded = who(); put('27', 'sarr', 'out'); o.sarrOut = who(); put('27', 'ayt', 'out'); o.none = who(); return o; });
+  ok('rosters not loaded yet: as before', o.empty[0] === 'Davis', o); ok('on the roster', o.before[0] === 'Davis', o); ok('traded away: the next one who jumps for them', o.traded[0] === 'Sarr' && o.traded[1] === 'Home', o); ok('he is out: the new center', o.sarrOut[0] === 'Ayton', o); ok('nobody known: unknown', o.none[0] == null, o); ok('no errors', !errors.length, errors);
+  await browser.close(); console.log(bad ? 'FOUND ' + bad : 'tip ok'); process.exit(bad ? 1 : 0); })();

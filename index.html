@@ -19547,14 +19547,16 @@ function tipFor(ev, TS = tipStats()) {
   if (ev.sport !== 'NBA') return null;
   const official = nbaConfirmed(ev);
   const pick = teamId => {
-    const recent = (TS.teamJ[String(teamId)] || []).slice(0, 8);
-    if (!recent.length) return null;
-    const out = new Set(teamRoster('NBA', teamId).filter(r => ['out', 'inactive'].includes(effStatus(r))).map(r => String(r.playerId)));
+    // only players on tonight's roster count: a traded jumper isn't "out", he's gone (Anthony Davis, Dec 30 2026)
+    const roster = teamRoster('NBA', teamId), here = roster.length >= 8 ? new Set(roster.map(r => String(r.playerId))) : null, recent = (TS.teamJ[String(teamId)] || []).filter(r => !here || here.has(String(r.id))).slice(0, 8);
+    if (!recent.length && !here) return null;
+    const out = new Set(roster.filter(r => ['out', 'inactive'].includes(effStatus(r))).map(r => String(r.playerId)));
     const five = official[String(teamId)] ? new Set(official[String(teamId)].map(String)) : null;
     const count = {}; for (const r of recent) if (!out.has(r.id) && (!five || five.has(r.id))) count[r.id] = (count[r.id] || 0) + 1;
-    const id = Object.keys(count).sort((a, b) => count[b] - count[a])[0]; if (!id) return null;
+    // nobody left who jumped for this team lately: the available player with the most tips anywhere (a new center from a trade)
+    const id = Object.keys(count).sort((a, b) => count[b] - count[a])[0] || (here && [...here].filter(p => !out.has(p) && (!five || five.has(p)) && TS.jumper[p]?.n >= 3).sort((a, b) => TS.jumper[b].n - TS.jumper[a].n)[0]); if (!id) return null;
     const rec = TS.jumper[id] || { n: 0, w: 0, name: recent.find(r => r.id === id)?.name };
-    return { id, name: rec.name || recent.find(r => r.id === id)?.name || '?', w: rec.w, n: rec.n, usual: count[id], of: recent.length, rate: (rec.w + 2) / (rec.n + 4) };
+    return { id, name: rec.name || recent.find(r => r.id === id)?.name || '?', w: rec.w, n: rec.n, usual: count[id] || 0, of: recent.length, rate: (rec.w + 2) / (rec.n + 4) };
   };
   const A = pick(ev.awayTeamId), H = pick(ev.homeTeamId);
   let pA = 0.5;
