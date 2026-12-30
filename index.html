@@ -4004,6 +4004,7 @@ try {
   #cbsCard:empty { display: none; } #cbsCard .src-k { font-weight: 900; font-size: var(--fs-1); } #cbsCard :is(.src-sub, .src-note) { font-size: var(--fs-6); color: var(--muted); line-height: 1.45; }
   #cbsCard .cbs-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: var(--fs-5); } #cbsCard .cbs-main b { font-size: var(--fs-d); font-weight: 900; line-height: 1.1; } #cbsCard .cbs-main .mono:nth-child(2) { font-size: var(--fs-2); font-weight: 900; }
   #cbsCard .src-tb { width: 100%; border-collapse: collapse; font-size: var(--fs-5); font-variant-numeric: tabular-nums; } #cbsCard .src-tb th { font-size: var(--fs-6); color: var(--muted); font-weight: 600; } #cbsCard .src-tb :is(th, td) { padding: 6px 4px; text-align: right; border-top: 1px solid rgba(255,255,255,.07); } #cbsCard .src-tb :is(th, td):first-child { text-align: left; } #cbsCard .src-sp td { color: var(--muted); font-size: var(--fs-6); }
+  #cbsCard .src-tb :is(th, td):not(:first-child) { white-space: nowrap; } @media (max-width: 480px) { #cbsCard .src-tb { font-size: 12px; } #cbsCard .src-tb th { font-size: 10px; letter-spacing: 0; } #cbsCard .src-tb :is(th, td) { padding: 7px 3px; } }
   #cbsCard .up { color: #34d399; } #cbsCard .dn { color: #f87171; } #cbsCard summary { cursor: pointer; color: var(--muted); min-height: 36px; display: flex; align-items: center; }
   #cbsCard .cbs-list > div { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.07); font-size: var(--fs-5); } #cbsCard .cbs-list i { display: block; font-style: normal; font-size: var(--fs-6); color: var(--muted); }
   #srcCard .src-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
@@ -8519,6 +8520,7 @@ function gameMarketRows(sim) {
     // ⚠ moneyline 6+ pts over the books' no-vig (owner, Dec 18 2026): those won 53% when the model said 70% (598 graded,
     // −11% ROI): the model is usually missing news the books have, so they're flagged instead of shown as plays
     if (r.mkt === 'Moneyline' && r.nv != null && r.edge != null && r.edge >= ML_GAP && r.ev > 0) { r.gapOff = r.ev; r.ev = 0; }
+    if (ev.sport === 'CBB' && r.ev > 0 && CBB_SIG_OFF(r.mkt === 'Moneyline' ? 'ml' : r.sideKey === 'over' || r.sideKey === 'under' ? 'tot' : 'sp', r.line, r.sideKey)) { r.sigOff = r.ev; r.ev = 0; }
   }
   return rows;
 }
@@ -9162,6 +9164,8 @@ const HON_STRENGTH = 0.5;
 // Week-by-week replay Nov 23 – Dec 29: signals 2,318 → 709, −167u → −48u; 70%+ moneylines said 85%, hit 85% (half strength 86% / 83%).
 // Spreads and totals leave out the fit's home / over shift (a): at full strength it switched the side of 37% of spreads, with no better Brier.
 const HON_FULL = new Set(['CBB']), honStr = sp => HON_FULL.has(sp) ? 1 : HON_STRENGTH;
+// NCAAB signals = spread underdogs, unders and moneylines (owner, Dec 30 2026). Replay: spread favorites 46-65 −20.5u, overs 106-124 −25.4u.
+const CBB_SIG_OFF = (mkt, line, side) => mkt === 'sp' ? !(line > 0) : mkt === 'tot' && side === 'over';
 const honC = (sp, lab, c) => c && HON_FULL.has(sp) && lab !== 'Moneyline' ? { ...c, a: 0 } : c;
 // Weekly schedule (owner: "keep backtesting weekly … run the backtest to rework formulas"): the re-map table is refit once
 // a week (Mondays, or 7 days after the last fit) and frozen in between (`STORE.honWk`), so numbers don't drift day to day.
@@ -25580,23 +25584,25 @@ function srcPaint() {
 }
 // 🎓 NCAAB signals record (owner, Dec 30 2026: fewer signals, "and those are the ones that I want tracked"): every college game line The Board
 // showed as an edge at the last look before tip, on the full-strength % only (`hs`), 1u at the logged price. Same test as gameMarketRows.
+// Heavy favorites (worse than −200) count in the win-loss record as model picks, never in units (owner, same night).
+const CBS_MIN_PRICE = -200;
 function cbsPick(r) {
   if (r.sport !== 'CBB' || r.kind !== 'game' || !r.hs || r.pm == null) return null;
   const a = r.p >= 0.5, p = a ? r.p : 1 - r.p, price = a ? r.oA : r.oB; if (!price || (r.mkt === 'ml' && p - (a ? r.pm : 1 - r.pm) >= ML_GAP)) return null;
-  if (!(p * payout(price) - (1 - p) > 0)) return null;
+  if (!(p * payout(price) - (1 - p) > 0) || CBB_SIG_OFF(r.mkt, r.mkt === 'sp' ? (a ? r.line : -r.line) : r.line, a ? 'over' : 'under')) return null;
   const [aw, hm] = String(r.game).split(' @ '), team = a ? hm : aw;
-  return { r, mkt: r.mkt, p, price, hit: (a ? r.y : 1 - r.y) === 1, pick: r.mkt === 'ml' ? `${team} ML` : r.mkt === 'sp' ? `${team} ${signed(a ? r.line : -r.line)}` : `${a ? 'Over' : 'Under'} ${r.line}` };
+  return { r, mkt: r.mkt, p, price, un: price >= CBS_MIN_PRICE, hit: (a ? r.y : 1 - r.y) === 1, pick: r.mkt === 'ml' ? `${team} ML` : r.mkt === 'sp' ? `${team} ${signed(a ? r.line : -r.line)}` : `${a ? 'Over' : 'Under'} ${r.line}` };
 }
 function cbsHtml(recs) {
-  const xs = (recs || []).filter(r => r.y === 0 || r.y === 1).map(cbsPick).filter(Boolean).sort((a, b) => Date.parse(b.r.start) - Date.parse(a.r.start)), A = srcSum(xs), cls = u => u > 0.05 ? 'up' : u < -0.05 ? 'dn' : '';
+  const xs = (recs || []).filter(r => r.y === 0 || r.y === 1).map(cbsPick).filter(Boolean).sort((a, b) => Date.parse(b.r.start) - Date.parse(a.r.start)), pl = xs.filter(x => x.un), hv = xs.filter(x => !x.un), A = srcSum(pl), M = srcSum(xs), cls = u => u > 0.05 ? 'up' : u < -0.05 ? 'dn' : '';
   const need = v => v.length ? srcPc(v.reduce((s, x) => s + amImp(x.price), 0) / v.length) : '—', said = v => v.length ? srcPc(v.reduce((s, x) => s + x.p, 0) / v.length) : '—';
   const row = (lab, v) => { const s = srcSum(v); return v.length ? `<tr><td>${lab}</td><td class="mono">${s.w}-${s.l}</td><td class="mono">${said(v)}</td><td class="mono">${srcPc(s.hit)}</td><td class="mono muted">${need(v)}</td><td class="mono ${cls(s.u)}">${srcU(s.u)}</td></tr>` : ''; };
-  const head = `<div class="src-top"><div><div class="src-k">NCAAB signals</div><div class="src-sub">Every college game-line edge from The Board since the stricter % started · 1u at the last price before tip</div></div></div>`;
+  const head = `<div class="src-top"><div><div class="src-k">NCAAB signals</div><div class="src-sub">Spread underdogs, unders and moneylines from The Board since the stricter % started · 1u at the last price before tip, −200 or better</div></div></div>`;
   if (!xs.length) return `${head}<div class="src-empty">No graded signals yet. They show here the morning after they're played.</div>`;
-  return `${head}<div class="cbs-main"><b class="mono">${A.w}-${A.l}</b><span class="mono ${cls(A.u)}">${srcU(A.u)}</span><span class="muted">${srcPc(A.hit)} hit · needed ${need(xs)} · ROI ${srcRoi(A.roi)}</span></div>${A.n < 100 ? '<div class="src-note">Small sample: wait for 100+ before reading much into it.</div>' : ''}
-    <table class="src-tb"><thead><tr><th></th><th>W-L</th><th>Model</th><th>Hit</th><th>Needed</th><th>Units</th></tr></thead><tbody>${row('Spreads', xs.filter(x => x.mkt === 'sp'))}${row('Moneylines', xs.filter(x => x.mkt === 'ml'))}${row('Totals', xs.filter(x => x.mkt === 'tot'))}
-    <tr class="src-sp"><td colspan="6">By model %</td></tr>${[[.5, .54, '50–54%'], [.54, .58, '54–58%'], [.58, .65, '58–65%'], [.65, .75, '65–75%'], [.75, 1.01, '75%+']].map(([lo, hi, l]) => row(l, xs.filter(x => x.p >= lo && x.p < hi))).join('')}</tbody></table>
-    <details><summary>Latest signals</summary><div class="cbs-list">${xs.slice(0, 40).map(x => `<div><b class="${x.hit ? 'up' : 'dn'}">${x.hit ? 'W' : 'L'}</b><span><b>${esc(x.pick)}</b> ${fmtOdds(x.price)}<i>${esc(x.r.game)} · ${srcDay(scDay(new Date(x.r.start)))}${x.r.act ? ` · final ${esc(String(x.r.act))}` : ''}</i></span><span class="mono">${srcPc(x.p)}</span></div>`).join('')}</div></details>
+  return `${head}<div class="cbs-main"><b class="mono">${A.w}-${A.l}</b><span class="mono ${cls(A.u)}">${srcU(A.u)}</span><span class="muted">${srcPc(A.hit)} hit · needed ${need(pl)} · ROI ${srcRoi(A.roi)}</span></div><div class="src-note">Every model pick, heavy favorites included: <b class="mono">${M.w}-${M.l}</b></div>${A.n < 100 ? '<div class="src-note">Small sample: wait for 100+ before reading much into it.</div>' : ''}
+    <table class="src-tb"><thead><tr><th></th><th>W-L</th><th>Model</th><th>Hit</th><th>Needed</th><th>Units</th></tr></thead><tbody>${row('Spread underdogs', pl.filter(x => x.mkt === 'sp'))}${row('Unders', pl.filter(x => x.mkt === 'tot'))}${row('Moneylines', pl.filter(x => x.mkt === 'ml'))}${hv.length ? `<tr><td>Worse than −200</td><td class="mono">${M.w - A.w}-${M.l - A.l}</td><td class="mono">${said(hv)}</td><td class="mono">${srcPc(srcSum(hv).hit)}</td><td class="mono muted">${need(hv)}</td><td class="muted">no units</td></tr>` : ''}
+    <tr class="src-sp"><td colspan="6">By model %, −200 or better</td></tr>${[[.5, .54, '50–54%'], [.54, .58, '54–58%'], [.58, .65, '58–65%'], [.65, .75, '65–75%'], [.75, 1.01, '75%+']].map(([lo, hi, l]) => row(l, pl.filter(x => x.p >= lo && x.p < hi))).join('')}</tbody></table>
+    <details><summary>Latest signals</summary><div class="cbs-list">${xs.slice(0, 40).map(x => `<div><b class="${x.hit ? 'up' : 'dn'}">${x.hit ? 'W' : 'L'}</b><span><b>${esc(x.pick)}</b> ${fmtOdds(x.price)}<i>${esc(x.r.game)} · ${srcDay(scDay(new Date(x.r.start)))}${x.r.act ? ` · final ${esc(String(x.r.act))}` : ''}</i></span><span class="mono">${srcPc(x.p)}${x.un ? '' : '<i>no units</i>'}</span></div>`).join('')}</div></details>
     <div class="src-note">College spreads and totals aren't on the daily card. Hit above Needed means the prices were beaten.</div>`;
 }
 async function srcRun(force = false) {
