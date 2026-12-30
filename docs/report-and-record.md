@@ -104,6 +104,12 @@ Graded picks Nov 2 - Dec 28 (119 games with a moneyline). Tracking was checked a
   - Built: the new formula alone (not averaged), signals at raw 60%+ (about 55% shown), both sides, −200 or better. 59 picks, nearly all the profit on unders.
 - **Passing TDs (reviewed Dec 30, rule waiting on Melo):** 115-89 +1.4u (52-46 −6.2u, then 63-43 +7.7u). Overs 35-33 −5.2u (13-21 −11.2u, 22-12 +6.0u); unders 80-56 +6.7u (39-25 +5.0u, 41-31 +1.7u). Raw 60%+ 66-50 −3.8u, 65%+ 42-24 +3.4u, 70%+ 22-10 +3.1u. Projection 1.40, line 1.37, real 1.35.
 - **Interceptions (not gone through with him yet):** 125-109 −5.4u: overs 73-57 +4.3u (38-22, then 35-35 −6.3u), unders 52-52 −9.7u; raw 60%+ 46-43 −5.9u, 65%+ 21-19 −2.8u.
+- **Each stat gets its own cutoff (owner, Dec 30: no "strict 60% on all"; tested, new cutoffs waiting on Melo).** Method: every raw cutoff from 50 to 72, smoothed over ±2 points; the cutoff found on one half of the picks is scored on the other half ("fair").
+  - **Receiving yards, by line:** under 15 yards never works (60%+ 67-67 −5.8u, negative in both halves). 15-29.5: 62%+ 73-49 +17.4u; 30-49.5: 62%+ 33-19 +11.1u; 50+: 59%+ 36-19 +13.7u. Together 142-87 +42.2u vs 235-187 +26.7u at a flat 60. Fair for lines 15+: 110-67 +33.1u.
+  - **QB rush yards:** 60%+ 37-23 +11.4u (17-14, then 20-9), under 60% 38-44 −9.0u; halves said 63 and 59; fair 29-24 +3.2u.
+  - **Pass attempts:** halves said 61 and 62; 60%+ 35-24 +7.8u, 61%+ 27-17 +7.3u; fair 23-16 +4.7u. Stays 60.
+  - **RB rush yards** best with no cutoff (136-113 +10.4u; fair 69-55 +7.6u). **RB attempts:** halves said 50 and 72, no stable cutoff, stays all. **Completions:** no cutoff.
+  - **Passing yards:** halves said 69 and 50, fair 59-71 −17.8u: no stable cutoff, 65 is a guess. **Passing TDs** 69 / 51, fair 63-50 −3.4u. **Interceptions** 50 / 66, fair 68-69 −14.6u.
 
 ## Dynamic signals (owner's idea, Dec 30 2026; tested, dropped)
 Idea: score each stat + side + line group and stat + side + odds group weekly from earlier results only (pulled toward the average as if N average bets were added), signal at −1 point or better.
