@@ -6718,6 +6718,13 @@ function nflPass(abbr, opp, pid, market = 'pass_yds') {
 }
 // The new rushing, receiving and passing numbers (yards, attempts, TDs, interceptions) go in last, after the matchup and team-volume steps, so what's shown is exactly the version that was tested.
 // `rf` = rushing or pass attempts row on the new formula (2 = a QB's rushing); `rx` = receiving or passing row that is an average: o / n = the old and new projections as a share of the average. `tp` = our own projected score for his team
+// 🏈 anytime TD (owner, Dec 30 2026: "yes lets build that"): goal-line usage (feed `rush.td`, _td.mjs) averaged 50/50 with the older chance, after the team's TD
+// budget. A projection, no signal. `nt` = the new chance alone, logged so picks where it's 10+ points over the price can be judged after about 100 new ones
+function nflNewTds(ev, rows) {
+  const F = schemeGet('NFL')?.cur?.rush, G = F?.td; if (!G?.P || !(F.wk >= 2)) return;
+  for (const r of rows) { const me = r.market === 'anytime_td' ? G.P[r.playerId] : null; if (!me || me.t !== r.team) continue;
+    r.nt = +(1 - Math.exp(-me.m * (G.D[r.team === ev.homeAbbr ? ev.awayAbbr : ev.homeAbbr] ?? 1) * (r.status === 'questionable' ? 0.92 : 1))).toFixed(4); r.prob = clamp((r.prob + r.nt) / 2, 0.005, TD_MAX); }
+}
 function nflNewYards(ev, rows, sim) {
   for (const r of rows) {
     const home = r.team === ev.homeAbbr, opp = home ? ev.awayAbbr : ev.homeAbbr, q = r.status === 'questionable' ? 0.92 : 1;
@@ -6911,6 +6918,7 @@ function playerMarkets(ev, sim) {
   }
   if (nflData) try { nflNewYards(ev, out, sim); } catch (e) { console.warn('NFL yards formulas', e); }
   if (sport === 'NFL') nflTdBudget(ev, sim, out);
+  if (nflData) try { nflNewTds(ev, out); } catch (e) { console.warn('NFL TD formula', e); }
   try { out.derived = derivedMarkets(out, sport); } catch (e) { out.derived = []; }
   // NBA Stl + Blk: the player's projected steals + blocks (Poisson), listed like any other prop so books' lines load for it
   if (sport === 'NBA') { const dv = new Map(out.derived.map(r => [`${r.playerId}|${r.market}`, r]));
@@ -24769,7 +24777,7 @@ function logPredictions(sims = APP.simCache.values()) {
       if (r.binary) {
         if (/^nba_(20|30)$/.test(market)) continue;   // 20+ / 30+ point milestones removed (owner, Dec 20 2026): not logged or graded
         const o = STORE.tdBook[r.id]; if (!o) continue;
-        up({ k: r.id, kind: 'yes', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, line: null, side: 'Yes', p: r.prob, pr: r.probRaw != null ? +r.probRaw.toFixed(4) : undefined, pm: null, tf: (f => f == null ? undefined : +f.toFixed(4))(tdFair(r.id)), oA: o, oB: null });
+        up({ ...(r.nt != null ? { nt: r.nt } : {}), k: r.id, kind: 'yes', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, line: null, side: 'Yes', p: r.prob, pr: r.probRaw != null ? +r.probRaw.toFixed(4) : undefined, pm: null, tf: (f => f == null ? undefined : +f.toFixed(4))(tdFair(r.id)), oA: o, oB: null });
       } else {
         const bk = STORE.propBook[r.id]; if (!bk || bk.line === null || bk.line === undefined || (!bk.over && !bk.under)) continue;
         const pr = probAtLine(r, bk.line), d = pr.over + pr.under, rw = probAtLineRaw(r, bk.line), dr = rw.over + rw.under;

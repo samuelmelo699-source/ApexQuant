@@ -107,6 +107,7 @@ UnderEdge is its own page (Dec 30 2026): the button beside the leagues opens it 
 | Silent NBA minutes test (`mt3`) | about Dec 31 | misses by 0.2+ fewer minutes and no stat gets worse |
 
 ## Yearly jobs
+- **August:** refit the anytime TD numbers (`tools/research/nfl-td-usage.py`, then `nfl-td-model.py`), save them in `netlify/functions/_tdprior.mjs`, deploy. Without it last season's usage isn't used.
 - **November:** `node tools/build-cbb-prior.mjs <season that just ended>`, commit the JSON, deploy.
 - **February / March:** run the `scheme-data` GitHub Action, commit the new `data/nfl-cover-<season>.json`, deploy.
 

@@ -7,6 +7,7 @@ import zlib from 'node:zlib';
 import { rushBuild, collegeQB, RUSH_COLS } from './_rush.mjs';
 import { recvBuild, RECV_COLS } from './_recv.mjs';
 import { passBuild, PASS_COLS } from './_pass.mjs';
+import { tdBuild, TD_SNAP_COLS } from './_td.mjs';
 const UA = { 'user-agent': 'modelcitizen-scheme' };
 const T = ms => AbortSignal.timeout(ms);
 const ABBR = { LA: 'LAR', WAS: 'WSH', OAK: 'LV', SD: 'LAC', STL: 'LAR' };   // nflverse → ESPN team codes
@@ -56,7 +57,8 @@ async function pbpMap(season) {
   return m;
 }
 export async function espnIds() {
-  const rows = await nflCsv('players', 'players', ['gsis_id', 'espn_id', 'display_name']), m = new Map();
+  const rows = await nflCsv('players', 'players', ['gsis_id', 'espn_id', 'display_name', 'pfr_id']), m = new Map();
+  m.pfr = new Map((rows || []).filter(r => has(r.pfr_id) && has(r.gsis_id)).map(r => [r.pfr_id, r.gsis_id]));   // pfr id → gsis id, for snap counts
   const conflicts=new Set();
   for(const r of rows||[]){
     const id=r.gsis_id;
@@ -263,6 +265,7 @@ export async function buildNflSeason(season = nflSeasonNow(), prev = null) {
   let opportunity=null;
   try { opportunity=nflOpportunity(pbp,ids,active); } catch(e){console.warn('NFL opportunity skipped',e.message)}
   let rush = null; try { rush = await rushFeed(season, ids, prev?.season === season ? prev?.rush?.col : {}); } catch (e) { console.warn('NFL rushing skipped', e.message); }
+  if (rush) try { rush.td = tdBuild([...pbp.values()], await nflCsv('snap_counts', `snap_counts_${season}`, TD_SNAP_COLS), ids.pfr, ids, season); } catch (e) { console.warn('NFL TDs skipped', e.message); }
   return { opportunity, rush, built: new Date().toISOString(), season, source: 'nflverse FTN charting + play-by-play + snap counts', league: team(L), teams: Object.fromEntries(Object.entries(teams).map(([k, v]) => [k, team(v)])), players,
     // offensive tendencies (Dec 16 2026): how each offense plays, from the same charted plays
     offLeague: offT(OL), offense: Object.fromEntries(Object.entries(offs).map(([k, v]) => [k, offT(v)])) };
