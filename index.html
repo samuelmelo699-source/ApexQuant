@@ -6641,7 +6641,7 @@ function probAtLineRaw(row, line) {
   const hiK = Math.floor(line) + 1, loK = Math.ceil(line) - 1;
   let over, under;
   if (row.dist === 'poisson') {
-    const c = row.rf ? 0 : POIS_MIX[row.market] ?? 0.25, lams = [row.mean * (1 - c), row.mean, row.mean * (1 + c)], ws = [0.25, 0.5, 0.25];
+    const c = row.rf && row.market === 'pass_td' ? 0 : POIS_MIX[row.market] ?? 0.25, lams = [row.mean * (1 - c), row.mean, row.mean * (1 + c)], ws = [0.25, 0.5, 0.25];
     over = lams.reduce((a, l, i) => a + ws[i] * (1 - poissonCdf(hiK - 1, Math.max(l, 0.01))), 0);
     under = lams.reduce((a, l, i) => a + ws[i] * poissonCdf(loK, Math.max(l, 0.01)), 0);
   } else if (SKEW_ON && SKEW_MKTS.has(row.market) && row.mean > 0 && (row.id?.startsWith?.('NFL:') ? row.mean >= 3 || row.rf : loK + 0.5 >= 2)) { const sd = sdEff(row); over = 1 - gammaCdf(hiK - 0.5, row.mean, sd); under = gammaCdf(loK + 0.5, row.mean, sd); }
@@ -6712,15 +6712,17 @@ function nflPass(abbr, opp, pid, market = 'pass_yds') {
   const att = 0.7 * me.o + 0.3 * 0.97 * (G.T[abbr] ?? 32.82) + (G.A[opp] ?? 0), d = G.D[opp] ?? 1, m = att * me.y * d;
   if (market === 'pass_td') { const K = G.TD; if (!K || !(me.r > 0)) return null; const t = K.c * Math.pow(att * me.r * (G.R[opp] ?? 1), K.k) * (G.F[abbr] ?? 1) * (G.G[opp] ?? 1);
     return { mean: t, cv: 1, basis: `${att.toFixed(1)} attempts × ${(100 * me.r).toFixed(1)}% TDs · team TDs ${G.F[abbr] ?? 1} · defense ${G.G[opp] ?? 1}` }; }
+  if (market === 'pass_int') { const d1 = G.I?.[opp] ?? 1; return me.i > 0 ? { mean: att * me.i * d1, basis: `${att.toFixed(1)} attempts × ${(100 * me.i).toFixed(1)}% picked off · defense ${d1}` } : null; }
   if (market === 'pass_att') return att > 0 ? { mean: att, cv: 0.26, basis: `${att.toFixed(1)} attempts: his own, his team's and what the defense faces` } : null;
   return m > 0 ? { mean: m, cv: 0.33, basis: `${att.toFixed(1)} attempts × ${me.y.toFixed(1)} yards · defense ${d}` } : null;
 }
-// The new rushing, receiving and passing numbers (yards, attempts, TDs) go in last, after the matchup and team-volume steps, so what's shown is exactly the version that was tested.
+// The new rushing, receiving and passing numbers (yards, attempts, TDs, interceptions) go in last, after the matchup and team-volume steps, so what's shown is exactly the version that was tested.
 // `rf` = rushing or pass attempts row on the new formula (2 = a QB's rushing); `rx` = receiving or passing row that is an average: o / n = the old and new projections as a share of the average. `tp` = our own projected score for his team
 function nflNewYards(ev, rows, sim) {
   for (const r of rows) {
     const home = r.team === ev.homeAbbr, opp = home ? ev.awayAbbr : ev.homeAbbr, q = r.status === 'questionable' ? 0.92 : 1;
     if (r.market === 'rush_yds' || r.market === 'rush_att') { const f = nflRush(home ? ev.homeTeamId : ev.awayTeamId, r.team, opp, r.playerId, r.market); if (!f) continue; Object.assign(r, { mean: f.mean * q, sd: f.sd * q, basis: f.basis, rf: f.qb ? 2 : 1 }); }
+    else if (r.market === 'pass_int') { const f = nflPass(r.team, opp, r.playerId, 'pass_int'); if (!f) continue; Object.assign(r, { mean: f.mean * q, basis: f.basis, rf: 1 }); }
     else if (r.market === 'pass_att') { const f = nflPass(r.team, opp, r.playerId, 'pass_att'); if (!f) continue; const m = f.mean * q; Object.assign(r, { mean: m, sd: m * Math.sqrt(f.cv ** 2 - PROJ_ERR.pass_att ** 2), basis: f.basis, rf: 1 }); }   // the new number on its own: averaging tested worse
     else if (/^(rec_yds|pass_yds|pass_td)$/.test(r.market) && r.mean > 0) { const f = r.market === 'rec_yds' ? nflRecv(r.team, opp, r.playerId) : nflPass(r.team, opp, r.playerId, r.market); if (r.market === 'pass_td') r.tp = +((home ? sim?.avgHome : sim?.avgAway) ?? 0).toFixed(1); if (!f) continue; const n = f.mean * q, avg = (r.mean + n) / 2;
       Object.assign(r, { rx: { o: r.mean / avg, n: n / avg, s: Math.sqrt(Math.max(0.01, f.cv ** 2 - (PROJ_ERR[r.market] ?? 0.2) ** 2)) }, sd: r.sd * avg / r.mean, mean: avg, basis: `${r.basis} · averaged with ${f.basis}` }); }
