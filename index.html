@@ -13591,7 +13591,7 @@ async function pvrReview(day,sp,robot=false){
 
 function pvrCandidates(live,sp){
   return ppPieces(live, [], PVR_SET).filter(x => x.hit && x.hit.n >= 5).map(x => ({ id: `${sp}|${x.r.eventId}|${x.r.playerId}|${x.r.market}`, sport: sp, eid: String(x.r.eventId), pid: String(x.r.playerId), name: x.r.name, team: x.r.team, game: x.game,
-      mk: x.r.market, lab: String(x.r.label || '').replace(/^(NBA|NFL) /, ''), ou: x.ou, line: x.line, price: x.price, book: x.book || '', p: +pvLockP(sp, x.r.market, x.p).toFixed(4), mu: +x.r.mean.toFixed(2), start: new Date(x.ev.start).toISOString() }));
+      mk: x.r.market, lab: String(x.r.label || '').replace(/^(NBA|NFL) /, ''), ou: x.ou, line: x.line, price: x.price, book: x.book || '', p: +x.p.toFixed(4), mu: +x.r.mean.toFixed(2), start: new Date(x.ev.start).toISOString() }));
 }
 async function pvrLog(rows){
   const sp=APP.sport;
@@ -25931,13 +25931,13 @@ function rpPvFor(day) { const P = PV.d; if (!P) { pvLoad(); return null; } if (!
 const pvLb = l => l <= 1.5 ? '1.5 or less' : l < 10 ? '2–9.5' : l < 20 ? '10–19.5' : '20+';
 const pvKeyOf = r => `${String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, '')}|${r.p >= 0.5 ? 'Over' : 'Under'}|${pvLb(r.line)}`;
 // Proven's 63% on a graded pick's raw %: NFL uses its own curve for games from Dec 28 2026 on (same as pvBar in _proven.mjs), so older cards don't change
-const PV_NFL_K = { rec: .57, pass_cmp: .60 };   // Proven and Citizen Locks keep the bar they were set with when a shown % is re-tuned (owner: hands off the locks)
-// a shown % on the locks' own scale: `lockOne` keeps each player's highest %, so a display re-tune must not change which one that is
-const pvLockP = (sp, m, p) => sp === 'NFL' && PV_NFL_K[m] ? nflTail(pcPow(pcUncut('NFL', p, m), PV_NFL_K[m]), m) : p;
-const PV_NFL_EASE = 0.05, pvNflBar = (market, raw, P) => nflTail(pcPow(raw + PV_NFL_EASE, PV_NFL_K[market] ?? pcSlope('NFL', market)), market) >= P - 1e-9;   // NFL: 5 points under the raw % that shows as 63% (owner, Dec 27 2026)
+// games before Dec 31 2026 keep the curve they were picked with, so past cards and records don't change; from then on Proven and Citizen Locks follow
+// the shown % (owner, Dec 30 2026: "This should move as well that is okay"). Same dates and numbers in _proven.mjs
+const PV_NFL_K = { rec: .57, pass_cmp: .60 }, PV_NFL_K2 = '2026-12-31';
+const PV_NFL_EASE = 0.05, pvNflBar = (market, raw, P, day = PV_NFL_K2) => nflTail(pcPow(raw + PV_NFL_EASE, (day < PV_NFL_K2 && PV_NFL_K[market]) || pcSlope('NFL', market)), market) >= P - 1e-9;   // NFL: 5 points under the raw % that shows as 63% (owner, Dec 27 2026)
 function pvBarOK(r, raw) {
   const P = PV.d?.p || 0.63;
-  return r.sport === 'NFL' && etDayOf(Date.parse(r.start)) >= '2026-12-28' ? pvNflBar(r.market, raw, P) : raw >= pcPow(P, 1 / PC_K);
+  return r.sport === 'NFL' && etDayOf(Date.parse(r.start)) >= '2026-12-28' ? pvNflBar(r.market, raw, P, etDayOf(Date.parse(r.start))) : raw >= pcPow(P, 1 / PC_K);
 }
 function recapPlays(recs, pv = null) {
   const c = { sp: [], ml: [], prop: [] }, pp = [];

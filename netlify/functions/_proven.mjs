@@ -10,14 +10,15 @@ const PC_K = 0.75; export const PV2_RAW = 1 / (1 + Math.pow((1 - PV2.p) / PV2.p,
 // much stronger cut since Dec 25 2026, so 63% shown needs a raw % of 81–95 there. The owner set NFL's Proven bar 5 points under that
 // (PV2_NFL_EASE, Dec 27 2026: receptions 77, passing / receiving yards 83, rushing yards 90); the NBA bar is 67.
 export const PV2_NFL_EASE = 0.05, PV2_NFL_FROM = '2026-12-28';   // games from this day on use the NFL curve; earlier days keep the old bar so past cards and records don't change
-const NFL_K = { rush_att: .36, rush_yds: .38, rec_yds: .44, pass_yds: .44, pass_att: .52, pass_td: .55, pass_cmp: .60, pass_int: .60, rec: .57, rush_rec_yds: .42 };
-// rec stays .57 and pass_cmp .60 here on purpose: the app shows them at .45 and .50 since Dec 30 2026, but this bar decides Citizen Locks (PV_NFL_K in index.html)
-export function pvShown(sport, market, raw) {
-  const q = Math.min(1 - 1e-4, Math.max(1e-4, raw)), nfl = sport === 'NFL', p = 1 / (1 + Math.pow((1 - q) / q, nfl ? NFL_K[market] ?? .55 : PC_K)), d = Math.abs(p - .5);
+const NFL_K = { rush_att: .36, rush_yds: .38, rec_yds: .44, pass_yds: .44, pass_att: .52, pass_td: .55, pass_cmp: .50, pass_int: .60, rec: .45, rush_rec_yds: .42 };
+// receptions and completions were cut a little more on Dec 30 2026; games before Dec 31 keep the old curve, so past cards and records don't change
+const NFL_K_OLD = { rec: .57, pass_cmp: .60 }; export const NFL_K2_FROM = '2026-12-31';
+export function pvShown(sport, market, raw, day = NFL_K2_FROM) {
+  const q = Math.min(1 - 1e-4, Math.max(1e-4, raw)), nfl = sport === 'NFL', p = 1 / (1 + Math.pow((1 - q) / q, nfl ? (day < NFL_K2_FROM && NFL_K_OLD[market]) || (NFL_K[market] ?? .55) : PC_K)), d = Math.abs(p - .5);
   return !nfl || d <= .08 ? p : .5 + Math.sign(p - .5) * (.08 + (d - .08) * (market === 'rush_att' || market === 'rush_yds' ? .30 : .40));
 }
 // is this pick at Proven's 63%? raw = the raw % on the pick's side, day = the game's Eastern day
-export const pvBar = (sport, market, raw, day) => sport === 'NFL' && day >= PV2_NFL_FROM ? pvShown(sport, market, raw + PV2_NFL_EASE) >= PV2.p - 1e-9 : raw >= PV2_RAW;
+export const pvBar = (sport, market, raw, day) => sport === 'NFL' && day >= PV2_NFL_FROM ? pvShown(sport, market, raw + PV2_NFL_EASE, day) >= PV2.p - 1e-9 : raw >= PV2_RAW;
 export function pvpDay(recs) {   // one day's leans per player: 'NBA|id' → [picks, hits, books' % summed, picks with a books' %, games, name, team]
   const out = {}, gs = {};
   for (const r of recs) {
