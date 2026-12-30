@@ -25623,7 +25623,7 @@ function cbsHtml(recs) {
 const WES_FROM = Date.parse('2026-12-31T05:00Z');
 const WES_REPLAY = { from: 'Dec 16', to: 'Dec 29', all: [36, 21, 10.1], heavy: [2, 1], rows: [['Spread underdogs', 22, 15, 4.5], ['Spread favorites', 8, 4, 3.1], ['Moneylines', 6, 2, 2.6]] };
 function wesHtml(log) {
-  const xs = (log || []).filter(x => x.eng === 'pre' && (x.kind === 'SP' || x.kind === 'ML') && x.at >= WES_FROM && (x.y === 0 || x.y === 1)).sort((a, b) => b.at - a.at).map(x => ({ r: x, p: x.p, price: x.price ?? -110, un: (x.price ?? -110) >= WE_CFG.unitMin, hit: x.y === 1 }));
+  const xs = (Array.isArray(log) ? log : []).filter(x => x.eng === 'pre' && (x.kind === 'SP' || x.kind === 'ML') && x.at >= WES_FROM && (x.y === 0 || x.y === 1)).sort((a, b) => b.at - a.at).map(x => ({ r: x, p: x.p, price: x.price ?? -110, un: (x.price ?? -110) >= WE_CFG.unitMin, hit: x.y === 1 }));
   const pl = xs.filter(x => x.un), hv = xs.filter(x => !x.un), A = srcSum(pl), M = srcSum(xs), cls = u => u > 0.05 ? 'up' : u < -0.05 ? 'dn' : '';
   const need = v => v.length ? srcPc(v.reduce((s, x) => s + amImp(x.price), 0) / v.length) : '—';
   const row = (lab, v) => { const s = srcSum(v); return v.length ? `<tr><td>${lab}</td><td class="mono">${s.w}-${s.l}</td><td class="mono">${srcPc(s.hit)}</td><td class="mono muted">${need(v)}</td><td class="mono ${cls(s.u)}">${srcU(s.u)}</td></tr>` : ''; };
