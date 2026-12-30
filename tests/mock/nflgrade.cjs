@@ -1,0 +1,16 @@
+// NFL grading: a player on the field with no target counts as 0, one who sat is void, old ungraded picks are done over once
+const open = require('./base.cjs'); const E = '401999001';
+(async () => { let bad = 0, rosters = 0, fail = true; const ok = (n, c, x = '') => { console.log(c ? 'ok  ' : 'FAIL', n, c ? '' : JSON.stringify(x)); if (!c) bad++; };
+  const J = (r, b) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
+  const { page, browser, errors } = await open(1280, { route: (u, r) => {
+    if (u.includes('/roster') && u.includes(E)) { rosters++; if (fail) return r.fulfill({ status: 500, body: '{}' }); return J(r, { entries: u.includes('/competitors/1/') ? [{ playerId: 11, didNotPlay: false }, { playerId: 12, didNotPlay: false }, { playerId: 13, didNotPlay: true }] : [{ playerId: 21, didNotPlay: false }] }); }
+    if (u.includes(`summary?event=${E}`)) return J(r, { header: { competitions: [{ status: { type: { completed: true, state: 'post' } }, competitors: [{ homeAway: 'home', team: { id: '2' }, score: '20' }, { homeAway: 'away', team: { id: '1' }, score: '17' }] }] }, boxscore: { players: [{ team: { id: '1' }, statistics: [{ name: 'receiving', keys: ['receptions', 'receivingYards'], labels: ['REC', 'YDS'], athletes: [{ athlete: { id: '11', displayName: 'Box Guy' }, stats: ['6', '70'] }] }] }] } }); } });
+  await page.waitForTimeout(2000);
+  const run = () => page.evaluate(async E => { SERVER.on = false; const mk = (pid, line, side, x) => ({ k: `NFL:${E}:${pid}:rec`, sport: 'NFL', eid: E, kind: 'ou', market: 'rec', lab: 'NFL Receptions', pid: String(pid), player: 'P' + pid, line, side: 'Over', start: new Date(Date.now() - 6 * 864e5).toISOString(), p: .4, oA: -110, oB: -110, t: 1, ...x });
+    if (!window.__L) { window.__L = [mk(11, 4.5), mk(12, 4.5, 0, { y: null, why: 'not in box score — check by hand' }), mk(13, 2.5, 0, { y: null, why: 'not in box score — check by hand' }), mk(99, 2.5, 0, { y: null, why: 'not in box score — check by hand' }), mk(12, 0.5, 0, { k: 'z' })]; PRED.list = window.__L; PRED.byK = new Map(PRED.list.map(r => [r.k, r])); }
+    await gradeAll(true); return window.__L.map(r => [r.pid, r.y, r.act ?? null, r.res ?? null, r.why ?? null, r.rg ?? 0]); }, E);
+  const a = await run(); ok('roster down: the box-score player is graded, old ones wait', a[0][1] === 1 && a[1][1] === null && !a[1][5], a);
+  fail = false; const b = await run(); ok('played, no targets = 0', b[1][1] === 0 && b[1][2] === 0 && !b[1][4], b); ok('did not play = void', b[2][1] === null && b[2][3] === 'void' && !b[2][4], b); ok('not on either roster stays ungraded, tried once', b[3][1] === null && /not in box/.test(b[3][4]) && b[3][5] === 1, b); 
+  const n = rosters; await run(); ok('no repeat requests', rosters === n, [n, rosters]); ok('no errors', !errors.length, errors);
+  const m = await page.evaluate(() => { const o = { k: 'NFL:q:1:rec', sport: 'NFL', start: '2026-11-08T18:00Z', y: null, why: 'not in box score — check by hand', t: 5 }; PRED.list.push(o); PRED.byK.set(o.k, o); mergePredLocal({ k: o.k, sport: 'NFL', start: o.start, y: 0, act: 0, t: 5 }); return [o.y, o.why ?? null]; }); ok('other devices take the new grade', m[0] === 0 && m[1] === null, m);
+  await browser.close(); console.log(bad ? 'FOUND ' + bad : 'nflgrade ok'); process.exit(bad ? 1 : 0); })();

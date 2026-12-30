@@ -24061,6 +24061,7 @@ function mergePredLocal(r) {
   if (!old) { r.su = predSig(r); PRED.list.push(r); PRED.byK.set(r.k, r); return true; }
   const og = old.y !== undefined, rg = r.y !== undefined;
   if (og && !rg) return false;
+  if (old.y === null && /^not in box score/.test(old.why || '') && (r.y === 0 || r.y === 1)) { Object.assign(old, r); delete old.why; old.su = predSig(old); return true; }   // re-graded with the NFL game roster
   if ((rg && !og) || (!og && (r.t || 0) > (old.t || 0))) { const f = predKeepFirst(old, r); Object.assign(old, r); if (f) old.f = f; old.su = predSig(old); return true; }
   return false;
 }
@@ -24160,12 +24161,21 @@ function parseFinal(sport, d) {
   }
   return F;
 }
+// NFL: ESPN's box score leaves out a player who was on the field but had no target or carry, so his props were never graded (owner, Dec 30 2026).
+// ESPN's game roster says who played: F.who = { id: 1 played, 0 didn't }. Two small free requests per finished game; tried again later if one fails.
+async function nflWho(eid, F) {
+  const who = {}, root = `${ESPN_CORE}football/leagues/nfl/events/${eid}/competitions/${eid}/competitors/`;
+  for (const t of [F.away?.id, F.home?.id]) { if (!t) return; const d = await fetchJson(`${root}${t}/roster?limit=100`, 12000, 0); if (!d?.entries?.length) return;
+    for (const a of d.entries) if (a.playerId != null && typeof a.didNotPlay === 'boolean') who[a.playerId] = a.didNotPlay ? 0 : 1; }
+  for (const id of Object.keys(who)) if (F.players[id]) delete who[id];   // the box score wins; keep only the ones it leaves out
+  F.who = who;
+}
 async function getFinal(sport, eid) {
   const k = `${sport}:${eid}`, f = GR.finals[k];
-  if (f?.done) return f;
+  if (f?.done) { if (sport === 'NFL' && !f.who) await nflWho(eid, f).catch(() => {}); return f; }
   if (f && Date.now() - f.t < 20 * 60e3) return f;          // not final yet: re-check every 20 min
   const d = await fetchJson(urlFor(sport, `summary?event=${eid}`), 12000, 0);
-  return (GR.finals[k] = parseFinal(sport, d));
+  const F = GR.finals[k] = parseFinal(sport, d); if (sport === 'NFL' && F.done) await nflWho(eid, F).catch(() => {}); return F;
 }
 
 /* ---------- what each market measures ---------- */
@@ -24219,7 +24229,7 @@ function gradeOne(sport, F, x) {
   }
   const fn = STAT_OF[sport]?.[x.market];
   if (!fn) return { pending: 'market not gradable' };
-  const P = findPlayer(F, x.player, x.pid);
+  const P = findPlayer(F, x.player, x.pid) || (F.who && x.pid != null && F.who[x.pid] != null ? { dnp: !F.who[x.pid], s: {} } : null);   // on the field, nothing in the box score = 0
   if (!P) return sport === 'NBA' || sport === 'NHL' ? { status: 'void', actual: 'not in box score' } : { pending: 'not in box score — check by hand' };
   if (P.dnp) return { status: 'void', actual: 'did not play' };
   const v = fn(P.s);
@@ -25206,7 +25216,8 @@ async function gradeAll(force = false) {
     const due = x => Date.now() > new Date(x.start).getTime() + (x.sport === 'NBA' || x.sport === 'NHL' ? 2.5 : 3.2) * 3600e3;
     const bets = STORE.bets.filter(b => b.status === 'open' && due(b) && b.sport && SPORTS[b.sport]);
     for (const r of PRED.list) if (r.y === null && r.why === 'market not gradable' && STAT_OF[r.sport]?.[r.market]) { delete r.y; delete r.why; PRED.dirty = true; }   // markets added to STAT_OF later get graded after all
-    const preds = PRED.list.filter(r => r.y === undefined && due(r));
+    const redo = PRED.list.filter(r => r.sport === 'NFL' && r.y === null && !r.rg && /^not in box score/.test(r.why || ''));   // graded once more with the game roster
+    const redoG = new Set([...new Set(redo.map(r => r.eid))].slice(0, 12)), preds = [...PRED.list.filter(r => r.y === undefined && due(r)), ...redo.filter(r => redoG.has(r.eid))];
     const need = new Map();
     for (const b of bets) { const id = await espnIdForBet(b).catch(() => null); if (id) need.set(`${b.sport}:${id}`, [b.sport, id]); }
     for (const r of preds) need.set(`${r.sport}:${r.eid}`, [r.sport, r.eid]);
@@ -25223,7 +25234,8 @@ async function gradeAll(force = false) {
     for (const r of preds) {
       const F = GR.finals[`${r.sport}:${r.eid}`]; if (!F?.done) continue;
       const g = gradeOne(r.sport, F, r.kind === 'game' ? { kind: 'game', mkt: r.mkt === 'ml' ? 'Moneyline' : r.mkt === 'tot' ? 'Total' : 'Spread', sideKey: r.sideKey, line: r.line } : { kind: 'prop', market: r.market, pid: r.pid, player: r.player, line: r.line, side: r.side });
-      if (g.pending) { if (Date.now() - new Date(r.start).getTime() > 3 * 864e5) { r.y = null; r.why = g.pending; PRED.dirty = true; } continue; }
+      if (g.pending) { if (r.y === null) { if (F.who) { r.rg = 1; PRED.dirty = true; } } else if (Date.now() - new Date(r.start).getTime() > 3 * 864e5) { r.y = null; r.why = g.pending; PRED.dirty = true; } continue; }
+      if (r.y === null) { r.rg = 1; delete r.why; delete r.su; }
       r.y = g.status === 'won' ? 1 : g.status === 'lost' ? 0 : null; r.act = g.actual; r.res = g.status; if(r.sport==='NFL')r.gradedAt=Date.now(); if (Number.isFinite(g.min)) r.amin = g.min; PRED.dirty = true; predsDone++;
     }
     savePreds(); if (betsDone) save();

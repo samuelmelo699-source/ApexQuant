@@ -45,6 +45,8 @@ export function lineHist(snaps) {
 function mergePred(old, r) {
   if (!old) return r;
   if (graded(old) && !graded(r)) return old;
+  if (old.y === null && /^not in box score/.test(old.why || '') && (r.y === 0 || r.y === 1)) { const { why, ...o } = old; return { ...o, ...r, ...(old.f ? { f: old.f } : {}) }; }   // NFL picks re-graded with the game roster (Dec 30 2026)
+  if ((old.y === 0 || old.y === 1) && r.y === null && /^not in box score/.test(r.why || '')) return old;   // a device with the old app can't undo it
   // the first price a pick had is never overwritten (Dec 21 2026, closing line check): the earliest one wins
   const f = old.f && r.f ? (old.f.t <= r.f.t ? old.f : r.f) : old.f || r.f, m = f ? { f } : {};
   if (graded(r) && !graded(old)) return { ...old, ...r, ...m };
