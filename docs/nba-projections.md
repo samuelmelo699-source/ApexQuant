@@ -78,6 +78,12 @@ History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run ol
 
 - **Judged Dec 30 2026 (Dec 25-29, 412 player games): fails its pass mark, stays off.** Minutes miss 4.38 → 4.08 (needed 0.2 better: yes); points 5.15 → 5.10, assists 1.64 → 1.64, rebounds 1.90 → 1.92 (a hair worse: no). Starters 4.24 → 3.78 (28.9 projected → 30.3, really 30.0), bench 4.74 → 4.80 (21.8 → 22.5, really 21.4). The same picks re-scored on it are worse on points (209-201 −8.4u → 195-215 −35.7u) and assists (+1.0 → −14.8u), about the same on rebounds and PRA.
 
+## Minutes project (tested Dec 30 2026, not built)
+- Data: every substitution from ESPN play by play, 2,776 games in 2024-25 to 2026-27; rebuilt minutes match the box score to 0.26 a player. Fitted on two seasons, checked on 3,771 starter games this season. Scripts: `tools/research/nba-rotations.py`, `nba-minutes.py`.
+- **Substitution patterns don't help:** minutes by quarter, first sub-out time, 4th quarters in close games vs blowouts, foul trouble and early exits taken out, the coach's use of starters. Starters' miss 3.890 → 3.885 (trees 3.865), last-5 average 4.07; bench 4.37 → 4.33.
+- **The new box-score minutes formula (`nba-fit.py`) does beat the live plan:** starters Dec 25-29 miss 3.67 vs live 4.24 and the silent test's 3.78. It is already inside the new points formula.
+- **Why it stops there:** starters lose 2.4 minutes when it's 15+ after three quarters (30% of games), 1.5 with 3+ first-half fouls, gain 7 in overtime, lose 14 when they leave early. Knowing the margin, fouls and overtime in advance would still leave a miss of 3.28.
+
 ## 🛡️ Full-season defense by five positions, ON (Shuzon, Dec 26 2026: "the model is undershooting the importance of DvP" → "Turn it on")
 - **Turned on before it was tested on real results** (Shuzon's call after being told; the browser with the graded props wasn't reachable). Judge it with the check below; `DVP_FULL = false` puts the old numbers back.
 - **Why**: the old `defenseProfile` read only the box scores saved on that device (6 games a team by default) and only G / F / C, shrunk min/(min + 700): a defense allowing guards +20% moved them about +9% (centers +6%), and devices could disagree. A full season gives about +16% / +13%.
