@@ -804,7 +804,7 @@ body.hdr-min #hdrGate{display:none}
 /* ---- Prop Finder highlights ---- */
 tr.pf-top td{background:rgba(250,204,21,.07)}tr.pf-top td:first-child,tr.pf-top td:nth-child(2){box-shadow:inset 3px 0 0 #facc15}
 .pf-best{display:inline-block;font-size:var(--fs-6);font-weight:800;color:#1a1305;background:linear-gradient(180deg,#fde68a,#f59e0b);border-radius:6px;padding:.05rem .4rem;margin-bottom:.2rem}
-.pf-tier{font-size:var(--fs-6);font-weight:800;border-radius:6px;padding:.02rem .35rem;white-space:nowrap}.pf-tier.split{background:rgba(168,85,247,.16);color:#d8b4fe}.pf-tier.strong{background:rgba(34,197,94,.15);color:#4ade80}.pf-tier.lean{background:rgba(234,179,8,.15);color:#facc15}.pf-tier.pass{background:rgba(244,63,94,.12);color:#fb7185}
+.g-sig{display:inline-block;vertical-align:middle}.gd-sigs{display:flex;flex-wrap:wrap;gap:.3rem .9rem;padding:.35rem .9rem;font-size:var(--fs-5)}.pf-tier{font-size:var(--fs-6);font-weight:800;border-radius:6px;padding:.02rem .35rem;white-space:nowrap}.pf-tier.split{background:rgba(168,85,247,.16);color:#d8b4fe}.pf-tier.strong{background:rgba(34,197,94,.15);color:#4ade80}.pf-tier.lean{background:rgba(234,179,8,.15);color:#facc15}.pf-tier.pass{background:rgba(244,63,94,.12);color:#fb7185}
 td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}td.pf-p.pass{color:#fb7185}
 /* ---- Sim Breakdown ---- */
 .sb-sprites{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
@@ -8958,6 +8958,15 @@ function tbHtml(g) {
   return `<div class="tb-grid">${side('h')}${side('a')}</div><div class="xs muted gd-fn">Ranks: #1 = the defense allows the most of 30 (season; L7 / L15 = last 7 / 15 games). Players from tonight's lineup.${rows ? '' : ' Open the game in Gameday to add lines and the model\'s numbers.'} Tap a name for his props.</div>`;
 }
 function gdTbFill(g) { const el = document.getElementById(`gdtb-${g.eventId}`); if (el && !el.classList.contains('hidden')) el.innerHTML = tbHtml(g); const b = document.getElementById(`gdbox-${g.eventId}`); if (b && !b.classList.contains('hidden') && GD.bt[`${g.sport}:${g.eventId}`]?.tab === 'tb') gdFillBox(g); }
+// signal badge on game lines (owner, Dec 30 2026: Gameday and The Board, where people look for them): a badge means the bet counts in that league's signals
+// record, so the tests here are nflPick's and cbsPick's. Pre-game only. NBA joins when its new game formula is in.
+function gameSig(ev, r) {
+  if (ev.state !== 'pre' || r.odds == null) return null;
+  if (ev.sport === 'NFL') return r.mkt === 'Moneyline' && r.pNoPush >= NFL_ML.p && r.odds >= NFL_ML.min && scDay(new Date(ev.start)) >= NFL_SIG_FROM ? r.pNoPush >= NFL_ML.p + NFL_LEAN ? { k: 'strong', t: 'Strong signal' } : { k: 'lean', t: 'Lean signal' } : null;
+  if (ev.sport === 'CBB') return r.ev > 0 && r.odds >= CBS_MIN_PRICE ? { k: 'strong', t: 'Signal' } : null;
+  return null;
+}
+const gameSigHtml = g => g ? ` <span class="pf-tier g-sig ${g.k}">${g.t}</span>` : '';
 function renderSummary(sim) {
   msRender();
   const ev = sim.ev, pr = sim.pr, L = sim.P.lines, TP = teamPal(ev);
@@ -8993,12 +9002,12 @@ function renderSummary(sim) {
     <div class="table-wrap"><table>
       <thead><tr><th>Market</th><th>Pick</th>${sortHd('mkts', 'model', 'Model')}<th>Push</th><th>Fair odds</th>${sortHd('mkts', 'price', 'Book')}${sortHd('mkts', 'edge', 'Edge %')}</tr></thead>
       <tbody>${sortRows('mkts', rows, { model: r => r.pNoPush, price: r => r.odds == null ? null : payout(r.odds), edge: r => r.edge }).map(r => `<tr>
-        <td>${r.mkt}</td><td><b>${esc(r.pick)}</b>${r.gapOff ? ` <span class="ml-sign" tabindex="0" title="Model is ${Math.round(r.edge * 100)} pts above the books here, so it's not counted as a play. Picks like this won 53% when the model said 70% (Nov–Dec): usually the books know something the model doesn't yet.">!</span>` : ''}</td>
+        <td>${r.mkt}</td><td><b>${esc(r.pick)}</b>${gameSigHtml(r.sig = gameSig(ev, r))}${r.gapOff && !r.sig ? ` <span class="ml-sign" tabindex="0" title="Model is ${Math.round(r.edge * 100)} pts above the books here, so it's not counted as a play. Picks like this won 53% when the model said 70% (Nov–Dec): usually the books know something the model doesn't yet.">!</span>` : ''}</td>
         <td class="mono">${pct(r.pNoPush)} <span class="muted">±${(sim.se(r.pNoPush) * 100).toFixed(1)}</span></td>
         <td class="mono muted">${r.push > 0.0005 ? pct(r.push) : '—'}</td>
         <td class="mono">${fmtOdds(toAmerican(r.pNoPush))}</td>
         <td class="mono">${fmtOdds(r.odds)}${r.book ? `<div class="xs muted" style="font-family:inherit">${esc(r.book)}</div>` : ''}</td>
-        <td class="mono ${r.gapOff ? 'ml-gap' : r.edge > 0 ? 'pos' : 'neg'}">${r.edge === null ? '—' : signed(r.edge * 100) + '%'}</td>
+        <td class="mono ${r.gapOff && !r.sig ? 'ml-gap' : r.edge > 0 ? 'pos' : 'neg'}">${r.edge === null ? '—' : signed(r.edge * 100) + '%'}</td>
         </tr>`).join('')}</tbody>
     </table></div>
     <p class="note" style="margin:0">Model % excludes pushes. Edge is measured against the no-vig market price (the 10-book consensus when game lines come from The Odds API), otherwise against the break-even price. The Book column shows the best price and where it is. "±" is Monte Carlo error. Edges smaller than that are noise.</p>${condHtml}${moneyHtml}${xgHtml}</div></div>`;
@@ -10700,7 +10709,7 @@ const HELP = [
   ['slate', 'The Board', `<ul><li><b>Scoreboard</b>: a banner for every game on <b>Yesterday / Today / Tomorrow</b> with the score, the model's win bar, each team's top performer, the total and who's out. Filter by <b>All / Live / Upcoming / Final</b>.</li>
     <li>On <b>final</b> games it grades the model: <b>Winner, Spread and Total</b> each get a ✓ or ✗ from the numbers the model saved <i>before tip</i> (a game that wasn't saved says "not logged"), plus the model's top props with what the player actually did. The card at the top shows the day's record and <b>Called it / Missed</b> filters the list.</li>
     <li><b>Box score + plays</b> opens inside the banner (from ESPN, free). Tap a player's name to find him in Prop Finder.</li>
-    <li><b>Edges</b>: today's game lines ranked by EV. Tap a row to open the game.</li>
+    <li><b>Edges</b>: today's game lines ranked by EV, with <b>signals</b> on top. Tap a row to open the game. A signal badge (also on Gameday's Game markets and the Scoreboard) means the bet counts in our signals record. NFL and NCAAB for now.</li>
     <li><b>Totals zone</b>: totals where the model sits in its best range. <b>Traps</b>: lines that look easy but aren't (rest, travel, blowouts).</li>
     <li><b>Injuries</b> (who benefits when a starter sits), <b>Line moves</b>, <b>Schedule &amp; rest</b> (NBA) and <b>Weather</b> (football).</li></ul>`, 'slate'],
   ['ue', 'UnderEdge', `<ul><li>Open it with the <b>UnderEdge</b> button at the end of the sport row. It's its own page: tap a league to leave it.</li><li>Live college and NBA games, looking for unders once the score runs ahead of the game's real pace. <b>NFL</b> is there as a test: its TEST PLAYs have no record yet and don't go to phones.</li>
@@ -11553,7 +11562,7 @@ function gdBanner(g, reg) {
       <div class="gd-mid">${tag}<div class="gd-rec">${recA}${recA && recH ? ' · ' : ''}${recH}</div></div>
       <div class="gd-tm r"><span class="gd-crest" style="border-color:${TP.h.c}">${g.homeLogo ? `<img src="${esc(espnSm(g.homeLogo, 80))}" alt="${esc(g.homeAbbr)}" loading="lazy" onerror="this.replaceWith(document.createTextNode('${esc(g.homeAbbr)}'))">` : esc(g.homeAbbr)}</span><div class="gd-nm"><small>${esc(String(g.homeLoc || g.homeAbbr).toUpperCase())}</small><b class="gd-nf">${esc(g.homeNick || g.homeName)}</b><b class="gd-na">${esc(g.homeAbbr)}</b>${sc(sH, hWin)}</div></div>
     </div>
-    ${bar}${resHtml}${propsHtml}${safe(() => !pre && SPORTS[g.sport]?.sport === 'basketball' && gdQuickLeads(g) ? gdQuickLeads(g) : gdLeadersHtml(g, reg, win))}${totLine ? `<div class="gd-tot">${totLine}</div>` : ''}${outHtml}
+    ${bar}${safe(() => { const S = pre && win?.sim ? gameMarketRows(win.sim).map(r => [r, gameSig(win.sim.ev, r)]).filter(x => x[1]) : []; return S.length ? `<div class="gd-sigs">${S.map(([r, x]) => `<span><b>${esc(r.pick)}</b> <span class="mono">${fmtOdds(r.odds)}</span>${gameSigHtml(x)}</span>`).join('')}</div>` : ''; })}${resHtml}${propsHtml}${safe(() => !pre && SPORTS[g.sport]?.sport === 'basketball' && gdQuickLeads(g) ? gdQuickLeads(g) : gdLeadersHtml(g, reg, win))}${totLine ? `<div class="gd-tot">${totLine}</div>` : ''}${outHtml}
     ${pre ? (MDV_POS[g.sport] ? `<div class="gd-fold2 gd-pre"><button type="button" class="gd-fold" data-gdbox="${esc(key)}" aria-expanded="${!!open}">DEPTH CHART ${open ? '▴' : '▾'}</button><button type="button" class="gd-fold" data-gdtb="${esc(key)}">TARGET BOARD ${GD.tb[key] ? '▴' : '▾'}</button><button type="button" class="gd-fold" data-open="${esc(g.eventId)}">GAMEDAY ▸</button></div><div class="gd-box ${open ? '' : 'hidden'}" id="gdbox-${esc(g.eventId)}">${open ? gdBoxShell(g) : ''}</div><div class="gd-box ${GD.tb[key] ? '' : 'hidden'}" id="gdtb-${esc(g.eventId)}">${GD.tb[key] ? tbHtml(g) : ''}</div>` : `<button type="button" class="gd-fold" data-open="${esc(g.eventId)}">${foldTxt}</button>`) : `<div class="gd-fold2"><button type="button" class="gd-fold" data-gdbox="${esc(key)}">${foldTxt}</button>${SPORTS[g.sport]?.props?`<button type="button" class="gd-fold" data-lockopen="${esc(g.eventId)}">LOCKED IN</button>`:''}</div><div class="gd-box ${open ? '' : 'hidden'}" id="gdbox-${esc(g.eventId)}">${open ? gdBoxShell(g) : ''}</div>`}
   </article>`;
 }
@@ -12088,13 +12097,14 @@ async function renderSlateGames(active) {
       if (!active()) return;
     }
     const rows = gameMarketRows(sim).filter(r => r.ev !== null);
-    for (const r of rows) picks.push({ game: `${ev.awayAbbr} @ ${ev.homeAbbr}`, ev, mkt: r.mkt, pick: r.pick, p: r.pNoPush, nv: r.nv, odds: r.odds, book: r.book || null, edge: r.edge, evd: r.ev, se: sim.se(r.pNoPush) });
+    for (const r of rows) picks.push({ game: `${ev.awayAbbr} @ ${ev.homeAbbr}`, ev, mkt: r.mkt, pick: r.pick, p: r.pNoPush, nv: r.nv, odds: r.odds, book: r.book || null, edge: r.edge, evd: r.ev || r.gapOff || 0, sig: gameSig(ev, r), on: r.ev > 0, se: sim.se(r.pNoPush) });
     const rated = !isNeutral(sim.P.ratings.away) || !isNeutral(sim.P.ratings.home);
     games.push({ev,sim,rated});
   }
   // only the bets with an edge (EV > 0), grouped by game; games ordered by their best edge. Every game is already
   // listed in the slate picker above, so games without an edge are just counted here.
-  const edges = sortRows('slate', picks.filter(p => p.evd > 0).sort((a, b) => b.evd - a.evd),
+  const edges = sortRows('slate', picks.filter(p => p.on || p.sig).sort((a, b) => !!b.sig - !!a.sig || b.evd - a.evd),   // signals first; one can show without an EV edge (NFL moneylines go by %)
+   
     { time: p => new Date(p.ev.start).getTime(), model: p => p.p, price: p => p.odds == null ? null : payout(p.odds), edge: p => p.edge, ev: p => p.evd });
   const withEdge = new Set(edges.map(p => p.ev.eventId)), none = games.filter(g => !withEdge.has(g.ev.eventId));
   const when = ev => ev.state === 'pre' ? new Date(ev.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : esc(ev.statusText || 'Live');
@@ -12119,7 +12129,7 @@ async function renderSlateGames(active) {
   sePaint();
   $('slateBody').innerHTML = (!edges.length
     ? `<div class="se-empty">No edges on this slate yet.<div class="xs muted">Edges on the moneyline, spread and total show up once the books post the day's lines. Player props are in Prop Finder.</div></div>`
-    : `<div class="se-sum xs muted"><b>${edges.length}</b> game-line edges in <b>${withEdge.size}</b> of ${games.length} games${none.length ? ` · no edge: ${none.map(g => esc(`${g.ev.awayAbbr} @ ${g.ev.homeAbbr}`)).join(', ')}` : ''}</div>
+    : `<div class="se-sum xs muted">${edges.some(p => p.sig) ? `<b>${edges.filter(p => p.sig).length}</b> signal${edges.filter(p => p.sig).length > 1 ? 's' : ''} · ` : ''}<b>${edges.filter(p => p.on).length}</b> game-line edges in <b>${withEdge.size}</b> of ${games.length} games${none.length ? ` · no edge: ${none.map(g => esc(`${g.ev.awayAbbr} @ ${g.ev.homeAbbr}`)).join(', ')}` : ''}</div>
       <div class="sort-chips"><span class="xs muted">Sort</span>${[['ev', 'EV'], ['model', 'Model %'], ['edge', 'Edge'], ['price', 'Price'], ['time', 'Start']].map(([k, l]) => sortHd('slate', k, l, 'button', `Sort by ${l}`)).join('')}</div>
       <div class="se-list">
         <div class="se-row se-hd"><span>#</span>${sortHd('slate', 'time', 'Game', 'span', 'Sort by start time')}<span>Bet</span>${sortHd('slate', 'model', 'Model', 'span', 'Sort by the model\'s %')}${sortHd('slate', 'price', 'Price', 'span')}${sortHd('slate', 'edge', 'Edge', 'span')}${sortHd('slate', 'ev', 'EV / $1', 'span', 'Sort by expected value')}</div>
@@ -12127,11 +12137,11 @@ async function renderSlateGames(active) {
           return `<button type="button" class="se-row" data-open="${esc(p.ev.eventId)}" title="Open this game in Gameday">
             <span class="se-i mono">${i + 1}</span>
             <span class="se-g"><b>${esc(p.game)}</b><em>${when(p.ev)}</em></span>
-            <span class="se-b"><b>${esc(p.pick)}</b><em>${esc(p.mkt)}</em></span>
+            <span class="se-b"><b>${esc(p.pick)}</b><em>${esc(p.mkt)}</em>${gameSigHtml(p.sig)}</span>
             <span class="se-n" data-l="Model">${pct(p.p)}</span>
             <span class="se-n" data-l="Price">${fmtOdds(p.odds)}${p.book ? `<em>${esc(p.book)}</em>` : ''}</span>
             <span class="se-n se-up" data-l="Edge">${p.edge === null ? '—' : signed(p.edge * 100) + '%'}${noise ? '<em title="Within 2× Monte Carlo error">~noise</em>' : ''}</span>
-            <span class="se-n green b" data-l="EV / $1">$${p.evd.toFixed(3)}</span>
+            <span class="se-n ${p.evd > 0 ? 'green ' : ''}b" data-l="EV / $1">${p.evd < 0 ? '−' : ''}$${Math.abs(p.evd).toFixed(3)}</span>
           </button>`; }).join('')}
       </div>`);
   snapSave('slate:' + APP.sport, $('slateBody').innerHTML);
