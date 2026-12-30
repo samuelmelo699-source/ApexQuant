@@ -4004,7 +4004,7 @@ try {
   :is(#cbsCard, #wesCard):empty { display: none; } :is(#cbsCard, #wesCard) .src-k { font-weight: 900; font-size: var(--fs-1); } :is(#cbsCard, #wesCard) :is(.src-sub, .src-note) { font-size: var(--fs-6); color: var(--muted); line-height: 1.45; }
   :is(#cbsCard, #wesCard) .cbs-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: var(--fs-5); } :is(#cbsCard, #wesCard) .cbs-main b { font-size: var(--fs-d); font-weight: 900; line-height: 1.1; } :is(#cbsCard, #wesCard) .cbs-main .mono:nth-child(2) { font-size: var(--fs-2); font-weight: 900; }
   :is(#cbsCard, #wesCard) .src-tb { width: 100%; border-collapse: collapse; font-size: var(--fs-5); font-variant-numeric: tabular-nums; } :is(#cbsCard, #wesCard) .src-tb th { font-size: var(--fs-6); color: var(--muted); font-weight: 600; } :is(#cbsCard, #wesCard) .src-tb :is(th, td) { padding: 6px 4px; text-align: right; border-top: 1px solid rgba(255,255,255,.07); } :is(#cbsCard, #wesCard) .src-tb :is(th, td):first-child { text-align: left; } :is(#cbsCard, #wesCard) .src-sp td { color: var(--muted); font-size: var(--fs-6); }
-  :is(#cbsCard, #wesCard) .src-tb :is(th, td):not(:first-child) { white-space: nowrap; } @media (max-width: 480px) { :is(#cbsCard, #wesCard) .src-tb { font-size: 12px; } :is(#cbsCard, #wesCard) .src-tb th { font-size: 10px; letter-spacing: 0; } :is(#cbsCard, #wesCard) .src-tb :is(th, td) { padding: 7px 3px; } }
+  :is(#cbsCard, #wesCard) .src-tb :is(th, td):not(:first-child) { white-space: nowrap; } :is(#cbsCard, #wesCard) .sig-t td { font-weight: 800; } @media (max-width: 480px) { :is(#cbsCard, #wesCard) .src-tb { font-size: 12px; } :is(#cbsCard, #wesCard) .src-tb th { font-size: 10px; letter-spacing: 0; } :is(#cbsCard, #wesCard) .src-tb :is(th, td) { padding: 7px 3px; } }
   :is(#cbsCard, #wesCard) .cbs-rp { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(201,168,97,.35); } :is(#cbsCard, #wesCard) .cbs-rp .src-k { font-size: var(--fs-4); } :is(#cbsCard, #wesCard) .cbs-tag { font-size: var(--fs-6); font-weight: 800; letter-spacing: .05em; color: #efcb82; border: 1px solid #c9a86199; border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: 1px; }
   :is(#cbsCard, #wesCard) .up { color: #34d399; } :is(#cbsCard, #wesCard) .dn { color: #f87171; } :is(#cbsCard, #wesCard) summary { cursor: pointer; color: var(--muted); min-height: 36px; display: flex; align-items: center; }
   :is(#cbsCard, #wesCard) .cbs-list > div { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.07); font-size: var(--fs-5); } :is(#cbsCard, #wesCard) .cbs-list i { display: block; font-style: normal; font-size: var(--fs-6); color: var(--muted); }
@@ -25424,20 +25424,23 @@ function srcSum(xs) {
 }
 function srcCompute() {
   const now = Date.now(), cut = now - SRC.days * 864e5, sp = SRC.sport, day = r => scDay(new Date(r.start));
-  const R = (SRC.recs || []).filter(r => new Date(r.start).getTime() >= cut && new Date(r.start).getTime() < now && (!sp || r.sport === sp));
+  // NCAAB starts over with the new rules (owner, Dec 30 2026: "do not include the other picks before this"): only records on the full-strength % (`hs`)
+  const R = (SRC.recs || []).filter(r => new Date(r.start).getTime() >= cut && new Date(r.start).getTime() < now && (!sp || r.sport === sp) && !(r.sport === 'CBB' && r.kind === 'game' && !r.hs));
   const picks = []; for (const r of R) { const x = srcPick(r); if (x) picks.push({ ...x, r, day: day(r) }); }
   // 📣 the daily card (same rule as Daily Recap / the homepage), day by day
   // built from EVERY sport's records of the day (that's the card that was published, Daily Recap / homepage), then filtered by sport
   const RA = (SRC.recs || []).filter(r => new Date(r.start).getTime() >= cut && new Date(r.start).getTime() < now);
   const byDay = {}; for (const r of RA) (byDay[day(r)] ||= []).push(r);
-  const card = []; for (const d of Object.keys(byDay).sort()) for (const x of recapPlays(byDay[d], rpPvFor(d))) if (!sp || x.r.sport === sp) card.push({ hit: x.hit, price: x.price, type: x.type, day: d, p: x.p, sport: x.r.sport, r: x.r, pv: x.pv || null });
+  const card = []; for (const d of Object.keys(byDay).sort()) for (const x of recapPlays(byDay[d], rpPvFor(d))) if (x.r.sport !== 'CBB' && (!sp || x.r.sport === sp)) card.push({ hit: x.hit, price: x.price, type: x.type, day: d, p: x.p, sport: x.r.sport, r: x.r, pv: x.pv || null });
+  // 🎓 NCAAB signals stand in for college's daily-card picks: same test as the NCAAB card, −200 or better
+  const sig = R.map(cbsPick).filter(x => x && x.un).map(x => ({ hit: x.hit, price: x.price, type: x.mkt, day: day(x.r), p: x.p, sport: 'CBB', r: x.r }));
   // 📉 UnderEdge TAKE NOW (NBA + college; the TAKE NOW log has its own sport codes)
   const ueSp = { NBA: ['NBA'], CBB: ['NCAA', 'WNCAA'] }[sp];
   const ue = (ueSt().log || []).filter(x => x.y != null && !x.push && x.at >= cut && (UE_EURO || x.lg !== 'FIBA') && (!sp || (ueSp && ueSp.includes(x.lg))))
     .map(x => ({ hit: x.y === 1, price: +x.price || -110, day: scDay(new Date(x.at)), lg: x.lg, type: 'ue', sport: x.lg === 'NBA' ? 'NBA' : 'CBB', p: x.p }));
-  const official = [...card, ...ue];
+  const official = [...card, ...sig, ...ue];
   // official plays by sport × play type, and every sport × type group ranked by units (the shareable image uses only these)
-  const OFF_T = { sp: 'Spreads', ml: 'Moneylines', prop: 'Player props', ue: 'UnderEdge live unders' };
+  const OFF_T = { sp: 'Spreads', ml: 'Moneylines', tot: 'Totals', prop: 'Player props', ue: 'UnderEdge live unders' };
   const offSports = [...new Set(official.map(x => x.sport))].sort((a, b) => srcSum(official.filter(x => x.sport === b)).n - srcSum(official.filter(x => x.sport === a)).n);
   const offBySport = offSports.map(s => ({ s, all: srcSum(official.filter(x => x.sport === s)), cats: Object.keys(OFF_T).map(t => ({ t, lab: OFF_T[t], ...srcSum(official.filter(x => x.sport === s && x.type === t)) })).filter(x => x.n) }));
   const offGroups = offSports.flatMap(s => Object.keys(OFF_T).map(t => ({ k: `${s === 'CBB' ? (t === 'ue' ? 'College' : 'NCAAB') : s} ${t === 'ue' ? 'UnderEdge' : OFF_T[t].toLowerCase()}`, ...srcSum(official.filter(x => x.sport === s && x.type === t)) }))).filter(x => x.n >= 8).sort((a, b) => b.u - a.u);
@@ -25462,7 +25465,7 @@ function srcCompute() {
   const tw = R.filter(r => srcLeanOK(r) && (r.kind === 'ou' || (r.kind === 'game' && r.pd == null)) && r.pm != null && r.p != null);
   const brier = f => tw.length ? tw.reduce((s, r) => s + (f(r) - r.y) ** 2, 0) / tw.length : null;
   const last7 = now - 7 * 864e5;
-  return { R, picks, all: srcSum(picks), card: srcSum(card), cardBy: ['sp', 'ml', 'prop'].map(t => ({ t, ...srcSum(card.filter(x => x.type === t)) })), ue: srcSum(ue),
+  return { R, picks, all: srcSum(picks), card: srcSum(card), cardBy: ['sp', 'ml', 'prop'].map(t => ({ t, ...srcSum(card.filter(x => x.type === t)) })), ue: srcSum(ue), sig: srcSum(sig),
     ueBy: ['NBA', 'NCAA', 'WNCAA'].map(lg => ({ ...srcSum(ue.filter(x => x.lg === lg)), lg })).filter(x => x.n), official: srcSum(official), curve, bySport, conf, markets, offBySport, offGroups,
     bm: brier(r => r.p), bk: brier(r => r.pm), cal, calOff, sz: szBacktest(official), nTw: tw.length, wk: srcSum(official.filter(x => new Date(x.day + 'T12:00:00').getTime() >= last7)),
     from: uniq[0], to: uniq[uniq.length - 1], graded: R.length };
@@ -25566,7 +25569,7 @@ function srcPaint() {
     <div class="src-viz"><div><span class="src-lbl">Running units, official plays</span>${srcChart()}</div><div><span class="src-lbl">Units by day</span>${srcCal()}</div></div>
     <div class="src-tiles">
       ${tile('Daily card', O.card, O.cardBy.filter(x => x.n).map(x => `${({ sp: 'Spreads', ml: 'ML', prop: 'Props' })[x.t]} ${x.w}-${x.l}`).join(' · '))}
-      ${tile('UnderEdge TAKE NOW', O.ue, O.ueBy.map(x => `${UE_CFG[x.lg]?.label || x.lg} ${x.w}-${x.l}`).join(' · '))}
+      ${O.sig.n ? tile('NCAAB signals', O.sig, 'Underdogs, unders, moneylines') : ''}${tile('UnderEdge TAKE NOW', O.ue, O.ueBy.map(x => `${UE_CFG[x.lg]?.label || x.lg} ${x.w}-${x.l}`).join(' · '))}
     </div>
     <div class="src-grid">
       <div class="src-box"><div class="src-bh">Official plays by sport</div><table class="src-tb">${th}<tbody>${O.offBySport.map(s => `<tr class="src-sp"><td colspan="5">${s.s === 'CBB' ? 'NCAAB' : s.s} <span class="mono ${cls(s.all.u)}">${s.all.w}-${s.all.l} · ${srcU(s.all.u)}</span></td></tr>${s.cats.map(c => row(c.lab, c)).join('')}`).join('') || '<tr><td colspan="5" class="muted">No official plays yet</td></tr>'}</tbody></table></div>
@@ -25585,7 +25588,7 @@ function srcPaint() {
       <div class="src-box"><div class="src-bh">Best markets <span class="muted">(40+ picks)</span></div><table class="src-tb">${th}<tbody>${best.map(m => row(esc(m.k), m)).join('') || '<tr><td colspan="5" class="muted">Not enough picks yet</td></tr>'}</tbody></table></div>
       <div class="src-box"><div class="src-bh">Worst markets <span class="muted">(fade or skip)</span></div><table class="src-tb">${th}<tbody>${worst.map(m => row(esc(m.k), m)).join('') || '<tr><td colspan="5" class="muted">—</td></tr>'}</tbody></table></div>
     </div></details>
-    <div class="src-note">Official plays = the daily card (same picks as Daily Recap and the homepage) + every UnderEdge TAKE NOW. Every number above is official plays only; the folded research section has every model lean. Grade = return per bet on official plays: A 4%+, B 1%+, C −2% to 1%, D to −6%, F worse. ${O.graded} graded predictions in this window. Updated ${timeStr(new Date(SRC.at).toISOString())}.</div>`;
+    <div class="src-note">Official plays = the daily card (NBA and NFL) + NCAAB signals + every UnderEdge TAKE NOW. NCAAB restarted Dec 31, 2026 with new rules, so its earlier picks aren't counted. Every number above is official plays only; the folded research section has every model lean. Grade = return per bet on official plays: A 4%+, B 1%+, C −2% to 1%, D to −6%, F worse. ${O.graded} graded predictions in this window. Updated ${timeStr(new Date(SRC.at).toISOString())}.</div>`;
 }
 // 🎓 NCAAB signals record (owner, Dec 30 2026: fewer signals, "and those are the ones that I want tracked"): every college game line The Board
 // showed as an edge at the last look before tip, on the full-strength % only (`hs`), 1u at the logged price. Same test as gameMarketRows.
@@ -25598,40 +25601,27 @@ function cbsPick(r) {
   const [aw, hm] = String(r.game).split(' @ '), team = a ? hm : aw;
   return { r, mkt: r.mkt, p, price, un: price >= CBS_MIN_PRICE, hit: (a ? r.y : 1 - r.y) === 1, pick: r.mkt === 'ml' ? `${team} ML` : r.mkt === 'sp' ? `${team} ${signed(a ? r.line : -r.line)}` : `${a ? 'Over' : 'Under'} ${r.line}` };
 }
-// the same rules replayed on the games before they existed (owner, Dec 30 2026: the record shows "the new data that we agreed upon"). Fixed numbers,
-// always labeled as a replay and never added to the live record: these weren't posted before the games
-const CBS_REPLAY = { from: 'Nov 23', to: 'Dec 29', all: [164, 147, 8.0], heavy: [38, 19], rows: [['Spread underdogs', 57, 51, 3.2], ['Unders', 59, 46, 8.4], ['Moneylines', 48, 50, -3.6]] };
-function cbsReplayHtml(R = CBS_REPLAY) {
-  const cls = u => u > 0 ? 'up' : 'dn', row = ([l, w, x, u]) => `<tr><td>${l}</td><td class="mono">${w}-${x}</td><td class="mono">${srcPc(w / (w + x))}</td><td class="mono ${cls(u)}">${srcU(u)}</td></tr>`;
-  return `<div class="cbs-rp"><div class="src-k">Same rules, past games <span class="cbs-tag">REPLAY</span></div><div class="src-sub">What these rules would have done ${R.from} – ${R.to}. They were set after those games, so these weren't posted picks and aren't in the live record.</div>
-    <table class="src-tb"><thead><tr><th></th><th>W-L</th><th>Hit</th><th>Units</th></tr></thead><tbody>${R.rows.map(row).join('')}${row(['<b>All, −200 or better</b>', ...R.all])}<tr><td>Worse than −200</td><td class="mono">${R.heavy.join('-')}</td><td class="mono">${srcPc(R.heavy[0] / (R.heavy[0] + R.heavy[1]))}</td><td class="muted">no units</td></tr></tbody></table></div>`;
+// what customers see (owner, Dec 30 2026: "this is what i want them to see. We dont need the other details"): each bet type and the total. The
+// live table shows once there are graded signals. The replay = the same rules on games played before the rules existed: fixed numbers, always
+// labeled, never added to the live record or to the report card's totals.
+const CBS_REPLAY = { from: 'Nov 23', to: 'Dec 29', rows: [['Spread underdogs', 57, 51, 3.2], ['Unders', 59, 46, 8.4], ['Moneylines', 48, 50, -3.6], ['Total', 164, 147, 8.0]] };
+const WES_REPLAY = { from: 'Dec 16', to: 'Dec 29', rows: [['Spread underdogs', 22, 15, 4.5], ['Spread favorites', 8, 4, 3.1], ['Moneylines', 6, 2, 2.6], ['Total', 36, 21, 10.1]] };
+function sigCard(name, groups, R) {
+  const tb = rows => `<table class="src-tb"><thead><tr><th></th><th>Record</th><th>Hit</th><th>Units</th></tr></thead><tbody>${rows.map(([l, w, x, u]) => `<tr${l === 'Total' ? ' class="sig-t"' : ''}><td>${l}</td><td class="mono">${w}-${x}</td><td class="mono">${srcPc(w / (w + x))}</td><td class="mono ${u > 0.05 ? 'up' : u < -0.05 ? 'dn' : ''}">${srcU(u)}</td></tr>`).join('')}</tbody></table>`;
+  const all = srcSum(groups.flatMap(g => g[1])), live = groups.filter(g => g[1].length).map(([l, v]) => { const S = srcSum(v); return [l, S.w, S.l, S.u]; });
+  return `<div class="src-top"><div class="src-k">${name} signals</div></div>${live.length ? `<div class="src-sub">Live record, since Dec 31</div>${tb([...live, ['Total', all.w, all.l, all.u]])}` : ''}
+    <div class="src-sub"><span class="cbs-tag">REPLAY</span> Today's rules on past games, ${R.from} – ${R.to}</div>${tb(R.rows)}`;
 }
 function cbsHtml(recs) {
-  const xs = (recs || []).filter(r => r.y === 0 || r.y === 1).map(cbsPick).filter(Boolean).sort((a, b) => Date.parse(b.r.start) - Date.parse(a.r.start)), pl = xs.filter(x => x.un), hv = xs.filter(x => !x.un), A = srcSum(pl), M = srcSum(xs), cls = u => u > 0.05 ? 'up' : u < -0.05 ? 'dn' : '';
-  const need = v => v.length ? srcPc(v.reduce((s, x) => s + amImp(x.price), 0) / v.length) : '—', said = v => v.length ? srcPc(v.reduce((s, x) => s + x.p, 0) / v.length) : '—';
-  const row = (lab, v) => { const s = srcSum(v); return v.length ? `<tr><td>${lab}</td><td class="mono">${s.w}-${s.l}</td><td class="mono">${said(v)}</td><td class="mono">${srcPc(s.hit)}</td><td class="mono muted">${need(v)}</td><td class="mono ${cls(s.u)}">${srcU(s.u)}</td></tr>` : ''; };
-  const head = `<div class="src-top"><div><div class="src-k">NCAAB signals</div><div class="src-sub">Spread underdogs, unders and moneylines from The Board since the stricter % started · 1u at the last price before tip, −200 or better</div></div></div>`;
-  if (!xs.length) return `${head}<div class="cbs-main"><b class="mono">0-0</b><span class="muted">Live record starts now. Results show the morning after they're played.</span></div>${cbsReplayHtml()}`;
-  return `${head}<div class="cbs-main"><b class="mono">${A.w}-${A.l}</b><span class="mono ${cls(A.u)}">${srcU(A.u)}</span><span class="muted">${srcPc(A.hit)} hit · needed ${need(pl)} · ROI ${srcRoi(A.roi)}</span></div><div class="src-note">Every model pick, heavy favorites included: <b class="mono">${M.w}-${M.l}</b></div>${A.n < 100 ? '<div class="src-note">Small sample: wait for 100+ before reading much into it.</div>' : ''}
-    <table class="src-tb"><thead><tr><th></th><th>W-L</th><th>Model</th><th>Hit</th><th>Needed</th><th>Units</th></tr></thead><tbody>${row('Spread underdogs', pl.filter(x => x.mkt === 'sp'))}${row('Unders', pl.filter(x => x.mkt === 'tot'))}${row('Moneylines', pl.filter(x => x.mkt === 'ml'))}${hv.length ? `<tr><td>Worse than −200</td><td class="mono">${M.w - A.w}-${M.l - A.l}</td><td class="mono">${said(hv)}</td><td class="mono">${srcPc(srcSum(hv).hit)}</td><td class="mono muted">${need(hv)}</td><td class="muted">no units</td></tr>` : ''}
-    <tr class="src-sp"><td colspan="6">By model %, −200 or better</td></tr>${[[.5, .54, '50–54%'], [.54, .58, '54–58%'], [.58, .65, '58–65%'], [.65, .75, '65–75%'], [.75, 1.01, '75%+']].map(([lo, hi, l]) => row(l, pl.filter(x => x.p >= lo && x.p < hi))).join('')}</tbody></table>
-    <details><summary>Latest signals</summary><div class="cbs-list">${xs.slice(0, 40).map(x => `<div><b class="${x.hit ? 'up' : 'dn'}">${x.hit ? 'W' : 'L'}</b><span><b>${esc(x.pick)}</b> ${fmtOdds(x.price)}<i>${esc(x.r.game)} · ${srcDay(scDay(new Date(x.r.start)))}${x.r.act ? ` · final ${esc(String(x.r.act))}` : ''}</i></span><span class="mono">${srcPc(x.p)}${x.un ? '' : '<i>no units</i>'}</span></div>`).join('')}</div></details>
-    <div class="src-note">College spreads and totals aren't on the daily card. Hit above Needed means the prices were beaten.</div>${cbsReplayHtml()}`;
+  const xs = (recs || []).filter(r => r.y === 0 || r.y === 1).map(cbsPick).filter(x => x && x.un), of = m => xs.filter(x => x.mkt === m);
+  return sigCard('NCAAB', [['Spread underdogs', of('sp')], ['Unders', of('tot')], ['Moneylines', of('ml')]], CBS_REPLAY);
 }
-// 🎓 NCAAW signals record (owner, Dec 30 2026): the women's pre-game spreads and moneylines the NCAAW page called PLAY, from the shared log.
-// Starts at WES_FROM: plays logged before then used the old scoring and pace. Heavier than −200 = win-loss only. The quiet under test (:UT) never shows.
+// 🎓 NCAAW (owner, Dec 30 2026: in the report card, never on the share image or the homepage): the women's pre-game spreads and moneylines the
+// NCAAW page called PLAY, from the shared log. Starts at WES_FROM: plays logged before then used the old scoring and pace. −200 or better only.
 const WES_FROM = Date.parse('2026-12-31T05:00Z');
-const WES_REPLAY = { from: 'Dec 16', to: 'Dec 29', all: [36, 21, 10.1], heavy: [2, 1], rows: [['Spread underdogs', 22, 15, 4.5], ['Spread favorites', 8, 4, 3.1], ['Moneylines', 6, 2, 2.6]] };
 function wesHtml(log) {
-  const xs = (Array.isArray(log) ? log : []).filter(x => x.eng === 'pre' && (x.kind === 'SP' || x.kind === 'ML') && x.at >= WES_FROM && (x.y === 0 || x.y === 1)).sort((a, b) => b.at - a.at).map(x => ({ r: x, p: x.p, price: x.price ?? -110, un: (x.price ?? -110) >= WE_CFG.unitMin, hit: x.y === 1 }));
-  const pl = xs.filter(x => x.un), hv = xs.filter(x => !x.un), A = srcSum(pl), M = srcSum(xs), cls = u => u > 0.05 ? 'up' : u < -0.05 ? 'dn' : '';
-  const need = v => v.length ? srcPc(v.reduce((s, x) => s + amImp(x.price), 0) / v.length) : '—';
-  const row = (lab, v) => { const s = srcSum(v); return v.length ? `<tr><td>${lab}</td><td class="mono">${s.w}-${s.l}</td><td class="mono">${srcPc(s.hit)}</td><td class="mono muted">${need(v)}</td><td class="mono ${cls(s.u)}">${srcU(s.u)}</td></tr>` : ''; };
-  const head = `<div class="src-top"><div><div class="src-k">NCAAW signals</div><div class="src-sub">Women's pre-game spreads and moneylines marked PLAY · 1u at the price it showed, −200 or better</div></div></div>`;
-  if (!xs.length) return `${head}<div class="cbs-main"><b class="mono">0-0</b><span class="muted">Live record starts now.</span></div>${cbsReplayHtml(WES_REPLAY)}`;
-  return `${head}<div class="cbs-main"><b class="mono">${A.w}-${A.l}</b><span class="mono ${cls(A.u)}">${srcU(A.u)}</span><span class="muted">${srcPc(A.hit)} hit · needed ${need(pl)} · ROI ${srcRoi(A.roi)}</span></div><div class="src-note">Every model pick, heavy favorites included: <b class="mono">${M.w}-${M.l}</b></div>${A.n < 100 ? '<div class="src-note">Small sample: wait for 100+ before reading much into it.</div>' : ''}
-    <table class="src-tb"><thead><tr><th></th><th>W-L</th><th>Hit</th><th>Needed</th><th>Units</th></tr></thead><tbody>${row('Spread underdogs', pl.filter(x => x.r.kind === 'SP' && x.r.line > 0))}${row('Spread favorites', pl.filter(x => x.r.kind === 'SP' && x.r.line <= 0))}${row('Moneylines', pl.filter(x => x.r.kind === 'ML'))}${hv.length ? `<tr><td>Worse than −200</td><td class="mono">${M.w - A.w}-${M.l - A.l}</td><td class="mono">${srcPc(srcSum(hv).hit)}</td><td class="mono muted">${need(hv)}</td><td class="muted">no units</td></tr>` : ''}</tbody></table>
-    <details><summary>Latest signals</summary><div class="cbs-list">${xs.slice(0, 40).map(x => `<div><b class="${x.hit ? 'up' : 'dn'}">${x.hit ? 'W' : 'L'}</b><span><b>${esc(x.r.pick)}</b> ${fmtOdds(x.price)}<i>${esc(x.r.m)} · ${srcDay(scDay(new Date(x.r.at)))}${x.r.fin ? ` · final ${esc(x.r.fin)}` : ''}</i></span><span class="mono">${srcPc(x.p)}${x.un ? '' : '<i>no units</i>'}</span></div>`).join('')}</div></details>${cbsReplayHtml(WES_REPLAY)}`;
+  const xs = (Array.isArray(log) ? log : []).filter(x => x.eng === 'pre' && (x.kind === 'SP' || x.kind === 'ML') && x.at >= WES_FROM && (x.y === 0 || x.y === 1) && (x.price ?? -110) >= WE_CFG.unitMin).map(x => ({ k: x.kind, line: x.line, price: x.price ?? -110, hit: x.y === 1 }));
+  return sigCard('NCAAW', [['Spread underdogs', xs.filter(x => x.k === 'SP' && x.line > 0)], ['Spread favorites', xs.filter(x => x.k === 'SP' && x.line <= 0)], ['Moneylines', xs.filter(x => x.k === 'ML')]], WES_REPLAY);
 }
 async function srcRun(force = false) {
   if (SRC.busy) return; SRC.busy = true; SRC.msg = 'Loading the last 30 days of graded picks…'; srcPaint();
@@ -25647,7 +25637,8 @@ function srcCaption() {
   const O = SRC.out; if (!O) return '';
   const sp = SRC.sport ? `${SRC.sport === 'CBB' ? 'NCAAB' : SRC.sport} ` : '';
   const ln = (lab, s) => s.n ? `${lab}: ${s.w}-${s.l} (${srcU(s.u)})` : '';
-  return [`📊 ModelCitizens ${sp}report card · last ${SRC.days} days`, ln('✅ Official plays', O.official), ln('📣 Daily card', O.card), ln('📉 UnderEdge', O.ue),
+  return [`📊 ModelCitizens ${sp}report card · last ${SRC.days} days`, ln('✅ Official plays', O.official), ln('📣 Daily card', O.card), ln('NCAAB signals', O.sig), ln('📉 UnderEdge', O.ue),
+    SRC.sport && SRC.sport !== 'CBB' ? '' : 'NCAAB pre-game picks count from Dec 31 (new rules).',
     `Every pick graded on the final score, 1u at the posted price.`, 'modelcitizensapp.com'].filter(Boolean).join('\n');
 }
 // 1080×1350 (4:5, fills X / IG feeds on phones). Real results, wins and losses alike.
@@ -25709,7 +25700,7 @@ async function srcImage() {
     txt(`${m.w}-${m.l} · ${srcPc(m.hit)} · ROI ${srcRoi(m.roi)}`, rx, y, 17, 700, MUT, 'left', colW - 130, M); txt(srcU(m.u), rx + colW, y, 20, 900, uc(m.u), 'right', 0, M); y += 42; if (y > 1170) break; }
   if (!O.offGroups.length) txt('Not enough plays yet', rx, 820, 18, 600, MUT);
   // footer
-  txt('Every pick graded on the final score · 1 unit at the price posted before the game', W / 2, 1258, 19, 600, MUT, 'center');
+  txt(SRC.sport && SRC.sport !== 'CBB' ? 'Every pick graded on the final score · 1 unit at the price posted before the game' : 'Graded on the final score · 1 unit at the posted price · NCAAB pre-game picks since Dec 31', W / 2, 1258, 19, 600, MUT, 'center');
   txt('modelcitizensapp.com', W / 2, 1300, 24, 900, GREEN, 'center');
   shotModal(cv, `modelcitizens-report-${SRC.days}d.png`);
 }
