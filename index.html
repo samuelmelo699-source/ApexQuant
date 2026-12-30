@@ -3894,21 +3894,21 @@ try {
       <div class="row between">
         <div>
           <h2 class="sm xb">Daily recap</h2>
-          <p class="note" style="margin:0">Every game's result next to what the model said <b>before</b> it started, using your sliders and settings at that time (tap "Model before the game" to see them). Only the result is coloured: <span class="green b">green</span> when the side the model gave the higher % won (covered, hit), <span class="rose b">red</span> when the side it gave the lower % won. The other side stays grey, and so do games that aren't final.</p>
+          <p class="note" style="margin:0">The model's signals for the day and how each one did, wins and losses. 1 unit each, at the price before the game.</p>
         </div>
         <button type="button" id="recapGrade" class="btn-go">↻ Update results</button>
       </div>
       <div class="inset grid g4 xs">
         <div><label class="muted" for="recapDay">Day</label><select id="recapDay" style="width:100%"></select></div>
-        <div><label class="muted" for="recapSport">Sport</label><select id="recapSport" style="width:100%"><option value="">All sports</option><option>NFL</option><option>NBA</option><option value="CBB">NCAAB</option></select></div>
-        <div><label class="muted" for="recapSearch">Player / team</label><input id="recapSearch" type="text" placeholder="Search props" style="width:100%"></div>
-        <div><label class="row" style="margin-top:1.2rem"><input type="checkbox" id="recapProps"> Show player props</label></div>
+        <div><label class="muted" for="recapSport">Sport</label><select id="recapSport" style="width:100%"><option value="">All sports</option><option>NFL</option><option>NBA</option><option value="CBB">NCAAB</option><option value="WCBB">NCAAW</option></select></div>
+        <div class="admin-only"><label class="muted" for="recapSearch">Player / team</label><input id="recapSearch" type="text" placeholder="Search props" style="width:100%"></div>
+        <div class="admin-only"><label class="row" style="margin-top:1.2rem"><input type="checkbox" id="recapProps"> Show player props</label></div>
       </div>
       <div class="xs" id="recapStatus"></div>
-      <div class="rc-tally" id="recapTally"></div>
       <div id="recapPlays"></div>
-      <div id="recapBody"></div>
-      <p class="note" style="margin:0">Percentages are the model's last numbers before the game started. Player props appear when there was a real book line before the game (lines auto-fill from your Odds API key). Results come from ESPN about 3 hours after start while the app is open. Tap "Update results" to check now.</p>
+      <details class="admin-only" id="recapAll"><summary class="xs muted">Every projection, and Spotlight images (admins only)</summary>
+        <div id="recapSpot"></div><div class="rc-tally" id="recapTally"></div><div id="recapBody"></div></details>
+      <p class="note" style="margin:0">Results come in about 3 hours after a game starts, while the app is open. Tap "Update results" to check now. UnderEdge has its own record on its page.</p>
     </div>
   </section>
 
@@ -10588,7 +10588,7 @@ const HELP = [
     <li><b>Prop Finder</b> — every player prop tonight, the model's pick and how it compares to the books. Start with the green and red pills.</li>
     <li><b>The Board</b> — the day's best spread, moneyline and total plays in one list.</li>
     <li><b>UnderEdge</b> (under NCAAB) — live unders while games are on.</li>
-    <li>Come back after the games: <b>Daily Recap</b> (More) grades every pick.</li></ol>
+    <li>Come back after the games: <b>Daily Recap</b> (More) shows how the day's signals did.</li></ol>
     <p class="muted">The model is built from real stats only. It never looks at the betting lines; those are shown next to it so you can compare.</p>`, null],
   ['ncaaw', 'NCAAW', `<p>Pick <b>NCAAB</b> in the sport row, then the <b>NCAAW</b> tab next to UnderEdge. It only shows under NCAA basketball.</p>
     <ul><li><b>Pre-game</b>: spreads, totals and moneylines from each team's opponent-adjusted offense, defense and pace. Only plays that clear the bar show unless you tick "Show every game". Moneylines also show <b>real ≈ %</b>: how often the model's picks at that % really won this season.</li>
@@ -10643,7 +10643,7 @@ const HELP = [
     <li><b>Today's plays</b> (gold bar) lists every TAKE NOW so far, live ones included, with the line and price. Games already taken stay pinned while live. Tempo (points per minute, seconds per possession) shows on each note.</li></ul>`, 'ue'],
   ['fb', 'First Basket', `<p>An NBA tab: who scores first tonight. Games where one jumper is over 56% to win the tip are in their own list, the rest are under Other games. The page stays on the same night until every game is final. Numbers lock at tip-off, and a started game shows its real starters and who hit the first basket. <b>First 3 minutes</b> shows each starter's chance to score 1+ point before the 9:00 mark.</p>`, 'first'],
   ['more', 'More menu', `<ul><li><b>Bankroll Coach</b> (track stakes and results), <b>B.League · KBL · NBL</b>.</li>
-    <li><b>Daily Recap</b> grades yesterday's picks; <b>Model Report</b> shows the long-run record by sport and bet type.</li>
+    <li><b>Daily Recap</b> shows how yesterday's signals did; <b>Model Report</b> shows the long-run record by sport and bet type.</li>
     <li><b>Team Ratings</b>: every team's offense and defense numbers and the game settings.</li>
     <li>The site <b>opens where you left off</b>: the sport and tab you were last on, on each device.</li></ul>`, null],
   ['words', 'Words you\'ll see', `<dl class="help-dl">
@@ -25619,8 +25619,11 @@ function cbsHtml(recs) {
 // 🎓 NCAAW (owner, Dec 30 2026: in the report card, never on the share image or the homepage): the women's pre-game spreads and moneylines the
 // NCAAW page called PLAY, from the shared log. Starts at WES_FROM: plays logged before then used the old scoring and pace. −200 or better only.
 const WES_FROM = Date.parse('2026-12-31T05:00Z');
+function wesPlays(log) {
+  return (Array.isArray(log) ? log : []).filter(x => x.eng === 'pre' && (x.kind === 'SP' || x.kind === 'ML') && x.at >= WES_FROM && (x.y === 0 || x.y === 1) && (x.price ?? -110) >= WE_CFG.unitMin).map(x => ({ r: x, k: x.kind, line: x.line, p: x.p, price: x.price ?? -110, hit: x.y === 1 }));
+}
 function wesHtml(log) {
-  const xs = (Array.isArray(log) ? log : []).filter(x => x.eng === 'pre' && (x.kind === 'SP' || x.kind === 'ML') && x.at >= WES_FROM && (x.y === 0 || x.y === 1) && (x.price ?? -110) >= WE_CFG.unitMin).map(x => ({ k: x.kind, line: x.line, price: x.price ?? -110, hit: x.y === 1 }));
+  const xs = wesPlays(log);
   return sigCard('NCAAW', [['Spread underdogs', xs.filter(x => x.k === 'SP' && x.line > 0)], ['Spread favorites', xs.filter(x => x.k === 'SP' && x.line <= 0)], ['Moneylines', xs.filter(x => x.k === 'ML')]], WES_REPLAY);
 }
 async function srcRun(force = false) {
@@ -25854,7 +25857,7 @@ function bindReport() {
    Red   = the losing team / non-covering team / UNDER / player under his line / NO.
    A background logger records every NFL/NBA/NHL/CFB game (not just the sport on screen).
    ===================================================================== */
-const RECAP = { sims: new Map(), busy: false, day: null };
+const RECAP = { sims: new Map(), busy: false, day: null, we: null, weAt: 0 };
 async function recapLogAll() {
   if (RECAP.busy || document.hidden) return;
   RECAP.busy = true;
@@ -25956,23 +25959,35 @@ function recapPlays(recs, pv = null) {
 }
 const RP = { wm: null };
 const RP_MAX = 8;   // hits listed on the X image (owner: 8, each with the real result)
-const RP_TYPES = { sp: '⚖️ Spreads', ml: '💰 Moneylines', prop: '🎯 Player props' };
+const RP_TYPES = { sp: '⚖️ Spreads', ml: '💰 Moneylines', tot: 'Unders', prop: '🎯 Player props' };
+// 📣 a day's signals (owner, Dec 30 2026: "Going forward the daily recap should show the actual signals and how they performed, not every pick").
+// From RC_SIG_FROM on: the NBA / NFL daily card + NCAAB signals (cbsPick, −200 or better) + NCAAW plays (WES rules). Days before that keep the
+// card as it was posted. NCAAW never goes on the X image; UnderEdge has its own page. No replay numbers here.
+const RC_SIG_FROM = '2026-12-31', RC_SPORTS = { NBA: 'NBA', NFL: 'NFL', CBB: 'NCAAB', WCBB: 'NCAAW' };
+function recapSignals(all, day, sport = '') {
+  if (day < RC_SIG_FROM) return recapPlays(all.filter(r => !sport || r.sport === sport), rpPvFor(day));
+  const out = recapPlays(all, rpPvFor(day)).filter(x => x.r.sport !== 'CBB');
+  for (const r of all) { if (r.y !== 0 && r.y !== 1) continue; const x = cbsPick(r); if (!x || !x.un) continue; const [fa, fh] = String(r.act || '').split('-').map(Number);
+    out.push({ r, type: x.mkt, who: r.game, pick: x.pick, p: x.p, price: x.price, hit: x.hit, had: r.act ? `final ${String(r.act).replace('-', '–')}` : '', big: Number.isFinite(fh) ? `${fa}–${fh}` : '', unit: Number.isFinite(fh) ? 'FINAL' : '', diff: '' }); }
+  for (const x of wesPlays(RECAP.we)) if (scDay(new Date(x.r.at)) === day) out.push({ r: { sport: 'WCBB' }, type: x.k === 'SP' ? 'sp' : 'ml', who: x.r.m, pick: x.r.pick, p: x.p, price: x.price, hit: x.hit, had: x.r.fin ? `final ${String(x.r.fin).replace('-', '–')}` : '', big: '', unit: '', diff: '' });
+  return out.filter(x => !sport || x.r.sport === sport);
+}
 function rpRecord(plays) {
   const w = plays.filter(x => x.hit).length, by = {};
   for (const x of plays) { by[x.type] ||= [0, 0]; by[x.type][x.hit ? 0 : 1]++; }
   return { w, l: plays.length - w, by };
 }
-function rpHtml(rows, day) {
-  const plays = recapPlays(rows, rpPvFor(day)); if (!plays.length) return '';
-  const R = rpRecord(plays), hits = plays.filter(x => x.hit), miss = plays.filter(x => !x.hit);
-  const line = x => `<div class="rc-line"><span class="xs">${x.hit ? '✅' : '❌'} <b>${esc(x.who)}</b> ${esc(x.pick)}${x.pv ? ` <span class="pf-proven" title="${x.pv.who ? esc(`Proven player: the model was ${pvRec(x.pv)} on his props before this game`) : `Proven spot: this stat / side / line size hit ${pct(x.pv.hit, 0)} vs the books' ${pct(x.pv.books, 0)} over ${x.pv.n} graded picks in the 30 days before`}">PROVEN</span>` : ''} <span class="muted">· model ${pct(x.p, 0)}${x.price ? ` · ${fmtOdds(x.price)}` : ''}${x.had ? ` · ${esc(x.had)}` : ''}</span></span></div>`;
-  return `<div class="inset stack" style="margin-top:.5rem"><div class="row between"><div><div class="b">Model plays · <span class="mono">${R.w}-${R.l}</span> <span class="xs muted">(${pct(R.w / plays.length, 0)})</span></div>
-    <div class="xs muted">${Object.entries(R.by).map(([k, [w, l]]) => `${RP_TYPES[k]} ${w}-${l}`).join(' · ')}</div></div><button type="button" class="btn-go" data-rpx="1">Make X image</button></div>
-    ${hits.map(line).join('')}${miss.length ? `<details><summary class="xs muted">Misses (${miss.length}) ▾</summary>${miss.map(line).join('')}</details>` : ''}</div>`;
+function rpHtml(plays, day) {
+  if (!plays.length) return `<div class="inset xs muted" style="margin-top:.5rem">No signals graded for this day yet.</div>`;
+  const U = v => srcSum(v), uTx = v => { const S = U(v); return `<span class="mono">${S.w}-${S.l}</span> <span class="mono ${S.u > 0.05 ? 'green' : S.u < -0.05 ? 'rose' : ''}">${srcU(S.u)}</span>`; };
+  const line = x => `<div class="rc-line"><span class="xs">${x.hit ? '✅' : '❌'} <b>${esc(x.pick)}</b> <span class="mono">${x.price ? fmtOdds(x.price) : ''}</span>${x.pv ? ` <span class="pf-proven" title="${x.pv.who ? esc(`Proven player: the model was ${pvRec(x.pv)} on his props before this game`) : `Proven spot: this stat / side / line size hit ${pct(x.pv.hit, 0)} vs the books' ${pct(x.pv.books, 0)} over ${x.pv.n} graded picks in the 30 days before`}">PROVEN</span>` : ''} <span class="muted">· ${esc(x.who)}${x.had ? ` · ${esc(x.had)}` : ''} · model ${pct(x.p, 0)}</span></span></div>`;
+  const by = Object.keys(RC_SPORTS).map(k => [RC_SPORTS[k], plays.filter(x => x.r.sport === k)]).filter(([, v]) => v.length);
+  return `<div class="inset stack" style="margin-top:.5rem"><div class="row between"><div><div class="b">Signals · ${uTx(plays)}</div></div>${plays.some(x => x.r.sport !== 'WCBB') ? '<button type="button" class="btn-go" data-rpx="1">Make X image</button>' : ''}</div>
+    ${by.map(([lab, v]) => `<div class="row between" style="margin-top:.35rem"><span class="b">${lab}</span><span class="xs">${uTx(v)}</span></div>${[...v].sort((a, b) => b.hit - a.hit).map(line).join('')}`).join('')}</div>`;
 }
 // 1600×900 image (X shows 16:9 in full): record on the left, what hit on the right
-async function rpImage(rows, day) {
-  const plays = recapPlays(rows, rpPvFor(day)), R = rpRecord(plays), hits = plays.filter(x => x.hit);
+async function rpImage(plays, day) {
+  const R = rpRecord(plays), hits = plays.filter(x => x.hit);
   await clipFonts().catch(() => {});
   if (!CLIP.logo) { CLIP.logo = new Image(); CLIP.logo.src = 'img/logo-192.png'; }
   if (!RP.wm) { RP.wm = new Image(); RP.wm.src = 'img/icon-512.png'; }   // the MC crest, used as the background mark
@@ -25988,7 +26003,7 @@ async function rpImage(rows, day) {
   const dstr = new Date(day + 'T12:00:00').toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
   txt(`${STORE.recap.sport || 'All sports'} · ${dstr}`, W - 50, 76, 28, 700, '#94a3b8', 'right');
   // left: the record
-  txt('MODEL PLAYS', 80, 220, 34, 900, '#facc15');
+  txt('SIGNALS', 80, 220, 34, 900, '#facc15');
   const rec = `${R.w}–${R.l}`; X.font = `400 200px ${CLIP_DISPLAY}`; let rs = 200; while (rs > 90 && X.measureText(rec).width > 470) { rs -= 6; X.font = `400 ${rs}px ${CLIP_DISPLAY}`; }
   X.lineWidth = 10; X.strokeStyle = '#05070d'; X.lineJoin = 'round'; X.strokeText(rec, 80, 420); X.fillStyle = R.w >= R.l ? '#4ade80' : '#f8fafc'; X.fillText(rec, 80, 420);
   txt(plays.length ? `${Math.round(R.w / plays.length * 100)}% hit` : 'no plays', 84, 480, 40, 800, '#e2e8f0');
@@ -26170,9 +26185,9 @@ function shotModal(cv, name) {
     else if (e.target.closest('[data-shotshare]')) { const f = new File([await blob()], name, { type: 'image/png' }); try { if (navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); else msg('Sharing images not supported here: use Save'); } catch {} }
   });
 }
-async function rpOpen(rows, day) {
-  const cv = await rpImage(rows, day), box = document.createElement('div'); box.className = 'clip-modal'; box.id = 'rpModal';
-  box.innerHTML = `<div class="clip-in stack"><div class="row between"><b>Model plays · image for X</b><button type="button" class="btn-ghost" data-rpclose>✕</button></div></div>`;
+async function rpOpen(plays, day) {
+  const cv = await rpImage(plays.filter(x => x.r.sport !== 'WCBB'), day), box = document.createElement('div'); box.className = 'clip-modal'; box.id = 'rpModal';
+  box.innerHTML = `<div class="clip-in stack"><div class="row between"><b>Signals · image for X</b><button type="button" class="btn-ghost" data-rpclose>✕</button></div></div>`;
   cv.className = 'land'; box.firstElementChild.appendChild(cv);
   const act = document.createElement('div'); act.className = 'clip-act'; act.innerHTML = `<button type="button" class="btn-go" data-rpsave>⬇ Save image</button>${navigator.canShare ? '<button type="button" class="btn-ghost" data-rpshare>Share</button>' : ''}`;
   box.firstElementChild.appendChild(act); document.body.appendChild(box);
@@ -26333,9 +26348,12 @@ function renderRecap() {
   // day summary: did the model's lean (>50%) hit?
   const tally = {}; const bump = (k, ok) => { tally[k] ||= [0, 0]; tally[k][ok ? 0 : 1]++; };
   for (const r of rows) if ((r.y === 0 || r.y === 1) && !(r.mkt === 'ml' && r.pd != null) && Math.abs(r.p - 0.5) >= 0.02) bump(r.kind === 'game' ? (r.mkt === 'ml' ? 'Moneyline' : r.mkt === 'sp' ? 'Spread' : 'Total') : 'Player props', (r.p > 0.5) === (r.y === 1));
-  const nGraded = rows.filter(r => r.y === 0 || r.y === 1).length, nPend = rows.filter(r => r.y === undefined).length;
-  $('recapStatus').innerHTML = `${fmtDay(RECAP.day)} · ${games.size} game${games.size === 1 ? '' : 's'} · ${nGraded} results in${nPend ? ` · ${nPend} still pending (games not final yet)` : ''}${GR.busy ? ' · checking final scores…' : ''}`;
-  if ($('recapPlays')) { $('recapPlays').innerHTML = rpHtml(rows, RECAP.day) + rsHtml(rows); $('recapPlays').onclick = e => { const rs = e.target.closest('[data-rsx]'); if (rs) rsOpen(rs.dataset.rsx, rows, RECAP.day); else if (e.target.closest('[data-rpx]')) rpOpen(rows, RECAP.day); }; }
+  const nPend = rows.filter(r => r.y === undefined).length;
+  $('recapStatus').innerHTML = `${fmtDay(RECAP.day)} · ${games.size} game${games.size === 1 ? '' : 's'} ${nPend ? ' · some games not final yet' : ''}${GR.busy ? ' · checking final scores…' : ''}`;
+  if ($('recapPlays')) { if (!RECAP.we || Date.now() - RECAP.weAt > 10 * 60e3) { RECAP.weAt = Date.now(); RECAP.we ||= []; serverJSON('/api/data/we').then(l => { if (Array.isArray(l)) { RECAP.we = l; if (APP.view === 'recap') renderRecap(); } }).catch(() => {}); }
+    const sig = recapSignals(all.filter(r => dayKey(r.start) === RECAP.day), RECAP.day, o.sport);
+    $('recapPlays').innerHTML = rpHtml(sig, RECAP.day); $('recapPlays').onclick = e => { if (e.target.closest('[data-rpx]')) rpOpen(sig, RECAP.day); };
+    $('recapSpot').innerHTML = rsHtml(rows); $('recapSpot').onclick = e => { const rs = e.target.closest('[data-rsx]'); if (rs) rsOpen(rs.dataset.rsx, rows, RECAP.day); }; }
   $('recapTally').innerHTML = Object.keys(tally).length ? Object.entries(tally).map(([k, [w, l]]) => `<div class="inset"><div class="xs muted">${k}: model's pick</div><div class="lg b mono">${w}-${l} <span class="xs ${w / (w + l) >= 0.5 ? 'green' : 'rose'}">${pct(w / (w + l), 0)}</span></div></div>`).join('') : '';
   if (!games.size) {
     $('recapBody').innerHTML = `<div class="inset xs muted">No predictions logged for this day. The app records what the model says before every game while it's open on any of your devices (all sports in the background, about every 30 minutes) and posts the results here once games are final.${SERVER.on ? (PSYNC.loaded.has(RECAP.day) ? ' Your other devices had nothing for this day either.' : ' Checking your other devices…') : ' Shared history is off: the background job (GitHub deploy) isn\'t reachable, so this only shows what this device logged.'}</div>`;
