@@ -6594,7 +6594,7 @@ const sdEff = row => Math.hypot(row.sd || 0, (PROJ_ERR[row.market] ?? 0.2) * Mat
 // owner, Dec 4 2026 (13:11): "have it how it was before with the lines" — the honest squeeze flattened every ladder
 // (Flagg 20.5 vs 28.5 both ≈ 50%), so player prop lines are back on the model's own %. HON.props = true turns it back on.
 // NFL market calibration on conditional odds. Retain NBA's curve and push mass.
-const NFL_K={rush_att:.36,rush_yds:.38,rec_yds:.44,pass_yds:.44,pass_att:.52,pass_td:.55,pass_cmp:.60,pass_int:.60,rec:.45,rush_rec_yds:.42};   // rec .57 → .45 (owner, Dec 30 2026)
+const NFL_K={rush_att:.36,rush_yds:.38,rec_yds:.44,pass_yds:.44,pass_att:.52,pass_td:.55,pass_cmp:.50,pass_int:.60,rec:.45,rush_rec_yds:.42};   // rec .57 → .45, pass_cmp .60 → .50 (owner, Dec 30 2026)
 const pcSlope=(sp,m)=>sp==='NFL'?(NFL_K[m]??.55):PC_K;
 const PC_K = 0.75, PC_SPORTS = new Set(['NBA', 'NFL']);
 const pcPow = (p, k) => { const q = clamp(p, 1e-4, 1 - 1e-4); return 1 / (1 + Math.pow((1 - q) / q, k)); };
@@ -25931,7 +25931,7 @@ function rpPvFor(day) { const P = PV.d; if (!P) { pvLoad(); return null; } if (!
 const pvLb = l => l <= 1.5 ? '1.5 or less' : l < 10 ? '2–9.5' : l < 20 ? '10–19.5' : '20+';
 const pvKeyOf = r => `${String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, '')}|${r.p >= 0.5 ? 'Over' : 'Under'}|${pvLb(r.line)}`;
 // Proven's 63% on a graded pick's raw %: NFL uses its own curve for games from Dec 28 2026 on (same as pvBar in _proven.mjs), so older cards don't change
-const PV_NFL_K = { rec: .57 };   // Proven and Citizen Locks keep the bar they were set with when a shown % is re-tuned (owner: hands off the locks)
+const PV_NFL_K = { rec: .57, pass_cmp: .60 };   // Proven and Citizen Locks keep the bar they were set with when a shown % is re-tuned (owner: hands off the locks)
 // a shown % on the locks' own scale: `lockOne` keeps each player's highest %, so a display re-tune must not change which one that is
 const pvLockP = (sp, m, p) => sp === 'NFL' && PV_NFL_K[m] ? nflTail(pcPow(pcUncut('NFL', p, m), PV_NFL_K[m]), m) : p;
 const PV_NFL_EASE = 0.05, pvNflBar = (market, raw, P) => nflTail(pcPow(raw + PV_NFL_EASE, PV_NFL_K[market] ?? pcSlope('NFL', market)), market) >= P - 1e-9;   // NFL: 5 points under the raw % that shows as 63% (owner, Dec 27 2026)
