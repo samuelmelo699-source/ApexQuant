@@ -14230,10 +14230,25 @@ function mcWhyBrief(r, side, line, p, price) {
     ${priced?`<span>Price <b>${fmtOdds(price)}</b></span><span>Break-even <b>${pct(1/(1+payout(price)),1)}</b></span>`:'<span>No posted price</span>'}</div>
     <small>${r.binary?'Touchdown probability':Number.isFinite(r.mean)?'Projection '+r.mean.toFixed(1):'Projection unavailable'} · Original card line and price</small></div>`;
 }
+// 🏈 NFL signals (owner, Dec 30 2026), stat by stat. Only a stat listed here has rules; the rest keep the old badge until its rules are set.
+// Rules read the raw %, the side the model picked and the best price. The value is the signal's own %: receptions = log-odds slope 0.60 on the raw %;
+// completions = a flat 59%, because the raw % didn't sort them. A weekly score that picked groups by itself was tested and dropped (docs/report-and-record.md)
+const NFL_SIG = {
+  rec: (o, line, raw, pr) => (!o && line >= 4.5 && raw >= .6 && pr <= -111 && pr >= -150) || (raw >= .7 && pr <= -131) || (o && line >= 2.5 && line <= 4.5 && pr <= -111) || (o && line < 2 && pr <= -151) ? pcPow(raw, .6) : null,
+  pass_cmp: (o, line, raw, pr) => !o && pr <= -111 && pr >= -150 ? .59 : null
+};
+const nflSig = (market, over, line, raw, price) => NFL_SIG[market] && price && line != null && price >= -200 ? NFL_SIG[market](over, line, raw, price) : null;   // the signal's %, or null for a projection
+function nflSigRow(r, L, line, price) {   // undefined = not NFL, or no rules for this stat yet: the card stays as it was
+  if (!String(r.id).startsWith('NFL:') || r.binary || !NFL_SIG[r.market]) return undefined;
+  if (line == null || pfThin(r)) return null;
+  const q = probAtLineRaw(r, line), o = L.side === 'O'; return nflSig(r.market, o, line, (o ? q.over : q.under) / Math.max(1e-9, q.over + q.under), price);
+}
 function pfCard(r) {
   if (r.binary) return pfCardTd(r);
   const x = propEval(r), L = PF_HL?.lean.get(r.id) || { side: 'O', p: 0.5 }, top = PF_HL?.best.has(r.id);
-  const ev = L.side === 'O' ? x.evO : x.evU, bk = x.bk, line = x.line, spl = pfSplit(r, L.side, line), thin = pfThin(r), tier = spl != null ? PF_SPLIT_T : pfOfferTier(r,L.p,ev,L.side);
+  let ev = L.side === 'O' ? x.evO : x.evU; const bk = x.bk, line = x.line, spl = pfSplit(r, L.side, line), thin = pfThin(r), sg = nflSigRow(r, L, line, L.side === 'O' ? bk?.over : bk?.under), P = sg ?? L.p;
+  if (sg) ev = evPerDollar(sg, 1 - sg, L.side === 'O' ? bk.over : bk.under);
+  const tier = sg !== undefined ? { k: sg ? 'strong' : 'proj', t: '· Signal' } : spl != null ? PF_SPLIT_T : pfOfferTier(r,L.p,ev,L.side);
   const bF = bk?.over && bk?.under ? devig(bk.over, bk.under) : null, bookSide = bF == null ? null : L.side === 'O' ? bF : 1 - bF;
   const price = L.side === 'O' ? bk?.over : bk?.under, book = L.side === 'O' ? bk?.overBook : bk?.underBook;
   const nvO = bk?.fairO ?? bF, nvSide = nvO == null ? null : L.side === 'O' ? nvO : 1 - nvO;   // the books' consensus no-vig %
@@ -14248,20 +14263,20 @@ function pfCard(r) {
   const parts = open ? {} : null;
   const explanation = open ? whyHtml(r.id,undefined,undefined,parts) : '';
   return `<div class="pf-row t-${tier.k} sd-${L.side} ${top ? 'top' : ''} ${thin ? 'pf-warn' : ''}" ${mcCardTone(r)} data-pfrow="${esc(r.id)}">
-    <div class="pf-who">${top ? `<span class="pf-flame">Best in game</span>` : ''}<div class="pf-name">${pfFace(r)}${esc(r.name)}${thin ? ` <span class="pf-chk" title="${esc(thin)}">⚠ Model may be missing something</span>` : pfGradeChip(pfGrade(r, L.side, L.p))}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
+    <div class="pf-who">${top ? `<span class="pf-flame">Best in game</span>` : ''}<div class="pf-name">${pfFace(r)}${esc(r.name)}${thin ? ` <span class="pf-chk" title="${esc(thin)}">⚠ Model may be missing something</span>` : sg === null ? '' : pfGradeChip(pfGrade(r, L.side, P))}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
       ${pfMeta(r, r.label, L.side)}${(t => t ? `<div class="pf-blowrow">${t}</div>` : '')(pfBlowTag(r))}</div>
     <div class="pf-proj" data-pfadj="${esc(r.id)}"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>${spl != null ? `<div class="pf-typ" title="Split signal: his average (${r.mean.toFixed(1)}) is ${r.mean > line ? 'above' : 'below'} the line, but his typical night (median ${spl.toFixed(1)}) is ${spl > line ? 'above' : 'below'} it — a few big games pull the average up. The % follows the typical night.">typical night ${spl.toFixed(1)}</div>` : ''}
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
-    <div class="pf-pick"><span class="pf-pill ${tier.k} sd-${L.side}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(L.p, 0)}</span><span class="pf-tier2">${tier.t.replace(/^\S+ /, '')}</span>${pfTrueHtml(r, L, price)}</div>
+    <div class="pf-pick">${sg === null ? '' : `<span class="pf-pill ${tier.k} sd-${L.side}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(P, 0)}</span><span class="pf-tier2">${tier.t.replace(/^\S+ /, '')}</span>${sg ? '' : pfTrueHtml(r, L, price)}`}</div>
     <div class="pf-price">${price ? `<b class="mono">${fmtOdds(price)}</b><span>${esc(book || 'book')}</span>` : '<span class="muted">no price yet</span>'}</div>
-    <div class="pf-ev ${ev == null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span></div>
+    <div class="pf-ev ${ev == null || sg === null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span></div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>L10 ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
     <div class="pf-btns"><button type="button" class="pf-ib" data-pflab="${esc(r.id)}" title="Open him in the Player Lab (game log, hit rates, usage, minutes, injury news, model history)"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 2v6L4 19a2 2 0 002 3h12a2 2 0 002-3l-6-11V2"/><path d="M7 15h10"/></svg></button><button type="button" class="pf-ib ${open ? 'on' : ''}" aria-haspopup="dialog" aria-expanded="${open}" data-pfwhy="${esc(r.id)}" title="Why the model thinks this">Why</button><button type="button" class="pf-ib ${edit ? 'on' : ''}" data-pfedit="${esc(r.id)}" title="Move the line and see the odds change, or type your own">✎</button><button type="button" class="pf-ib pf-shot" data-pfshot="${esc(r.id)}" title="Save or share an image of this card (for X)"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7"/><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/></svg></button></div>
-    <div class="mx-stats"><div><small>Model</small><b>${pct(L.p, 0)}</b></div><div><small>Implied</small><b>${price ? pct(1 / (1 + payout(price)), 0) : '—'}</b></div><div class="mx-fair" title="the odds the model's chance is worth: a price longer than this is +EV"><small>Fair odds</small><b>${fmtOdds(toAmerican(L.p))}</b></div><div class="mx-x"><small>No-vig</small><b>${nvSide != null ? pct(nvSide, 0) : '—'}</b></div><div class="mx-x"><small>Last 10</small><b>${hit || '—'}</b></div></div>
+    <div class="mx-stats"><div><small>Model</small><b>${sg === null ? (L.side === 'O' ? 'Over ' : 'Under ') : ''}${pct(P, 0)}</b></div><div><small>Implied</small><b>${price ? pct(1 / (1 + payout(price)), 0) : '—'}</b></div><div class="mx-fair" title="the odds the model's chance is worth: a price longer than this is +EV"><small>Fair odds</small><b>${fmtOdds(toAmerican(P))}</b></div><div class="mx-x"><small>No-vig</small><b>${nvSide != null ? pct(nvSide, 0) : '—'}</b></div><div class="mx-x"><small>Last 10</small><b>${hit || '—'}</b></div></div>
     ${!edit && pfAdjDesk() ? pfAdjSlim(r, L.side) : ''}
     ${edit ? `<div class="pf-edit">${pfAdjHtml(r)}<span class="pf-adjh">Or type your own line and prices</span><label>Line<input type="number" step="0.5" class="mono" data-pb="${esc(r.id)}" data-f="line" value="${bk?.line ?? ''}" placeholder="${r.fair.toFixed(1)}"></label><label>Over<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="over" value="${bk?.over ?? ''}" placeholder="−110"></label><label>Under<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="under" value="${bk?.under ?? ''}" placeholder="−110"></label><span class="xs muted">Model fair line ${r.fair.toFixed(1)} · fair odds O ${fmtOdds(toAmerican(x.p.over / Math.max(1e-9, x.p.over + x.p.under)))} / U ${fmtOdds(toAmerican(x.p.under / Math.max(1e-9, x.p.over + x.p.under)))}</span></div>` : ''}
     ${parts?.form ? `<div class="mc-recent why2">${parts.form}</div>` : ''}
-    ${open ? `<div class="pf-whybox" role="region" aria-label="Why · ${esc(r.name)}" tabindex="0"><button class="mv-done" type="button">Done</button>${mcWhyBrief(r,L.side,line,L.p,price)}${(st => st ? `<div class="pf-hitrow"><span>${L.side === 'O' ? 'Over' : 'Under'} ${line ?? ''} hit rate</span>${st}</div>` : '')(pfHitStrip(r, L.side))}${explanation}</div>` : ''}
+    ${open ? `<div class="pf-whybox" role="region" aria-label="Why · ${esc(r.name)}" tabindex="0"><button class="mv-done" type="button">Done</button>${mcWhyBrief(r,L.side,line,P,price)}${(st => st ? `<div class="pf-hitrow"><span>${L.side === 'O' ? 'Over' : 'Under'} ${line ?? ''} hit rate</span>${st}</div>` : '')(pfHitStrip(r, L.side))}${explanation}</div>` : ''}
   </div>`;
 }
 const PF_EDIT = new Set();
