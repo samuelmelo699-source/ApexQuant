@@ -117,6 +117,20 @@ export default async (req, context) => {
   const r = await fetch(`https://api.the-odds-api.com/v4/sports/${path}?${qs}`);
   const body = await r.text(), rem = r.headers.get('x-requests-remaining') || '';
   if (st && ck && r.ok) { try { await st.setJSON(ck, { t: Date.now(), body, rem }); } catch {} }
+  // Passive copy of already purchased full-game totals only. Never alter proxy responses.
+  if (r.ok && context?.waitUntil && process.env.UE_STUDY_OFF!=='1' &&
+      /^(basketball_nba|americanfootball_nfl)\/odds$/.test(path) &&
+      qs.get('markets')?.split(',').includes('totals') && qs.get('oddsFormat')==='american') {
+    const copyStudy = async () => {
+      const t=Date.now(), list=JSON.parse(body).filter(x=>Date.parse(x.commence_time)<=t)
+        .map(x=>({home_team:x.home_team,away_team:x.away_team,commence_time:x.commence_time,
+          bookmakers:(x.bookmakers||[]).map(b=>({key:b.key,last_update:b.last_update,markets:b.markets?.filter(m=>m.key==='totals')}))}))
+      if(!list.length)return
+      const db=st || globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({name:'apexquant',consistency:'strong'})
+      await db.setJSON('ue-quotes-v1/'+path.split('/')[0],{t,list})
+    }
+    try { context.waitUntil(copyStudy().catch(()=>{})) } catch {}
+  }
   if (r.ok) await logUsage(path, r.headers.get('x-requests-last'), robot ? 'robot' : src);
   if (r.ok && /\/events\/[a-z0-9]+\/odds$/i.test(path) && body.includes('"player_')) {   // keep the day's pre-game player lines (0 credits)
     // after the response (owner, Dec 10 2026: lines were slow): the copy never delays the lines going back to the browser
