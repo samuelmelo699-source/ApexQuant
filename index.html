@@ -4074,6 +4074,11 @@ try {
       <div id="honWkCard"></div>
       <div id="ueRecCard"></div>
       <div class="card stack admin-only" id="uewCard" hidden></div>
+      <details class="card stack admin-only" id="ueStudy"><summary>UnderEdge research · NBA &amp; NFL</summary>
+        <p class="xs muted">Shadow results only. Select a sport to load captured live lines.</p>
+        <div><button type="button" class="btn ghost xs" data-study="NBA">NBA</button> <button type="button" class="btn ghost xs" data-study="NFL">NFL</button></div>
+        <div aria-live="polite" id="ueStudyResult"></div>
+      </details>
       <details class="inset admin-only"><summary>NFL · market review</summary>
         <p class="xs">All archived NFL markets · 3% EV · no refit or odds requests</p>
         <button type="button" id="nflReviewBtn">Compare NFL markets</button>
@@ -17694,6 +17699,35 @@ function ueTodayPlays(todayL, title = "Today's plays", open = false) {
 document.addEventListener('toggle', e => { if (e.target.classList?.contains('uep-dd') && !e.target.closest('#ueRecCard')) UE.playsOpen = e.target.open; }, true);
 // 🛰️ UnderEdge watcher (Model Report, admin keys; owner, Dec 21 2026: run UnderEdge without a screen open): the server checks every
 // minute (netlify/functions/_uewatch.mjs). Off / Silent test / Live switch, its health, and its plays next to the ones the screens logged.
+// Separate, on-demand admin report. Never writes to the official UnderEdge store.
+document.addEventListener('click',async event=>{
+ const btn=event.target.closest?.('#ueStudy [data-study]')
+ if(!btn||!document.body.classList.contains('adm'))return
+ const root=$('ueStudy'),out=$('ueStudyResult'),lg=btn.dataset.study
+ if(root.dataset.busy)return
+ root.dataset.busy='1'
+ const path='/api/ue-study?sport='+lg
+ try{
+  if(btn.dataset.day){
+   const day=btn.dataset.day
+   const data=await serverJSON(path+'&day='+day)
+   const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}))
+   const a=document.createElement('a');a.href=url;a.download='UnderEdge-'+lg+'-'+day+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
+   return
+  }
+  out.textContent='Loading '+lg+' history…'
+  const d=await serverJSON(path),c=d.counts
+  const percent=x=>x==null?'—':(100*x).toFixed(1)+'%'
+  const units=x=>x==null?'—':(x>0?'+':'')+x.toFixed(2)+'u'
+  out.innerHTML=`<b>${lg} · 28 days</b><p class="xs muted">${c.quotes||0} unique quotes across ${c.checks||0} game checks · ${c.noQuote||0} without fresh lines · ${c.paidAttempts||0} dedicated odds requests. Last scan ${d.at?new Date(d.at).toLocaleString():'pending'}.</p>
+  <div style="overflow:auto"><table class="tbl xs"><thead><tr><th>Cushion</th><th>W–L–P</th><th>Open</th><th>Hit</th><th>Units</th><th>ROI</th></tr></thead><tbody>
+  ${d.reports.map(r=>`<tr><td>${r.buffer}+</td><td>${r.wins}–${r.losses}–${r.pushes}</td><td>${r.pending}</td><td>${percent(r.hit)}</td><td>${units(r.units)}</td><td>${percent(r.roi)}</td></tr>`).join('')}</tbody></table></div>
+  <p class="xs muted">First qualifying quote per game at each cushion. Rows overlap. One unit per settled play. Pushes excluded from hit rate. Research only.</p>
+  ${d.reports.map(r=>`<details><summary>${r.buffer}+ · ${r.picks.length} signals</summary><div class="xs" style="max-height:270px;overflow:auto">${r.picks.map(x=>`<p><b>${esc(x.match)}</b> · ${new Date(x.at).toLocaleString()} · Q${x.q} · ${esc(x.score)}<br>U ${x.line} (${ueAm(x.price)}) · ${esc(x.book)} · ${percent(x.p)} estimate · ${esc(x.signals.join(' + '))} · ${x.outcome} ${units(x.profit)}</p>`).join('')}</div></details>`).join('')}
+  <details><summary>Download daily observations</summary>${d.days.map(day=>`<button type="button" class="btn ghost xs" data-study="${lg}" data-day="${day}">${day}</button>`).join('')}</details>`
+ }catch{out.textContent='Study unavailable. Check admin access and the study service.'}
+ finally{delete root.dataset.busy}
+})
 const UEW = { d: null, busy: false, ask: '' };
 async function uewLoad(mode) {
   if (!document.body.classList.contains('adm') || UEW.busy) return; UEW.busy = true; UEW.err = '';
@@ -17786,6 +17820,7 @@ function renderUE() {
   </div>
   ${recHtml}
   <section class="ue-sec"><div class="ue-h3">Actionable unders${takes.length ? ` <span class="ue-count">${takes.length}</span>` : ''}<span class="ue-bars">NCAA 57%+ · NBA &amp; NCAA W 60%+</span></div>
+    <p class="ue-note" role="note"><strong>Aim for the original line or better.</strong> For an under, that means the same total or higher at comparable odds. If the alert says Under 159.5, 160.5 is better and 158.5 is worse.</p>
     ${takes.length ? `<div class="ue-heros">${takes.map(e => ueCard(e, true)).join('')}</div>` : `<div class="ue-empty">Nothing clears its bar (NCAA 57%, NBA and NCAA W 60%) with a trigger and no trap right now.</div>`}</section>
   <section class="ue-sec"><div class="ue-h3">Live slate <span class="ue-count">${on.length}</span></div>
     ${on.length ? `<div class="ue-list">${on.map(e => ueCard(e)).join('')}</div>` : (UE.busy && !rows.length ? skel(4,'card','Loading games…') : `<div class="ue-empty">No live games for this filter right now.</div>`)}</section>
