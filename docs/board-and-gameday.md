@@ -82,4 +82,4 @@ History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run ol
 ## Signal badges on game lines (Melo, Dec 30 2026)
 - `gameSig(ev, row)` puts a badge (Strong signal / Lean signal; NCAAB just Signal) on Gameday's Game markets, The Board's Edges and the Scoreboard banner. Pre-game only. A badge means the bet counts in that league's signals record, so its tests are `nflPick`'s (moneylines 60%+, -300 or better; Strong at 63%+) and `cbsPick`'s. Check with `tests/mock/gamesig.cjs`.
 - The Board lists signals first, then edges by EV. A signal shows there even without an EV edge. A signal loses the "!" moneyline warning, which says the pick is not counted.
-- NBA has no badge until its new game formula and rules are in the app; add them to `gameSig`.
+- NBA badges follow `nbaGameSig` and need the new game formula (`sim.nf`).

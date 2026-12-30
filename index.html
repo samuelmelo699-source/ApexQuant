@@ -804,7 +804,7 @@ body.hdr-min #hdrGate{display:none}
 /* ---- Prop Finder highlights ---- */
 tr.pf-top td{background:rgba(250,204,21,.07)}tr.pf-top td:first-child,tr.pf-top td:nth-child(2){box-shadow:inset 3px 0 0 #facc15}
 .pf-best{display:inline-block;font-size:var(--fs-6);font-weight:800;color:#1a1305;background:linear-gradient(180deg,#fde68a,#f59e0b);border-radius:6px;padding:.05rem .4rem;margin-bottom:.2rem}
-.g-sig{display:inline-block;vertical-align:middle}.gd-sigs{display:flex;flex-wrap:wrap;gap:.3rem .9rem;padding:.35rem .9rem;font-size:var(--fs-5)}.pf-tier{font-size:var(--fs-6);font-weight:800;border-radius:6px;padding:.02rem .35rem;white-space:nowrap}.pf-tier.split{background:rgba(168,85,247,.16);color:#d8b4fe}.pf-tier.strong{background:rgba(34,197,94,.15);color:#4ade80}.pf-tier.lean{background:rgba(234,179,8,.15);color:#facc15}.pf-tier.pass{background:rgba(244,63,94,.12);color:#fb7185}
+.hp-sig h2 span{color:#94a3b8;font-weight:600;font-size:.72em}.hp-sig .muted{margin-top:.55rem}@media(max-width:600px){.hp-sig .hp-tiles.t3{grid-template-columns:1fr!important}}.g-sig{display:inline-block;vertical-align:middle}.gd-sigs{display:flex;flex-wrap:wrap;gap:.3rem .9rem;padding:.35rem .9rem;font-size:var(--fs-5)}.pf-tier{font-size:var(--fs-6);font-weight:800;border-radius:6px;padding:.02rem .35rem;white-space:nowrap}.pf-tier.split{background:rgba(168,85,247,.16);color:#d8b4fe}.pf-tier.strong{background:rgba(34,197,94,.15);color:#4ade80}.pf-tier.lean{background:rgba(234,179,8,.15);color:#facc15}.pf-tier.pass{background:rgba(244,63,94,.12);color:#fb7185}
 td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}td.pf-p.pass{color:#fb7185}
 /* ---- Sim Breakdown ---- */
 .sb-sprites{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
@@ -2285,7 +2285,7 @@ body.tp .pfmu-s.on{background:rgba(201,168,97,.16)!important;border-color:rgba(2
 /* Simulator: ratings beside the sample game, the rest in pairs */
 #sbBody{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:.75rem;align-items:start;grid-template-rows:auto 1fr}#sbBody>*{margin:0;min-width:0}#sbBody>:nth-child(1){grid-column:1;grid-row:1}#sbBody>:nth-child(2){grid-column:2;grid-row:1/span 2}#sbBody>:nth-child(3){grid-column:1;grid-row:2}
 /* Model Report: the two big cards full width, the checks in pairs */
-#view-tracker:not(.hidden){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;align-items:start}#view-tracker>*{margin:0;min-width:0}#view-tracker>:is(#srcCard,#cbsCard,#nflCard,#wesCard,#bankCard,#rcCard,#ocCard,#ttCard){grid-column:1/-1}
+#view-tracker:not(.hidden){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;align-items:start}#view-tracker>*{margin:0;min-width:0}#view-tracker>:is(#srcCard,#cbsCard,#nflCard,#nbaCard,#wesCard,#bankCard,#rcCard,#ocCard,#ttCard){grid-column:1/-1}
 #helpWrap .help{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem;align-items:start}#helpWrap .help>*{margin:0;min-width:0}#helpWrap .help>:not(.help-sec){grid-column:1/-1}
 }
 @media (min-width:1650px){.gd-grid2{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
@@ -4001,13 +4001,13 @@ try {
   <section id="view-tracker" class="stack hidden">
     <style>
   #srcCard { background: linear-gradient(180deg, rgba(52,211,153,.05), rgba(255,255,255,.015)); border: 1px solid rgba(201,168,97,.35); }
-  :is(#cbsCard, #nflCard, #wesCard):empty { display: none; } :is(#cbsCard, #nflCard, #wesCard) .src-k { font-weight: 900; font-size: var(--fs-1); } :is(#cbsCard, #nflCard, #wesCard) :is(.src-sub, .src-note) { font-size: var(--fs-6); color: var(--muted); line-height: 1.45; }
-  :is(#cbsCard, #nflCard, #wesCard) .cbs-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: var(--fs-5); } :is(#cbsCard, #nflCard, #wesCard) .cbs-main b { font-size: var(--fs-d); font-weight: 900; line-height: 1.1; } :is(#cbsCard, #nflCard, #wesCard) .cbs-main .mono:nth-child(2) { font-size: var(--fs-2); font-weight: 900; }
-  :is(#cbsCard, #nflCard, #wesCard) .src-tb { width: 100%; border-collapse: collapse; font-size: var(--fs-5); font-variant-numeric: tabular-nums; } :is(#cbsCard, #nflCard, #wesCard) .src-tb th { font-size: var(--fs-6); color: var(--muted); font-weight: 600; } :is(#cbsCard, #nflCard, #wesCard) .src-tb :is(th, td) { padding: 6px 4px; text-align: right; border-top: 1px solid rgba(255,255,255,.07); } :is(#cbsCard, #nflCard, #wesCard) .src-tb :is(th, td):first-child { text-align: left; } :is(#cbsCard, #nflCard, #wesCard) .src-sp td { color: var(--muted); font-size: var(--fs-6); }
-  :is(#cbsCard, #nflCard, #wesCard) .src-tb :is(th, td):not(:first-child) { white-space: nowrap; } :is(#cbsCard, #nflCard, #wesCard) .sig-t td { font-weight: 800; } :is(#cbsCard, #nflCard, #wesCard) .sig-bt { color: var(--muted); font-weight: 600; font-size: var(--fs-4); white-space: nowrap; } @media (max-width: 480px) { :is(#cbsCard, #nflCard, #wesCard) .src-tb { font-size: 12px; } :is(#cbsCard, #nflCard, #wesCard) .src-tb th { font-size: 10px; letter-spacing: 0; } :is(#cbsCard, #nflCard, #wesCard) .src-tb :is(th, td) { padding: 7px 3px; } }
-  :is(#cbsCard, #nflCard, #wesCard) .cbs-rp { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(201,168,97,.35); } :is(#cbsCard, #nflCard, #wesCard) .cbs-rp .src-k { font-size: var(--fs-4); } :is(#cbsCard, #nflCard, #wesCard) .cbs-tag { font-size: var(--fs-6); font-weight: 800; letter-spacing: .05em; color: #efcb82; border: 1px solid #c9a86199; border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: 1px; }
-  :is(#cbsCard, #nflCard, #wesCard) .up { color: #34d399; } :is(#cbsCard, #nflCard, #wesCard) .dn { color: #f87171; } :is(#cbsCard, #nflCard, #wesCard) summary { cursor: pointer; color: var(--muted); min-height: 36px; display: flex; align-items: center; }
-  :is(#cbsCard, #nflCard, #wesCard) .cbs-list > div { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.07); font-size: var(--fs-5); } :is(#cbsCard, #nflCard, #wesCard) .cbs-list i { display: block; font-style: normal; font-size: var(--fs-6); color: var(--muted); }
+  :is(#cbsCard, #nflCard, #nbaCard, #wesCard):empty { display: none; } :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .src-k { font-weight: 900; font-size: var(--fs-1); } :is(#cbsCard, #nflCard, #nbaCard, #wesCard) :is(.src-sub, .src-note) { font-size: var(--fs-6); color: var(--muted); line-height: 1.45; }
+  :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .cbs-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: var(--fs-5); } :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .cbs-main b { font-size: var(--fs-d); font-weight: 900; line-height: 1.1; } :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .cbs-main .mono:nth-child(2) { font-size: var(--fs-2); font-weight: 900; }
+  :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .src-tb { width: 100%; border-collapse: collapse; font-size: var(--fs-5); font-variant-numeric: tabular-nums; } :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .src-tb th { font-size: var(--fs-6); color: var(--muted); font-weight: 600; } :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .src-tb :is(th, td) { padding: 6px 4px; text-align: right; border-top: 1px solid rgba(255,255,255,.07); } :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .src-tb :is(th, td):first-child { text-align: left; } :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .src-sp td { color: var(--muted); font-size: var(--fs-6); }
+  :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .src-tb :is(th, td):not(:first-child) { white-space: nowrap; } :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .sig-t td { font-weight: 800; } :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .sig-bt { color: var(--muted); font-weight: 600; font-size: var(--fs-4); white-space: nowrap; } @media (max-width: 480px) { :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .src-tb { font-size: 12px; } :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .src-tb th { font-size: 10px; letter-spacing: 0; } :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .src-tb :is(th, td) { padding: 7px 3px; } }
+  :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .cbs-rp { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(201,168,97,.35); } :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .cbs-rp .src-k { font-size: var(--fs-4); } :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .cbs-tag { font-size: var(--fs-6); font-weight: 800; letter-spacing: .05em; color: #efcb82; border: 1px solid #c9a86199; border-radius: 999px; padding: 1px 8px; margin-left: 6px; vertical-align: 1px; }
+  :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .up { color: #34d399; } :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .dn { color: #f87171; } :is(#cbsCard, #nflCard, #nbaCard, #wesCard) summary { cursor: pointer; color: var(--muted); min-height: 36px; display: flex; align-items: center; }
+  :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .cbs-list > div { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.07); font-size: var(--fs-5); } :is(#cbsCard, #nflCard, #nbaCard, #wesCard) .cbs-list i { display: block; font-style: normal; font-size: var(--fs-6); color: var(--muted); }
   #srcCard .src-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
   #srcCard .src-k { font-weight: 900; font-size: var(--fs-1); letter-spacing: .01em; }
   #srcCard .src-sub, #srcCard .src-lbl, #srcCard .src-note { font-size: var(--fs-6); color: var(--muted); }
@@ -4065,6 +4065,7 @@ try {
   }
 </style>
     <div class="card stack" id="srcCard"></div>
+    <div class="card stack" id="nbaCard"></div>
     <div class="card stack" id="nflCard"></div>
     <div class="card stack" id="cbsCard"></div>
     <div class="card stack" id="wesCard"></div>
@@ -4413,6 +4414,7 @@ async function hpLoad() {
         ${gm ? `<div class="hp-tile"><em>Spread + ML leans</em><b>${hpPct(R.games[0], gm)}</b><span>${gm.toLocaleString()} graded</span></div>` : ''}
         <div class="hp-tile"><em>Picks graded</em><b>${R.n.toLocaleString()}</b><span>wins and losses alike</span></div></div>
       ${R.proven.length ? `<div class="hp-proven"><div class="xs b">🏅 Where the model beats the books</div>${R.proven.map(c => c.who ? `<div class="hp-pv"><span>${esc(c.who)} · ${esc(c.team)}</span><b>${Math.round(c.hit * 100)}%</b><em>books ${Math.round(c.books * 100)}% · ${c.w}–${c.n - c.w}</em></div>` : `<div class="hp-pv"><span>${esc(c.stat)} ${c.side.toLowerCase()}s · ${esc(c.line)} lines</span><b>${Math.round(c.hit * 100)}%</b><em>books ${Math.round(c.books * 100)}% · ${c.n}</em></div>`).join('')}</div>` : ''}</section>` : '';
+  const sgs = `<section class="hp-card c-purple g-full hp-sig"><div class="hp-h"><h2>Model signals <span>· back-tested</span></h2></div><div class="hp-tiles t3">${[['🏀 NBA', 'Props, spreads, moneylines, totals', NBA_REPLAY], ['🏈 NFL', 'Props + moneylines', NFL_REPLAY], ['🎓 NCAAB', 'Spreads, unders, moneylines', CBS_REPLAY]].map(([n, what, R]) => { const [, w, l, u] = R.rows.at(-1); return `<div class="hp-tile"><em>${n}</em><b>${w.toLocaleString()}–${l.toLocaleString()}</b><span>${hpPct(w, w + l)} · ${u > 0 ? '+' : ''}${u.toFixed(1)}u</span><span>${what}</span><span>${R.from} – ${R.to}</span></div>`; }).join('')}</div><div class="xs muted">Back-tested: today's rules run on past games, heavy favorites left out. Not picks we posted.</div></section>`;
   const inv = G.invite ? `<a class="hp-dj" href="${esc(G.invite)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.6 0L8.6 3a19.6 19.6 0 0 0-4.9 1.5C.6 9.1-.3 13.6.1 18.1a19.7 19.7 0 0 0 6 3l1.3-2a12.7 12.7 0 0 1-2-1l.5-.4a14 14 0 0 0 12.2 0l.5.4c-.6.4-1.3.7-2 1l1.3 2a19.6 19.6 0 0 0 6-3c.5-5.2-.8-9.7-3.6-13.7ZM8.3 15.3c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Zm7.4 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Z"/></svg>Join the Discord</a>` : '';
   const posts = G.posts || [];
   // 💬 the Discord's last 7 days (owner, Dec 8 2026: one clean banner — text + a designed visual, no chart, no per-capper list)
@@ -4432,7 +4434,7 @@ async function hpLoad() {
   if (T) hpGlow(T);
   const L = G.ledger || []; hpChart(R.curve || [], L); hpTape(Y.picks || [], L.length >= 3 ? L : R.curve || []);
   $('hpFloat').innerHTML = yHits.slice(0, 3).map((x, i) => `<div class="hp-fs f${i}"><span>${hpSp(x.sport)} ${esc(x.pick)}</span><b>CASHED</b></div>`).join('');
-  $('hpBody').innerHTML = (T ? teaser + week : week) + yest + ue + rep + disc + `<div class="hp-note xs muted g-full">Every pick above was chosen before its game from the model's own numbers and graded on the final box score, wins and losses alike. NCAAB picks count from Dec 31, 2026, when its rules were rebuilt. Analytics, not betting advice.</div>`;
+  $('hpBody').innerHTML = (T ? teaser + week : week) + sgs + yest + ue + rep + disc + `<div class="hp-note xs muted g-full">Apart from the back-tested signals, every pick above was chosen before its game from the model's own numbers and graded on the final box score, wins and losses alike. NCAAB picks count from Dec 31, 2026, when its rules were rebuilt. Analytics, not betting advice.</div>`;
 }
 // 💳 sign-up pitch (owner, Dec 21 2026: refreshed for what the site does now)
 const ACC_FX = [
@@ -6372,6 +6374,7 @@ function mcFinish(ev, P, pr, scores, t0) {
   res.gate = runGate(ev);
   res.players = res.gate.players ? playerMarkets(ev, res) : [];
   try { honestSim(res); } catch (e) { console.warn('honest %', e); }   // ⚖️ honest model % (raw kept in res.raw / r.probRaw)
+  if (ev.sport === 'NBA') try { nbaGameNew(res); } catch (e) { console.warn('NBA game formula', e); }
   res.ms = performance.now() - t0; res.at = Date.now();   // 🕒 when these projections were run (Prop Finder shows it)
   try { frzStep(ev, res); } catch (e) { console.warn('freeze', e); }   // 🧊 player numbers frozen at tip-off
   try { pfqStep(ev, res); } catch {}   // ⚡ saved copy for the next page open
@@ -6590,7 +6593,7 @@ async function ensureLogs(events) {
 const PROJ_ERR = { nba_pts: 0.20, nba_reb: 0.25, nba_ast: 0.28, nba_pra: 0.17, nba_pr: 0.18, nba_pa: 0.18, nba_ra: 0.22,
   pass_yds: 0.18, pass_cmp: 0.15, pass_att: 0.13, rush_yds: 0.30, rush_att: 0.22, rec_yds: 0.32, rush_rec_yds: 0.28, nhl_saves: 0.15 };
 const POIS_MIX = { nba_3pm: 0.35, nba_blk: 0.4, nba_stl: 0.4, nba_sb: 0.35, rec: 0.25, pass_td: 0.3, pass_int: 0.3, nhl_pts: 0.3, nhl_sog: 0.25, nhl_ast: 0.3 };
-const sdEff = row => Math.hypot(row.sd || 0, (PROJ_ERR[row.market] ?? 0.2) * Math.max(row.mean, 0));
+const sdEff = row => row.nb ? row.sd : Math.hypot(row.sd || 0, (PROJ_ERR[row.market] ?? 0.2) * Math.max(row.mean, 0));
 // ⚖️ the line chance the app shows and bets on = the honest %, re-mapped from the raw one by the model's own track record
 // owner, Dec 4 2026 (13:11): "have it how it was before with the lines" — the honest squeeze flattened every ladder
 // (Flagg 20.5 vs 28.5 both ≈ 50%), so player prop lines are back on the model's own %. HON.props = true turns it back on.
@@ -6641,11 +6644,12 @@ function probAtLineRaw(row, line) {
   // Integer-valued stats: over = P(X >= floor(L)+1), under = P(X <= ceil(L)-1); whole-number lines can push.
   const hiK = Math.floor(line) + 1, loK = Math.ceil(line) - 1;
   let over, under;
-  if (row.dist === 'poisson') {
+  if (row.nb) { over = 1 - nbCdf(hiK - 1, Math.max(row.mean, .01), row.nb); under = nbCdf(loK, Math.max(row.mean, .01), row.nb); }
+  else if (row.dist === 'poisson') {
     const c = row.rf && row.market === 'pass_td' ? 0 : POIS_MIX[row.market] ?? 0.25, lams = [row.mean * (1 - c), row.mean, row.mean * (1 + c)], ws = [0.25, 0.5, 0.25];
     over = lams.reduce((a, l, i) => a + ws[i] * (1 - poissonCdf(hiK - 1, Math.max(l, 0.01))), 0);
     under = lams.reduce((a, l, i) => a + ws[i] * poissonCdf(loK, Math.max(l, 0.01)), 0);
-  } else if (SKEW_ON && SKEW_MKTS.has(row.market) && row.mean > 0 && (row.id?.startsWith?.('NFL:') ? row.mean >= 3 || row.rf : loK + 0.5 >= 2)) { const sd = sdEff(row); over = 1 - gammaCdf(hiK - 0.5, row.mean, sd); under = gammaCdf(loK + 0.5, row.mean, sd); }
+  } else if (SKEW_ON && SKEW_MKTS.has(row.market) && row.mean > 0 && (row.id?.startsWith?.('NFL:') ? row.mean >= 3 || row.rf : row.rf || loK + 0.5 >= 2)) { const sd = sdEff(row); over = 1 - gammaCdf(hiK - 0.5, row.mean, sd); under = gammaCdf(loK + 0.5, row.mean, sd); }
   else { const sd = sdEff(row); over = 1 - normCdf((hiK - 0.5 - row.mean) / sd); under = normCdf((loK + 0.5 - row.mean) / sd); }
   return { over: clamp(over, 0, 1), under: clamp(under, 0, 1), push: clamp(1 - over - under, 0, 1) };
 }
@@ -6739,6 +6743,7 @@ function nflNewYards(ev, rows, sim) {
   }
 }
 function playerMarkets(ev, sim) {
+  if (sim.live) sim = { ...sim, ...sim.live };   // NBA: the player layer reads the older game numbers it was built on
   const out = [];
   const sport = ev.sport;
   let nflData=null;
@@ -6920,6 +6925,7 @@ function playerMarkets(ev, sim) {
   if (nflData) try { nflNewYards(ev, out, sim); } catch (e) { console.warn('NFL yards formulas', e); }
   if (sport === 'NFL') nflTdBudget(ev, sim, out);
   if (nflData) try { nflNewTds(ev, out); } catch (e) { console.warn('NFL TD formula', e); }
+  if (sport === 'NBA') try { nbaNewRows(ev, out); } catch (e) { console.warn('NBA projections', e); }
   try { out.derived = derivedMarkets(out, sport); } catch (e) { out.derived = []; }
   // NBA Stl + Blk: the player's projected steals + blocks (Poisson), listed like any other prop so books' lines load for it
   if (sport === 'NBA') { const dv = new Map(out.derived.map(r => [`${r.playerId}|${r.market}`, r]));
@@ -6931,7 +6937,8 @@ function playerMarkets(ev, sim) {
     // any other prop. 0 extra credits: these markets are already in the one shared NBA pull (nbaSharedMarkets).
     const FULL = ['nba_pr', 'nba_pa', 'nba_ra', 'nba_stl', 'nba_blk'];
     for (const r of out.derived.filter(r => FULL.includes(r.market))) { r.derived = false; out.push(r); }
-    out.derived = out.derived.filter(r => !FULL.includes(r.market)); }
+    out.derived = out.derived.filter(r => !FULL.includes(r.market));
+    try { nbaNewRows(ev, out, true); } catch (e) { console.warn('NBA combos', e); } }
   return out;
 }
 // A team can't score more TDs than the sims say it does: if its players' expected TDs add up to more than the
@@ -6951,7 +6958,7 @@ function derivedMarkets(rows, sport) {
   const by = new Map(), extra = [];
   for (const r of rows) by.set(`${r.playerId}|${r.market}`, r);
   const mk = (base, market, label, fields) => { const row = { ...base, id: base.id.replace(/:[^:]+$/, ':' + market), market, label, basis: 'from the model\'s own projections', derived: true, ...fields };
-    delete row.mx; delete row.rf; delete row.rx; delete row.tp; if (!row.binary) { delete row.prob; row.fair = fairLine(row); } extra.push(row); };
+    delete row.mx; delete row.rf; delete row.rx; delete row.tp; delete row.nb; delete row.lv; delete row.nx; if (!row.binary) { delete row.prob; row.fair = fairLine(row); } extra.push(row); };
   const sumN = (...rs) => ({ mean: rs.reduce((a, r) => a + r.mean, 0), sd: Math.hypot(...rs.map(r => r.sd || Math.sqrt(Math.max(r.mean, 0.5)))), dist: 'normal', binary: false });
   for (const pid of new Set(rows.map(r => r.playerId))) {
     const g = m => by.get(`${pid}|${m}`);
@@ -7179,6 +7186,80 @@ function nbaDefLoad() {
     if (!d?.ready || !d.teams) { NBD.t = Date.now() - 3 * 3600e3 + 10 * 60e3; return; }   // still being built: ask again in 10 min
     NBD.t = Date.now(); nbaDefSet(d); try { localStorage.setItem(NBD_KEY, JSON.stringify({ at: NBD.t, d })); } catch {}
   }).catch(() => { NBD.t = Date.now() - 3 * 3600e3 + 10 * 60e3; }).finally(() => { NBD.busy = false; });
+}
+// 🏀 NBA projection formulas (Melo, Dec 30 2026), read from the server's table (_nbaform.mjs, /api/nbaform): tonight's minutes, points, rebounds, assists, threes,
+// margin and total from who's out, who starts, rest and the opponent. Never betting lines. Tests and records: docs/report-and-record.md.
+// c = { away, home (team ids), day (YYYY-MM-DD, ET), out: { teamId: Set of player ids }, start: { teamId: Set } }. Returns { player(id, teamId), margin (home − away), total }
+function nbaForm(T, c) {
+  const W = T.W, day = Math.round(Date.parse(c.day + 'T00:00:00Z') / 864e5), dot = (m, f) => m.x.reduce((s, k, i) => s + m.w[i + 1] * f[k], m.w[0]), clip = (x, a, b) => Math.min(b, Math.max(a, x)), S = {};
+  for (const t of [c.away, c.home]) { const x = T.teams[t]; if (!x || x.n < 5) return null; const gone = c.out[t] || new Set(), q = Object.entries(x.rec), out = q.filter(([a, r]) => gone.has(a) && r[0] >= 4), big = q.filter(([a, r]) => gone.has(a) && r[0] >= 6), av = q.filter(([a, r]) => !gone.has(a) || r[0] < 6), sum = (l, i) => l.reduce((s, [, r]) => s + r[i], 0), tm = sum(av, 0) || 1;
+    S[t] = { x, out: new Set(out.map(z => z[0])), min: sum(out, 0), lpts: sum(out, 1), top: Math.max(0, ...out.map(z => z[1][1])), la: sum(out, 2), l3: sum(out, 3), lf: sum(out, 4), dv: sum(big, 5) - x.vo, dp: sum(big, 6) - x.po, rv: av.reduce((s, [, r]) => s + r[7] * r[0] * 240 / tm, 0), b2: x.days.includes(day - 1) ? 1 : 0, g7: x.days.filter(d => day - d <= 6 && d < day).length }; }
+  const A = S[c.away], H = S[c.home], [la, lp] = T.lg, pace = lp + H.x.g[2] + A.x.g[2], eh = la + H.x.g[0] - A.x.g[1], ea = la + A.x.g[0] - H.x.g[1];
+  const F = { m0: (eh - ea) * pace / 100, t0: (eh + ea) * pace / 100, pace, dvh: H.dv, dva: A.dv, dph: H.dp, dpa: A.dp, b2h: H.b2, b2a: A.b2, g7: H.g7 - A.g7, g7s: H.g7 + A.g7, rv: H.rv - A.rv };
+  const M = T.mean, arena = H.x.arn;
+  function player(id, tid) {
+    const p = T.players[id], me = S[tid], op = S[String(tid) === String(c.home) ? c.away : c.home]; if (!p || !me || p.n < 3) return null; const t = me.x, o = op.x, home = String(tid) === String(c.home) ? 1 : 0, st = c.start[tid]?.has(id) ? 1 : 0;
+    const rest = Math.min(5, day - p.d), miss = t.days.filter(d => d > p.d && d < day).length, mis = Math.abs((t.pf - t.pa) - (o.pf - o.pa)), mst = p['ms' + st] ?? p.m20, sw = st * (1 - p.sr), sb = (1 - st) * p.sr;
+    const pm = clip(dot(W.MIN, { m5: p.m5, m20: p.m20, mS: p.mS, mL: p.mL, mst, st, st_rate: p.sr, out: me.min, rest, miss, mis, lm: p.lm ?? p.m20, home, sw, sb, o_st: me.min * st, m2: p.m20 ** 2 / 30, msw: sw * (mst - p.m20) }), 3, 40), pc = (t.poss + o.poss) / 2 / M.poss, D = o.f[p.p];
+    const base = k => { const x = pm * p['r_' + k]; return { x, x1: x * (D[k] - 1), x2: x * (pc - 1), x3: x * me.min / 50, x4: p['s_' + k] * pm, x5: x * (o.pa / M.pa - 1), x6: x * (t.pf / M.pf - 1), x7: x * home, a5: p['a_' + k], ['a5_' + k]: p['a_' + k], fg: pm * p.fga, ft: pm * p.fta, pm }; };
+    const R = { min: pm, st, missPts: me.lpts, missTop: me.top, missMin: me.min, pts: Math.max(.3, dot(W.pts, base('pts'))), reb: Math.max(.3, dot(W.reb, base('reb'))) }, ln = Math.log, lin = (w, v) => Math.exp(v.reduce((s, z, i) => s + w[i + 1] * z, w[0]));
+    { const f = base('ast'), y1 = p.apr * Math.max(.3, t.fgm * pm / 48 - p.fgr * pm), dout = [...me.out].reduce((s, a) => s + (p.pr[a] || 0), 0) - p.past, dla = me.la - p.pla, da = arena / p.par;
+      Object.assign(f, { y1, y2: y1 * dout, y3: y1 * dla / 5, y3b: pm * dla / 100, y4: y1 * (o.oaf - 1), y5: y1 * (o.off / M.off - 1), y6: y1 * (da - 1), y8: p.a10, y9: f.x * sw, y10: f.x * mis / 10 });
+      R.ast = (Math.max(.3, dot(W.ast, f)) + lin(W.ast.q, [ln(Math.max(.05, f.x)), ln(Math.max(.05, y1)), ln(p.a_ast + .5), ln(p.a10 + .5), ln(pm), dout, dla / 5, o.oaf - 1, ln(o.off), D.ast - 1, ln(pc), da - 1, home, mis / 10, ln(t.pf), sw, sb, me.min / 50, st])) / 2; }
+    { const f = base('tpm'), ae = p.arr * pm, y1 = ae * p.pct, d3 = me.l3 - p.pl3, dla = me.la - p.pla, dlf = me.lf - p.plf, o3 = o.o3 / M.o3 - 1, op3 = o.op3[p.p];
+      Object.assign(f, { ae, y1, y2: y1 * o3, y3: y1 * (op3 - 1), y4: y1 * d3 / 10, y5: y1 * dla / 5, y6: pm * d3 / 100, y7: p.a3m * p.pct, y8: p.ar5 * pm * p.pct, y9: y1 * p.asd, y10: y1 * sw, y11: y1 * (t.t3 / 36.6 - 1), y12: y1 * mis / 10, y13: y1 * dlf / 20 });
+      R.tpm = (Math.max(.05, dot(W.tpm, f)) + lin(W.tpm.q, [ln(Math.max(.03, y1)), ln(Math.max(.03, f.x)), ln(f.y7 + .2), ln(Math.max(.02, f.y8) + .1), ln(pm), ln(p.pct), o3, op3 - 1, d3 / 10, dla / 5, dlf / 20, p.asd, ln(pc), home, mis / 10, sw, sb, st, H.x.ar3 - 1, t.t3 / 36.6 - 1, ln(o.pa)])) / 2; }
+    const cb = W.combo, add = (w, ...v) => w[0] + v.reduce((s, z, i) => s + w[i + 1] * z, 0);
+    R.pra = add(cb.PRA, R.pts, R.reb, R.ast); R.pr = add(cb.PR, R.pts, R.reb); R.pa = add(cb.PA, R.pts, R.ast); R.ra = add(cb.RA, R.reb, R.ast); return R;
+  }
+  return { player, margin: dot(W.margin, F), total: dot(W.total, F), b2b: A.b2 + H.b2 > 0, missPts: { [c.away]: A.lpts, [c.home]: H.lpts }, outs: { [c.away]: [...A.out], [c.home]: [...H.out] } };
+}
+// the table, one copy for every device; until it's ready (or without membership) the page keeps the older projections
+const NBF = { d: null, t: 0, busy: false }, NBF_ON = true;
+function nbaFormSet(d) { const ch = NBF.d?.t !== d.t; NBF.d = d; if (!ch) return; LINEUP_VER++; APP.simCache.clear(); if (APP.sport === 'NBA') { refreshAllSims(); try { if (APP.view === 'sim') runSelected(); } catch {} } }
+function nbaFormLoad() {
+  const again = NBF.d ? 30 * 60e3 : 10 * 60e3; if (!NBF_ON || NBF.busy || Date.now() - NBF.t < again) return;
+  NBF.busy = true; NBF.t = Date.now();
+  fetch('/api/nbaform').then(r => r.ok ? r.json() : null).then(d => { if (!d?.ready || !d.teams) return; nbaFormSet(d);  }).catch(() => {}).finally(() => { NBF.busy = false; });
+}
+// tonight's inputs for one game: out = regulars of the last 10 games who are ruled out or no longer on the roster; start = the projected or confirmed five
+function nbaFormFor(ev) {
+  const T = NBF.d; if (!NBF_ON || !T || ev.sport !== 'NBA' || Date.now() - T.t > 60 * 3600e3) return null; const c = { away: String(ev.awayTeamId), home: String(ev.homeTeamId), day: scDay(ev.start), out: {}, start: {} };
+  for (const t of [c.away, c.home]) { const ro = teamRoster('NBA', t); if (ro.length < 8 || !T.teams[t]) return null; const ok = new Set(ro.filter(p => !['out', 'inactive'].includes(modelStatus(p))).map(p => String(p.playerId)));
+    c.out[t] = new Set(Object.keys(T.teams[t].rec).filter(a => !ok.has(a))); c.start[t] = new Set(buildSlots('NBA', t, ev).filter(s => s.player && /^S\d/.test(s.slot)).map(s => String(s.player.playerId))); }
+  return nbaForm(T, c);
+}
+const nbCdf = (k, m, c) => { if (k < 0) return 0; const r = 1 / c, p = m / (r + m); let t = Math.exp(r * Math.log(1 - p)), s = t; for (let i = 1; i <= k; i++) { t *= p * (r + i - 1) / i; s += t; } return Math.min(1, s); };   // counts whose spread is mean + c × mean²
+const NBA_NB = { nba_reb: .06, nba_ast: .06, nba_3pm: .08 }, NBA_CV = { nba_pts: [1.6, .25], nba_pra: [1.7, .15], nba_pr: [1.6, .15], nba_pa: [1.6, .15], nba_ra: [1.2, .15] }, NBA_KEY = { nba_pts: 'pts', nba_reb: 'reb', nba_ast: 'ast', nba_3pm: 'tpm', nba_pra: 'pra', nba_pr: 'pr', nba_pa: 'pa', nba_ra: 'ra' };
+// Puts the new numbers on a game's rows. Starters: the new formula. Bench points: the average of the older projection and the new one (tested better there).
+// `lv` = the older projection, still used by Spotlight's distance rule and the running tests; `nx` = what the signal rules read
+function nbaNewRows(ev, rows, combos = false) {
+  const F = nbaFormFor(ev); if (!F) return; const lvOf = new Map(rows.filter(r => r.lv).map(r => [r.playerId + r.market, r.lv.mean])), own = new Map();
+  for (const r of rows) { const k = NBA_KEY[r.market]; if (!k || r.nx || combos !== /^nba_p[ra]$|^nba_ra$/.test(r.market)) continue; const tid = r.team === ev.homeAbbr ? ev.homeTeamId : ev.awayTeamId; if (!own.has(r.playerId)) own.set(r.playerId, F.player(String(r.playerId), String(tid))); const f = own.get(r.playerId); if (!f || r.thin) continue;
+    const parts = { nba_pr: ['nba_pts', 'nba_reb'], nba_pa: ['nba_pts', 'nba_ast'], nba_ra: ['nba_reb', 'nba_ast'] }[r.market]?.map(m => lvOf.get(r.playerId + m)), live = parts?.every(x => x != null) ? parts[0] + parts[1] : r.mean, m = f[k];
+    r.lv = { mean: live, sd: r.sd, dist: r.dist, min: r.mx?.min }; r.nx = { st: f.st, lp: +f.missPts.toFixed(1), top: +f.missTop.toFixed(1), lm: +live.toFixed(2) }; delete r.capNote;
+    const basis = `${f.min.toFixed(1)} min × his rates, opponent, pace and who's out`;
+    if (NBA_NB[r.market]) Object.assign(r, { mean: m, sd: Math.sqrt(m + NBA_NB[r.market] * m * m), nb: NBA_NB[r.market], rf: 1, basis });
+    else { const [A, lo] = NBA_CV[r.market], cv = clamp(A / Math.sqrt(m), lo, 1.2), s = Math.sqrt(Math.max(.01, cv * cv - (PROJ_ERR[r.market] ?? .2) ** 2));
+      if (r.market === 'nba_pts' && !f.st && r.mean > 0) { const avg = (r.mean + m) / 2; Object.assign(r, { rx: { o: r.mean / avg, n: m / avg, s }, sd: r.sd * avg / r.mean, mean: avg, basis: `${basis} · averaged with his recent form` }); }
+      else Object.assign(r, { mean: m, sd: m * s, rf: 1, dist: 'normal', basis }); }
+    if (r.mx) r.mx = { ...r.mx, min: f.min, notes: f.missMin >= 8 ? [`${Math.round(f.missMin)} minutes of regulars out`] : [f.st ? 'starting tonight' : 'recent and season minutes'] };
+    r.fair = fairLine(r); }
+}
+// The game itself: margin and total from the new formula, in every sim. `live` keeps the older numbers for the player layer and the totals rule.
+// A started game keeps the numbers it had before tip.
+function nbaGameNew(res) {
+  const ev = res.ev, S = STORE.nbaNF ||= {}, k = String(ev.eventId); let f = null;
+  if (ev.state === 'pre') { const F = nbaFormFor(ev); if (F) { f = [+F.margin.toFixed(2), +F.total.toFixed(1), F.b2b ? 1 : 0, Date.parse(ev.start)]; if (String(S[k]) !== String(f)) { S[k] = f; for (const [q, v] of Object.entries(S)) if (v[3] < Date.now() - 3 * 864e5) delete S[q]; save(); } } } else f = S[k];
+  if (!f) return; const [M, T] = f, n = res.n, L = res.P.lines, C = SPORTS.NBA, m0 = res.avgHome - res.avgAway, t0 = res.avgHome + res.avgAway, a = new Int16Array(n), h = new Int16Array(n), km = 14 / C.marginSD, kt = 18.3 / C.totalSD;
+  res.live = { avgAway: res.avgAway, avgHome: res.avgHome, totCal: res.totCal, pHome: res.pHome, pAway: res.pAway, pOver: res.pOver, pUnder: res.pUnder, pHomeCover: res.pHomeCover, pAwayCover: res.pAwayCover };
+  for (let i = 0; i < n; i++) { const m = M + (res.simH[i] - res.simA[i] - m0) * km, t = T + (res.simH[i] + res.simA[i] - t0) * kt; let x = Math.max(0, Math.round((t + m) / 2)), y = Math.max(0, Math.round((t - m) / 2)); if (x === y) { if (m >= 0) x++; else y++; } h[i] = x; a[i] = y; }
+  const push = (v, sd) => Number.isInteger(v[1]) ? Math.exp(-((v[0] - v[1]) ** 2) / (2 * sd * sd)) / (sd * 2.5066) : 0;
+  res.simA = a; res.simH = h; res.avgAway = (T - M) / 2; res.avgHome = (T + M) / 2; res.medTotal = Math.round(T); res.totCal = 0; res.pHome = normCdf(M / 13.6); res.pAway = 1 - res.pHome;
+  if (L.spread != null) { const q = push([M, -L.spread], 14), p = normCdf((M + L.spread) / 14); res.pSpreadPush = q; res.pHomeCover = p * (1 - q); res.pAwayCover = (1 - p) * (1 - q); }
+  if (L.total != null) { const q = push([T, L.total], 18.3), p = normCdf((T - L.total) / 18.3); res.pTotalPush = q; res.pOver = p * (1 - q); res.pUnder = (1 - p) * (1 - q); }
+  res.raw = { pHome: res.pHome, pAway: res.pAway, pHomeCover: res.pHomeCover, pAwayCover: res.pAwayCover, pOver: res.pOver, pUnder: res.pUnder };
+  const lt = res.live.pOver + res.live.pUnder; res.nf = { b2: f[2], lo: lt > 0 ? +(res.live.pOver / lt).toFixed(4) : null };
 }
 function defenseProfile(sport, teamId, old = false) {
   if (DVP_FULL && !old && sport === 'NBA') { const T = NBD.d?.teams?.[String(teamId)]; if (T?.n >= 10) return { n: T.n, five: true, f: T.f, raw: T.raw }; }
@@ -8572,6 +8653,7 @@ function gameMarketRows(sim) {
     }
     const decided = r.p + r.q;
     r.pNoPush = decided > 0 ? r.p / decided : 0.5;
+    if (sim.nf) r.nf = sim.nf;
     r.ev = evPerDollar(r.p, r.q, r.odds);
     // ⚖️ no edge on a side the model itself calls under 50% (it just shrank toward 50% while the price is long): those went
     // 9% down raw and 18% down after the honest re-map (Nov 18 – Dec 3), so they're never shown as plays
@@ -8959,10 +9041,11 @@ function tbHtml(g) {
 }
 function gdTbFill(g) { const el = document.getElementById(`gdtb-${g.eventId}`); if (el && !el.classList.contains('hidden')) el.innerHTML = tbHtml(g); const b = document.getElementById(`gdbox-${g.eventId}`); if (b && !b.classList.contains('hidden') && GD.bt[`${g.sport}:${g.eventId}`]?.tab === 'tb') gdFillBox(g); }
 // signal badge on game lines (owner, Dec 30 2026: Gameday and The Board, where people look for them): a badge means the bet counts in that league's signals
-// record, so the tests here are nflPick's and cbsPick's. Pre-game only. NBA joins when its new game formula is in.
+// record, so the tests here are nflPick's, nbaPick's and cbsPick's. Pre-game only.
 function gameSig(ev, r) {
   if (ev.state !== 'pre' || r.odds == null) return null;
   if (ev.sport === 'NFL') return r.mkt === 'Moneyline' && r.pNoPush >= NFL_ML.p && r.odds >= NFL_ML.min && scDay(new Date(ev.start)) >= NFL_SIG_FROM ? r.pNoPush >= NFL_ML.p + NFL_LEAN ? { k: 'strong', t: 'Strong signal' } : { k: 'lean', t: 'Lean signal' } : null;
+  if (ev.sport === 'NBA' && r.nf && scDay(new Date(ev.start)) >= NBA_SIG_FROM) { const mk = r.mkt === 'Moneyline' ? 'ml' : /over|under/.test(r.sideKey) ? 'tot' : 'sp'; return nbaGameSig(mk, r.pNoPush, r.odds, r.line, r.nv, r.nf.b2, r.nf.lo == null ? null : r.sideKey === 'over' ? r.nf.lo : 1 - r.nf.lo) ? { k: 'lean', t: 'Lean signal' } : null; }
   if (ev.sport === 'CBB') return r.ev > 0 && r.odds >= CBS_MIN_PRICE ? { k: 'strong', t: 'Signal' } : null;
   return null;
 }
@@ -10353,7 +10436,7 @@ function pfNflTier(r,side,offer){
   if(offer&&(offer.stale||bk?.line!=null&&offer.line!==bk.line))return PF_PROJ_T;
   return nflSigTier(r,{side},offer?offer.line:bk?.line,offer?offer.price:side==='O'?bk?.over:bk?.under);
 }
-const pfNflRow=r=>Boolean(r&&!r.binary&&String(r.id).startsWith('NFL:')&&NFL_SIG[r.market]);
+const pfNflRow=r=>Boolean(r&&!r.binary&&(r.nx||String(r.id).startsWith('NFL:')&&NFL_SIG[r.market]));
 function pfOfferTier(r,p,ev,side,offer=null,sp=APP.sport){
   if(pfNflRow(r))return pfNflTier(r,side,offer);
   if(sp==='NFL'&&r?.binary)return nflTdSig(p,offer?offer.price:STORE.tdBook?.[r.id])&&!offer?.stale?PF_SIG_T:PF_PROJ_T;
@@ -10681,7 +10764,7 @@ const HELP = [
     <li><b>Lineup</b>, at the bottom of the page: who starts and the rotation.</li></ul>`, 'sim'],
   ['props', 'Prop Finder', `<ul><li>Opens on <b>Top 10 per stat</b> with <b>Priced only</b> (props the books have posted). Untick either for the full board, or pick one game.</li>
     <li><b>Pill color = how strong the pick is</b>: <span style="color:#22c55e">green = Strong</span>, <span style="color:#eab308">yellow = Lean</span>, <span style="color:#fb7185">red = Pass</span> (NBA: Strong = 63%+ with EV +6% or better, Lean = 54%+ with EV +2%), <span style="color:#c084fc">purple = Split</span> (his average and his typical night disagree — tread carefully). The pill says OVER or UNDER. Outlier cards use the same colors.</li>
-    <li><b>NFL props are a signal or a projection</b>: a pill means the pick meets that stat's own rule, and those are the ones we track. <b>Strong</b> (green) is well inside the rule, <b>Lean</b> (yellow) is close to its edge. No pill = a projection: the numbers are there to use, but it isn't one of our picks.</li>
+    <li><b>NBA and NFL props are a signal or a projection</b>: a pill means the pick meets that stat's own rule, and those are the ones we track. <b>Strong</b> (green) is well inside the rule, <b>Lean</b> (yellow) is close to its edge. No pill = a projection: the numbers are there to use, but it isn't one of our picks.</li>
     <li>The boxes along the bottom: <b>Model</b> % · <b>Implied</b> (the price's own %, vig included) · <b>No-vig</b> (the books' fair %) · <b>Projection</b> · <b>Last 10</b> at this line. Phones show Model, No-vig and Last 10.</li>
     <li>On each card: projection vs the line, best price + book, EV, the model %, <b>real ≈ %</b> (how often picks like this have actually hit) and the last 10 games as squares.</li>
     <li><b>Headshot + letter grade</b> on each pick: the grade blends the model %, his last 10, his season and tonight's defense. <b>Blowout risk</b> tag: the model has a lopsided game, so starters may sit the fourth quarter. A <b>greyed card with ⚠</b> means the model may be missing data on that player (no recent games, or a big under on thin numbers): don't trust that one.</li>
@@ -10709,7 +10792,7 @@ const HELP = [
   ['slate', 'The Board', `<ul><li><b>Scoreboard</b>: a banner for every game on <b>Yesterday / Today / Tomorrow</b> with the score, the model's win bar, each team's top performer, the total and who's out. Filter by <b>All / Live / Upcoming / Final</b>.</li>
     <li>On <b>final</b> games it grades the model: <b>Winner, Spread and Total</b> each get a ✓ or ✗ from the numbers the model saved <i>before tip</i> (a game that wasn't saved says "not logged"), plus the model's top props with what the player actually did. The card at the top shows the day's record and <b>Called it / Missed</b> filters the list.</li>
     <li><b>Box score + plays</b> opens inside the banner (from ESPN, free). Tap a player's name to find him in Prop Finder.</li>
-    <li><b>Edges</b>: today's game lines ranked by EV, with <b>signals</b> on top. Tap a row to open the game. A signal badge (also on Gameday's Game markets and the Scoreboard) means the bet counts in our signals record. NFL and NCAAB for now.</li>
+    <li><b>Edges</b>: today's game lines ranked by EV, with <b>signals</b> on top. Tap a row to open the game. A signal badge (also on Gameday's Game markets and the Scoreboard) means the bet counts in our signals record (NBA, NFL and NCAAB).</li>
     <li><b>Totals zone</b>: totals where the model sits in its best range. <b>Traps</b>: lines that look easy but aren't (rest, travel, blowouts).</li>
     <li><b>Injuries</b> (who benefits when a starter sits), <b>Line moves</b>, <b>Schedule &amp; rest</b> (NBA) and <b>Weather</b> (football).</li></ul>`, 'slate'],
   ['ue', 'UnderEdge', `<ul><li>Open it with the <b>UnderEdge</b> button at the end of the sport row. It's its own page: tap a league to leave it.</li><li>Live college and NBA games, looking for unders once the score runs ahead of the game's real pace. <b>NFL</b> is there as a test: its TEST PLAYs have no record yet and don't go to phones.</li>
@@ -12097,7 +12180,7 @@ async function renderSlateGames(active) {
       if (!active()) return;
     }
     const rows = gameMarketRows(sim).filter(r => r.ev !== null);
-    for (const r of rows) picks.push({ game: `${ev.awayAbbr} @ ${ev.homeAbbr}`, ev, mkt: r.mkt, pick: r.pick, p: r.pNoPush, nv: r.nv, odds: r.odds, book: r.book || null, edge: r.edge, evd: r.ev || r.gapOff || 0, sig: gameSig(ev, r), on: r.ev > 0, se: sim.se(r.pNoPush) });
+    for (const r of rows) picks.push({ game: `${ev.awayAbbr} @ ${ev.homeAbbr}`, ev, mkt: r.mkt, pick: r.pick, p: r.pNoPush, nv: r.nv, odds: r.odds, book: r.book || null, edge: r.edge, evd: r.ev || r.gapOff || r.evOff || 0, sig: gameSig(ev, r), on: r.ev > 0, se: sim.se(r.pNoPush) });
     const rated = !isNeutral(sim.P.ratings.away) || !isNeutral(sim.P.ratings.home);
     games.push({ev,sim,rated});
   }
@@ -14307,13 +14390,31 @@ const NFL_SIG = {
 // Passing yards: the same, raw 65%+ (about 57% shown). Pass attempts: new formula only (`rf`), raw 60%+ (about 55% shown).
 // Passing TDs: every under, and overs only when our own score has his team at 24+ (never the betting line), on the average of both projections. On trial.
 // Interceptions, anytime TD (nflTdSig) and rush + rec yards: projections until Melo has gone through them
+// 🏀 NBA signals (Melo, Dec 30 2026, stat by stat, on trial; records in docs/report-and-record.md). raw = the model's own %, x = { st: starter, lp: points a game of
+// regulars out, top: the best scorer among them, lm: the older projection }. Returns 'strong', 'lean' or null (a projection). −200 or better only
+function nbaSig(m, over, line, raw, price, x) {
+  if (!x || !price || price < -200 || line == null) return null; const far = x.lm != null && line > 0 ? x.lm / line - 1 : 0, at = c => raw >= c - 1e-9;
+  if (m === 'nba_pts') return x.st ? (!over ? (at(.56) ? 'strong' : null) : !at(.53) ? null : x.lp >= 35 ? 'strong' : x.lp >= 30 || x.top >= 20 || far >= .25 ? 'lean' : null) : at(.53) ? (over ? 'lean' : 'strong') : null;
+  if (m === 'nba_reb') return at(.57) ? 'strong' : at(over ? .55 : .53) ? 'lean' : null;
+  if (m === 'nba_ast') return over ? (x.st && line <= 3.5 && at(.52) ? (at(.55) ? 'strong' : 'lean') : null) : at(.55) && line >= 2 && line <= 5.5 && (line >= 4 || x.st) ? 'lean' : null;
+  if (m === 'nba_3pm') return at(.6) ? (!over && at(.62) ? 'strong' : 'lean') : null;
+  if (/^nba_(pra|pr|pa|ra)$/.test(m)) return !over ? (at(m === 'nba_ra' ? .53 : .55) ? 'strong' : null) : (/^nba_p[ra]$/.test(m) && at(.53) && x.lp >= 30) || (m === 'nba_ra' && !x.st && at(.55)) || (far >= .4 && at(.5)) ? 'lean' : null;
+  return null;
+}
+// game lines: moneylines 3+ points over the books' fair % at −300 to −151 or +201 to +400; spread underdogs of 5 or more the formula has at 50%+; totals with a team on the
+// second night of a back-to-back when both formulas are on the same side. All Lean. p = this side's %, fair = the books' fair %, lo = the older formula's % for this side
+const nbaGameSig = (mkt, p, price, line, fair, b2, lo) => price == null ? null : mkt === 'ml' ? (fair != null && p - fair >= .03 - 1e-9 && ((price >= -300 && price <= -151) || (price >= 201 && price <= 400)) ? 'lean' : null)
+  : price < -200 ? null : mkt === 'sp' ? (line >= 5 && p >= .5 ? 'lean' : null) : b2 && p > .5 && lo > .5 ? 'lean' : null;
 const nflSig = (market, over, line, raw, price, x = {}) => NFL_SIG[market] && price && line != null && price >= -200 ? NFL_SIG[market](over, line, raw, price, x) : null;   // the signal's %, or null for a projection
 const nflTdSig = (p, price) => false;   // anytime TD: no rule yet (p = the model's %, price = the best Yes price)
 // every NFL signal is Strong or Lean (owner, Dec 30 2026): Lean = less than 3 points over its stat's cutoff, Strong = 3+ points clear, or a rule without a cutoff.
 // Both are signals and tracked. Since Nov 3: Strong 160-90 +56.0u, Lean 83-64 +11.7u; the picks just UNDER a cutoff went 124-168 −61.7u, so they get no label
-const NFL_LEAN = .03, PF_SIG_T = { k: 'strong', t: '· Strong' }, PF_LEAN_T = { k: 'lean', t: '· Lean' }, nflSigTier = (...a) => nflSigRow(...a) == null ? PF_PROJ_T : nflSigRow(...a, NFL_LEAN) == null ? PF_LEAN_T : PF_SIG_T;
+const NFL_LEAN = .03, PF_SIG_T = { k: 'strong', t: '· Strong' }, PF_LEAN_T = { k: 'lean', t: '· Lean' }, nflSigTier = (...a) => a[0]?.nx ? nbaSigTier(...a) : nflSigRow(...a) == null ? PF_PROJ_T : nflSigRow(...a, NFL_LEAN) == null ? PF_LEAN_T : PF_SIG_T;
 const PF_PROJ_T = { k: 'proj', t: '· Projection' };
+function nbaSigOf(r, L, line, price) { if (line == null || pfThin(r)) return null; const q = probAtLineRaw(r, line), o = L.side === 'O'; return nbaSig(r.market, o, line, (o ? q.over : q.under) / Math.max(1e-9, q.over + q.under), price, r.nx); }
+function nbaSigTier(r, L, line, price) { const k = nbaSigOf(r, L, line, price); return k === 'strong' ? PF_SIG_T : k === 'lean' ? PF_LEAN_T : PF_PROJ_T; }
 function nflSigRow(r, L, line, price, back = 0) {   // undefined = not NFL, or no rules for this stat yet: the card stays as it was
+  if (r.nx && !r.binary) { if (!nbaSigOf(r, L, line, price)) return null; const q = probAtLine(r, line); return (L.side === 'O' ? q.over : q.under) / Math.max(1e-9, q.over + q.under); }
   if (!String(r.id).startsWith('NFL:') || r.binary || !NFL_SIG[r.market]) return undefined;
   if (line == null || pfThin(r) || (/^(rush|pass_att)/.test(r.market) && !r.rf) || (/^(rec_yds|pass_yds|pass_td)$/.test(r.market) && !r.rx)) return null;
   const q = probAtLineRaw(r, line), o = L.side === 'O'; return nflSig(r.market, o, line, (o ? q.over : q.under) / Math.max(1e-9, q.over + q.under) - back, price, { qb: r.rf === 2, tp: r.tp });
@@ -14521,7 +14622,7 @@ async function preloadSlate(force = false) {
   const sport = APP.sport;
   if (sport === 'CBB') { cbbInjEnsure(force).catch(() => {}); return; }
   if (!SPORTS[sport].props) return;
-  if (sport === 'NBA') { rfEnsureSched(); nbaDefLoad(); }
+  if (sport === 'NBA') { rfEnsureSched(); nbaDefLoad(); nbaFormLoad(); }
   if (sport === 'NFL' || sport === 'CFB') wxRefresh();
   const jobs = [];
   for (const ev of eventsForSport()) for (const side of ['away', 'home']) {
@@ -24393,7 +24494,7 @@ function nbaMinTest(sim) {
   if (sim.minTest) return sim.minTest;
   const out = new Map(), own = !SLOT_MEMO; sim.minTest = out; if (own) SLOT_MEMO = new Map();   // lineups worked out once, not per player
   try {
-    const base = (sim.players || []).filter(r => r.m0 && (NBA_STATS[r.market] || r.market === 'nba_pra')), run = v => { const c = base.map(r => ({ ...r, mean: r.m0[0], sd: r.m0[1] })); applyMatchupLayer(sim.ev, sim, c, v); return c; };
+    const base = (sim.players || []).filter(r => r.m0 && (NBA_STATS[r.market] || r.market === 'nba_pra')), run = v => { const c = base.map(r => ({ ...r, ...(r.lv ? { dist: r.lv.dist, nb: 0, rf: 0, rx: null } : {}), mean: r.m0[0], sd: r.m0[1] })); applyMatchupLayer(sim.ev, sim.live ? { ...sim, ...sim.live } : sim, c, v); return c; };
     const a = run(1), b = run(2), c = run(3);
     c.forEach((r, i) => out.set(`${r.playerId}|${r.market}`, [a[i].mx.min, b[i].mx.min, r.mx.min, r.mean]));
     const g = (pid, m) => out.get(`${pid}|${m}`);
@@ -24769,8 +24870,9 @@ function logPredictions(sims = APP.simCache.values()) {
   for (const sim of sims) {
     const ev = sim.ev;
     if (ev.state !== 'pre' || new Date(ev.start).getTime() <= now) continue;
+    if (ev.sport === 'NBA' && !NBF.d && NBF.busy) continue;   // the new projections are on their way
     const base = { ...(ev.sport==='NFL'?{nflVersion:'team-v3'}:{}), sport: ev.sport, eid: ev.eventId, start: ev.start, game: `${ev.awayAbbr} @ ${ev.homeAbbr}` };
-    const up = r => { if(r.kind==='game'){if(HON.on&&HON_FULL.has(ev.sport))r.hs=1;r.neutral=!!ev.neutral;r.aid=ev.awayTeamId;r.hid=ev.homeTeamId;} const old = PRED.byK.get(r.k); if (old && old.y !== undefined) return; const lt = r.lt; delete r.lt; const rec = { ...base, ...r, t: now }; const f0 = predFirst(old, rec, now); if (f0) rec.f = f0; if (old?.nc || (lt && Date.parse(ev.start) - lt <= CLC_NEAR)) rec.nc = 1; if (old && predSame(old, rec)) return;
+    const up = r => { if(r.kind==='game'){if(ev.sport==='NBA')r.nf=sim.nf?1:undefined;if(HON.on&&HON_FULL.has(ev.sport))r.hs=1;r.neutral=!!ev.neutral;r.aid=ev.awayTeamId;r.hid=ev.homeTeamId;} const old = PRED.byK.get(r.k); if (old && old.y !== undefined) return; const lt = r.lt; delete r.lt; const rec = { ...base, ...r, t: now }; const f0 = predFirst(old, rec, now); if (f0) rec.f = f0; if (old?.nc || (lt && Date.parse(ev.start) - lt <= CLC_NEAR)) rec.nc = 1; if (old && predSame(old, rec)) return;
       if (old) Object.assign(old, rec); else { PRED.list.push(rec); PRED.byK.set(rec.k, rec); } PRED.dirty = true; };
     const rows = gameMarketRows(sim), L = sim.P.lines;
     const byKey = (mkt, side) => rows.find(r => r.sideKey === side && (mkt === 'ml' ? r.mkt === 'Moneyline' : mkt === 'tot' ? r.line === L.total && /over|under/.test(r.sideKey) : r.mkt !== 'Moneyline' && /home|away/.test(r.sideKey)));
@@ -24783,7 +24885,7 @@ function logPredictions(sims = APP.simCache.values()) {
     const spH = byKey('sp', 'home'), spA = byKey('sp', 'away');
     if (spH && spA && spH.line !== null && spH.line !== undefined) { const pr = real && spH.odds && spA.odds; up({ lt: ev.odds?.t, k: `${ev.sport}:${ev.eventId}:sp`, kind: 'game', mkt: 'sp', lab: MARKET_NAMES[ev.sport][0], sideKey: 'home', line: spH.line, p: spH.pNoPush, pr: sim.raw && sim.raw.pHomeCover + sim.raw.pAwayCover > 0 ? +(sim.raw.pHomeCover / (sim.raw.pHomeCover + sim.raw.pAwayCover)).toFixed(4) : undefined, pm: pr ? spH.nv ?? devig(spH.odds, spA.odds) : null, oA: pr ? spH.odds : null, oB: pr ? spA.odds : null }); }
     const ov = byKey('tot', 'over'), un = byKey('tot', 'under');
-    if (ov && un && ov.line !== null && ov.line !== undefined) { const pr = real && ov.odds && un.odds; up({ lt: ev.odds?.t, k: `${ev.sport}:${ev.eventId}:tot`, kind: 'game', mkt: 'tot', lab: MARKET_NAMES[ev.sport][1], sideKey: 'over', line: ov.line, p: ov.pNoPush, pr: sim.raw && sim.raw.pOver + sim.raw.pUnder > 0 ? +(sim.raw.pOver / (sim.raw.pOver + sim.raw.pUnder)).toFixed(4) : undefined, mt: +(sim.avgAway + sim.avgHome).toFixed(1), tc: +(sim.totCal || 0).toFixed(2), pm: pr ? ov.nv ?? devig(ov.odds, un.odds) : null, oA: pr ? ov.odds : null, oB: pr ? un.odds : null }); }
+    if (ov && un && ov.line !== null && ov.line !== undefined) { const pr = real && ov.odds && un.odds; up({ lt: ev.odds?.t, k: `${ev.sport}:${ev.eventId}:tot`, kind: 'game', mkt: 'tot', lab: MARKET_NAMES[ev.sport][1], sideKey: 'over', line: ov.line, p: ov.pNoPush, pr: sim.raw && sim.raw.pOver + sim.raw.pUnder > 0 ? +(sim.raw.pOver / (sim.raw.pOver + sim.raw.pUnder)).toFixed(4) : undefined, mt: +(sim.avgAway + sim.avgHome).toFixed(1), tc: +(sim.totCal || 0).toFixed(2), ...(ev.sport === 'NBA' ? { b2: sim.nf?.b2, lo: sim.nf?.lo } : {}), pm: pr ? ov.nv ?? devig(ov.odds, un.odds) : null, oA: pr ? ov.odds : null, oB: pr ? un.odds : null }); }
     for (const r of sim.players || []) {
       const market = r.market;
       if (REMOVED_MKT.has(market)) continue;   // taken off the record: never logged
@@ -24801,7 +24903,7 @@ function logPredictions(sims = APP.simCache.values()) {
           const b=probAtLine({...r,...r.nflBefore},bk.line),den=b.over+b.under;
           if(den>0)preVolume=+(b.over/den).toFixed(6);
         }
-        up({ ...(r.rf || r.rx ? { rf: r.rf || 1 } : {}), ...(r.tp ? { tp: r.tp } : {}), ...(ev.sport==='NBA'?{lad1:ladderTrace(r,bk.line)}:{}), ...(ev.sport==='NFL'?{preVolume,normalP:nflNormalComparison(r,bk.line)}:{}), ...(mt ? { mt3: [...mt, r.mx.min, r.mean].map(x => +x.toFixed(2)) } : {}), lt: bk.t, k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, mn: r.mx?.min ? +r.mx.min.toFixed(1) : undefined, df: r.mx?.defF ? +r.mx.defF.toFixed(3) : undefined, df0: r.mx?.defF0 ? +r.mx.defF0.toFixed(3) : undefined, us: r.mx?.use?.f ? +r.mx.use.f.toFixed(3) : undefined, sk: SKEW_ON && SKEW_MKTS.has(r.market) ? 1 : undefined, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pr: dr > 0 ? +(rw.over / dr).toFixed(4) : undefined, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
+        up({ ...(r.rf || r.rx ? { rf: r.rf || 1 } : ev.sport === 'NBA' ? { rf: undefined } : {}), ...(ev.sport === 'NBA' ? { nx: r.nx, lmu: r.lv ? +r.lv.mean.toFixed(2) : undefined } : {}), ...(r.tp ? { tp: r.tp } : {}), ...(ev.sport==='NBA'?{lad1:ladderTrace(r,bk.line)}:{}), ...(ev.sport==='NFL'?{preVolume,normalP:nflNormalComparison(r,bk.line)}:{}), ...(mt ? { mt3: [...mt, r.lv?.min ?? r.mx.min, r.lv?.mean ?? r.mean].map(x => +x.toFixed(2)) } : {}), lt: bk.t, k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, mn: r.mx?.min ? +r.mx.min.toFixed(1) : undefined, df: r.mx?.defF ? +r.mx.defF.toFixed(3) : undefined, df0: r.mx?.defF0 ? +r.mx.defF0.toFixed(3) : undefined, us: r.mx?.use?.f ? +r.mx.use.f.toFixed(3) : undefined, sk: SKEW_ON && SKEW_MKTS.has(r.market) ? 1 : undefined, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pr: dr > 0 ? +(rw.over / dr).toFixed(4) : undefined, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
       }
     }
   }
@@ -25555,7 +25657,7 @@ function srcCompute() {
   // built from EVERY sport's records of the day (that's the card that was published, Daily Recap / homepage), then filtered by sport
   const RA = (SRC.recs || []).filter(r => new Date(r.start).getTime() >= cut && new Date(r.start).getTime() < now);
   const byDay = {}; for (const r of RA) (byDay[day(r)] ||= []).push(r);
-  const card = []; for (const d of Object.keys(byDay).sort()) for (const x of recapPlays(byDay[d], rpPvFor(d))) if (x.r.sport !== 'CBB' && !(x.r.sport === 'NFL' && d >= NFL_SIG_FROM) && (!sp || x.r.sport === sp)) card.push({ hit: x.hit, price: x.price, type: x.type, day: d, p: x.p, sport: x.r.sport, r: x.r, pv: x.pv || null });
+  const card = []; for (const d of Object.keys(byDay).sort()) for (const x of recapPlays(byDay[d], rpPvFor(d))) if (x.r.sport !== 'CBB' && !(x.r.sport === 'NFL' && d >= NFL_SIG_FROM) && !(x.r.sport === 'NBA' && d >= NBA_SIG_FROM) && (!sp || x.r.sport === sp)) card.push({ hit: x.hit, price: x.price, type: x.type, day: d, p: x.p, sport: x.r.sport, r: x.r, pv: x.pv || null });
   // 🎓 NCAAB signals stand in for college's daily-card picks: same test as the NCAAB card, −200 or better
   const sig = R.map(cbsPick).filter(x => x && x.un).map(x => ({ hit: x.hit, price: x.price, type: x.mkt, day: day(x.r), p: x.p, sport: 'CBB', r: x.r }));
   // 📉 UnderEdge TAKE NOW (NBA + college; the TAKE NOW log has its own sport codes)
@@ -25564,7 +25666,8 @@ function srcCompute() {
     .map(x => ({ hit: x.y === 1, price: +x.price || -110, day: scDay(new Date(x.at)), lg: x.lg, type: 'ue', sport: x.lg === 'NBA' ? 'NBA' : 'CBB', p: x.p }));
   // 🏈 NFL signals stand in for the NFL's daily-card picks from Dec 31 on
   const sigF = R.filter(r => r.y === 0 || r.y === 1).map(nflPick).filter(Boolean).map(x => ({ hit: x.hit, price: x.price, type: x.type, day: day(x.r), p: x.p, sport: 'NFL', r: x.r }));
-  const official = [...card, ...sig, ...sigF, ...ue];
+  const sigN = R.filter(r => r.y === 0 || r.y === 1).map(nbaPick).filter(Boolean).map(x => ({ hit: x.hit, price: x.price, type: x.type, day: day(x.r), p: x.p, sport: 'NBA', r: x.r }));   // and the NBA's
+  const official = [...card, ...sig, ...sigF, ...sigN, ...ue];
   // official plays by sport × play type, and every sport × type group ranked by units (the shareable image uses only these)
   const OFF_T = { sp: 'Spreads', ml: 'Moneylines', tot: 'Totals', prop: 'Player props', ue: 'UnderEdge live unders' };
   const offSports = [...new Set(official.map(x => x.sport))].sort((a, b) => srcSum(official.filter(x => x.sport === b)).n - srcSum(official.filter(x => x.sport === a)).n);
@@ -25714,7 +25817,7 @@ function srcPaint() {
       <div class="src-box"><div class="src-bh">Best markets <span class="muted">(40+ picks)</span></div><table class="src-tb">${th}<tbody>${best.map(m => row(esc(m.k), m)).join('') || '<tr><td colspan="5" class="muted">Not enough picks yet</td></tr>'}</tbody></table></div>
       <div class="src-box"><div class="src-bh">Worst markets <span class="muted">(fade or skip)</span></div><table class="src-tb">${th}<tbody>${worst.map(m => row(esc(m.k), m)).join('') || '<tr><td colspan="5" class="muted">—</td></tr>'}</tbody></table></div>
     </div></details>
-    <div class="src-note">Official plays = the daily card (NBA and NFL) + NCAAB signals + every UnderEdge TAKE NOW. NCAAB restarted Dec 31, 2026 with new rules, so its earlier picks aren't counted. Every number above is official plays only; the folded research section has every model lean. Grade = return per bet on official plays: A 4%+, B 1%+, C −2% to 1%, D to −6%, F worse. ${O.graded} graded predictions in this window. Updated ${timeStr(new Date(SRC.at).toISOString())}.</div>`;
+    <div class="src-note">Official plays = our NBA, NFL and NCAAB signals + every UnderEdge TAKE NOW (before Dec 31, 2026: the daily card). NCAAB restarted Dec 31, 2026 with new rules, so its earlier picks aren't counted. Every number above is official plays only; the folded research section has every model lean. Grade = return per bet on official plays: A 4%+, B 1%+, C −2% to 1%, D to −6%, F worse. ${O.graded} graded predictions in this window. Updated ${timeStr(new Date(SRC.at).toISOString())}.</div>`;
 }
 // 🎓 NCAAB signals record (owner, Dec 30 2026: fewer signals, "and those are the ones that I want tracked"): every college game line The Board
 // showed as an edge at the last look before tip, on the full-strength % only (`hs`), 1u at the logged price. Same test as gameMarketRows.
@@ -25750,6 +25853,22 @@ function nflPick(r) {
   const raw = recRaw(r), p = nflSig(r.market, a, r.line, a ? raw : 1 - raw, price, { qb: r.rf === 2, tp: r.tp });
   return p == null ? null : { ...base, k: r.market, type: 'prop', p, who: r.player, pick: `${a ? 'Over' : 'Under'} ${r.line} ${String(r.lab || '').replace(/^NFL /, '')}` };
 }
+// 🏀 NBA signals (Melo, Dec 30 2026): the same as the NFL's, from games on NBA_SIG_FROM on, only records logged with the new formulas (`nx`, `nf`)
+const NBA_SIG_FROM = '2026-12-31', NBA_ROWS = [['Points', ['nba_pts']], ['Rebounds', ['nba_reb']], ['Assists', ['nba_ast']], ['Threes', ['nba_3pm']], ['Combos', ['nba_pra', 'nba_pr', 'nba_pa', 'nba_ra']], ['Spread underdogs', ['sp']], ['Moneylines', ['ml']], ['Totals', ['tot']]];
+const NBA_REPLAY = { from: 'Nov 2', to: 'Dec 29', rows: [['Points', 1430, 1182, 122.1], ['Rebounds', 1719, 1320, 96.6], ['Assists', 1067, 719, 104.9], ['Threes', 829, 510, 9.9], ['Combos', 3033, 2493, 208.9], ['Spread underdogs', 81, 47, 29.2], ['Moneylines', 46, 38, 27.0], ['Totals', 44, 26, 15.0], ['Total', 8249, 6335, 613.6]] };
+function nbaPick(r) {
+  if (r.sport !== 'NBA' || scDay(new Date(r.start)) < NBA_SIG_FROM) return null;
+  if (r.kind === 'game') { if (!r.nf || !Number.isFinite(r.p)) return null; const [aw, hm] = String(r.game).split(' @ ');
+    for (const a of [true, false]) { const p = a ? r.p : 1 - r.p, price = a ? r.oA : r.oB, line = r.line == null ? null : r.mkt === 'sp' && !a ? -r.line : r.line, k = nbaGameSig(r.mkt, p, price, line, r.pm == null ? null : a ? r.pm : 1 - r.pm, r.b2, r.lo == null ? null : a ? r.lo : 1 - r.lo);
+      if (k) return { r, price, p, tier: k, k: r.mkt, type: r.mkt, hit: (a ? r.y : 1 - r.y) === 1, who: r.game, pick: r.mkt === 'ml' ? `${a ? hm : aw} ML` : r.mkt === 'sp' ? `${a ? hm : aw} ${signed(line)}` : `${a ? 'Over' : 'Under'} ${line}` }; }
+    return null; }
+  if (r.kind !== 'ou' || !r.nx) return null; const raw = recRaw(r), a = raw >= .5, price = a ? r.oA : r.oB, k = nbaSig(r.market, a, r.line, a ? raw : 1 - raw, price, r.nx);
+  return k ? { r, price, p: a ? r.p : 1 - r.p, tier: k, k: r.market, type: 'prop', hit: (a ? r.y : 1 - r.y) === 1, who: r.player, pick: `${a ? 'Over' : 'Under'} ${r.line} ${String(r.lab || '').replace(/^NBA /, '')}` } : null;
+}
+function nbaCardHtml(recs) {
+  const xs = (recs || []).filter(r => r.y === 0 || r.y === 1).map(nbaPick).filter(Boolean);
+  return sigCard('NBA', NBA_ROWS.map(([l, ks]) => [l, xs.filter(x => ks.includes(x.k))]), NBA_REPLAY);
+}
 function nflCardHtml(recs) {
   const xs = (recs || []).filter(r => r.y === 0 || r.y === 1).map(nflPick).filter(Boolean);
   return sigCard('NFL', NFL_ROWS.map(([l, ks]) => [l, xs.filter(x => ks.includes(x.k))]), NFL_REPLAY);
@@ -25777,7 +25896,7 @@ async function srcRun(force = false) {
   } catch (e) { SRC.msg = `Couldn't load: ${e.message}`; SRC.out = null; }
   SRC.busy = false; srcPaint(); cbsPaint();
 }
-function cbsPaint() { const c = $('cbsCard'); if (c && SRC.recs) c.innerHTML = cbsHtml(SRC.recs); const f = $('nflCard'); if (f && SRC.recs) f.innerHTML = nflCardHtml(SRC.recs); const w = $('wesCard'); if (w && SRC.recs) w.innerHTML = wesHtml(SRC.we); }
+function cbsPaint() { const c = $('cbsCard'); if (c && SRC.recs) c.innerHTML = cbsHtml(SRC.recs); const f = $('nflCard'); if (f && SRC.recs) f.innerHTML = nflCardHtml(SRC.recs); const b = $('nbaCard'); if (b && SRC.recs) b.innerHTML = nbaCardHtml(SRC.recs); const w = $('wesCard'); if (w && SRC.recs) w.innerHTML = wesHtml(SRC.we); }
 function srcCaption() {
   const O = SRC.out; if (!O) return '';
   const sp = SRC.sport ? `${SRC.sport === 'CBB' ? 'NCAAB' : SRC.sport} ` : '';
@@ -26106,14 +26225,14 @@ const RP = { wm: null };
 const RP_MAX = 8;   // hits listed on the X image (owner: 8, each with the real result)
 const RP_TYPES = { sp: '⚖️ Spreads', ml: '💰 Moneylines', tot: 'Unders', prop: '🎯 Player props' };
 // 📣 a day's signals (owner, Dec 30 2026: "Going forward the daily recap should show the actual signals and how they performed, not every pick").
-// From RC_SIG_FROM on: the NBA daily card + NFL signals (nflPick) + NCAAB signals (cbsPick, −200 or better) + NCAAW plays (WES rules). Days before that keep the
+// From RC_SIG_FROM on: NBA signals (nbaPick) + NFL signals (nflPick) + NCAAB signals (cbsPick, −200 or better) + NCAAW plays (WES rules). Days before that keep the
 // card as it was posted. NCAAW never goes on the X image; UnderEdge has its own page. No replay numbers here.
 const RC_SIG_FROM = '2026-12-31', RC_SPORTS = { NBA: 'NBA', NFL: 'NFL', CBB: 'NCAAB', WCBB: 'NCAAW' };
 function recapSignals(all, day, sport = '') {
   if (day < RC_SIG_FROM) return recapPlays(all.filter(r => !sport || r.sport === sport), rpPvFor(day));
-  const out = recapPlays(all, rpPvFor(day)).filter(x => x.r.sport !== 'CBB' && x.r.sport !== 'NFL');
-  for (const r of all) { if (r.y !== 0 && r.y !== 1) continue; const x = nflPick(r); if (!x) continue; const a = Number(r.act), [fa, fh] = String(r.act || '').split('-').map(Number), ml = x.type === 'ml';
-    out.push({ r, type: x.type, who: x.who, pick: x.pick, p: x.p, price: x.price, hit: x.hit, had: r.act == null ? '' : ml ? `final ${String(r.act).replace('-', '–')}` : `had ${r.act}`, big: ml ? (Number.isFinite(fh) ? `${fa}–${fh}` : '') : Number.isFinite(a) ? String(a) : '', unit: ml ? 'FINAL' : (WHY_UNIT[r.market] || String(r.lab || '').replace(/^NFL /, '')).toUpperCase(), diff: !ml && Number.isFinite(a) ? `${+Math.abs(a - r.line).toFixed(1)} ${a > r.line ? 'over' : 'under'} the line` : '' }); }
+  const out = recapPlays(all, rpPvFor(day)).filter(x => !['CBB', 'NFL', 'NBA'].includes(x.r.sport));
+  for (const r of all) { if (r.y !== 0 && r.y !== 1) continue; const x = nflPick(r) || nbaPick(r); if (!x) continue; const a = Number(r.act), [fa, fh] = String(r.act || '').split('-').map(Number), ml = x.type !== 'prop';
+    out.push({ r, type: x.type, who: x.who, pick: x.pick, p: x.p, price: x.price, hit: x.hit, had: r.act == null ? '' : ml ? `final ${String(r.act).replace('-', '–')}` : `had ${r.act}`, big: ml ? (Number.isFinite(fh) ? `${fa}–${fh}` : '') : Number.isFinite(a) ? String(a) : '', unit: ml ? 'FINAL' : (WHY_UNIT[r.market] || String(r.lab || '').replace(/^(NFL|NBA) /, '')).toUpperCase(), diff: !ml && Number.isFinite(a) ? `${+Math.abs(a - r.line).toFixed(1)} ${a > r.line ? 'over' : 'under'} the line` : '' }); }
   for (const r of all) { if (r.y !== 0 && r.y !== 1) continue; const x = cbsPick(r); if (!x || !x.un) continue; const [fa, fh] = String(r.act || '').split('-').map(Number);
     out.push({ r, type: x.mkt, who: r.game, pick: x.pick, p: x.p, price: x.price, hit: x.hit, had: r.act ? `final ${String(r.act).replace('-', '–')}` : '', big: Number.isFinite(fh) ? `${fa}–${fh}` : '', unit: Number.isFinite(fh) ? 'FINAL' : '', diff: '' }); }
   for (const x of wesPlays(RECAP.we)) if (scDay(new Date(x.r.at)) === day) out.push({ r: { sport: 'WCBB' }, type: x.k === 'SP' ? 'sp' : 'ml', who: x.r.m, pick: x.r.pick, p: x.p, price: x.price, hit: x.hit, had: x.r.fin ? `final ${String(x.r.fin).replace('-', '–')}` : '', big: '', unit: '', diff: '' });
@@ -26124,13 +26243,14 @@ function rpRecord(plays) {
   for (const x of plays) { by[x.type] ||= [0, 0]; by[x.type][x.hit ? 0 : 1]++; }
   return { w, l: plays.length - w, by };
 }
+const rcBySt = (v, uTx) => { const g = {}; for (const x of v) (g[x.type === 'prop' ? String(x.r.lab || '').replace(/^(NBA|NFL) /, '') : { sp: 'Spreads', ml: 'Moneylines', tot: 'Totals' }[x.type]] ||= []).push(x); return Object.entries(g).sort((a, b) => b[1].length - a[1].length).map(([k, xs]) => `<div class="row between xs"><span class="muted">${esc(k)}</span><span>${uTx(xs)}</span></div>`).join(''); };   // a long night: one line per stat, the picks folded
 function rpHtml(plays, day) {
   if (!plays.length) return `<div class="inset xs muted" style="margin-top:.5rem">No signals graded for this day yet.</div>`;
   const U = v => srcSum(v), uTx = v => { const S = U(v); return `<span class="mono">${S.w}-${S.l}</span> <span class="mono ${S.u > 0.05 ? 'green' : S.u < -0.05 ? 'rose' : ''}">${srcU(S.u)}</span>`; };
   const line = x => `<div class="rc-line"><span class="xs">${x.hit ? '✅' : '❌'} <b>${esc(x.pick)}</b> <span class="mono">${x.price ? fmtOdds(x.price) : ''}</span>${x.pv ? ` <span class="pf-proven" title="${x.pv.who ? esc(`Proven player: the model was ${pvRec(x.pv)} on his props before this game`) : `Proven spot: this stat / side / line size hit ${pct(x.pv.hit, 0)} vs the books' ${pct(x.pv.books, 0)} over ${x.pv.n} graded picks in the 30 days before`}">PROVEN</span>` : ''} <span class="muted">· ${esc(x.who)}${x.had ? ` · ${esc(x.had)}` : ''} · model ${pct(x.p, 0)}</span></span></div>`;
   const by = Object.keys(RC_SPORTS).map(k => [RC_SPORTS[k], plays.filter(x => x.r.sport === k)]).filter(([, v]) => v.length);
   return `<div class="inset stack" style="margin-top:.5rem"><div class="row between"><div><div class="b">Signals · ${uTx(plays)}</div></div>${plays.some(x => x.r.sport !== 'WCBB') ? '<button type="button" class="btn-go" data-rpx="1">Make X image</button>' : ''}</div>
-    ${by.map(([lab, v]) => `<div class="row between" style="margin-top:.35rem"><span class="b">${lab}</span><span class="xs">${uTx(v)}</span></div>${[...v].sort((a, b) => b.hit - a.hit).map(line).join('')}`).join('')}</div>`;
+    ${by.map(([lab, v]) => `<div class="row between" style="margin-top:.35rem"><span class="b">${lab}</span><span class="xs">${uTx(v)}</span></div>${(L => L.length > 25 ? `${rcBySt(v, uTx)}<details class="rc-all"><summary class="xs">Show all ${L.length}</summary>${L.join('')}</details>` : L.join(''))([...v].sort((a, b) => b.hit - a.hit).map(line))}`).join('')}</div>`;
 }
 // 1600×900 image (X shows 16:9 in full): record on the left, what hit on the right
 async function rpImage(plays, day) {

@@ -108,6 +108,7 @@ UnderEdge is its own page (Dec 30 2026): the button beside the leagues opens it 
 
 ## Yearly jobs
 - **August:** refit the anytime TD numbers (`tools/research/nfl-td-usage.py`, then `nfl-td-model.py`), save them in `netlify/functions/_tdprior.mjs`, deploy. Without it last season's usage isn't used.
+- **October:** refit the NBA formulas (`tools/research/nba-form-export.py`, notes in `docs/nba-projections.md`), save `netlify/functions/_nbaprior.mjs`, deploy. Without it the new NBA projections stay off.
 - **November:** `node tools/build-cbb-prior.mjs <season that just ended>`, commit the JSON, deploy.
 - **February / March:** run the `scheme-data` GitHub Action, commit the new `data/nfl-cover-<season>.json`, deploy.
 
