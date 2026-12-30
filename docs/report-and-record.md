@@ -67,3 +67,9 @@ Owner: customers see each bet type and a total, nothing else ("We dont need the 
 - UnderEdge is still in the report card's totals. 
 - Homepage (`public.mjs` `oldCbb`, owner said yes Dec 30): old college picks are out of yesterday, the last 7 days, the 30-day report and the chart. The page note says NCAAB counts from Dec 31, 2026. No replay numbers and no NCAAW there.
 - **Daily Recap = signals only (owner, Dec 30 2026: "show the actual signals and how they performed, not every pick").** `recapSignals`: from Dec 31 on, the NBA / NFL daily card + NCAAB signals + NCAAW plays, grouped by sport with units, wins and losses both open. Earlier days keep the card as posted. The game-by-game list of every pick, the tallies and the Spotlight images are admin-only (`#recapAll`). NCAAW stays off the X image. UnderEdge is on its own page.
+
+## NFL signals, going line by line (owner, Dec 30 2026; not built yet)
+Graded picks Nov 2 - Dec 28 (119 games with a moneyline). Tracking was checked and is clean: the losses come from the % being too sure, not from grading. Citizen Locks aren't touched.
+- **Moneylines (locked, on trial):** model 60%+ and −300 or better: 36-15, +3.1u. The owner first said −200 (18-9, +1.9u), then moved it to −300 for NFL moneylines only; every other line keeps −200. `ML_GAP` (6+ points over the books) doesn't apply to these. Under 60% went 11-19, −10.0u at −200 or better.
+- **Receptions unders (proposed):** line 4.5+, raw 60%+, −200 or better: 84-43, +24.0u (43-25 before Dec 1, 41-18 since).
+- Still to go through: completions, rush attempts, rush yards, spread favorites, then the rest.
