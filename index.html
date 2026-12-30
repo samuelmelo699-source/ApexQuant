@@ -25601,16 +25601,16 @@ function cbsPick(r) {
   const [aw, hm] = String(r.game).split(' @ '), team = a ? hm : aw;
   return { r, mkt: r.mkt, p, price, un: price >= CBS_MIN_PRICE, hit: (a ? r.y : 1 - r.y) === 1, pick: r.mkt === 'ml' ? `${team} ML` : r.mkt === 'sp' ? `${team} ${signed(a ? r.line : -r.line)}` : `${a ? 'Over' : 'Under'} ${r.line}` };
 }
-// what customers see (owner, Dec 30 2026: "this is what i want them to see. We dont need the other details"): each bet type and the total. The
-// live table shows once there are graded signals. The replay = the same rules on games played before the rules existed: fixed numbers, always
-// labeled, never added to the live record or to the report card's totals.
+// what customers see (owner, Dec 30 2026: "this is what i want them to see. We dont need the other details"): each bet type and the total, as one
+// running record. The starting numbers are a replay (today's rules on games played before the rules existed), so the line under the table must
+// stay. The replay never joins the report card's totals, the share image or the homepage.
 const CBS_REPLAY = { from: 'Nov 23', to: 'Dec 29', rows: [['Spread underdogs', 57, 51, 3.2], ['Unders', 59, 46, 8.4], ['Moneylines', 48, 50, -3.6], ['Total', 164, 147, 8.0]] };
 const WES_REPLAY = { from: 'Dec 16', to: 'Dec 29', rows: [['Spread underdogs', 22, 15, 4.5], ['Spread favorites', 8, 4, 3.1], ['Moneylines', 6, 2, 2.6], ['Total', 36, 21, 10.1]] };
-function sigCard(name, groups, R) {
-  const tb = rows => `<table class="src-tb"><thead><tr><th></th><th>Record</th><th>Hit</th><th>Units</th></tr></thead><tbody>${rows.map(([l, w, x, u]) => `<tr${l === 'Total' ? ' class="sig-t"' : ''}><td>${l}</td><td class="mono">${w}-${x}</td><td class="mono">${srcPc(w / (w + x))}</td><td class="mono ${u > 0.05 ? 'up' : u < -0.05 ? 'dn' : ''}">${srcU(u)}</td></tr>`).join('')}</tbody></table>`;
-  const all = srcSum(groups.flatMap(g => g[1])), live = groups.filter(g => g[1].length).map(([l, v]) => { const S = srcSum(v); return [l, S.w, S.l, S.u]; });
-  return `<div class="src-top"><div class="src-k">${name} signals</div></div>${live.length ? `<div class="src-sub">Live record, since Dec 31</div>${tb([...live, ['Total', all.w, all.l, all.u]])}` : ''}
-    <div class="src-sub"><span class="cbs-tag">REPLAY</span> Today's rules on past games, ${R.from} – ${R.to}</div>${tb(R.rows)}`;
+function sigCard(name, groups, R) {   // one running record: the replay plus every graded signal since (owner, Dec 30 2026); the line under the table says what's in it
+  const rows = R.rows.map(([l, w, x, u]) => { const S = srcSum(l === 'Total' ? groups.flatMap(g => g[1]) : groups.find(g => g[0] === l)?.[1] || []); return [l, w + S.w, x + S.l, u + S.u]; });
+  return `<div class="src-top"><div class="src-k">${name} signals</div></div>
+    <table class="src-tb"><thead><tr><th></th><th>Record</th><th>Hit</th><th>Units</th></tr></thead><tbody>${rows.map(([l, w, x, u]) => `<tr${l === 'Total' ? ' class="sig-t"' : ''}><td>${l}</td><td class="mono">${w}-${x}</td><td class="mono">${srcPc(w / (w + x))}</td><td class="mono ${u > 0.05 ? 'up' : u < -0.05 ? 'dn' : ''}">${srcU(u)}</td></tr>`).join('')}</tbody></table>
+    <div class="src-note">Since ${R.from}. Includes replay through ${R.to}.</div>`;
 }
 function cbsHtml(recs) {
   const xs = (recs || []).filter(r => r.y === 0 || r.y === 1).map(cbsPick).filter(x => x && x.un), of = m => xs.filter(x => x.mkt === m);

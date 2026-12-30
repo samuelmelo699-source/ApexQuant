@@ -62,7 +62,7 @@ History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run ol
 
 ## Signals cards and the NCAAB restart (Dec 30 2026)
 Owner: customers see each bet type and a total, nothing else ("We dont need the other details"), and the report card must "not include the other picks before this".
-- `sigCard` draws both cards: a live table once signals are graded, and the replay table, always labeled REPLAY. The replay is fixed numbers and never joins the live record or the report card's totals. This replaces the longer NCAAB card (by-% table, latest signals, worse-than-−200 row).
+- `sigCard` draws both cards as one running record (owner, Dec 30): the fixed replay numbers plus every graded signal since. The gold REPLAY tag is gone; the small line "Includes replay through Dec 29" stays, because customers never got those picks. The replay never joins the report card's totals, the share image or the homepage. This replaces the longer NCAAB card (by-% table, latest signals, worse-than-−200 row).
 - Report card (`srcCompute`): college game picks without `hs` are dropped, college daily-card picks are left out, and `cbsPick` signals at −200 or better take their place (`O.sig`). The page note, caption and share image say NCAAB pre-game picks count from Dec 31. At the change, the last 30 days of old college picks were 47-51, −16.2u.
 - UnderEdge is still in the report card's totals. Daily Recap still shows each day's card as posted.
 - Homepage (`public.mjs` `oldCbb`, owner said yes Dec 30): old college picks are out of yesterday, the last 7 days, the 30-day report and the chart. The page note says NCAAB counts from Dec 31, 2026. No replay numbers and no NCAAW there.
