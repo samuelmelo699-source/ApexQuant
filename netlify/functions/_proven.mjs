@@ -11,6 +11,7 @@ const PC_K = 0.75; export const PV2_RAW = 1 / (1 + Math.pow((1 - PV2.p) / PV2.p,
 // (PV2_NFL_EASE, Dec 27 2026: receptions 77, passing / receiving yards 83, rushing yards 90); the NBA bar is 67.
 export const PV2_NFL_EASE = 0.05, PV2_NFL_FROM = '2026-12-28';   // games from this day on use the NFL curve; earlier days keep the old bar so past cards and records don't change
 const NFL_K = { rush_att: .36, rush_yds: .38, rec_yds: .44, pass_yds: .44, pass_att: .52, pass_td: .55, pass_cmp: .60, pass_int: .60, rec: .57, rush_rec_yds: .42 };
+// rec stays .57 here on purpose: the app shows receptions at .45 since Dec 30 2026, but this bar decides Citizen Locks (PV_NFL_K in index.html)
 export function pvShown(sport, market, raw) {
   const q = Math.min(1 - 1e-4, Math.max(1e-4, raw)), nfl = sport === 'NFL', p = 1 / (1 + Math.pow((1 - q) / q, nfl ? NFL_K[market] ?? .55 : PC_K)), d = Math.abs(p - .5);
   return !nfl || d <= .08 ? p : .5 + Math.sign(p - .5) * (.08 + (d - .08) * (market === 'rush_att' || market === 'rush_yds' ? .30 : .40));

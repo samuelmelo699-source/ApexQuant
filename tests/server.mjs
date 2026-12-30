@@ -19,9 +19,9 @@ await t('every server function loads', async () => { for (const f of await readd
 await t('Proven uses the same % on the server and in the app, and older days keep the old bar', async () => {
   const V = await import('../netlify/functions/_proven.mjs'), pick = re => { const m = src.match(re); assert.ok(m, String(re)); return m[0]; };
   const app = new Function(`const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));${pick(/const NFL_K=\{[^}]*\};/)}${pick(/const PC_K = [\d.]+/)};${pick(/const pcSlope=.*/)}\n${pick(/const pcPow = .*/)}\n${pick(/function nflTail\([\s\S]*?\n\}/)}
-    const PV={d:{p:.63}};${pick(/const PV_NFL_EASE = .*/)}\nconst etDayOf=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(t);${pick(/function pvBarOK\([\s\S]*?\n\}/)};return {NFL_K,shown:(sp,m,p)=>{const b=pcPow(p,pcSlope(sp,m));return sp==='NFL'?nflTail(b,m):b},pvBarOK}`)();
+    const PV={d:{p:.63}};${pick(/const PV_NFL_K = .*/)}\n${pick(/const PV_NFL_EASE = .*/)}\nconst etDayOf=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York'}).format(t);${pick(/function pvBarOK\([\s\S]*?\n\}/)};return {NFL_K,shown:(sp,m,p)=>{const b=pcPow(p,pcSlope(sp,m));return sp==='NFL'?nflTail(b,m):b},pvBarOK}`)();
   for (const [sp, ms] of [['NBA', ['nba_pts']], ['NFL', [...Object.keys(app.NFL_K), 'other']]]) for (const m of ms) for (let p = .5; p < .999; p += .003) {
-    assert.ok(Math.abs(app.shown(sp, m, p) - V.pvShown(sp, m, p)) < 1e-9, `${sp} ${m} ${p}`);
+    if (m !== 'rec') assert.ok(Math.abs(app.shown(sp, m, p) - V.pvShown(sp, m, p)) < 1e-9, `${sp} ${m} ${p}`);
     for (const day of ['2026-12-24', '2026-12-27', '2026-12-28', '2027-01-03']) { const srv = V.pvBar(sp, m, p, day);
       assert.equal(app.pvBarOK({ sport: sp, market: m, start: day + 'T18:00:00Z' }, p), srv, `${sp} ${m} ${p} ${day}`);
       if (sp === 'NBA' || day < V.PV2_NFL_FROM) assert.equal(srv, p >= V.PV2_RAW); } }
