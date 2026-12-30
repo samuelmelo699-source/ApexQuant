@@ -54,6 +54,8 @@ History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run ol
 ## Decided, not built yet: signals vs projections (owner, Dec 30 2026)
 - **Signal** = a bet we suggest, tracked in units. **Projection** = what the model expects, judged on accuracy, never units; the customer decides what to do with it. "Units and picks are two different things."
 - **The report card customers see is signals only, in units.** Projections on all picks get a separate card or board.
+- **UnderEdge stays its own separate thing** (owner, same night): its own page and record, not mixed into the signals total or the NCAAB signals. Same for Citizen Locks.
+- Count each bet once: a college moneyline can be on the daily card and be an NCAAB signal.
 - Build it after the Dec 30 batch is live (NCAAB calibration, UnderEdge page, first basket), so nothing conflicts. Citizen Locks stay as they are.
-- Still open: when customers see the projections card before NBA and NFL %s are calibrated (last 30 days: said 70–80%, hit 56%).
+- The projections card is admin-only until the NBA and NFL %s are calibrated (last 30 days: said 70–80%, hit 56%).
 - Heavy favorites (worse than −200) never count in units, on any signal except Citizen Locks; they still count in the win-loss of what the model picked. For the daily card that starts with this build; past days stay as they are.
