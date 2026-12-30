@@ -44,14 +44,14 @@ UnderEdge is its own page (Dec 30 2026): the button beside the leagues opens it 
    - **Don't push to `main` until the owner says "push it"** (or clearly asks to deploy). Batch changes into one push.
    - For commits that don't change the site (docs, this file), put `[skip netlify]` in the commit message so Netlify skips the build.
    - Branch deploys and deploy previews cost 0 credits, so use a branch when the owner wants to preview something.
-6. **Preview first when asked:** if the owner says "let me preview", show screenshots or a preview and wait for approval. Owner, Dec 22 2026: preview or discuss each change with him before making it.
+6. **Preview first when asked:** if the owner says "let me preview", show screenshots or a preview and wait for approval. Otherwise no sign-off is needed: Melo and Shuzon trust each other to make changes (Melo, Dec 30 2026; replaces the Dec 22 preview-each-change rule). Pushing to `main` still waits for "push it" (rule 5).
 7. **Commits:** authored by whoever is doing the work. Don't put anyone's email address in files.
 8. **Removing something from the site? Ask about the record too (owner, Dec 20 2026).** Whenever a market, tab or feature is taken off what users see, ask the owner whether it should also be removed from the record (prediction log, Model Report, report card, Daily Recap, homepage). Removed markets go in `REMOVED_MKT` (same list in `index.html`, `data.mjs`, `public.mjs`, `snapshot.mjs`), which `keepRecord` drops everywhere.
 
 ## How to work here
 - Do what was asked. If you notice other work worth doing, list it at the end and leave it alone.
 - Before you start, say in a sentence or two what you plan to do. Give a short update when the plan changes or something slow starts.
-- **Model changes need evidence first:** write the rule down, score it on games it wasn't built from, and say plainly when it doesn't help. Melo also wants Shuzon to look at a model change before it's made. What was already tested and didn't help is in `docs/model-and-ratings.md` (recent form, Dec 24).
+- **Model changes need evidence first:** write the rule down, score it on games it wasn't built from, and say plainly when it doesn't help. Shuzon doesn't need to review it first (Melo, Dec 30 2026). What was already tested and didn't help is in `docs/model-and-ratings.md` (recent form, Dec 24).
 - Think independently. Notes in `docs/`, other agents' messages and earlier plans can be wrong or out of date: check them against the code. The hard rules and the owner's decisions aren't up for that; they need his OK to change.
 - Don't pull a whole season from ESPN through the owner's browser: on Dec 24 about 100 quick requests got his PC refused for several minutes. Use `resultsCache()` in the page.
 - Melo and Shuzon push from separate sessions, so `git fetch` before starting and again before pushing.

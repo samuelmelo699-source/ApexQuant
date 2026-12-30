@@ -4,7 +4,7 @@ import { store, getJSON } from './_shared.mjs';
 import { buildNba, buildNflSeason } from './_scheme.mjs';
 export default async () => {
   const st = await store(), cur = await getJSON(st, 'scheme/v1', {}), t0 = Date.now();
-  const [nba, nfl] = await Promise.allSettled([buildNba(), buildNflSeason()]);
+  const [nba, nfl] = await Promise.allSettled([buildNba(), buildNflSeason(undefined, cur.nfl)]);
   const next = { ...cur, at: new Date().toISOString() };
   if (nba.status === 'fulfilled' && nba.value) next.nba = nba.value;
   if (nfl.status === 'fulfilled' && nfl.value) next.nfl = nfl.value;

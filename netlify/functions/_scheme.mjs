@@ -4,6 +4,7 @@
 //  NFL last season: nflverse NGS participation (man/zone, coverage shell, pressure) joined to play-by-play
 // Used by netlify/functions/scheme.mjs + scheme-cron.mjs (daily) and tools/build-scheme.mjs (yearly coverage file).
 import zlib from 'node:zlib';
+import { rushBuild, collegeQB, RUSH_COLS } from './_rush.mjs';
 const UA = { 'user-agent': 'modelcitizen-scheme' };
 const T = ms => AbortSignal.timeout(ms);
 const ABBR = { LA: 'LAR', WAS: 'WSH', OAK: 'LV', SD: 'LAC', STL: 'LAR' };   // nflverse → ESPN team codes
@@ -52,7 +53,7 @@ async function pbpMap(season) {
   }
   return m;
 }
-async function espnIds() {
+export async function espnIds() {
   const rows = await nflCsv('players', 'players', ['gsis_id', 'espn_id', 'display_name']), m = new Map();
   const conflicts=new Set();
   for(const r of rows||[]){
@@ -209,7 +210,23 @@ export function nflOpportunity(pbp,ids,active=new Map()) {
 }
 
 // ---------------- NFL, this season (FTN charting) ----------------
-export async function buildNflSeason(season = nflSeasonNow()) {
+// 🏈 rushing inputs (Dec 30 2026, _rush.mjs): this season + the last three from nflverse's weekly stats; new QBs also get their college rushing
+// from ESPN (same player id, free). College numbers are kept in the feed (`rush.col`), so each QB is looked up once
+export async function rushFeed(season, ids, keep = {}) {
+  const get = y => nflCsv('stats_player', `stats_player_week_${y}`, RUSH_COLS).catch(() => null), [now, ...past] = await Promise.all([0, 1, 2, 3].map(k => get(season - k)));
+  if (!now || !past[0]) return null;
+  const starts = new Map(), here = new Set(); for (const r of past.flatMap(x => x || [])) if (r.position === 'QB' && +r.attempts >= 10) starts.set(r.player_id, (starts.get(r.player_id) || 0) + 1);
+  for (const r of now) if (r.position === 'QB' && +r.attempts >= 10 && (starts.get(r.player_id) || 0) < 6) here.add(r.player_id);
+  const col = { ...keep }, map = new Map();
+  await Promise.all([...here].map(async g => { const id = ids.get(g)?.[0]; if (!id) return;
+    if (!col[id]) try { const j = await (await fetch(`https://site.web.api.espn.com/apis/common/v3/sports/football/college-football/athletes/${id}/stats`, { headers: UA, signal: T(8000) })).json(), y = {};
+      const read = (name, cols) => { const c = (j.categories || []).find(x => x.name === name); for (const s of c?.statistics || []) { const k = s.season?.year, o = (y[k] ||= [0, 0, 0, 0]); for (const [n, at] of cols) o[at] += +String(s.stats?.[c.names.indexOf(n)] ?? 0).replace(/,/g, '') || 0; } };
+      read('passing', [['passingAttempts', 0], ['sacks', 1]]); read('rushing', [['rushingAttempts', 2], ['rushingYards', 3]]);
+      const ys = Object.keys(y).sort().slice(-2), w = ys.length > 1 ? [0.5, 1] : [1]; col[id] = [0, 1, 2, 3].map(i => Math.round(ys.reduce((s, k, q) => s + w[q] * y[k][i], 0))); } catch { return; }
+    const c = collegeQB(...col[id]); if (c) map.set(String(id), c); }));
+  const out = rushBuild(now, past.map(x => x || []), ids, map); return out && { ...out, col };
+}
+export async function buildNflSeason(season = nflSeasonNow(), prev = null) {
   const [pbp, ftn, ids] = await Promise.all([pbpMap(season), nflCsv('ftn_charting', `ftn_charting_${season}`, ['nflverse_game_id', 'nflverse_play_id', 'n_defense_box', 'n_blitzers', 'n_pass_rushers', 'is_play_action', 'is_motion', 'is_screen_pass', 'is_rpo', 'is_no_huddle']), espnIds()]);
   if (!pbp || !ftn) return null;
   const blank = () => ({ db: 0, dbY: 0, dbE: 0, dbX: 0, tag: 0, bl: 0, blY: 0, nbY: 0, rush: 0, rushN: 0, ru: 0, ruY: 0, ruE: 0, ruX: 0, box: 0, boxN: 0, light: 0, heavy: 0, pa: 0, mo: 0, scr: 0, rpo: 0 });
@@ -243,7 +260,8 @@ export async function buildNflSeason(season = nflSeasonNow()) {
   const active=new Map(); try { const sn = await snapShares(season,active); if (sn) for (const [id, v] of Object.entries(sn)) { const o = (players[id] ||= { n: v.n }); o.sn = v.sn; o.snw = v.wk; o.sng = v.g; } } catch {}
   let opportunity=null;
   try { opportunity=nflOpportunity(pbp,ids,active); } catch(e){console.warn('NFL opportunity skipped',e.message)}
-  return { opportunity, built: new Date().toISOString(), season, source: 'nflverse FTN charting + play-by-play + snap counts', league: team(L), teams: Object.fromEntries(Object.entries(teams).map(([k, v]) => [k, team(v)])), players,
+  let rush = null; try { rush = await rushFeed(season, ids, prev?.season === season ? prev?.rush?.col : {}); } catch (e) { console.warn('NFL rushing skipped', e.message); }
+  return { opportunity, rush, built: new Date().toISOString(), season, source: 'nflverse FTN charting + play-by-play + snap counts', league: team(L), teams: Object.fromEntries(Object.entries(teams).map(([k, v]) => [k, team(v)])), players,
     // offensive tendencies (Dec 16 2026): how each offense plays, from the same charted plays
     offLeague: offT(OL), offense: Object.fromEntries(Object.entries(offs).map(([k, v]) => [k, offT(v)])) };
 }
