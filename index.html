@@ -17971,8 +17971,8 @@ function ueDrawer(e) {
 const WE_LG = 'WNCAA';
 const WE_Q = [0.235, 0.245, 0.25, 0.27];            // quarter scoring curve (Q4 hottest: 5-foul two-shot bonus, frontcourt advances)
 const WE_CFG = {
-  avgPace: 69.6, avgRtg: 94.3, unitMin: -200, uLine: 132, uSpread: 18, uGap: 6, hca: 3.2, wS: 0.55, w10: 0.30, w5: 0.15, tovPt: 0.35, orbPt: 0.25, ffCap: 4,
-  sdM: 11.5, sdT: 13.0, evMin: 0.03, totEdge: 4.5, totP: 0.57, bigSpread: 30.5,
+  avgPace: 69.6, avgRtg: 94.3, unitMin: -200, uLine: 132, uSpread: 18, uGap: 6, totK: 0.08, hca: 3.2, wS: 0.55, w10: 0.30, w5: 0.15, tovPt: 0.35, orbPt: 0.25, ffCap: 4,
+  sdM: 11.5, sdT: 13.0, evMin: 0.03, totEdge: 4.5, bigSpread: 30.5,
   take: 0.60, watch: 0.54, cap: 0.539, K: 24, sdK: 2.9, rateSD: 0.3, buf: 5.0,
   inf: [8, 12], infLow: [12, 16], blowHome: 18, blowRoad: 20, blowMinEl: 24, dead: 7,
   cold: [8, 13], coldFga: 30, coldFg: 0.32, cold3: 0.20, q4Margin: [4, 10], q4Ftr: 0.35, blowOver: 30, brickPace: 62, brickFg: 0.30, brickFtr: 0.25,
@@ -18537,6 +18537,7 @@ function wePre(g) {
   }
   // owner, Dec 30 2026: women's pre-game signals are spreads and moneylines only. Totals never play. `trial` = unders with a 132+ line, a
   // spread under 18 and a 4.5–6 pt gap, logged quietly as WE:pre:<game>:UT (never shown, never in a record) until there are 50 to judge.
+  // The total's % is calibrated: log-odds x totK (0.08, fitted on 157 graded games Dec 11-29; the raw % said 64 and hit 45).
   // markets — model vs the books; the line is only the comparison
   const nv = (a, b) => { const x = implied(a), y = implied(b); return x && y ? x / (x + y) : null; };
   if (o.spread != null) {
@@ -18551,9 +18552,9 @@ function wePre(g) {
   }
   const tl = o.total ?? g.pre ?? ueSt().lines[g.id]?.preAuto ?? null;
   if (tl != null) {
-    const over = total > tl, p = over ? 1 - normCdf((tl - total) / C.sdT) : normCdf((tl - total) / C.sdT), price = over ? o.ovO ?? -110 : o.unO ?? -110, edge = Math.abs(total - tl);
+    const over = total > tl, raw = normCdf(Math.abs(total - tl) / C.sdT), p = 1 / (1 + Math.pow((1 - raw) / raw, C.totK)), price = over ? o.ovO ?? -110 : o.unO ?? -110, edge = Math.abs(total - tl);
     out.plays.push({ mkt: 'TOT', side: over ? 'O' : 'U', pick: `${over ? 'Over' : 'Under'} ${tl}`, line: tl, price, p, fair: nv(over ? o.ovO : o.unO, over ? o.unO : o.ovO), ev: p * (1 + payout(price)) - 1,
-      ok: false, trial: !over && o.total != null && edge >= C.totEdge && edge < C.uGap && p >= C.totP && tl >= C.uLine && o.spread != null && Math.abs(o.spread) < C.uSpread, why: `model total ${total.toFixed(1)} (${signed(total - tl)}) · projection only` });
+      ok: false, trial: !over && o.total != null && edge >= C.totEdge && edge < C.uGap && tl >= C.uLine && o.spread != null && Math.abs(o.spread) < C.uSpread, why: `model total ${total.toFixed(1)} (${signed(total - tl)}) · projection only` });
     if (o.total == null && g.preSrc === 'Kalshi') Object.assign(out.plays[out.plays.length - 1], { price: null, fair: null, ev: null, ok: false, why: `model total ${total.toFixed(1)} (${signed(total - tl)}) · Kalshi's number, no book has posted it yet` });
   } else out.notes.push('NO PRE-GAME LINE for the total');
   if (out.traps.length) for (const x of out.plays) { x.ok = false; x.trial = false; }
@@ -18753,7 +18754,7 @@ function weRecHtml() {
 }
 const WE_HOW = `<div class="we-how">
   <p>Three separate models for women's D-I basketball (four 10-minute quarters, team fouls reset each quarter, the 5th team foul in a quarter means two shots). Every number comes from team stats, the live score and clock, and the pre-game baseline. Book lines are only compared against the model, never fed into it.</p>
-  <h4>1 · Pre-game (spreads, totals, moneylines)</h4><ul><li>Opponent-adjusted offense, defense and pace from this season's results: 55% season, 30% last 10, 15% last 5.</li><li>Possessions per team = pace A × pace B ÷ 69.6; points = possessions × (offense + opponent defense − 94.3) ÷ 100.</li><li>Four factors (inside 3 h of tip): ±0.35 pts per 1% turnover-rate gap, ±0.25 per 1% offensive-rebound gap. Home court +3.2 (0 at neutral sites).</li><li>Plays: spreads and moneylines that are +3% EV or better. Moneylines heavier than −200 count in the win-loss, not in units. Totals are projections only.</li><li><b>real ≈ %</b> on moneylines: the model replayed on this season's games (each using only earlier results) shows how often its picks really won at that %. Shown only; plays still use the model %.</li><li>Auto-pass: spreads of 30.5+, or a 25%-usage ball-handler / main rim protector out or missing the last game.</li></ul>
+  <h4>1 · Pre-game (spreads, totals, moneylines)</h4><ul><li>Opponent-adjusted offense, defense and pace from this season's results: 55% season, 30% last 10, 15% last 5.</li><li>Possessions per team = pace A × pace B ÷ 69.6; points = possessions × (offense + opponent defense − 94.3) ÷ 100.</li><li>Four factors (inside 3 h of tip): ±0.35 pts per 1% turnover-rate gap, ±0.25 per 1% offensive-rebound gap. Home court +3.2 (0 at neutral sites).</li><li>Plays: spreads and moneylines that are +3% EV or better. Moneylines heavier than −200 count in the win-loss, not in units. Totals are projections only, and their % is calibrated to how often the model's side of the total really hit this season.</li><li><b>real ≈ %</b> on moneylines: the model replayed on this season's games (each using only earlier results) shows how often its picks really won at that %. Shown only; plays still use the model %.</li><li>Auto-pass: spreads of 30.5+, or a 25%-usage ball-handler / main rim protector out or missing the last game.</li></ul>
   <h4>2 · Live overs</h4><ul><li>Women's live <b>unders</b> are in UnderEdge (NCAA W); this page only looks for overs, so the two never double up.</li><li>The pre-game total is spread over the quarters 23.5 / 24.5 / 25.0 / 27.0%; live pace counts more as the clock runs. Late-foul allowance when it's close or both teams are in the bonus early.</li><li>TAKE NOW = 60%+, a trigger, no traps. WATCH = 54–59.9% (or 60%+ with no trigger). PASS = under 54%. Any trap caps the chance at 53.9%.</li><li>Triggers: cold streak −8 to −13 after Q1 or at the half with normal shot volume (30+ FGA per quarter) and FG under 32% or 3P under 20%; Q4 bonus fouls — entering the 4th up to 6:00 left, margin 4–10, free-throw rate 35%+.</li><li>Traps: 30+ blowout in Q4, brick fest, under 5 points of buffer.</li></ul>
   <h4>3 · Fake comeback (live spreads)</h4><ul><li>A −9.5 or bigger favorite that led by 18+ in the 1st half, and the underdog cuts it to 6–12 between 8:00 of the 3rd and 7:30 of the 4th.</li><li>Play the favorite's live spread at −7.5 to −12.5 with 57%+ or +3% EV; alt −13.5 / −14.5 shown for when the starters come back.</li><li>Traps: the favorite's top scorer or main post in foul trouble (3+ in Q3, 4+ in Q4); the underdog 8+ threes at 45%+ while winning the boards; still only 6–8 up inside 5:30 of the 4th.</li></ul>
   <p class="muted">Pre-game lines: ESPN, then the odds feed, then other devices' saved lines, then Kalshi for small schools. No pre-game line → "NO PRE-GAME LINE" and no guess. Every TAKE NOW / PLAY is logged at the price it showed, at 1 unit (moneylines heavier than −200: win-loss only).</p></div>`;
