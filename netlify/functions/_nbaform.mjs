@@ -105,7 +105,7 @@ export async function nbaFormUpdate(st, P, { budgetMs = 22000, now = Date.now(),
     try { const b = readGame(await getJ('summary?event=' + id)); changed = true; if (!b) { if (++q[2] >= 4) R.todo = R.todo.filter(x => x !== q); continue; } addGame(R, id, d, b); R.todo = R.todo.filter(x => x !== q); ok++; } catch (e) { why = 'box: ' + String(e?.message || e).slice(0, 50); } } }));
   if (changed) await st.setJSON('nba/form-raw', R);
   const old = await getJSON(st, 'nba/form', null), n = Object.keys(R.games).length, unread = Math.max(0, pending - okDays);
-  if (!ok && old?.season === season && old.games === n && old.left === R.todo.length && old.days === unread) return old;
+  if (!ok && old?.season === season && old.games === n && old.left === R.todo.length && old.days === unread && now - old.t < 12 * 3600e3) return old;   // rewritten at least daily: the page drops a table over 60 h old (All-Star break)
   const T = n ? buildForm(R, P) : { teams: {}, players: {} };
   const full = n >= 75 && !unread && R.todo.length <= Math.max(3, n * .02) && Object.values(T.teams).filter(t => t.n >= 5).length >= 30;
   const out = { ...T, t: Date.now(), season, games: n, left: R.todo.length, days: unread, ready: full || (old?.ready && old.season === season && n >= old.games) || false, why: why || null };
