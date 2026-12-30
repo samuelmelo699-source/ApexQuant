@@ -2285,7 +2285,7 @@ body.tp .pfmu-s.on{background:rgba(201,168,97,.16)!important;border-color:rgba(2
 /* Simulator: ratings beside the sample game, the rest in pairs */
 #sbBody{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:.75rem;align-items:start;grid-template-rows:auto 1fr}#sbBody>*{margin:0;min-width:0}#sbBody>:nth-child(1){grid-column:1;grid-row:1}#sbBody>:nth-child(2){grid-column:2;grid-row:1/span 2}#sbBody>:nth-child(3){grid-column:1;grid-row:2}
 /* Model Report: the two big cards full width, the checks in pairs */
-#view-tracker:not(.hidden){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;align-items:start}#view-tracker>*{margin:0;min-width:0}#view-tracker>:is(#srcCard,#bankCard,#rcCard,#ocCard,#ttCard){grid-column:1/-1}
+#view-tracker:not(.hidden){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;align-items:start}#view-tracker>*{margin:0;min-width:0}#view-tracker>:is(#srcCard,#cbsCard,#bankCard,#rcCard,#ocCard,#ttCard){grid-column:1/-1}
 #helpWrap .help{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem;align-items:start}#helpWrap .help>*{margin:0;min-width:0}#helpWrap .help>:not(.help-sec){grid-column:1/-1}
 }
 @media (min-width:1650px){.gd-grid2{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
@@ -4001,6 +4001,11 @@ try {
   <section id="view-tracker" class="stack hidden">
     <style>
   #srcCard { background: linear-gradient(180deg, rgba(52,211,153,.05), rgba(255,255,255,.015)); border: 1px solid rgba(201,168,97,.35); }
+  #cbsCard:empty { display: none; } #cbsCard .src-k { font-weight: 900; font-size: var(--fs-1); } #cbsCard :is(.src-sub, .src-note) { font-size: var(--fs-6); color: var(--muted); line-height: 1.45; }
+  #cbsCard .cbs-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: var(--fs-5); } #cbsCard .cbs-main b { font-size: var(--fs-d); font-weight: 900; line-height: 1.1; } #cbsCard .cbs-main .mono:nth-child(2) { font-size: var(--fs-2); font-weight: 900; }
+  #cbsCard .src-tb { width: 100%; border-collapse: collapse; font-size: var(--fs-5); font-variant-numeric: tabular-nums; } #cbsCard .src-tb th { font-size: var(--fs-6); color: var(--muted); font-weight: 600; } #cbsCard .src-tb :is(th, td) { padding: 6px 4px; text-align: right; border-top: 1px solid rgba(255,255,255,.07); } #cbsCard .src-tb :is(th, td):first-child { text-align: left; } #cbsCard .src-sp td { color: var(--muted); font-size: var(--fs-6); }
+  #cbsCard .up { color: #34d399; } #cbsCard .dn { color: #f87171; } #cbsCard summary { cursor: pointer; color: var(--muted); min-height: 36px; display: flex; align-items: center; }
+  #cbsCard .cbs-list > div { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.07); font-size: var(--fs-5); } #cbsCard .cbs-list i { display: block; font-style: normal; font-size: var(--fs-6); color: var(--muted); }
   #srcCard .src-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
   #srcCard .src-k { font-weight: 900; font-size: var(--fs-1); letter-spacing: .01em; }
   #srcCard .src-sub, #srcCard .src-lbl, #srcCard .src-note { font-size: var(--fs-6); color: var(--muted); }
@@ -4058,6 +4063,7 @@ try {
   }
 </style>
     <div class="card stack" id="srcCard"></div>
+    <div class="card stack" id="cbsCard"></div>
     <div class="card stack" id="rcCard">
       <div class="row between">
         <div>
@@ -9152,6 +9158,11 @@ const HON = { on: true, props: false, memo: null, at: 0 };
 // the fitted re-map at HON_STRENGTH of its full pull, measured in log-odds: a' = s·a, k' = 1 − s·(1 − k). 1 = full honest
 // (this morning), 0 = the old raw model. 0.5 = halfway: a raw 65% NBA spread side reads 61% (full: 57%, raw: 65%).
 const HON_STRENGTH = 0.5;
+// NCAAB game lines run at full strength (owner, Dec 30 2026: "I want there to be less signals now. And those are the ones that I want tracked").
+// Week-by-week replay Nov 23 – Dec 29: signals 2,318 → 709, −167u → −48u; 70%+ moneylines said 85%, hit 85% (half strength 86% / 83%).
+// Spreads and totals leave out the fit's home / over shift (a): at full strength it switched the side of 37% of spreads, with no better Brier.
+const HON_FULL = new Set(['CBB']), honStr = sp => HON_FULL.has(sp) ? 1 : HON_STRENGTH;
+const honC = (sp, lab, c) => c && HON_FULL.has(sp) && lab !== 'Moneyline' ? { ...c, a: 0 } : c;
 // Weekly schedule (owner: "keep backtesting weekly … run the backtest to rework formulas"): the re-map table is refit once
 // a week (Mondays, or 7 days after the last fit) and frozen in between (`STORE.honWk`), so numbers don't drift day to day.
 // Each refit first grades the week just played with the table that was live during it (out of sample) → `STORE.honHist`.
@@ -9262,7 +9273,7 @@ function honCal(sp, kind, lab, T = honTable()) { return T[`${sp}|${kind}|${lab}`
 const honMap = (c, p, st) => c ? honSig(st * c.a + (1 - st * (1 - c.k)) * honLogit(p)) : p;
 function honP(sp, kind, lab, p) {
   if (!HON.on || !Number.isFinite(p)) return p;
-  return honMap(honCal(sp, kind, lab), p, HON_STRENGTH);
+  return honMap(honC(sp, lab, honCal(sp, kind, lab)), p, honStr(sp));
 }
 // 📅 Weekly backtest: game lines graded in [from, to), each scored three ways from the logged RAW model % with the table
 // `T`: raw (no re-map), light (HON_STRENGTH, what the site uses now) and full (this morning's). Results only, never lines
@@ -9278,7 +9289,7 @@ function honBacktest(from, to, T) {
       out.n++; out.bySport[r.sport] = (out.bySport[r.sport] || 0) + 1;
       const raw = r.pr ?? r.p, c = honCal(r.sport, 'game', r.lab, T);
       for (const [k, st] of Object.entries(V)) {
-        const q = st ? honMap(c, raw, st) : raw, o = out.v[k];
+        const q = st ? honMap(k === 'light' ? honC(r.sport, r.lab, c) : c, raw, k === 'light' ? honStr(r.sport) : st) : raw, o = out.v[k];
         o.br += (q - r.y) ** 2;
         if (Math.max(q, 1 - q) >= 0.58) { o.lean++; if ((q >= 0.5) === (r.y === 1)) o.leanW++; }
         for (const [p, nv, price, win] of [[q, r.pm, r.oA, r.y === 1], [1 - q, r.pm == null ? null : 1 - r.pm, r.oB, r.y === 0]]) {
@@ -9301,7 +9312,7 @@ function honWkHtml() {
     <td class="mono">${o.bets}</td><td class="mono">${o.bets ? `${o.w}-${o.bets - o.w}` : '—'}</td><td class="mono ${o.u > 0 ? 'green' : o.u < 0 ? 'rose' : ''}">${o.bets ? (o.u > 0 ? '+' : '') + o.u + 'u · ' + (o.u / o.bets * 100).toFixed(1) + '%' : '—'}</td></tr>`;
   const last = H[0];
   return `<details class="inset hw" ${H.length ? 'open' : ''}><summary class="row between"><b class="sm">Weekly backtest &amp; re-fit</b><span class="xs muted">${wk ? `last fit ${new Date(wk.at).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} · next ${new Date(next).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} 6 AM ET` : 'not run yet'}</span></summary>
-    <p class="xs muted" style="margin:.4rem 0">Every Monday the app grades the week just played with the formulas that were live during it, then re-fits them on the last ${HON_DAYS} days of results and holds them for the next 7 days. Game lines use the re-map at ${Math.round(HON_STRENGTH * 100)}% strength (light); <b>raw</b> = the model with no re-map, <b>full</b> = this morning's version. Edge bets = the model's side is 3+ pts over the books' no-vig %.</p>
+    <p class="xs muted" style="margin:.4rem 0">Every Monday the app grades the week just played with the formulas that were live during it, then re-fits them on the last ${HON_DAYS} days of results and holds them for the next 7 days. Game lines use the re-map at ${Math.round(HON_STRENGTH * 100)}% strength (light), NCAAB at 100% since Dec 30; <b>raw</b> = the model with no re-map, <b>full</b> = this morning's version. Edge bets = the model's side is 3+ pts over the books' no-vig %.</p>
     ${last ? `<div class="xs muted">Week of ${new Date(last.from).toLocaleDateString([], { month: 'short', day: 'numeric' })} – ${new Date(last.at).toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${last.n} graded game lines (${Object.entries(last.bySport).map(([k, v]) => `${k} ${v}`).join(', ')})</div>
     <div class="tblwrap"><table class="xs hw-t"><thead><tr><th></th><th>Brier ↓</th><th>58%+ leans · hit</th><th>Edge bets</th><th>W-L</th><th>Profit</th></tr></thead><tbody>
     ${row('Raw', last.v.raw)}${row('<b>Light (live)</b>', last.v.light)}${row('Full', last.v.full)}</tbody></table></div>
@@ -24629,7 +24640,7 @@ function logPredictions(sims = APP.simCache.values()) {
     const ev = sim.ev;
     if (ev.state !== 'pre' || new Date(ev.start).getTime() <= now) continue;
     const base = { ...(ev.sport==='NFL'?{nflVersion:'team-v3'}:{}), sport: ev.sport, eid: ev.eventId, start: ev.start, game: `${ev.awayAbbr} @ ${ev.homeAbbr}` };
-    const up = r => { if(r.kind==='game'){r.neutral=!!ev.neutral;r.aid=ev.awayTeamId;r.hid=ev.homeTeamId;} const old = PRED.byK.get(r.k); if (old && old.y !== undefined) return; const lt = r.lt; delete r.lt; const rec = { ...base, ...r, t: now }; const f0 = predFirst(old, rec, now); if (f0) rec.f = f0; if (old?.nc || (lt && Date.parse(ev.start) - lt <= CLC_NEAR)) rec.nc = 1; if (old && predSame(old, rec)) return;
+    const up = r => { if(r.kind==='game'){if(HON.on&&HON_FULL.has(ev.sport))r.hs=1;r.neutral=!!ev.neutral;r.aid=ev.awayTeamId;r.hid=ev.homeTeamId;} const old = PRED.byK.get(r.k); if (old && old.y !== undefined) return; const lt = r.lt; delete r.lt; const rec = { ...base, ...r, t: now }; const f0 = predFirst(old, rec, now); if (f0) rec.f = f0; if (old?.nc || (lt && Date.parse(ev.start) - lt <= CLC_NEAR)) rec.nc = 1; if (old && predSame(old, rec)) return;
       if (old) Object.assign(old, rec); else { PRED.list.push(rec); PRED.byK.set(rec.k, rec); } PRED.dirty = true; };
     const rows = gameMarketRows(sim), L = sim.P.lines;
     const byKey = (mkt, side) => rows.find(r => r.sideKey === side && (mkt === 'ml' ? r.mkt === 'Moneyline' : mkt === 'tot' ? r.line === L.total && /over|under/.test(r.sideKey) : r.mkt !== 'Moneyline' && /home|away/.test(r.sideKey)));
@@ -25567,6 +25578,27 @@ function srcPaint() {
     </div></details>
     <div class="src-note">Official plays = the daily card (same picks as Daily Recap and the homepage) + every UnderEdge TAKE NOW. Every number above is official plays only; the folded research section has every model lean. Grade = return per bet on official plays: A 4%+, B 1%+, C −2% to 1%, D to −6%, F worse. ${O.graded} graded predictions in this window. Updated ${timeStr(new Date(SRC.at).toISOString())}.</div>`;
 }
+// 🎓 NCAAB signals record (owner, Dec 30 2026: fewer signals, "and those are the ones that I want tracked"): every college game line The Board
+// showed as an edge at the last look before tip, on the full-strength % only (`hs`), 1u at the logged price. Same test as gameMarketRows.
+function cbsPick(r) {
+  if (r.sport !== 'CBB' || r.kind !== 'game' || !r.hs || r.pm == null) return null;
+  const a = r.p >= 0.5, p = a ? r.p : 1 - r.p, price = a ? r.oA : r.oB; if (!price || (r.mkt === 'ml' && p - (a ? r.pm : 1 - r.pm) >= ML_GAP)) return null;
+  if (!(p * payout(price) - (1 - p) > 0)) return null;
+  const [aw, hm] = String(r.game).split(' @ '), team = a ? hm : aw;
+  return { r, mkt: r.mkt, p, price, hit: (a ? r.y : 1 - r.y) === 1, pick: r.mkt === 'ml' ? `${team} ML` : r.mkt === 'sp' ? `${team} ${signed(a ? r.line : -r.line)}` : `${a ? 'Over' : 'Under'} ${r.line}` };
+}
+function cbsHtml(recs) {
+  const xs = (recs || []).filter(r => r.y === 0 || r.y === 1).map(cbsPick).filter(Boolean).sort((a, b) => Date.parse(b.r.start) - Date.parse(a.r.start)), A = srcSum(xs), cls = u => u > 0.05 ? 'up' : u < -0.05 ? 'dn' : '';
+  const need = v => v.length ? srcPc(v.reduce((s, x) => s + amImp(x.price), 0) / v.length) : '—', said = v => v.length ? srcPc(v.reduce((s, x) => s + x.p, 0) / v.length) : '—';
+  const row = (lab, v) => { const s = srcSum(v); return v.length ? `<tr><td>${lab}</td><td class="mono">${s.w}-${s.l}</td><td class="mono">${said(v)}</td><td class="mono">${srcPc(s.hit)}</td><td class="mono muted">${need(v)}</td><td class="mono ${cls(s.u)}">${srcU(s.u)}</td></tr>` : ''; };
+  const head = `<div class="src-top"><div><div class="src-k">NCAAB signals</div><div class="src-sub">Every college game-line edge from The Board since the stricter % started · 1u at the last price before tip</div></div></div>`;
+  if (!xs.length) return `${head}<div class="src-empty">No graded signals yet. They show here the morning after they're played.</div>`;
+  return `${head}<div class="cbs-main"><b class="mono">${A.w}-${A.l}</b><span class="mono ${cls(A.u)}">${srcU(A.u)}</span><span class="muted">${srcPc(A.hit)} hit · needed ${need(xs)} · ROI ${srcRoi(A.roi)}</span></div>${A.n < 100 ? '<div class="src-note">Small sample: wait for 100+ before reading much into it.</div>' : ''}
+    <table class="src-tb"><thead><tr><th></th><th>W-L</th><th>Model</th><th>Hit</th><th>Needed</th><th>Units</th></tr></thead><tbody>${row('Spreads', xs.filter(x => x.mkt === 'sp'))}${row('Moneylines', xs.filter(x => x.mkt === 'ml'))}${row('Totals', xs.filter(x => x.mkt === 'tot'))}
+    <tr class="src-sp"><td colspan="6">By model %</td></tr>${[[.5, .54, '50–54%'], [.54, .58, '54–58%'], [.58, .65, '58–65%'], [.65, .75, '65–75%'], [.75, 1.01, '75%+']].map(([lo, hi, l]) => row(l, xs.filter(x => x.p >= lo && x.p < hi))).join('')}</tbody></table>
+    <details><summary>Latest signals</summary><div class="cbs-list">${xs.slice(0, 40).map(x => `<div><b class="${x.hit ? 'up' : 'dn'}">${x.hit ? 'W' : 'L'}</b><span><b>${esc(x.pick)}</b> ${fmtOdds(x.price)}<i>${esc(x.r.game)} · ${srcDay(scDay(new Date(x.r.start)))}${x.r.act ? ` · final ${esc(String(x.r.act))}` : ''}</i></span><span class="mono">${srcPc(x.p)}</span></div>`).join('')}</div></details>
+    <div class="src-note">College spreads and totals aren't on the daily card. Hit above Needed means the prices were beaten.</div>`;
+}
 async function srcRun(force = false) {
   if (SRC.busy) return; SRC.busy = true; SRC.msg = 'Loading the last 30 days of graded picks…'; srcPaint();
   try {
@@ -25574,8 +25606,9 @@ async function srcRun(force = false) {
     if (force || !SRC.recs || Date.now() - SRC.at > 15 * 60e3) { SRC.recs = await srcLoad(); SRC.at = Date.now(); }
     SRC.msg = ''; SRC.out = srcCompute();
   } catch (e) { SRC.msg = `Couldn't load: ${e.message}`; SRC.out = null; }
-  SRC.busy = false; srcPaint();
+  SRC.busy = false; srcPaint(); cbsPaint();
 }
+function cbsPaint() { const c = $('cbsCard'); if (c && SRC.recs) c.innerHTML = cbsHtml(SRC.recs); }
 function srcCaption() {
   const O = SRC.out; if (!O) return '';
   const sp = SRC.sport ? `${SRC.sport === 'CBB' ? 'NCAAB' : SRC.sport} ` : '';
@@ -25666,7 +25699,7 @@ function srcWire() {
 
 function renderReport() {
   if (!$('rcBody')) return;
-  try { srcWire(); if (!SRC.out && !SRC.busy) srcRun(); else srcPaint(); } catch (e) { console.warn('report card', e); }
+  try { srcWire(); if (!SRC.out && !SRC.busy) srcRun(); else { srcPaint(); cbsPaint(); } } catch (e) { console.warn('report card', e); }
   try { $('honWkCard').innerHTML = honWkHtml(); } catch (e) { $('honWkCard').innerHTML = ''; }
   // 📉 UnderEdge all-time record (owner, Dec 6 2026: "the all time record leave it for the report card"); the server copy is pulled once
   try { $('ueRecCard').innerHTML = ueRecordHtml(ueSt().log, 'all'); if (!UE.repPulled) { UE.repPulled = true; serverJSON('/api/data/uecheck').then(list => { if (Array.isArray(list)) { UE.ckAll = list; if ($('ueRecCard')) $('ueRecCard').innerHTML = ueRecordHtml(ueSt().log, 'all'); } }).catch(() => {}); ueSync(true).then(() => { if ($('ueRecCard')) $('ueRecCard').innerHTML = ueRecordHtml(ueSt().log, 'all'); }).catch(() => {}); } } catch (e) { $('ueRecCard').innerHTML = ''; }
@@ -25841,6 +25874,8 @@ const pickMark = ok => ok === null ? '' : ok ? '<span class="rc-mark rc-ok" titl
    Checked on Nov 20–30 graded picks (all sports): spreads 21–12, moneylines 21–12, props 28–16 (≈64%); picked on those
    same days, so expect a bit less going forward. Pushes / voids don't count. 0 credits. */
 const RP_CARD = { sp: 3, ml: 3, prop: 4 };
+// college spreads are off the daily card from this day on (owner, Dec 30 2026: 57-66 on it); earlier days keep theirs. Same date in public.mjs
+const RP_CBB_SP_OFF = '2026-12-31', rpOff = r => r.sport === 'CBB' && r.mkt === 'sp' && scDay(new Date(r.start)) >= RP_CBB_SP_OFF;
 const RP_RULE = { sp: { eLo: .03, eHi: .10, minPrice: -200 }, ml: { eLo: .03, eHi: .06, minPrice: -250 }, prop: { eLo: .03, eHi: .12, pLo: .58, pHi: .70 } };
 // 🏅 Proven spots for the card (owner, Dec 14 2026): the server works out each day's proven stat × side × line-size spots from
 // the 30 days BEFORE it (public.mjs pvFor) and sends them with /api/public/home; from PV.from on, the card's props come from
@@ -25878,7 +25913,7 @@ function recapPlays(recs, pv = null) {
       const lab = String(r.lab || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, ''), a = Number(r.act);
       c.prop.push({ r, type: 'prop', who: r.player, pick: `${over ? 'Over' : 'Under'} ${r.line} ${lab}`, p: ps, e, price, hit: (over ? r.y : 1 - r.y) === 1, had: r.act != null ? `had ${r.act}` : '',
         big: Number.isFinite(a) ? String(a) : '', unit: (WHY_UNIT[r.market] || lab).toUpperCase(), diff: Number.isFinite(a) ? `${+Math.abs(a - r.line).toFixed(1)} ${over ? 'over' : 'under'} the line` : '' });
-    } else if (r.kind === 'game' && (r.mkt === 'sp' || r.mkt === 'ml') && r.pd == null && r.pm != null) {
+    } else if (r.kind === 'game' && (r.mkt === 'sp' || r.mkt === 'ml') && r.pd == null && r.pm != null && !rpOff(r)) {
       const home = r.p >= 0.5, ps = home ? r.p : 1 - r.p, fair = home ? r.pm : 1 - r.pm, e = ps - fair, price = home ? r.oA : r.oB, R = RP_RULE[r.mkt];
       if (e < R.eLo || e > R.eHi || (R.minPrice && !(price >= R.minPrice))) continue;
       const [aw, hm] = String(r.game).split(' @ '), team = home ? hm : aw, pick = r.mkt === 'ml' ? `${team} ML` : `${team} ${signed(home ? r.line : -r.line)}`;

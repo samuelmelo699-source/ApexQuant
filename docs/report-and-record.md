@@ -44,3 +44,8 @@ History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run ol
 
 - **Share images show no pick counts (owner, Dec 24 2026)**: no total before tip, no "N graded / pending / void / shown". The record, hit rate, units, games and each player's hits stay; before tip it reads Today's picks. The on-site card is unchanged.
 - **Page order (Dec 26 2026)**: the site report card is first and Bankroll & backup (`#bankCard`) is last. Wide tables in `#rcCard` scroll inside the card, so the page no longer slides sideways on phones.
+
+## NCAAB signals record (owner, Dec 30 2026)
+- `#cbsCard` under the site report card (`cbsPick` / `cbsHtml` / `cbsPaint`): every college spread, moneyline and total The Board showed as an edge at the last look before tip, 1u at that price, by market and by model %. Counts only records logged on the full-strength % (`hs: 1` on college game records, `logPredictions`), so nothing from before is mixed in. Same test as `gameMarketRows` (model's side, EV above 0, moneylines under `ML_GAP`). Not part of the official record or the share image.
+- **College spreads are off the daily card from `RP_CBB_SP_OFF`** (`index.html` and `public.mjs`, keep in sync); earlier days keep theirs, so the past record doesn't change. Set it to the day after the deploy.
+- Test: `tests/mock/cbbsignals.cjs`.

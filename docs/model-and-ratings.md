@@ -84,3 +84,9 @@ History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run ol
 - **NBA players**: hot players (over the projection in 4+ of 5) went over it next time only 39–47% of the time by stat, cold ones 51–56%. The projection already leans on the last 10 games, slightly too much if anything.
 - **Situations are over-weighted, not ignored** (props logged with `df` / `us`, Dec 8–23, 7,263): actual ÷ projection was 1.05 (Dec 8–16) and 1.09 (Dec 17–23) vs hard defenses, 0.94 and 1.00 vs soft ones; 0.97 and 0.99 for players boosted by a teammate out, **1.11 and 1.13 for players cut because a teammate came back**.
 - **Halving both adjustments** lowered the later average miss 0.6% (0.4385 → 0.4358 of a line) but didn't pick more winners (52.2% → 52.0%). Worth a silent test, not a switch.
+
+## NCAAB game lines at full strength (owner, Dec 30 2026: "less signals now. And those are the ones that I want tracked")
+- `HON_FULL` / `honStr` / `honC`: NCAAB spreads, moneylines and totals use the fitted honest re-map at 100%; every other sport stays at `HON_STRENGTH` 0.5. Results only, never the lines. The Dec 4 lighter reset still applies to NBA and NFL.
+- Spreads and totals drop the fit's shift `a` (home / over lean): with it, full strength switched the side of 494 of 1,348 spreads and the Brier was no better (0.2508 vs 0.2507).
+- **Replay** (weekly refit on earlier games only, Nov 23 – Dec 29; signal = The Board's edge test): half strength 1165-1153 −167u → full with the shift 681-635 −26u → **full without it 354-355 −48u (used)**. Moneylines 70%+: said 85%, hit 85% (half: 86% / 83%). The college spread % has no measured skill (correlation with the cover −0.08 / −0.01 / −0.03 in three periods), so most spreads and totals read 50–55%.
+- "60–70% spreads are the best range" was checked: 242-216 overall, but 49-55 since Dec 5; keeping that band and lowering the rest scored worse than 50/50.
