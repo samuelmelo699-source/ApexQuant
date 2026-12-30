@@ -36,7 +36,7 @@ function candidate(r) {
     const home = r.p >= 0.5, ps = home ? r.p : 1 - r.p, fair = home ? r.pm : 1 - r.pm, e = ps - fair, price = home ? r.oA : r.oB, R = RP_RULE[r.mkt];
     if (e < R.eLo || e > R.eHi || (R.minPrice && !(price >= R.minPrice))) return null;
     const [aw, hm] = String(r.game).split(' @ '), team = home ? hm : aw;
-    return { type: r.mkt, eid: r.eid, sport: r.sport, who: r.game, team, game: r.game, start: r.start, pick: r.mkt === 'ml' ? `${team} ML` : `${team} ${signed(home ? r.line : -r.line)}`, p: ps, e, price,
+    return { type: r.mkt, old: oldCbb(r) || undefined, eid: r.eid, sport: r.sport, who: r.game, team, game: r.game, start: r.start, pick: r.mkt === 'ml' ? `${team} ML` : `${team} ${signed(home ? r.line : -r.line)}`, p: ps, e, price,
       hit: r.y === 0 || r.y === 1 ? (home ? r.y : 1 - r.y) === 1 : null, result: r.act ? `Final ${String(r.act).replace('-', '–')}` : null };
   }
   return null;
@@ -208,6 +208,9 @@ async function discordRecaps() {
 const inactiveSport=s=>/^(?:NHL|CFB|NCAAF|SOC|SOCCER|EPL|LALIGA|SERIEA|BUNDES|LIGUE1|MLS|UCL|UEL|UECL|CHAMP|ERED|PRIM|LIGAMX|SPL|BRA)(?::|$)/i.test(String(s||''));
 const inactiveFeed=s=>/^(?:icehockey_nhl|americanfootball_ncaaf|soccer_[a-z0-9_]+)$/i.test(String(s||''));
 // markets taken off the site are removed from the record too (owner, Dec 20 2026: 20+ / 30+ point milestones "remove entirely … from the history books")
+// NCAAB starts over with its Dec 31 2026 rules (owner, Dec 30 2026: old college picks "come off the homepage record too"). Records on the new % carry
+// `hs`. The card is still picked from every sport, then these are left out of the record. The homepage says so (hp-note); same rule in srcCompute.
+const oldCbb = r => r?.sport === 'CBB' && r.kind === 'game' && !r.hs;
 const REMOVED_MKT=new Set(['nba_20','nba_30']);
 const keepRecord=r=>!inactiveSport(r?.sport)&&!inactiveSport(r?.k)&&!inactiveFeed(r?.sportKey)&&!REMOVED_MKT.has(r?.market);
 async function build(st) {
@@ -229,11 +232,11 @@ async function build(st) {
     return (pvMemo[d] = pvProven(cells)); };
   // 7-day record of the daily card (yesterday back 7 days), by type
   const week = { days: [], by: { sp: [0, 0], ml: [0, 0], prop: [0, 0] }, w: 0, l: 0 };
-  for (const d of days.slice(1)) { const c = card(byDay[d].filter(r => r.y === 0 || r.y === 1), await pvFor(d)), R = rec(c);
+  for (const d of days.slice(1)) { const c = card(byDay[d].filter(r => r.y === 0 || r.y === 1), await pvFor(d)).filter(x => !x.old), R = rec(c);
     for (const x of c) if (x.hit !== null) week.by[x.type][x.hit ? 0 : 1]++;
     week.w += R.w; week.l += R.l; week.days.push({ day: d, ...R }); }
   // yesterday's card: record + every pick with its result (hits first)
-  const yd = days[1], yCard = card(byDay[yd].filter(r => r.y === 0 || r.y === 1), await pvFor(yd));
+  const yd = days[1], yCard = card(byDay[yd].filter(r => r.y === 0 || r.y === 1), await pvFor(yd)).filter(x => !x.old);
   const yesterday = { day: yd, ...rec(yCard), picks: yCard.sort((a, b) => (b.hit === true) - (a.hit === true) || b.p - a.p) };
   // one free pick from today: the best prop on today's card for a game that hasn't started (else the best game pick)
   const open = byDay[today].filter(r => Date.parse(r.start) > now && r.y == null), tCard = card(open, await pvFor(today));
@@ -252,9 +255,9 @@ async function build(st) {
   const curve = [];
   for (const d of d30) {
     const recs = await getDay(d);
-    const g = recs.filter(r => r.y === 0 || r.y === 1); R30.n += g.length;
+    const g0 = recs.filter(r => r.y === 0 || r.y === 1), g = g0.filter(r => !oldCbb(r)); R30.n += g.length;
     let cu = 0, cw = 0, cl = 0;
-    for (const x of card(g, await pvFor(d))) if (x.hit !== null) { R30.card[x.hit ? 0 : 1]++; x.hit ? cw++ : cl++; const pr = x.price || -110; cu += x.hit ? (pr < 0 ? 100 / -pr : pr / 100) : -1; }
+    for (const x of card(g0, await pvFor(d))) if (x.hit !== null && !x.old) { R30.card[x.hit ? 0 : 1]++; x.hit ? cw++ : cl++; const pr = x.price || -110; cu += x.hit ? (pr < 0 ? 100 / -pr : pr / 100) : -1; }
     if (cw + cl) curve.push({ day: d, u: +cu.toFixed(2), w: cw, l: cl });
     for (const r of g) {
       const lean = r.p >= 0.5, ps = lean ? r.p : 1 - r.p, hit = (lean ? r.y : 1 - r.y) === 1, rw = lean ? rawP(r) : 1 - rawP(r); if (rw < 0.52) continue;

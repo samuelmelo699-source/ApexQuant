@@ -4410,7 +4410,7 @@ async function hpLoad() {
       <div class="hp-tiles">${cd ? `<div class="hp-tile"><em>Daily card</em><b>${R.card[0]}–${R.card[1]}</b><span>${hpPct(R.card[0], cd)}</span></div>` : ''}
         ${sp ? `<div class="hp-tile"><em>Props at 56%+</em><b>${hpPct(R.strongProps[0], sp)}</b><span>${sp.toLocaleString()} graded</span></div>` : ''}
         ${gm ? `<div class="hp-tile"><em>Spread + ML leans</em><b>${hpPct(R.games[0], gm)}</b><span>${gm.toLocaleString()} graded</span></div>` : ''}
-        <div class="hp-tile"><em>Picks graded</em><b>${R.n.toLocaleString()}</b><span>every one, wins and losses</span></div></div>
+        <div class="hp-tile"><em>Picks graded</em><b>${R.n.toLocaleString()}</b><span>wins and losses alike</span></div></div>
       ${R.proven.length ? `<div class="hp-proven"><div class="xs b">🏅 Where the model beats the books</div>${R.proven.map(c => c.who ? `<div class="hp-pv"><span>${esc(c.who)} · ${esc(c.team)}</span><b>${Math.round(c.hit * 100)}%</b><em>books ${Math.round(c.books * 100)}% · ${c.w}–${c.n - c.w}</em></div>` : `<div class="hp-pv"><span>${esc(c.stat)} ${c.side.toLowerCase()}s · ${esc(c.line)} lines</span><b>${Math.round(c.hit * 100)}%</b><em>books ${Math.round(c.books * 100)}% · ${c.n}</em></div>`).join('')}</div>` : ''}</section>` : '';
   const inv = G.invite ? `<a class="hp-dj" href="${esc(G.invite)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.6 0L8.6 3a19.6 19.6 0 0 0-4.9 1.5C.6 9.1-.3 13.6.1 18.1a19.7 19.7 0 0 0 6 3l1.3-2a12.7 12.7 0 0 1-2-1l.5-.4a14 14 0 0 0 12.2 0l.5.4c-.6.4-1.3.7-2 1l1.3 2a19.6 19.6 0 0 0 6-3c.5-5.2-.8-9.7-3.6-13.7ZM8.3 15.3c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Zm7.4 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Z"/></svg>Join the Discord</a>` : '';
   const posts = G.posts || [];
@@ -4431,7 +4431,7 @@ async function hpLoad() {
   if (T) hpGlow(T);
   const L = G.ledger || []; hpChart(R.curve || [], L); hpTape(Y.picks || [], L.length >= 3 ? L : R.curve || []);
   $('hpFloat').innerHTML = yHits.slice(0, 3).map((x, i) => `<div class="hp-fs f${i}"><span>${hpSp(x.sport)} ${esc(x.pick)}</span><b>CASHED</b></div>`).join('');
-  $('hpBody').innerHTML = (T ? teaser + week : week) + yest + ue + rep + disc + `<div class="hp-note xs muted g-full">Every pick above was chosen before its game from the model's own numbers and graded on the final box score, wins and losses alike. Analytics, not betting advice.</div>`;
+  $('hpBody').innerHTML = (T ? teaser + week : week) + yest + ue + rep + disc + `<div class="hp-note xs muted g-full">Every pick above was chosen before its game from the model's own numbers and graded on the final box score, wins and losses alike. NCAAB picks count from Dec 31, 2026, when its rules were rebuilt. Analytics, not betting advice.</div>`;
 }
 // 💳 sign-up pitch (owner, Dec 21 2026: refreshed for what the site does now)
 const ACC_FX = [
