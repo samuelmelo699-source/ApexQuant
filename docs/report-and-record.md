@@ -50,3 +50,10 @@ History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run ol
 - **What counts (owner, Dec 30 2026)**: spread underdogs, unders and moneylines; college spread favorites and overs aren't signals on The Board either (`CBB_SIG_OFF`; replay 46-65 −20.5u and 106-124 −25.4u). **Units only at −200 or better** (`CBS_MIN_PRICE`): "never count heavy favorites as tracked plays when it comes to units"; heavier ones count in the win-loss of every model pick. Replay Nov 23 – Dec 29 under these rules: tracked 164-147 +8.0u, heavy favorites 38-19 with no units. The groups were picked after seeing those results, so judge it on the live record.
 - **College spreads are off the daily card from `RP_CBB_SP_OFF`** (`index.html` and `public.mjs`, keep in sync); earlier days keep theirs, so the past record doesn't change. Set it to the day after the deploy.
 - Test: `tests/mock/cbbsignals.cjs`.
+
+## Decided, not built yet: signals vs projections (owner, Dec 30 2026)
+- **Signal** = a bet we suggest, tracked in units. **Projection** = what the model expects, judged on accuracy, never units; the customer decides what to do with it. "Units and picks are two different things."
+- **The report card customers see is signals only, in units.** Projections on all picks get a separate card or board.
+- Build it after the Dec 30 batch is live (NCAAB calibration, UnderEdge page, first basket), so nothing conflicts. Citizen Locks stay as they are.
+- Still open: when customers see the projections card before NBA and NFL %s are calibrated (last 30 days: said 70–80%, hit 56%).
+- Heavy favorites (worse than −200) never count in units, on any signal except Citizen Locks; they still count in the win-loss of what the model picked. For the daily card that starts with this build; past days stay as they are.
