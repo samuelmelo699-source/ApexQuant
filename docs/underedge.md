@@ -112,3 +112,12 @@ The blowout rule changed on Dec 11, 16, 19, 22 and 24; only the last one is live
 - **Only live games get the full card.** Upcoming and finished games are one-line cards (`ueMini`), 12 shown + Show all (`UE.more`). A 114-game day used to be a 24,000 px page on a phone. Tapping still opens the panel.
 - Game panel: the title and ✕ stay on top while it scrolls. The bar under Model has the color of its %.
 - Test: `tests/mock/uelayout.cjs` (320–1440 px: nothing cut, hidden, overlapping or wider than the screen).
+
+## 🏈 NFL test + UnderEdge as its own page (owner, Dec 30 2026)
+- **Own page**: `ueGo` (the button beside the leagues, phone-alert links) opens it from any sport without switching to NCAAB. The tab bar shows only UnderEdge while it's open (`body.ue-on`); tapping a league goes to that league's Gameday. No UnderEdge tab under NCAAB anymore.
+- **NFL filter = a test.** The rule is Shuzon's research rule, one copy: `tools/ue-nfl.mjs` builds `/js/ue-nfl.js` from `netlify/functions/_ue-core.mjs` + the NFL table in `_ue-errors.mjs`; loaded only when an NFL game is live. TEST PLAY = live total 5.5+ over the opener, 60%+ under, cushion 2.5+, a reason (line 8–14 over, fluky scores, drives slowing) and no trap, between 8 and 52 minutes played.
+- A TEST PLAY is never a TAKE NOW: NFL games skip `ueAfterData`'s log, shadow, chime and phone alerts, and the server watcher doesn't look at them. To promote it later: a record first, then the owner's OK.
+- `UE_CFG.NFL` and `UE_ODDS_KEY.NFL` are set outside the literals so the basketball rules, their fingerprint and `_ue_rules.mjs` don't change.
+- The filter shows the whole NFL week; All shows only today's NFL games. Drives come from ESPN's summary (free), at most 5 games every 40 s, only for games whose line qualifies or that are open.
+- **Credits**: 1 per 2 minutes while an NFL game is live and someone has UnderEdge open (shared cache). The same pull feeds the research job's saved quotes (`ue-quotes-v1`).
+- Test: `tests/mock/uenfl.cjs`.

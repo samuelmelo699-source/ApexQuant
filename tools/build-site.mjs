@@ -8,6 +8,7 @@ import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { rulesVersion } from './build-ue-rules.mjs';
+import { ueNflJs } from './ue-nfl.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), out = path.join(root, 'out');
 const js = async s => (await transform(s, { loader: 'js', minify: true, target: 'es2022', legalComments: 'none', charset: 'utf8' })).code;
 const css = async s => (await transform(s, { loader: 'css', minify: true, target: 'esnext', legalComments: 'none', charset: 'utf8' })).code;
@@ -28,6 +29,7 @@ const ueV = await rulesVersion(); await writeFile(path.join(out, 'ue-rules.json'
 const size = {};
 for (const f of ['index.html', 'admin.html']) { const s = (await readFile(path.join(root, f), 'utf8')).replace("'__UE_RULES__'", `'${ueV}'`), r = await html(s); await writeFile(path.join(out, f), r); size[f] = [s.length, r.length]; }
 for (const f of (await readdir(path.join(root, 'js'))).filter(f => f.endsWith('.js'))) { const s = await readFile(path.join(root, 'js', f), 'utf8'), r = await js(s); await writeFile(path.join(out, 'js', f), r); size['js/' + f] = [s.length, r.length]; }
+await writeFile(path.join(out, 'js', 'ue-nfl.js'), await js(await ueNflJs()));   // UnderEdge NFL rules, from the server's research file
 await writeFile(path.join(out, 'sw.js'), await js(await readFile(path.join(root, 'sw.js'), 'utf8')));
 for (const f of ['manifest.webmanifest', 'robots.txt', 'sitemap.xml', '404.html']) await cp(path.join(root, f), path.join(out, f));
 for (const d of ['img', 'data']) await cp(path.join(root, d), path.join(out, d), { recursive: true });

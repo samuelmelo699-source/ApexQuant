@@ -1147,8 +1147,10 @@ td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}
     #view-ue .ue-chart text { font-size: 17px; }
     #view-ue .ue-drawer { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
   }
-  @media (max-width: 374px) { #view-ue .ue-bet { font-size: 1.1rem; } #view-ue .uer-tiles.td .uer-t i { grid-column: 1 / -1; text-align: left; } #view-ue .ue-title { font-size: 1.05rem; } #view-ue .ue-title::before, #view-ue .ue-title::after { display: none !important; } #view-ue .ue-cd { display: none; } #view-ue .ue-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; gap: 6px; } #view-ue .ue-actions .ue-pill { font-size: 11px; padding: 0 3px !important; } }
+  @media (max-width: 374px) { #view-ue .ue-filters > .ue-seg:first-child button { padding-left: 2px; padding-right: 2px; font-size: 11px; } #view-ue .ue-bet { font-size: 1.1rem; } #view-ue .uer-tiles.td .uer-t i { grid-column: 1 / -1; text-align: left; } #view-ue .ue-title { font-size: 1.05rem; } #view-ue .ue-title::before, #view-ue .ue-title::after { display: none !important; } #view-ue .ue-cd { display: none; } #view-ue .ue-actions { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; gap: 6px; } #view-ue .ue-actions .ue-pill { font-size: 11px; padding: 0 3px !important; } }
   @media (max-width: 480px) { main :is(#view-ue, #ueRecCard) .uep-r { grid-template-columns: 3rem minmax(0, 1fr); } main :is(#view-ue, #ueRecCard) .uep-l { grid-column: 2; text-align: left; white-space: normal; } main :is(#view-ue, #ueRecCard) .uep-l span { display: inline; margin-left: 8px; } }
+  body.ue-on #navScroll > :not(#ueTabBtn) { display: none !important; }
+  #view-ue .ue-nfl { line-height: 1.5; }
   #view-ue .ue-stale { grid-column: 1 / -1; flex: 1 1 100%; width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid rgba(239,203,130,.4); border-radius: var(--r-ctl); background: rgba(239,203,130,.08); }
   #view-ue .ue-stale b { display: block; color: #efcb82; } #view-ue .ue-stale span { font-size: var(--fs-5); color: #c6cdd8; }
   #view-ue .ue-stale .ue-pill, body.tp.hy.bk #view-ue .ue-stale .ue-pill { min-height: 40px; justify-content: center; text-align: center; background: #efcb82 !important; border-color: #efcb82 !important; color: #15181d !important; font-weight: 700; }
@@ -3493,7 +3495,7 @@ try {
           <button type="button" data-sport="NFL" title="NFL" aria-label="NFL" aria-pressed="false"><img src="https://upload.wikimedia.org/wikipedia/en/a/a2/National_Football_League_logo.svg" alt="" width="34" height="32" referrerpolicy="no-referrer" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false"><span hidden>NFL</span></button>
           <button type="button" data-sport="NBA" title="NBA" aria-label="NBA" aria-pressed="false"><img src="https://a.espncdn.com/i/teamlogos/leagues/500/nba.png" alt="" width="34" height="32" referrerpolicy="no-referrer" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false"><span hidden>NBA</span></button>
           <button type="button" data-sport="CBB" title="NCAA · College basketball" aria-label="NCAAB" aria-pressed="false"><img src="https://upload.wikimedia.org/wikipedia/commons/d/dd/NCAA_logo.svg" alt="" width="34" height="32" referrerpolicy="no-referrer" onerror="this.hidden=true;this.style.display='none';this.nextElementSibling.hidden=false"><span hidden>NCAAB</span></button>
-          <button type="button" id="uePill" title="UnderEdge · live unders (NCAA)" aria-label="UnderEdge" aria-pressed="false">
+          <button type="button" id="uePill" title="UnderEdge · live unders" aria-label="UnderEdge" aria-pressed="false">
           <svg class="mc-edge-mark" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false"><defs>
               <g id="mcEdgeShell">
                 <path fill="#f6ead0" d="M2 2.5h5v15L16 23l9-5.5v-15h5V21l-14 9-14-9Z"/>
@@ -3549,7 +3551,7 @@ try {
       <button type="button" data-view="sim"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1"/><circle cx="15.5" cy="15.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/><circle cx="8.5" cy="15.5" r="1"/><circle cx="12" cy="12" r="1"/></svg>Gameday</button>
       <button type="button" data-view="slate"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 14h4M7 17h7"/></svg>The Board</button>
       <button type="button" data-view="trap" class="hidden" data-merged><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/><circle cx="12" cy="12" r="1"/></svg>Trap Radar</button>
-      <button type="button" data-view="ue" id="ueTabBtn"><svg class="ni mc-edge-mark" viewBox="0 0 32 32" width="16" height="16" aria-hidden="true" focusable="false"><use class="mc-edge-shell" href="#mcEdgeShell"/><use href="#mcEdgePair"/></svg>UnderEdge</button>
+      <button type="button" data-view="ue" id="ueTabBtn" class="hidden"><svg class="ni mc-edge-mark" viewBox="0 0 32 32" width="16" height="16" aria-hidden="true" focusable="false"><use class="mc-edge-shell" href="#mcEdgeShell"/><use href="#mcEdgePair"/></svg>UnderEdge</button>
       <button type="button" data-view="wedge" id="weTabBtn" class="hidden" title="Women's college basketball"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3v18M5.6 5.6c3.5 3 3.5 9.8 0 12.8M18.4 5.6c-3.5 3-3.5 9.8 0 12.8"/></svg>NCAAW</button><!-- owner, Dec 16 2026: NCAAW is a tab of the NCAA sport, not its own sport button -->
       <span class="nav-sep" aria-hidden="true"></span>
       <button type="button" data-view="props" data-needs-props><span class="ni-em" aria-hidden="true">🎯</span>Prop Finder</button>
@@ -7903,13 +7905,9 @@ async function sportOrderLoad() {
   } catch {}
 }
 
-const UE_SPORTS = ['CBB'];   // sports whose tab bar shows UnderEdge (owner, Dec 18 2026: NCAA only; was NBA + CBB)
-// UnderEdge button on the sport bar (owner, Dec 18 2026: "a mini logo and tab for it on the top bar with the rest of the sports"):
-// switches to NCAAB when needed, then opens the UnderEdge tab like a tap on it
-function ueGo(then) {
-  const open = () => { document.querySelector('#viewNav [data-view="ue"]')?.click(); if (then) setTimeout(then, 400); };
-  if (!UE_SPORTS.includes(APP.sport)) { document.querySelector('#sportPills [data-sport="CBB"]')?.click(); setTimeout(open, 350); } else open();
-}
+// UnderEdge is its own page (owner, Dec 30 2026: "a more independent tab … not in the NCAA tab anymore"): its button beside the leagues opens
+// it from any sport and leaves the sport alone. While it's open the tab bar shows only UnderEdge; a league button leaves it.
+function ueGo(then) { document.querySelector('#viewNav [data-view="ue"]')?.click(); if (then) setTimeout(then, 400); }
 /* ◀ Floating back button (owner, Dec 16 2026: "when we click on something … that brings us to a different screen we have a way
    to go back to the previous page"). Every change of page (tab, sport, or the game open in Gameday) puts the page we left on
    NAV.stack with its sub-tab (Prop Finder / The Board / Defense) and scroll position; the button (and the phone / browser
@@ -7981,7 +7979,7 @@ function renderChrome() {
     // and showed only "Pick NBA at the top", so its button hides on other sports and Prop Finder falls back to Props there
     document.querySelectorAll('[data-pfsub="owed"]').forEach(b => b.classList.toggle('hidden', APP.sport !== 'NBA'));
     if (APP.sport !== 'NBA' && STORE.pf?.sub === 'owed') STORE.pf.sub = 'props'; }
-  { const ut = $('ueTabBtn'); if (ut) ut.classList.toggle('hidden', !UE_SPORTS.includes(APP.sport)); }   // UnderEdge: NCAAB only (owner, Dec 18 2026; was basketball)
+  { const ut = $('ueTabBtn'); if (ut) ut.classList.toggle('hidden', APP.view !== 'ue'); document.body.classList.toggle('ue-on', APP.view === 'ue'); }   // UnderEdge: its own page, see ueGo
   { const fb = $('fbTabBtn'); if (fb) fb.classList.toggle('hidden', APP.sport !== 'NBA'); }   // First Basket: NBA only (owner, Dec 16 2026)
   { const wt = $('weTabBtn'); if (wt) wt.classList.toggle('hidden', APP.sport !== 'CBB'); }   // NCAAW tab: only under the NCAA sport
   $('socLeague').classList.toggle('hidden', !isSoc(APP.sport)); if (isSoc(APP.sport)) $('socLeague').value = APP.sport;
@@ -10621,7 +10619,7 @@ const HELP = [
     <li><b>Edges</b>: today's game lines ranked by EV. Tap a row to open the game.</li>
     <li><b>Totals zone</b>: totals where the model sits in its best range. <b>Traps</b>: lines that look easy but aren't (rest, travel, blowouts).</li>
     <li><b>Injuries</b> (who benefits when a starter sits), <b>Line moves</b>, <b>Schedule &amp; rest</b> (NBA) and <b>Weather</b> (football).</li></ul>`, 'slate'],
-  ['ue', 'UnderEdge', `<ul><li>Open it with the red <b>UnderEdge</b> button at the end of the sport row (it switches to NCAAB), or the UnderEdge tab under NCAAB.</li><li>Live college and NBA games, looking for unders once the score runs ahead of the game's real pace.</li>
+  ['ue', 'UnderEdge', `<ul><li>Open it with the <b>UnderEdge</b> button at the end of the sport row. It's its own page: tap a league to leave it.</li><li>Live college and NBA games, looking for unders once the score runs ahead of the game's real pace. <b>NFL</b> is there as a test: its TEST PLAYs have no record yet and don't go to phones.</li>
     <li><b>TAKE NOW</b> = model 57%+ for men's college (60% for the NBA and women's college; NBA tops out at 75%) with a reason (blowout, scoring flurry) and no trap. <b>WATCH</b> = close. <b>PASS / TRAP</b> = stay away.</li>
     <li><b>College blowouts</b> count as soon as they form after halftime. A game that was already a blowout play at halftime is skipped, and an NBA blowout alone is never a play: those won about half the time while the model said ~75%. The ones skipped are graded quietly as <b>Shadow</b> plays in the Model Report.</li>
     <li><b>Wait for</b> = the live total you'd need. Use the <b>alerts button at the top of the tab</b> to get a phone ping on every TAKE NOW, with an optional minimum % per phone.</li><li><b>Better number</b> (top of the tab) shows how to ask for 2 to 4 extra points with a Novig limit order.</li>
@@ -10752,7 +10750,6 @@ function lastPlaceRestore() {
   if (L.sport && SPORTS[L.sport] && L.sport !== APP.sport) { APP.sport = L.sport; APP.eventId = null; }
   if (L.view === 'wedge' && APP.sport !== 'CBB') return null;
   if (L.view === 'first' && APP.sport !== 'NBA') return null;
-  if (L.view === 'ue' && !UE_SPORTS.includes(APP.sport)) return null;
   if (L.view === 'defense' && APP.sport !== 'NFL') return null;
   return L.view && L.view !== 'sim' && document.querySelector(`#viewNav [data-view="${L.view}"]`) ? L.view : null;
 }
@@ -16966,6 +16963,63 @@ function ueWhy(e) {
   return `${s1} ${s2}${s3 ? ' ' + s3 : ''}`;
 }
 
+// 🏈 NFL (owner, Dec 30 2026: "add NFL here"): shown in UnderEdge as a TEST. The rule is Shuzon's research rule (/js/ue-nfl.js, built from
+// _ue-core.mjs): live total 5.5+ over the opener, 60%+, 2.5+ cushion and a reason. It has no record yet, so it never becomes a TAKE NOW:
+// nothing is logged, sounded or sent to phones. Kept out of UE_CFG's literal and ueEval so the basketball rules (and the watcher's copy) don't move.
+UE_CFG.NFL = { label: 'NFL', nfl: true, min: 60, per: 4, plen: 15, ot: 10 };
+UE_ODDS_KEY.NFL = 'americanfootball_nfl';
+const UE_NFL_SIG = { inflation: 'Line far above the opener', scoring: 'Fluky scores (returns, short fields, long TDs)', clock: 'Drives slowing down' };
+const ueEv = g => g.lg === 'NFL' ? ueNflEval(g) : ueEval(g);
+// the week's board, so the NFL filter also shows the next games. Parsed under a made-up league code: ueFixClock's basketball fix (few points
+// in 4 minutes = the clock is wrong) would reset a normal NFL quarter
+async function ueNflBoard() {
+  const b = await fetchJson(urlFor('NFL', 'scoreboard'), 12000, 0);
+  const L = ueBoard([b], 'NFLX'); for (const g of L) { g.lg = 'NFL'; g.id = g.id.replace('NFLX:', 'NFL:'); }
+  return L;
+}
+function ueNflEval(g) {
+  const C = UE_CFG.NFL, L = ueSt().lines[g.id] || {}, K = window.UE_NFL;
+  const live = num(L.live) ?? g.liveAuto?.line ?? null, pre = num(L.pre) ?? g.pre ?? null, price = num(L.price) ?? (num(L.live) == null ? g.liveAuto?.under : null) ?? -110;
+  const { el, rem, ot } = ueClock('NFL', g.period, g.clock, g.state), pts = (g.hs || 0) + (g.as || 0), margin = Math.abs((g.hs || 0) - (g.as || 0));
+  const out = { g, live, pre, price, el, rem, ot, pts, margin, trig: [], traps: [], notes: [], wait: null };
+  if (g.state !== 'in' || el <= 0) { out.status = g.state === 'post' ? 'FINAL' : 'PRE'; return out; }
+  out.pace = pts / el; out.raw = pts + out.pace * rem;
+  if (g.liveAuto?.t) out.age = Math.max(0, Math.round((Date.now() - g.liveAuto.t) / 1000));
+  if (!pre) { out.status = 'NOPRE'; out.notes.push('Waiting for the pre-game total'); return out; }
+  out.proj = pts + pre * rem / C.min; out.delta = live != null ? live - pre : null;
+  if (live == null) { out.status = 'NOLINE'; return out; }
+  out.cushion = live - out.proj;
+  if (!K) { out.status = 'WATCH'; out.notes.push('Loading the NFL rules…'); return out; }
+  const M = K.limits;
+  if (ot || el > M.end) { out.status = 'OFF'; out.notes.push(ot ? 'Overtime: no more reads' : `Last ${C.min - M.end} minutes: too late to read`); return out; }
+  if (el < M.start) { out.status = 'OFF'; out.notes.push(`First read after ${M.start} minutes`); return out; }
+  const T = K.errors[Math.round(el / M.step) * M.step], pAt = ln => { const d = ln - out.proj, w = T.filter(x => x < d - 1e-7).length, t = T.filter(x => Math.abs(x - d) < 1e-7).length; return (w + 1) / (T.length - t + 2); };
+  const buf = M.buffers[0], base = ln => ln - pre >= M.watch && ln - out.proj >= buf && ln > pts && pAt(ln) >= 0.6;
+  out.p = live > pts ? pAt(live) : null;
+  for (let x = ueUpHalf(pts); x < out.proj + 40; x++) if (base(x)) { out.wait = x; break; }
+  const D = UE.nflD?.[g.id], f = D && Date.now() - D.at < 3 * 60e3 && D.pts === pts ? K.evaluate('NFL', { min: el, pre, line: live, pts, margin, price }, D.d) : null;
+  if (f) { for (const k of f.signals) out.trig.push({ k, t: k === 'inflation' ? `Line ${signed(out.delta)} over the opener` : UE_NFL_SIG[k] });
+    if (f.trap) { out.traps.push({ k: 'dead', t: el >= 45 && margin <= 8 ? `Close game late: margin ${margin} ≤ 8` : 'Team in the red zone' }); } }
+  if (f?.trap) out.status = 'TRAP';
+  else if (f?.variants.includes(buf)) out.status = 'TEST';
+  else if (base(live)) { out.status = 'WATCH'; out.notes.push(f ? `60%+ but no reason yet` : 'Reading the drives…'); (UE.nflWant ||= new Set()).add(g.id); }
+  else { out.status = 'OFF'; if (out.delta < M.watch) out.notes.push(`Line ${signed(out.delta)} vs the opener: needs +${M.watch}`); else if (out.cushion < buf) out.notes.push(`Cushion ${signed(out.cushion)}: needs +${buf}`); else out.notes.push('Under 60%'); }
+  if (out.status === 'TEST' || out.status === 'TRAP') (UE.nflWant ||= new Set()).add(g.id);
+  return out;
+}
+// drives and scoring plays (ESPN summary, free) only for games whose line already qualifies or that are open; pre-game total from the same page
+async function ueNflPull() {
+  const now = Date.now(), W = UE.nflWant || new Set(); UE.nflWant = new Set();
+  const inP = UE.games.filter(g => g.lg === 'NFL' && g.state === 'in' && !g.sim); if (!inP.length) return;
+  if (!window.UE_NFL) await loadMod('ue-nfl');
+  const D = UE.nflD ||= {}, A = UE.nflAt ||= {};
+  await Promise.all(inP.filter(g => (g.pre == null || W.has(g.id) || UE.open === g.id) && now - (A[g.id] || 0) > (g.pre == null && !W.has(g.id) ? 300e3 : 40e3)).slice(0, 5).map(async g => { A[g.id] = now;
+    try { const d = await fetchJson(urlFor('NFL', `summary?event=${g.id.split(':')[1]}`), 12000, 0), sc = (d.header?.competitions?.[0]?.competitors || []).map(t => num(t.score) || 0);
+      if (g.pre == null) { const c = String(d.pickcenter?.[0]?.total?.under?.close?.line || '').match(/^u(\d+(?:\.5)?)$/i), v = c ? +c[1] : num(d.pickcenter?.[0]?.overUnder); if (v > 20 && v < 80) { g.pre = v; (ueSt().lines[g.id] ||= {}).preAuto = v; } }
+      D[g.id] = { at: Date.now(), pts: sc[0] + sc[1], d: { drives: d.drives, scoringPlays: d.scoringPlays, situation: d.situation } };
+    } catch {} }));
+}
+
 // ---- data: ESPN (NBA + NCAAB) and API-Sports (EuroLeague)
 const ueEtDay = (off = 0) => { const d = new Date(Date.now() + off * 864e5); return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(d).replace(/-/g, ''); };
 async function ueEspn(sp, lg) {
@@ -17227,11 +17281,11 @@ async function ueRefresh(force = false) {
       const now0 = Date.now(), LB = UE.lastBy ||= {}, LA = UE.lgAt ||= {};
       const hot = lg => (LB[lg] || []).some(g => g.state === 'in' || (g.state === 'pre' && Date.parse(g.start) - now0 < UE_HOT_PRE_MS));
       const board = (sp, lg) => (force || !LB[lg] || now0 - (LA[lg] || 0) >= (hot(lg) ? UE_POLL_S : UE_COLD_S) * 1e3)
-        ? ueEspn(sp, lg).then(v => { LB[lg] = v; LA[lg] = Date.now(); return v; }, e => { if (LB[lg]) return LB[lg]; throw e; }) : Promise.resolve(LB[lg]);   // a failed 3 s read keeps the last board instead of blinking the games away
-      const [nba, cbb, wcbb, eu] = await Promise.allSettled([board('NBA', 'NBA'), board('CBB', 'NCAA'), board('WCBB', 'WNCAA'), UE_EURO ? ueEuro(force) : Promise.resolve([])]);
-      UE.games = [...(eu.value || []), ...(nba.value || []), ...(cbb.value || []), ...(wcbb.value || [])];
-      UE.err = [nba, cbb, wcbb].filter(r => r.status === 'rejected').map(r => r.reason?.message).join(' · ');
-      await ueEspnPre(); uePbp().catch(() => {}); await ueOdds(); await uePreShare().catch(() => {}); if (UE_EURO) ueEuroPre().then(() => APP.view === 'ue' && renderUE()).catch(() => {});
+        ? (lg === 'NFL' ? ueNflBoard() : ueEspn(sp, lg)).then(v => { LB[lg] = v; LA[lg] = Date.now(); return v; }, e => { if (LB[lg]) return LB[lg]; throw e; }) : Promise.resolve(LB[lg]);   // a failed 3 s read keeps the last board instead of blinking the games away
+      const [nba, cbb, wcbb, eu, nfl] = await Promise.allSettled([board('NBA', 'NBA'), board('CBB', 'NCAA'), board('WCBB', 'WNCAA'), UE_EURO ? ueEuro(force) : Promise.resolve([]), board('NFL', 'NFL')]);
+      UE.games = [...(eu.value || []), ...(nba.value || []), ...(cbb.value || []), ...(wcbb.value || []), ...(nfl.value || [])];
+      UE.err = [nba, cbb, wcbb, nfl].filter(r => r.status === 'rejected').map(r => r.reason?.message).join(' · ');
+      await ueEspnPre(); uePbp().catch(() => {}); await ueOdds(); await uePreShare().catch(() => {}); ueNflPull().then(() => APP.view === 'ue' && !document.activeElement?.closest?.('#ueWrap input') && renderUE()).catch(() => {}); if (UE_EURO) ueEuroPre().then(() => APP.view === 'ue' && renderUE()).catch(() => {});
       // owner, Dec 4 2026: "remove the games that are not live on any books" — a live game no book in the feed has a live
       // total for can't be bet, so it's hidden, in every league, once that league's live pull has just come back fine
       // (a failed or skipped pull hides nothing). A line typed by hand keeps it.
@@ -17273,7 +17327,7 @@ function ueAfterData(quiet = false) {
   for (const g of UE.games) { const L = st.lines[g.id] ||= {}; if (g.pre != null && L.preAuto == null) L.preAuto = g.pre; if (g.pre == null && L.preAuto != null) g.pre = L.preAuto; }
   // just opened or back after a while: hold a blowout play up to 15 s until the list of halftime blowouts is in
   if (st.mode !== 'sim' && /^https?:$/.test(location.protocol) && now - (UE.shAt || 0) > 6 * 60e3) UE.shWait ||= now; else UE.shWait = 0;
-  const evs = UE.games.map(g => ueEval(g)), hold = st.mode !== 'sim' && ueVerWait();
+  const evs = UE.games.filter(g => g.lg !== 'NFL').map(g => ueEval(g)), hold = st.mode !== 'sim' && ueVerWait();
   let chime = false;
   for (const e of evs) {
     const was = UE.prev[e.g.id]; UE.prev[e.g.id] = e.status;
@@ -17443,13 +17497,13 @@ function openUE() {
 function ueClockTxt(g) {
   const C = UE_CFG[g.lg];
   if (g.state === 'post') return 'Final';
-  if (g.state !== 'in') return new Date(g.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (g.state !== 'in') { const d = new Date(g.start); return (g.lg === 'NFL' && scDay(d) !== scDay(new Date()) ? d.toLocaleDateString([], { weekday: 'short' }) + ' ' : '') + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
   if (g.half) return 'Half';
   if (g.lg === 'FIBA') return g.detail;
   const per = g.period > C.per ? `OT${g.period - C.per > 1 ? g.period - C.per : ''}` : C.per === 2 ? `${g.period}H` : `Q${g.period}`;
   return `${per} ${g.clock != null ? `${Math.floor(g.clock)}:${String(Math.round(g.clock % 1 * 60)).padStart(2, '0')}` : ''}`.trim();
 }
-const UE_STAT = { TAKE: ['take', 'TAKE NOW'], WATCH: ['watch', 'WATCH'], TRAP: ['trap', 'TRAP'], NOLINE: ['idle', 'NO LINE YET'], NOPRE: ['idle', 'NO PRE-GAME TOTAL'], PRE: ['idle', 'PRE-GAME'], FINAL: ['idle', 'FINAL'] };
+const UE_STAT = { TAKE: ['take', 'TAKE NOW'], WATCH: ['watch', 'WATCH'], TRAP: ['trap', 'TRAP'], NOLINE: ['idle', 'NO LINE YET'], NOPRE: ['idle', 'NO PRE-GAME TOTAL'], PRE: ['idle', 'PRE-GAME'], FINAL: ['idle', 'FINAL'], TEST: ['watch', 'TEST PLAY'], OFF: ['idle', 'NO PLAY'] };
 function ueTeams(g) {
   const lead = s => (s === 'a' ? g.as > g.hs : g.hs > g.as) ? ' ue-lead' : '';
   return `<div class="ue-teams"><div class="ue-tm${lead('a')}"><span>${esc(g.a)}</span><b class="mono" data-nk="ua${esc(g.id)}">${g.as ?? ''}</b></div><div class="ue-tm${lead('h')}"><span>${esc(g.h)}</span><b class="mono" data-nk="uh${esc(g.id)}">${g.hs ?? ''}</b></div></div>`;
@@ -17770,16 +17824,17 @@ document.addEventListener('click', e => { if (e.target.closest('[data-uecsv]')) 
 function renderUE() {
   const w = $('ueWrap'); if (!w) return;
   UE.pending = false;
-  const st = ueSt(), evs = UE.games.map(ueEval);
-  const lgOk = e => st.lg === 'ALL' || e.g.lg === st.lg;
-  const order = { TAKE: 0, WATCH: 1, NOLINE: 2, NOPRE: 2, TRAP: 3, PRE: 4, FINAL: 5 };
+  const st = ueSt(), evs = UE.games.map(ueEv);
+  const tdy = scDay(new Date()), nflOn = st.lg === 'NFL';   // under All, only today's NFL games; the NFL filter shows the whole week
+  const lgOk = e => st.lg === 'ALL' ? e.g.lg !== 'NFL' || e.g.state === 'in' || scDay(new Date(e.g.start)) === tdy : e.g.lg === st.lg;
+  const order = { TAKE: 0, TEST: 0.5, WATCH: 1, OFF: 3, NOLINE: 2, NOPRE: 2, TRAP: 3, PRE: 4, FINAL: 5 };
   // games with a TAKE NOW logged today stay pinned on top all day (owner, Dec 13 2026), whatever their status now and past the filters
-  const tdy = scDay(new Date()), tk = UE.taken = new Map(st.mode === 'sim' ? [] : (st.log || []).filter(x => scDay(new Date(x.at)) === tdy).map(x => [x.id, x]));
+  const tk = UE.taken = new Map(st.mode === 'sim' ? [] : (st.log || []).filter(x => scDay(new Date(x.at)) === tdy).map(x => [x.id, x]));
   // pinned only while the game is live (owner, same night: "it should be only while it's live. Hence LIVE SLATE"); once a taken
   // game ends it leaves the slate (its result stays in Today's plays and the record)
   const pin = e => tk.has(e.g.id) && e.g.state === 'in';
   let rows = evs.filter(lgOk).filter(e => !(tk.has(e.g.id) && e.g.state === 'post')).filter(e => pin(e) || e.status !== 'FINAL' || Date.now() - Date.parse(e.g.start) < 5 * 3600e3);
-  if (st.show === 'take') rows = rows.filter(e => pin(e) || e.status === 'TAKE');
+  if (st.show === 'take') rows = rows.filter(e => pin(e) || e.status === 'TAKE' || (nflOn && e.status === 'TEST'));
   if (st.hideTraps) rows = rows.filter(e => pin(e) || e.status !== 'TRAP');
   // live games pinned on top (owner, Dec 13 2026: "pin the games that are currently in play to the top of the live slate"),
   // then upcoming, then finals; inside each group the old order (TAKE NOW → WATCH → … , highest under % first, earliest start)
@@ -17798,7 +17853,7 @@ function renderUE() {
   <div class="ue-top">
     <div class="ue-title-row">
       <div><h2 class="ue-title"><svg class="mc-edge-mark" viewBox="0 0 32 32" width="22" height="22" aria-hidden="true" focusable="false"><use class="mc-edge-shell" href="#mcEdgeShell"/><use href="#mcEdgeDown"/></svg>UnderEdge <span>Live</span></h2>
-        <div class="ue-subt"><span class="ue-dot ${live ? 'on' : ''}"></span>${live} live · ${UE_EURO ? 'EuroLeague · ' : ''}NCAA · NCAA W · NBA${st.mode==='live' && scoreAt ? ' · scores '+new Date(scoreAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}) : ''}</div></div>
+        <div class="ue-subt"><span class="ue-dot ${live ? 'on' : ''}"></span>${live} live · ${UE_EURO ? 'EuroLeague · ' : ''}NCAA · NCAA W · NBA · NFL${st.mode==='live' && scoreAt ? ' · scores '+new Date(scoreAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}) : ''}</div></div>
       ${seg('data-uemode', st.mode, [['live', 'Live'], ['sim', 'Practice']])}
     </div>
     <div class="ue-bar">
@@ -17810,7 +17865,7 @@ function renderUE() {
         <button type="button" class="ue-ico ${st.sound ? 'on' : ''}" data-ueact="sound" title="Sound alert when a game turns TAKE NOW" aria-label="Sound alerts ${st.sound ? 'on' : 'off'}">${st.sound ? '🔔' : '🔕'}</button>
       </div>
     <div class="ue-filters">
-      ${seg('data-uelg', st.lg, [['ALL', 'All'], ...(UE_EURO ? [['FIBA', 'EuroLeague']] : []), ['NCAA', 'NCAA'], ['WNCAA', 'NCAA W'], ['NBA', 'NBA']])}
+      ${seg('data-uelg', st.lg, [['ALL', 'All'], ...(UE_EURO ? [['FIBA', 'EuroLeague']] : []), ['NCAA', 'NCAA'], ['WNCAA', 'NCAA W'], ['NBA', 'NBA'], ...(st.mode === 'sim' ? [] : [['NFL', 'NFL']])])}
       ${seg('data-ueshow', st.show, [['all', 'All games'], ['take', 'Take now']])}
       <button type="button" class="ue-pill ${st.hideTraps ? 'on' : ''}" data-ueact="traps">Hide traps</button>
     </div>
@@ -17819,13 +17874,25 @@ function renderUE() {
     ${UE.stale && st.mode !== 'sim' ? `<div class="ue-stale" role="status"><div><b>UnderEdge rules were updated</b><span>This tab is on the old ones. New plays here won't be saved or sent to phones until you refresh.</span></div><button type="button" class="ue-pill" data-ueact="reload">Refresh now</button></div>` : ''}
   </div>
   ${recHtml}
-  <section class="ue-sec"><div class="ue-h3">Actionable unders${takes.length ? ` <span class="ue-count">${takes.length}</span>` : ''}<span class="ue-bars">NCAA 57%+ · NBA &amp; NCAA W 60%+</span></div>
+  ${nflOn && st.mode !== 'sim' ? `<section class="ue-sec"><div class="ue-note ue-nfl" role="note"><strong>NFL is being tested.</strong> A <b>TEST PLAY</b> means the live total is 5.5+ over the opener, the model has the under at 60%+, and there's a reason. It has no record yet: test plays aren't in the UnderEdge record and don't go to phones.</div></section>` : `<section class="ue-sec"><div class="ue-h3">Actionable unders${takes.length ? ` <span class="ue-count">${takes.length}</span>` : ''}<span class="ue-bars">NCAA 57%+ · NBA &amp; NCAA W 60%+</span></div>
     <p class="ue-note" role="note"><strong>Aim for the original line or better.</strong> For an under, that means the same total or higher at comparable odds. If the alert says Under 159.5, 160.5 is better and 158.5 is worse.</p>
-    ${takes.length ? `<div class="ue-heros">${takes.map(e => ueCard(e, true)).join('')}</div>` : `<div class="ue-empty">Nothing clears its bar (NCAA 57%, NBA and NCAA W 60%) with a trigger and no trap right now.</div>`}</section>
+    ${takes.length ? `<div class="ue-heros">${takes.map(e => ueCard(e, true)).join('')}</div>` : `<div class="ue-empty">Nothing clears its bar (NCAA 57%, NBA and NCAA W 60%) with a trigger and no trap right now.</div>`}</section>`}
   <section class="ue-sec"><div class="ue-h3">Live slate <span class="ue-count">${on.length}</span></div>
-    ${on.length ? `<div class="ue-list">${on.map(e => ueCard(e)).join('')}</div>` : (UE.busy && !rows.length ? skel(4,'card','Loading games…') : `<div class="ue-empty">No live games for this filter right now.</div>`)}</section>
+    ${on.length ? `<div class="ue-list">${on.map(e => ueCard(e)).join('')}</div>` : (UE.busy && !rows.length ? skel(4,'card','Loading games…') : `<div class="ue-empty">${nflOn && next.length ? `No NFL games are live right now. Next: ${esc(next[0].g.a)} @ ${esc(next[0].g.h)}, ${esc(ueClockTxt(next[0].g))}.` : 'No live games for this filter right now.'}</div>`)}</section>
   ${mini(next, 'Upcoming', 'next')}${mini(over, 'Finished', 'over')}
   ${UE.open ? ueDrawer(evs.find(e => e.g.id === UE.open)) : ''}`);
+}
+function ueNflMath(e) {
+  if (!e.el || e.proj == null) return '<div class="xs muted">The breakdown starts once the game is live and has a pre-game total.</div>';
+  const r = (k, v) => `<tr><td class="muted">${k}</td><td class="mono">${v}</td></tr>`, M = window.UE_NFL?.limits;
+  return `<table class="ue-math">${r('Minutes played / left', `${e.el.toFixed(1)} / ${e.rem.toFixed(1)}`)}
+    ${r('Model final total', `${e.pts} scored + ${(e.proj - e.pts).toFixed(1)} left (the opener's share of the time left) = ${e.proj.toFixed(1)}`)}
+    ${e.delta != null ? r('Live vs opener', `${e.live} − ${e.pre} = ${signed(e.delta)}${M ? ` (needs +${M.watch})` : ''}`) : ''}
+    ${e.cushion != null ? r('Cushion', `${e.live} − ${e.proj.toFixed(1)} = ${signed(e.cushion)}${M ? ` (needs +${M.buffers[0]})` : ''}`) : ''}
+    ${e.p != null ? r('Under chance', `${pct(e.p)}: how often past games at this point finished under a line this far above the projection`) : ''}
+    ${r('Reasons', e.trig.length ? e.trig.map(t => esc(t.t)).join(' · ') : 'none yet')}
+    ${e.wait != null ? r('Wait-for line', `${e.wait}+ (and a reason)`) : ''}</table>
+    <div class="xs muted">NFL is a test: not in the record, no phone alerts.</div>`;
 }
 function ueDrawer(e) {
   if (!e) return '';
@@ -17860,7 +17927,7 @@ function ueDrawer(e) {
       <tr><td>${esc(g.aa || g.a)}</td>${cols.map((_, i) => `<td>${g.aq[i] ?? ''}</td>`).join('')}<td class="b">${g.as ?? ''}</td></tr>
       <tr><td>${esc(g.ha || g.h)}</td>${cols.map((_, i) => `<td>${g.hq[i] ?? ''}</td>`).join('')}<td class="b">${g.hs ?? ''}</td></tr></table>
     ${svg}
-    ${e.el && e.proj != null ? `<table class="ue-math">
+    ${C.nfl ? ueNflMath(e) : e.el && e.proj != null ? `<table class="ue-math">
       ${r('Minutes played / left', `${e.el.toFixed(2)} / ${e.rem.toFixed(2)}`)}
       ${r('Live pace', `${e.pts} ÷ ${e.el.toFixed(2)} = ${e.pace.toFixed(3)} pts/min`)}
       ${r('Raw pace projection', `${e.pts} + ${e.pace.toFixed(3)} × ${e.rem.toFixed(2)} = ${e.raw.toFixed(1)}`)}
@@ -17873,7 +17940,7 @@ function ueDrawer(e) {
       ${e.live != null ? r('Under chance', `Φ((${e.live % 1 ? Math.floor(e.live) + 0.5 : e.live - 0.5} − ${e.proj.toFixed(1)}) ÷ ${e.sd.toFixed(1)}) = ${pct(e.pRaw)}${e.capped ? ` → capped at ${pct(e.capped)} (NBA ceiling${e.h1 != null && e.capped === C.pCapHot ? `, ${e.h1}-point 1st half` : ''})` : ''}${e.traps.length ? ` → capped at ${pct(UE_TRAP_CAP)} by the trap` : ''}`) : ''}
       ${r('Wait-for line', e.wait == null ? 'none: a deadlock can\'t be fixed by a higher line' : `max(${Math.round((e.take ?? UE_TAKE) * 100)}%: ${e.proj.toFixed(1)} + ${z.toFixed(3)} × ${e.sd.toFixed(1)} + 0.5, buffer: ${e.rawAdj.toFixed(1)} + ${C.buf}) → ${e.wait}+`)}
     </table>` : '<div class="xs muted">The breakdown starts once the game is live.</div>'}
-    ${e.live != null && e.proj != null ? `<div class="xs muted">${esc(ueWhy(e))}</div>` : ''}
+    ${e.live != null && e.proj != null && !C.nfl ? `<div class="xs muted">${esc(ueWhy(e))}</div>` : ''}
   </aside>`;
 }
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -26643,12 +26710,10 @@ function bind() {
     const b = e.target.closest('[data-sport]'); if (!b) return;
     if (APP.view === 'wedge' && b.dataset.sport !== 'CBB') APP.view = 'sim';
     if (APP.view === 'first' && b.dataset.sport !== 'NBA') APP.view = 'sim';
-    // UnderEdge already uses CBB. Tapping its league should still open that league's slate.
-    if (APP.view === 'ue' && b.dataset.sport === APP.sport) {
-      document.querySelector('#viewNav [data-view="slate"]')?.click();
-      return;
+    if (APP.view === 'ue') {   // leaving UnderEdge: the league opens on Gameday
+      if (b.dataset.sport === APP.sport) { document.querySelector('#viewNav [data-view="sim"]')?.click(); return; }
+      APP.view = 'sim';
     }
-    if (APP.view === 'ue' && !UE_SPORTS.includes(b.dataset.sport)) APP.view = 'sim';
     if (APP.view === 'defense' && b.dataset.sport !== 'NFL') APP.view = 'sim';   // the Defense tab is NFL only   // UnderEdge is basketball only   // First Basket is NBA only   // NCAAW lives under NCAA; another sport goes back to the Simulator
     switchSport(b.dataset.sport === 'SOC' ? (isSoc(APP.sport) ? APP.sport : STORE.socLeague || 'EPL') : b.dataset.sport);
   });
