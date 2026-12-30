@@ -4594,7 +4594,7 @@ const PLAYABLE = new Set(['verified', 'questionable']);
 const inactiveSport=s=>/^(?:NHL|CFB|NCAAF|SOC|SOCCER|EPL|LALIGA|SERIEA|BUNDES|LIGUE1|MLS|UCL|UEL|UECL|CHAMP|ERED|PRIM|LIGAMX|SPL|BRA)(?::|$)/i.test(String(s||''));
 const inactiveFeed=s=>/^(?:icehockey_nhl|americanfootball_ncaaf|soccer_[a-z0-9_]+)$/i.test(String(s||''));
 // markets taken off the site are removed from the record too (owner, Dec 20 2026: 20+ / 30+ point milestones "remove entirely … from the history books")
-const REMOVED_MKT=new Set(['nba_20','nba_30']);
+const REMOVED_MKT=new Set(['nba_20','nba_30','nba_stl','nba_blk','nba_sb']);
 const keepRecord=r=>!inactiveSport(r?.sport)&&!inactiveSport(r?.k)&&!inactiveFeed(r?.sportKey)&&!REMOVED_MKT.has(r?.market);
 const coreSports=['NBA','NFL','CBB'];
 function removeOldResults(){
@@ -14904,7 +14904,7 @@ const OL_MARKETS = {
          alt: ['player_pass_yds_alternate', 'player_rush_yds_alternate', 'player_reception_yds_alternate', 'player_receptions_alternate', 'player_pass_tds_alternate'] },
   CBB: { main: ['player_points', 'player_rebounds', 'player_assists', 'player_threes', 'player_points_rebounds_assists'],
          alt: ['player_points_alternate', 'player_rebounds_alternate', 'player_assists_alternate', 'player_threes_alternate'] },
-  NBA: { main: ['player_points', 'player_rebounds', 'player_assists', 'player_threes', 'player_points_rebounds_assists', 'player_blocks', 'player_steals', 'player_blocks_steals', 'player_double_double'],
+  NBA: { main: ['player_points', 'player_rebounds', 'player_assists', 'player_threes', 'player_points_rebounds_assists', 'player_double_double'],   // steals, blocks and stl + blk: not pulled or tracked any more (owner, Dec 30 2026)
          alt: ['player_points_alternate', 'player_rebounds_alternate', 'player_assists_alternate', 'player_threes_alternate', 'player_points_rebounds_assists_alternate'] }
 };
 const OL_DEFAULTS = { key: '', sports: ['NFL', 'NBA'], alt: true, minHit: 0, sort: 'ev', side: 'all', books: 'sharp', min: -150, max: 1000, minEV: 5, minBooks: 3, ttl: 30, maxAge: 30, hideStale: false, q: '', myBooks: [] };
@@ -14962,7 +14962,7 @@ function olCacheSave(c) {
 }
 // NBA: Prop Finder (autofill) and Prop Outliers ask for the SAME market list, so one paid pull per game serves both tabs
 const nbaSharedMarkets = () => [...new Set([...OL_MARKETS.NBA.main, ...(STORE.ol.alt ? OL_MARKETS.NBA.alt : []), 'player_points_alternate',
-  ...Object.entries(MODEL_TO_ODDS).filter(([m]) => m.startsWith('nba_')).map(([, k]) => k)])].sort();
+  ...Object.entries(MODEL_TO_ODDS).filter(([m]) => m.startsWith('nba_') && !REMOVED_MKT.has(m)).map(([, k]) => k)])].sort();
 // NFL works the same way (owner, Nov 30 2026: Parlay Pieces for the NFL needs the alternate lines, which Prop Finder's own NFL pull
 // didn't ask for): main + alt + every market the NFL model prices, one shared pull per game for Prop Finder and Prop Outliers
 const nflSharedMarkets = () => [...new Set([...OL_MARKETS.NFL.main, ...(STORE.ol.alt ? OL_MARKETS.NFL.alt : []),
@@ -24776,6 +24776,7 @@ function logPredictions(sims = APP.simCache.values()) {
     if (ov && un && ov.line !== null && ov.line !== undefined) { const pr = real && ov.odds && un.odds; up({ lt: ev.odds?.t, k: `${ev.sport}:${ev.eventId}:tot`, kind: 'game', mkt: 'tot', lab: MARKET_NAMES[ev.sport][1], sideKey: 'over', line: ov.line, p: ov.pNoPush, pr: sim.raw && sim.raw.pOver + sim.raw.pUnder > 0 ? +(sim.raw.pOver / (sim.raw.pOver + sim.raw.pUnder)).toFixed(4) : undefined, mt: +(sim.avgAway + sim.avgHome).toFixed(1), tc: +(sim.totCal || 0).toFixed(2), pm: pr ? ov.nv ?? devig(ov.odds, un.odds) : null, oA: pr ? ov.odds : null, oB: pr ? un.odds : null }); }
     for (const r of sim.players || []) {
       const market = r.market;
+      if (REMOVED_MKT.has(market)) continue;   // taken off the record: never logged
       if (pfThin(r)) continue;   // 🧯 no solid projection (no game log / under half the line): not a pick, don't log or grade it
       if (r.binary) {
         if (/^nba_(20|30)$/.test(market)) continue;   // 20+ / 30+ point milestones removed (owner, Dec 20 2026): not logged or graded

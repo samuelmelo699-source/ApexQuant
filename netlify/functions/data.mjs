@@ -16,7 +16,7 @@ const etDay = t => Number.isFinite(t) ? new Intl.DateTimeFormat('en-CA', { timeZ
 const inactiveSport=s=>/^(?:NHL|CFB|NCAAF|SOC|SOCCER|EPL|LALIGA|SERIEA|BUNDES|LIGUE1|MLS|UCL|UEL|UECL|CHAMP|ERED|PRIM|LIGAMX|SPL|BRA)(?::|$)/i.test(String(s||''));
 const inactiveFeed=s=>/^(?:icehockey_nhl|americanfootball_ncaaf|soccer_[a-z0-9_]+)$/i.test(String(s||''));
 // markets taken off the site are removed from the record too (owner, Dec 20 2026: 20+ / 30+ point milestones "remove entirely … from the history books")
-const REMOVED_MKT=new Set(['nba_20','nba_30']);
+const REMOVED_MKT=new Set(['nba_20','nba_30','nba_stl','nba_blk','nba_sb']);
 const keepRecord=r=>!inactiveSport(r?.sport)&&!inactiveSport(r?.k)&&!inactiveFeed(r?.sportKey)&&!REMOVED_MKT.has(r?.market);
 const graded = r => r && (r.y === 0 || r.y === 1 || r.y === null);
 const wMed = xs => { if (!xs.length) return null; const v = xs.slice().sort((a, b) => a[0] - b[0]), half = v.reduce((a, x) => a + x[1], 0) / 2; let acc = 0; for (const [i, x] of v.entries()) { acc += x[1]; if (Math.abs(acc - half) < 1e-9 && v[i + 1]) return (x[0] + v[i + 1][0]) / 2; if (acc > half) return x[0]; } return v[v.length - 1][0]; };

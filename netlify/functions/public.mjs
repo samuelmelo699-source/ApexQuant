@@ -211,7 +211,7 @@ const inactiveFeed=s=>/^(?:icehockey_nhl|americanfootball_ncaaf|soccer_[a-z0-9_]
 // NCAAB starts over with its Dec 31 2026 rules (owner, Dec 30 2026: old college picks "come off the homepage record too"). Records on the new % carry
 // `hs`. The card is still picked from every sport, then these are left out of the record. The homepage says so (hp-note); same rule in srcCompute.
 const oldCbb = r => r?.sport === 'CBB' && r.kind === 'game' && !r.hs;
-const REMOVED_MKT=new Set(['nba_20','nba_30']);
+const REMOVED_MKT=new Set(['nba_20','nba_30','nba_stl','nba_blk','nba_sb']);
 const keepRecord=r=>!inactiveSport(r?.sport)&&!inactiveSport(r?.k)&&!inactiveFeed(r?.sportKey)&&!REMOVED_MKT.has(r?.market);
 async function build(st) {
   const now = Date.now(), today = etDay(now), days = [...Array(8)].map((_, i) => etDay(now - i * 864e5));   // today + last 7
