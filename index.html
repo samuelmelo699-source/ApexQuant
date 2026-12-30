@@ -19664,9 +19664,13 @@ function tipFor(ev, TS = tipStats()) {
     const out = new Set(roster.filter(r => ['out', 'inactive'].includes(effStatus(r))).map(r => String(r.playerId)));
     const five = official[String(teamId)] ? new Set(official[String(teamId)].map(String)) : null;
     const count = {}; for (const r of recent) if (!out.has(r.id) && (!five || five.has(r.id))) count[r.id] = (count[r.id] || 0) + 1;
-    // nobody left who jumped for this team lately: the available player with the most tips anywhere (a new center from a trade)
-    const id = Object.keys(count).sort((a, b) => count[b] - count[a])[0] || (here && [...here].filter(p => !out.has(p) && (!five || five.has(p)) && TS.jumper[p]?.n >= 3).sort((a, b) => TS.jumper[b].n - TS.jumper[a].n)[0]); if (!id) return null;
-    const rec = TS.jumper[id] || { n: 0, w: 0, name: recent.find(r => r.id === id)?.name };
+    // Tonight's starters decide it (Melo, Dec 30 2026: the Davis fix for every case like it): the official five, else the projected one. First a starter who has been
+    // jumping for them; else the starting center, even with no tips yet; else the available player who has jumped the most
+    const slots = five ? null : buildSlots('NBA', teamId, ev).filter(x => x.player && /^S\d/.test(x.slot)).map(x => String(x.player.playerId)), starts = five || (slots?.length === 5 ? new Set(slots) : null);
+    const can = p => !out.has(p) && (!here || here.has(p)) && (!five || five.has(p)), tips = p => TS.jumper[p]?.n || 0, isC = p => { const r = roster.find(x => String(x.playerId) === p); return dvpNbaPos(p, r?.posAbbr, r?.group) === 'C' ? 1 : 0; };
+    const ranked = Object.keys(count).sort((a, b) => count[b] - count[a]), center = starts && [...starts].filter(p => can(p) && (isC(p) || tips(p) >= 3)).sort((a, b) => isC(b) - isC(a) || tips(b) - tips(a))[0];
+    const id = ranked.find(p => !starts || starts.has(p)) || center || ranked[0] || (here && [...here].filter(p => can(p) && tips(p) >= 3).sort((a, b) => tips(b) - tips(a))[0]); if (!id) return null;
+    const rec = TS.jumper[id] || { n: 0, w: 0, name: recent.find(r => r.id === id)?.name || roster.find(r => String(r.playerId) === id)?.playerName };
     return { id, name: rec.name || recent.find(r => r.id === id)?.name || '?', w: rec.w, n: rec.n, usual: count[id] || 0, of: recent.length, rate: (rec.w + 2) / (rec.n + 4) };
   };
   const A = pick(ev.awayTeamId), H = pick(ev.homeTeamId);
