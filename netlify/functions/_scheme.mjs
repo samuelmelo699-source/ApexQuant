@@ -5,6 +5,7 @@
 // Used by netlify/functions/scheme.mjs + scheme-cron.mjs (daily) and tools/build-scheme.mjs (yearly coverage file).
 import zlib from 'node:zlib';
 import { rushBuild, collegeQB, RUSH_COLS } from './_rush.mjs';
+import { recvBuild, RECV_COLS } from './_recv.mjs';
 const UA = { 'user-agent': 'modelcitizen-scheme' };
 const T = ms => AbortSignal.timeout(ms);
 const ABBR = { LA: 'LAR', WAS: 'WSH', OAK: 'LV', SD: 'LAC', STL: 'LAR' };   // nflverse → ESPN team codes
@@ -213,7 +214,7 @@ export function nflOpportunity(pbp,ids,active=new Map()) {
 // 🏈 rushing inputs (Dec 30 2026, _rush.mjs): this season + the last three from nflverse's weekly stats; new QBs also get their college rushing
 // from ESPN (same player id, free). College numbers are kept in the feed (`rush.col`), so each QB is looked up once
 export async function rushFeed(season, ids, keep = {}) {
-  const get = y => nflCsv('stats_player', `stats_player_week_${y}`, RUSH_COLS).catch(() => null), [now, ...past] = await Promise.all([0, 1, 2, 3].map(k => get(season - k)));
+  const get = y => nflCsv('stats_player', `stats_player_week_${y}`, [...new Set([...RUSH_COLS, ...RECV_COLS])]).catch(() => null), [now, ...past] = await Promise.all([0, 1, 2, 3].map(k => get(season - k)));
   if (!now || !past[0]) return null;
   const starts = new Map(), here = new Set(); for (const r of past.flatMap(x => x || [])) if (r.position === 'QB' && +r.attempts >= 10) starts.set(r.player_id, (starts.get(r.player_id) || 0) + 1);
   for (const r of now) if (r.position === 'QB' && +r.attempts >= 10 && (starts.get(r.player_id) || 0) < 6) here.add(r.player_id);
@@ -224,7 +225,7 @@ export async function rushFeed(season, ids, keep = {}) {
       read('passing', [['passingAttempts', 0], ['sacks', 1]]); read('rushing', [['rushingAttempts', 2], ['rushingYards', 3]]);
       const ys = Object.keys(y).sort().slice(-2), w = ys.length > 1 ? [0.5, 1] : [1]; col[id] = [0, 1, 2, 3].map(i => Math.round(ys.reduce((s, k, q) => s + w[q] * y[k][i], 0))); } catch { return; }
     const c = collegeQB(...col[id]); if (c) map.set(String(id), c); }));
-  const out = rushBuild(now, past.map(x => x || []), ids, map); return out && { ...out, col };
+  const out = rushBuild(now, past.map(x => x || []), ids, map); return out && { ...out, col, rec: recvBuild(now, past[0], ids) };
 }
 export async function buildNflSeason(season = nflSeasonNow(), prev = null) {
   const [pbp, ftn, ids] = await Promise.all([pbpMap(season), nflCsv('ftn_charting', `ftn_charting_${season}`, ['nflverse_game_id', 'nflverse_play_id', 'n_defense_box', 'n_blitzers', 'n_pass_rushers', 'is_play_action', 'is_motion', 'is_screen_pass', 'is_rpo', 'is_no_huddle']), espnIds()]);
