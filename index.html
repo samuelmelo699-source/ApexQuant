@@ -10324,12 +10324,12 @@ function nflGradeLimit(r,side,p,offer=null){
   const t=rcP('NFL',side,pcUncut('NFL',p,r.market),r,line);
   return t?.proven?.nb>=150&&t.p>1/(1+payout(price))?'':'Limited historical support';
 }
-// NFL props are a signal or a projection, no Strong / Lean / Pass (owner, Dec 30 2026: "adjust the leans and etc. to match"). An outlier's price counts
+// NFL props are a signal (Strong or Lean) or a projection without a label (owner, Dec 30 2026: "adjust the leans and etc. to match", "Pass can be left out"). An outlier's price counts
 // only at the book's main line, where the rules were tested, and not when it's stale
 function pfNflTier(r,side,offer){
   const bk=STORE.propBook?.[r.id];
   if(offer&&(offer.stale||bk?.line!=null&&offer.line!==bk.line))return PF_PROJ_T;
-  return nflSigRow(r,{side},offer?offer.line:bk?.line,offer?offer.price:side==='O'?bk?.over:bk?.under)?PF_SIG_T:PF_PROJ_T;
+  return nflSigTier(r,{side},offer?offer.line:bk?.line,offer?offer.price:side==='O'?bk?.over:bk?.under);
 }
 const pfNflRow=r=>Boolean(r&&!r.binary&&String(r.id).startsWith('NFL:')&&NFL_SIG[r.market]);
 function pfOfferTier(r,p,ev,side,offer=null,sp=APP.sport){
@@ -10659,7 +10659,7 @@ const HELP = [
     <li><b>Lineup</b>, at the bottom of the page: who starts and the rotation.</li></ul>`, 'sim'],
   ['props', 'Prop Finder', `<ul><li>Opens on <b>Top 10 per stat</b> with <b>Priced only</b> (props the books have posted). Untick either for the full board, or pick one game.</li>
     <li><b>Pill color = how strong the pick is</b>: <span style="color:#22c55e">green = Strong</span>, <span style="color:#eab308">yellow = Lean</span>, <span style="color:#fb7185">red = Pass</span> (NBA: Strong = 63%+ with EV +6% or better, Lean = 54%+ with EV +2%), <span style="color:#c084fc">purple = Split</span> (his average and his typical night disagree — tread carefully). The pill says OVER or UNDER. Outlier cards use the same colors.</li>
-    <li><b>NFL props are a signal or a projection</b>: a green pill with <b>Signal</b> under it means the pick meets that stat's own rule, and those are the ones we track. No pill = a projection: the numbers are there to use, but it isn't one of our picks.</li>
+    <li><b>NFL props are a signal or a projection</b>: a pill means the pick meets that stat's own rule, and those are the ones we track. <b>Strong</b> (green) is well inside the rule, <b>Lean</b> (yellow) is close to its edge. No pill = a projection: the numbers are there to use, but it isn't one of our picks.</li>
     <li>The boxes along the bottom: <b>Model</b> % · <b>Implied</b> (the price's own %, vig included) · <b>No-vig</b> (the books' fair %) · <b>Projection</b> · <b>Last 10</b> at this line. Phones show Model, No-vig and Last 10.</li>
     <li>On each card: projection vs the line, best price + book, EV, the model %, <b>real ≈ %</b> (how often picks like this have actually hit) and the last 10 games as squares.</li>
     <li><b>Headshot + letter grade</b> on each pick: the grade blends the model %, his last 10, his season and tonight's defense. <b>Blowout risk</b> tag: the model has a lopsided game, so starters may sit the fourth quarter. A <b>greyed card with ⚠</b> means the model may be missing data on that player (no recent games, or a big under on thin numbers): don't trust that one.</li>
@@ -13070,7 +13070,7 @@ function renderPropFinder(now = true) {
   // only props with a real sportsbook line count (the model's own fair line is ~50/50 by design), and not ones where
   // the model and the books are 25+ points apart (usually missing news: minutes, injury, role)
   const eligible = r => { if (r.binary) return Boolean(STORE.tdBook[r.id]); const e = evaluate(r), bk = e.bk; if (bk?.line == null) return false;
-    if(pfNflRow(r)&&pfNflTier(r,lean(r).side).k!=='strong')return false;   // NFL: the best in game is always a signal
+    if(pfNflRow(r)&&pfNflTier(r,lean(r).side).k==='proj')return false;   // NFL: the best in game is always a signal
     if (bk.over && bk.under) { const d = Math.max(1e-9, e.p.over + e.p.under); if (Math.abs(e.p.over / d - devig(bk.over, bk.under)) > 0.25) return false; } return true; };
   for (const r of all) { const L = lean(r); leanOf.set(r.id, L); if (!eligible(r)) continue; const k = `${r.game}|${r.market}`, cur = bestBy.get(k); if (!cur || L.p > leanOf.get(cur.id).p) bestBy.set(k, r); }
   PF_HL = { best: new Set([...bestBy.values()].map(r => r.id)), lean: leanOf };
@@ -13115,7 +13115,7 @@ function renderPropFinder(now = true) {
   // market chips (drive the hidden market select), view switch, summary
   $('pfChips').innerHTML = !markets.length ? '' : `<button type="button" class="pf-chip ${!mk.value ? 'on' : ''}" data-pfmk="">All</button>${markets.map(([k, l]) => `<button type="button" class="pf-chip ${mk.value === k ? 'on' : ''}" data-pfmk="${k}">${esc(l)}</button>`).join('')}`;
   const view = 'cards';   // owner, Dec 11 2026: Table view removed, cards only
-  const priced = rows.filter(r => evaluate(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = evaluate(r); return pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k === 'strong'; }).length;
+  const priced = rows.filter(r => evaluate(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = evaluate(r), k = pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k; return k === 'strong' || APP.sport === 'NFL' && k === 'lean'; }).length;
   const own = ['pieces', 'stacked', 'owed'].includes(STORE.pf.sub);   // these build their own list: the prop counts below aren't theirs
   $('pfSummary').innerHTML = all.length && own ? pfqNote(all) + pfRunHtml() : all.length ? `<span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span class="pf-s-x"><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 ${APP.sport === 'NFL' ? 'signals' : 'strong'}</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> best in game</span>` + pfqNote(all) + pfRunHtml() : '';
   if (!own || !all.length) fltPaint('pfActive', { n: all.length ? rows.length : null, total: pool.length, noun: strongTab ? 'Spotlight props' : 'props', list: FL, scope: `${APP.sport}|${STORE.pf.sub}`, key: rows.map(r => r.id).sort().join() });
@@ -14285,18 +14285,21 @@ const NFL_SIG = {
 // Passing TDs, interceptions, anytime TD (nflTdSig) and rush + rec yards: projections until Melo has gone through them
 const nflSig = (market, over, line, raw, price, qb = false) => NFL_SIG[market] && price && line != null && price >= -200 ? NFL_SIG[market](over, line, raw, price, qb) : null;   // the signal's %, or null for a projection
 const nflTdSig = (p, price) => false;   // anytime TD: no rule yet (p = the model's %, price = the best Yes price)
-const PF_SIG_T = { k: 'strong', t: '· Signal' }, PF_PROJ_T = { k: 'proj', t: '· Projection' };
-function nflSigRow(r, L, line, price) {   // undefined = not NFL, or no rules for this stat yet: the card stays as it was
+// every NFL signal is Strong or Lean (owner, Dec 30 2026): Lean = less than 3 points over its stat's cutoff, Strong = 3+ points clear, or a rule without a cutoff.
+// Both are signals and tracked. Since Nov 3: Strong 160-90 +56.0u, Lean 83-64 +11.7u; the picks just UNDER a cutoff went 124-168 −61.7u, so they get no label
+const NFL_LEAN = .03, PF_SIG_T = { k: 'strong', t: '· Strong' }, PF_LEAN_T = { k: 'lean', t: '· Lean' }, nflSigTier = (...a) => nflSigRow(...a) == null ? PF_PROJ_T : nflSigRow(...a, NFL_LEAN) == null ? PF_LEAN_T : PF_SIG_T;
+const PF_PROJ_T = { k: 'proj', t: '· Projection' };
+function nflSigRow(r, L, line, price, back = 0) {   // undefined = not NFL, or no rules for this stat yet: the card stays as it was
   if (!String(r.id).startsWith('NFL:') || r.binary || !NFL_SIG[r.market]) return undefined;
   if (line == null || pfThin(r) || (/^(rush|pass_att)/.test(r.market) && !r.rf) || (/^(rec|pass)_yds$/.test(r.market) && !r.rx)) return null;
-  const q = probAtLineRaw(r, line), o = L.side === 'O'; return nflSig(r.market, o, line, (o ? q.over : q.under) / Math.max(1e-9, q.over + q.under), price, r.rf === 2);
+  const q = probAtLineRaw(r, line), o = L.side === 'O'; return nflSig(r.market, o, line, (o ? q.over : q.under) / Math.max(1e-9, q.over + q.under) - back, price, r.rf === 2);
 }
 function pfCard(r) {
   if (r.binary) return pfCardTd(r);
   const x = propEval(r), L = PF_HL?.lean.get(r.id) || { side: 'O', p: 0.5 }, top = PF_HL?.best.has(r.id);
   let ev = L.side === 'O' ? x.evO : x.evU; const bk = x.bk, line = x.line, spl = pfSplit(r, L.side, line), thin = pfThin(r), sg = nflSigRow(r, L, line, L.side === 'O' ? bk?.over : bk?.under), P = sg ?? L.p;
   if (sg) ev = evPerDollar(sg, 1 - sg, L.side === 'O' ? bk.over : bk.under);
-  const tier = sg !== undefined ? sg ? PF_SIG_T : PF_PROJ_T : spl != null ? PF_SPLIT_T : pfOfferTier(r,L.p,ev,L.side);
+  const tier = sg !== undefined ? nflSigTier(r, L, line, L.side === 'O' ? bk?.over : bk?.under) : spl != null ? PF_SPLIT_T : pfOfferTier(r,L.p,ev,L.side);
   const bF = bk?.over && bk?.under ? devig(bk.over, bk.under) : null, bookSide = bF == null ? null : L.side === 'O' ? bF : 1 - bF;
   const price = L.side === 'O' ? bk?.over : bk?.under, book = L.side === 'O' ? bk?.overBook : bk?.underBook;
   const nvO = bk?.fairO ?? bF, nvSide = nvO == null ? null : L.side === 'O' ? nvO : 1 - nvO;   // the books' consensus no-vig %
