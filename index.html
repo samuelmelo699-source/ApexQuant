@@ -6635,7 +6635,7 @@ function gammaP(a, x) {   // regularized lower incomplete gamma
   return Math.max(0, 1 - Math.exp(-x + a * Math.log(x) - gln) * h); }
 const gammaCdf = (x, mean, sd) => { if (!(mean > 0) || !(sd > 0)) return x >= mean ? 1 : 0; const k = (mean / sd) ** 2, th = sd * sd / mean; return gammaP(k, Math.max(0, x) / th); };
 function probAtLineRaw(row, line) {
-  if (row.rx) { const x = row.rx, m = row.mean, a = probAtLineRaw({ ...row, rx: null, mean: m * x.o, sd: (row.sd || 0) * x.o }, line), b = probAtLineRaw({ ...row, rx: null, rf: 1, mean: m * x.n, sd: m * x.n * x.s }, line);   // receiving yards: the average of two projections
+  if (row.rx) { const x = row.rx, m = row.mean, a = probAtLineRaw({ ...row, rx: null, mean: m * x.o, sd: (row.sd || 0) * x.o }, line), b = probAtLineRaw({ ...row, rx: null, rf: 1, mean: m * x.n, sd: m * x.n * x.s }, line);   // receiving and passing yards: the average of two projections
     return { over: (a.over + b.over) / 2, under: (a.under + b.under) / 2, push: (a.push + b.push) / 2 }; }
   // Integer-valued stats: over = P(X >= floor(L)+1), under = P(X <= ceil(L)-1); whole-number lines can push.
   const hiK = Math.floor(line) + 1, loK = Math.ceil(line) - 1;
@@ -6705,14 +6705,21 @@ function nflRecv(abbr, opp, pid) {
   const F = schemeGet('NFL')?.cur?.rush, me = F?.rec?.P?.[pid]; if (!me || me.t !== abbr || !(F.wk >= 2)) return null;
   const d = F.rec.D[`${opp}|${me.g}`] ?? 1, m = me.n * me.y * d; return m > 0 ? { mean: m, cv: clamp(2.2 * Math.pow(m, -0.3), 0.45, 1.5), basis: `${me.n.toFixed(1)} targets × ${me.y.toFixed(1)} yards · defense ${d}` } : null;
 }
-// The new rushing and receiving numbers go in last, after the matchup and team-volume steps, so what's shown is exactly the version that was tested.
-// `rf` = rushing row on the new formula; `rx` = receiving row that is an average: o / n = the old and new projections as a share of the average
+// 🏈 passing yards (owner, Dec 30 2026): (his attempts, 30% team attempts, + what the defense faces) × his yards an attempt × the defense (feed
+// `rush.pass`, _pass.mjs), averaged 50/50 with the older projection like receiving yards. A QB new to the league gets the average starter's numbers
+function nflPass(abbr, opp, pid) {
+  const F = schemeGet('NFL')?.cur?.rush, G = F?.pass, me = G?.P?.[pid] || G?.P?.q0; if (!me || !(F.wk >= 2)) return null;
+  const att = 0.7 * me.o + 0.3 * 0.97 * (G.T[abbr] ?? 32.82) + (G.A[opp] ?? 0), d = G.D[opp] ?? 1, m = att * me.y * d;
+  return m > 0 ? { mean: m, cv: 0.33, basis: `${att.toFixed(1)} attempts × ${me.y.toFixed(1)} yards · defense ${d}` } : null;
+}
+// The new rushing, receiving and passing numbers go in last, after the matchup and team-volume steps, so what's shown is exactly the version that was tested.
+// `rf` = rushing row on the new formula; `rx` = receiving or passing row that is an average: o / n = the old and new projections as a share of the average
 function nflNewYards(ev, rows) {
   for (const r of rows) {
     const home = r.team === ev.homeAbbr, opp = home ? ev.awayAbbr : ev.homeAbbr, q = r.status === 'questionable' ? 0.92 : 1;
     if (r.market === 'rush_yds' || r.market === 'rush_att') { const f = nflRush(home ? ev.homeTeamId : ev.awayTeamId, r.team, opp, r.playerId, r.market); if (!f) continue; Object.assign(r, { mean: f.mean * q, sd: f.sd * q, basis: f.basis, rf: 1 }); }
-    else if (r.market === 'rec_yds' && r.mean > 0) { const f = nflRecv(r.team, opp, r.playerId); if (!f) continue; const n = f.mean * q, avg = (r.mean + n) / 2;
-      Object.assign(r, { rx: { o: r.mean / avg, n: n / avg, s: Math.sqrt(Math.max(0.01, f.cv ** 2 - PROJ_ERR.rec_yds ** 2)) }, sd: r.sd * avg / r.mean, mean: avg, basis: `${r.basis} · averaged with ${f.basis}` }); }
+    else if ((r.market === 'rec_yds' || r.market === 'pass_yds') && r.mean > 0) { const f = (r.market === 'rec_yds' ? nflRecv : nflPass)(r.team, opp, r.playerId); if (!f) continue; const n = f.mean * q, avg = (r.mean + n) / 2;
+      Object.assign(r, { rx: { o: r.mean / avg, n: n / avg, s: Math.sqrt(Math.max(0.01, f.cv ** 2 - PROJ_ERR[r.market] ** 2)) }, sd: r.sd * avg / r.mean, mean: avg, basis: `${r.basis} · averaged with ${f.basis}` }); }
     else continue;
     r.fair = fairLine(r);
   }
@@ -14255,15 +14262,17 @@ const NFL_SIG = {
   rec: (o, line, raw, pr) => (!o && line >= 4.5 && raw >= .6 && pr <= -111 && pr >= -150) || (raw >= .7 && pr <= -131) || (o && line >= 2.5 && line <= 4.5 && pr <= -111) || (o && line < 2 && pr <= -151) ? pcPow(raw, .6) : null,
   pass_cmp: (o, line, raw, pr) => !o && pr <= -111 && pr >= -150 ? .59 : null,
   rush_yds: (o, line, raw) => nflTail(pcPow(raw, pcSlope('NFL', 'rush_yds')), 'rush_yds'), rush_att: (o, line, raw) => nflTail(pcPow(raw, pcSlope('NFL', 'rush_att')), 'rush_att'),
-  rec_yds: (o, line, raw) => raw >= .6 ? nflTail(pcPow(raw, pcSlope('NFL', 'rec_yds')), 'rec_yds') : null
+  rec_yds: (o, line, raw) => raw >= .6 ? nflTail(pcPow(raw, pcSlope('NFL', 'rec_yds')), 'rec_yds') : null,
+  pass_yds: (o, line, raw) => raw >= .65 ? nflTail(pcPow(raw, pcSlope('NFL', 'pass_yds')), 'pass_yds') : null
 };
 // owner's rule for a stat, Dec 30 2026: overs + unders positive together = its picks are signals; negative = only its higher-confidence picks. Rushing is positive,
 // so both sides count, at the card's normal %, but only on the new formula (`rf`): a pick on the old fallback is a projection. On trial.
-// Receiving yards are negative as a whole, so raw 60%+ only (about 54% shown), and only when the average of both projections is in (`rx`). On trial
+// Receiving yards are negative as a whole, so raw 60%+ only (about 54% shown), and only when the average of both projections is in (`rx`). On trial.
+// Passing yards: the same, raw 65%+ (about 57% shown). On trial
 const nflSig = (market, over, line, raw, price) => NFL_SIG[market] && price && line != null && price >= -200 ? NFL_SIG[market](over, line, raw, price) : null;   // the signal's %, or null for a projection
 function nflSigRow(r, L, line, price) {   // undefined = not NFL, or no rules for this stat yet: the card stays as it was
   if (!String(r.id).startsWith('NFL:') || r.binary || !NFL_SIG[r.market]) return undefined;
-  if (line == null || pfThin(r) || (/^rush/.test(r.market) && !r.rf) || (r.market === 'rec_yds' && !r.rx)) return null;
+  if (line == null || pfThin(r) || (/^rush/.test(r.market) && !r.rf) || (/^(rec|pass)_yds$/.test(r.market) && !r.rx)) return null;
   const q = probAtLineRaw(r, line), o = L.side === 'O'; return nflSig(r.market, o, line, (o ? q.over : q.under) / Math.max(1e-9, q.over + q.under), price);
 }
 function pfCard(r) {
