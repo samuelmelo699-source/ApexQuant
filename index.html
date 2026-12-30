@@ -6635,13 +6635,13 @@ function gammaP(a, x) {   // regularized lower incomplete gamma
   return Math.max(0, 1 - Math.exp(-x + a * Math.log(x) - gln) * h); }
 const gammaCdf = (x, mean, sd) => { if (!(mean > 0) || !(sd > 0)) return x >= mean ? 1 : 0; const k = (mean / sd) ** 2, th = sd * sd / mean; return gammaP(k, Math.max(0, x) / th); };
 function probAtLineRaw(row, line) {
-  if (row.rx) { const x = row.rx, m = row.mean, a = probAtLineRaw({ ...row, rx: null, mean: m * x.o, sd: (row.sd || 0) * x.o }, line), b = probAtLineRaw({ ...row, rx: null, rf: 1, mean: m * x.n, sd: m * x.n * x.s }, line);   // receiving and passing yards: the average of two projections
+  if (row.rx) { const x = row.rx, m = row.mean, a = probAtLineRaw({ ...row, rx: null, mean: m * x.o, sd: (row.sd || 0) * x.o }, line), b = probAtLineRaw({ ...row, rx: null, rf: 1, mean: m * x.n, sd: m * x.n * x.s }, line);   // receiving yards, passing yards, passing TDs: the average of two projections
     return { over: (a.over + b.over) / 2, under: (a.under + b.under) / 2, push: (a.push + b.push) / 2 }; }
   // Integer-valued stats: over = P(X >= floor(L)+1), under = P(X <= ceil(L)-1); whole-number lines can push.
   const hiK = Math.floor(line) + 1, loK = Math.ceil(line) - 1;
   let over, under;
   if (row.dist === 'poisson') {
-    const c = POIS_MIX[row.market] ?? 0.25, lams = [row.mean * (1 - c), row.mean, row.mean * (1 + c)], ws = [0.25, 0.5, 0.25];
+    const c = row.rf ? 0 : POIS_MIX[row.market] ?? 0.25, lams = [row.mean * (1 - c), row.mean, row.mean * (1 + c)], ws = [0.25, 0.5, 0.25];
     over = lams.reduce((a, l, i) => a + ws[i] * (1 - poissonCdf(hiK - 1, Math.max(l, 0.01))), 0);
     under = lams.reduce((a, l, i) => a + ws[i] * poissonCdf(loK, Math.max(l, 0.01)), 0);
   } else if (SKEW_ON && SKEW_MKTS.has(row.market) && row.mean > 0 && (row.id?.startsWith?.('NFL:') ? row.mean >= 3 || row.rf : loK + 0.5 >= 2)) { const sd = sdEff(row); over = 1 - gammaCdf(hiK - 0.5, row.mean, sd); under = gammaCdf(loK + 0.5, row.mean, sd); }
@@ -6710,18 +6710,20 @@ function nflRecv(abbr, opp, pid) {
 function nflPass(abbr, opp, pid, market = 'pass_yds') {
   const F = schemeGet('NFL')?.cur?.rush, G = F?.pass, me = G?.P?.[pid] || G?.P?.q0; if (!me || !(F.wk >= 2)) return null;
   const att = 0.7 * me.o + 0.3 * 0.97 * (G.T[abbr] ?? 32.82) + (G.A[opp] ?? 0), d = G.D[opp] ?? 1, m = att * me.y * d;
+  if (market === 'pass_td') { const K = G.TD; if (!K || !(me.r > 0)) return null; const t = K.c * Math.pow(att * me.r * (G.R[opp] ?? 1), K.k) * (G.F[abbr] ?? 1) * (G.G[opp] ?? 1);
+    return { mean: t, cv: 1, basis: `${att.toFixed(1)} attempts × ${(100 * me.r).toFixed(1)}% TDs · team TDs ${G.F[abbr] ?? 1} · defense ${G.G[opp] ?? 1}` }; }
   if (market === 'pass_att') return att > 0 ? { mean: att, cv: 0.26, basis: `${att.toFixed(1)} attempts: his own, his team's and what the defense faces` } : null;
   return m > 0 ? { mean: m, cv: 0.33, basis: `${att.toFixed(1)} attempts × ${me.y.toFixed(1)} yards · defense ${d}` } : null;
 }
-// The new rushing, receiving and passing numbers go in last, after the matchup and team-volume steps, so what's shown is exactly the version that was tested.
+// The new rushing, receiving and passing numbers (yards, attempts, TDs) go in last, after the matchup and team-volume steps, so what's shown is exactly the version that was tested.
 // `rf` = rushing or pass attempts row on the new formula (2 = a QB's rushing); `rx` = receiving or passing row that is an average: o / n = the old and new projections as a share of the average
-function nflNewYards(ev, rows) {
+function nflNewYards(ev, rows, sim) {
   for (const r of rows) {
     const home = r.team === ev.homeAbbr, opp = home ? ev.awayAbbr : ev.homeAbbr, q = r.status === 'questionable' ? 0.92 : 1;
     if (r.market === 'rush_yds' || r.market === 'rush_att') { const f = nflRush(home ? ev.homeTeamId : ev.awayTeamId, r.team, opp, r.playerId, r.market); if (!f) continue; Object.assign(r, { mean: f.mean * q, sd: f.sd * q, basis: f.basis, rf: f.qb ? 2 : 1 }); }
     else if (r.market === 'pass_att') { const f = nflPass(r.team, opp, r.playerId, 'pass_att'); if (!f) continue; const m = f.mean * q; Object.assign(r, { mean: m, sd: m * Math.sqrt(f.cv ** 2 - PROJ_ERR.pass_att ** 2), basis: f.basis, rf: 1 }); }   // the new number on its own: averaging tested worse
-    else if ((r.market === 'rec_yds' || r.market === 'pass_yds') && r.mean > 0) { const f = (r.market === 'rec_yds' ? nflRecv : nflPass)(r.team, opp, r.playerId); if (!f) continue; const n = f.mean * q, avg = (r.mean + n) / 2;
-      Object.assign(r, { rx: { o: r.mean / avg, n: n / avg, s: Math.sqrt(Math.max(0.01, f.cv ** 2 - PROJ_ERR[r.market] ** 2)) }, sd: r.sd * avg / r.mean, mean: avg, basis: `${r.basis} · averaged with ${f.basis}` }); }
+    else if (/^(rec_yds|pass_yds|pass_td)$/.test(r.market) && r.mean > 0) { const f = r.market === 'rec_yds' ? nflRecv(r.team, opp, r.playerId) : nflPass(r.team, opp, r.playerId, r.market); if (r.market === 'pass_td') r.tp = +((home ? sim?.avgHome : sim?.avgAway) ?? 0).toFixed(1);   // tp = our own projected score for his team if (!f) continue; const n = f.mean * q, avg = (r.mean + n) / 2;
+      Object.assign(r, { rx: { o: r.mean / avg, n: n / avg, s: Math.sqrt(Math.max(0.01, f.cv ** 2 - (PROJ_ERR[r.market] ?? 0.2) ** 2)) }, sd: r.sd * avg / r.mean, mean: avg, basis: `${r.basis} · averaged with ${f.basis}` }); }
     else continue;
     r.fair = fairLine(r);
   }
@@ -6905,7 +6907,7 @@ function playerMarkets(ev, sim) {
     try{nflTeamPlan(nflData,team,out.filter(r=>r.team===team))}
     catch(err){console.warn('NFL team projections',err)}
   }
-  if (nflData) try { nflNewYards(ev, out); } catch (e) { console.warn('NFL yards formulas', e); }
+  if (nflData) try { nflNewYards(ev, out, sim); } catch (e) { console.warn('NFL yards formulas', e); }
   if (sport === 'NFL') nflTdBudget(ev, sim, out);
   try { out.derived = derivedMarkets(out, sport); } catch (e) { out.derived = []; }
   // NBA Stl + Blk: the player's projected steals + blocks (Poisson), listed like any other prop so books' lines load for it
@@ -6938,7 +6940,7 @@ function derivedMarkets(rows, sport) {
   const by = new Map(), extra = [];
   for (const r of rows) by.set(`${r.playerId}|${r.market}`, r);
   const mk = (base, market, label, fields) => { const row = { ...base, id: base.id.replace(/:[^:]+$/, ':' + market), market, label, basis: 'from the model\'s own projections', derived: true, ...fields };
-    delete row.mx; delete row.rf; delete row.rx; if (!row.binary) { delete row.prob; row.fair = fairLine(row); } extra.push(row); };
+    delete row.mx; delete row.rf; delete row.rx; delete row.tp; if (!row.binary) { delete row.prob; row.fair = fairLine(row); } extra.push(row); };
   const sumN = (...rs) => ({ mean: rs.reduce((a, r) => a + r.mean, 0), sd: Math.hypot(...rs.map(r => r.sd || Math.sqrt(Math.max(r.mean, 0.5)))), dist: 'normal', binary: false });
   for (const pid of new Set(rows.map(r => r.playerId))) {
     const g = m => by.get(`${pid}|${m}`);
@@ -14271,19 +14273,20 @@ function mcWhyBrief(r, side, line, p, price) {
 const NFL_SIG = {
   rec: (o, line, raw, pr) => (!o && line >= 4.5 && raw >= .6 && pr <= -111 && pr >= -150) || (raw >= .7 && pr <= -131) || (o && line >= 2.5 && line <= 4.5 && pr <= -111) || (o && line < 2 && pr <= -151) ? pcPow(raw, .6) : null,
   pass_cmp: (o, line, raw, pr) => !o && pr <= -111 && pr >= -150 ? .59 : null,
-  rush_yds: (o, line, raw, pr, qb) => qb && raw < .6 ? null : nflTail(pcPow(raw, pcSlope('NFL', 'rush_yds')), 'rush_yds'), rush_att: (o, line, raw) => nflTail(pcPow(raw, pcSlope('NFL', 'rush_att')), 'rush_att'),
+  rush_yds: (o, line, raw, pr, x) => x.qb && raw < .6 ? null : nflTail(pcPow(raw, pcSlope('NFL', 'rush_yds')), 'rush_yds'), rush_att: (o, line, raw) => nflTail(pcPow(raw, pcSlope('NFL', 'rush_att')), 'rush_att'),
   rec_yds: (o, line, raw) => line >= 15 && raw >= (line < 50 ? .62 : .59) ? nflTail(pcPow(raw, pcSlope('NFL', 'rec_yds')), 'rec_yds') : null,
   pass_yds: (o, line, raw) => raw >= .65 ? nflTail(pcPow(raw, pcSlope('NFL', 'pass_yds')), 'pass_yds') : null,
   pass_att: (o, line, raw) => raw >= .6 ? nflTail(pcPow(raw, pcSlope('NFL', 'pass_att')), 'pass_att') : null,
-  pass_td: () => null, pass_int: () => null, rush_rec_yds: () => null
+  pass_td: (o, line, raw, pr, x) => !o || x.tp >= 24 ? nflTail(pcPow(raw, pcSlope('NFL', 'pass_td')), 'pass_td') : null, pass_int: () => null, rush_rec_yds: () => null
 };
 // owner's rule for a stat, Dec 30 2026: overs + unders positive together = its picks are signals; negative = only its higher-confidence picks. Rushing is positive,
 // so both sides count, at the card's normal %, but only on the new formula (`rf`): a pick on the old fallback is a projection. On trial.
 // Each stat has its own cutoff (owner, Dec 30: no "strict 60% on all"), found on one half of the season and checked on the other. QB rush yards: raw 60%+.
 // Receiving yards: none on lines under 15, raw 62%+ to 49.5, 59%+ from 50, and only when the average of both projections is in (`rx`). On trial.
 // Passing yards: the same, raw 65%+ (about 57% shown). Pass attempts: new formula only (`rf`), raw 60%+ (about 55% shown).
-// Passing TDs, interceptions, anytime TD (nflTdSig) and rush + rec yards: projections until Melo has gone through them
-const nflSig = (market, over, line, raw, price, qb = false) => NFL_SIG[market] && price && line != null && price >= -200 ? NFL_SIG[market](over, line, raw, price, qb) : null;   // the signal's %, or null for a projection
+// Passing TDs: every under, and overs only when our own score has his team at 24+ (never the betting line), on the average of both projections. On trial.
+// Interceptions, anytime TD (nflTdSig) and rush + rec yards: projections until Melo has gone through them
+const nflSig = (market, over, line, raw, price, x = {}) => NFL_SIG[market] && price && line != null && price >= -200 ? NFL_SIG[market](over, line, raw, price, x) : null;   // the signal's %, or null for a projection
 const nflTdSig = (p, price) => false;   // anytime TD: no rule yet (p = the model's %, price = the best Yes price)
 // every NFL signal is Strong or Lean (owner, Dec 30 2026): Lean = less than 3 points over its stat's cutoff, Strong = 3+ points clear, or a rule without a cutoff.
 // Both are signals and tracked. Since Nov 3: Strong 160-90 +56.0u, Lean 83-64 +11.7u; the picks just UNDER a cutoff went 124-168 −61.7u, so they get no label
@@ -14291,8 +14294,8 @@ const NFL_LEAN = .03, PF_SIG_T = { k: 'strong', t: '· Strong' }, PF_LEAN_T = { 
 const PF_PROJ_T = { k: 'proj', t: '· Projection' };
 function nflSigRow(r, L, line, price, back = 0) {   // undefined = not NFL, or no rules for this stat yet: the card stays as it was
   if (!String(r.id).startsWith('NFL:') || r.binary || !NFL_SIG[r.market]) return undefined;
-  if (line == null || pfThin(r) || (/^(rush|pass_att)/.test(r.market) && !r.rf) || (/^(rec|pass)_yds$/.test(r.market) && !r.rx)) return null;
-  const q = probAtLineRaw(r, line), o = L.side === 'O'; return nflSig(r.market, o, line, (o ? q.over : q.under) / Math.max(1e-9, q.over + q.under) - back, price, r.rf === 2);
+  if (line == null || pfThin(r) || (/^(rush|pass_att)/.test(r.market) && !r.rf) || (/^(rec_yds|pass_yds|pass_td)$/.test(r.market) && !r.rx)) return null;
+  const q = probAtLineRaw(r, line), o = L.side === 'O'; return nflSig(r.market, o, line, (o ? q.over : q.under) / Math.max(1e-9, q.over + q.under) - back, price, { qb: r.rf === 2, tp: r.tp });
 }
 function pfCard(r) {
   if (r.binary) return pfCardTd(r);
@@ -24774,7 +24777,7 @@ function logPredictions(sims = APP.simCache.values()) {
           const b=probAtLine({...r,...r.nflBefore},bk.line),den=b.over+b.under;
           if(den>0)preVolume=+(b.over/den).toFixed(6);
         }
-        up({ ...(r.rf || r.rx ? { rf: 1 } : {}), ...(ev.sport==='NBA'?{lad1:ladderTrace(r,bk.line)}:{}), ...(ev.sport==='NFL'?{preVolume,normalP:nflNormalComparison(r,bk.line)}:{}), ...(mt ? { mt3: [...mt, r.mx.min, r.mean].map(x => +x.toFixed(2)) } : {}), lt: bk.t, k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, mn: r.mx?.min ? +r.mx.min.toFixed(1) : undefined, df: r.mx?.defF ? +r.mx.defF.toFixed(3) : undefined, df0: r.mx?.defF0 ? +r.mx.defF0.toFixed(3) : undefined, us: r.mx?.use?.f ? +r.mx.use.f.toFixed(3) : undefined, sk: SKEW_ON && SKEW_MKTS.has(r.market) ? 1 : undefined, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pr: dr > 0 ? +(rw.over / dr).toFixed(4) : undefined, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
+        up({ ...(r.rf || r.rx ? { rf: r.rf || 1 } : {}), ...(r.tp ? { tp: r.tp } : {}), ...(ev.sport==='NBA'?{lad1:ladderTrace(r,bk.line)}:{}), ...(ev.sport==='NFL'?{preVolume,normalP:nflNormalComparison(r,bk.line)}:{}), ...(mt ? { mt3: [...mt, r.mx.min, r.mean].map(x => +x.toFixed(2)) } : {}), lt: bk.t, k: r.id, kind: 'ou', market, lab: `${ev.sport} ${r.label}`, pid: r.playerId, player: r.name, team: r.team, mu: Number.isFinite(r.mean) ? +r.mean.toFixed(2) : null, slot: r.slot || null, mn: r.mx?.min ? +r.mx.min.toFixed(1) : undefined, df: r.mx?.defF ? +r.mx.defF.toFixed(3) : undefined, df0: r.mx?.defF0 ? +r.mx.defF0.toFixed(3) : undefined, us: r.mx?.use?.f ? +r.mx.use.f.toFixed(3) : undefined, sk: SKEW_ON && SKEW_MKTS.has(r.market) ? 1 : undefined, line: bk.line, side: 'Over', p: d > 0 ? pr.over / d : 0.5, pr: dr > 0 ? +(rw.over / dr).toFixed(4) : undefined, pm: bk.over && bk.under ? devig(bk.over, bk.under) : null, oA: bk.over || null, oB: bk.under || null });
       }
     }
   }
