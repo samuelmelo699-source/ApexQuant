@@ -69,9 +69,9 @@ await t('Citizen Locks: tougher player bar, one NFL lock per player', async () =
   const n = (id, sport, pid, p, y, pv = 1) => ({ id, sport, eid: '9', pid, p, y, pv }), L = [n('a', 'NFL', '1', .58, 1), n('b', 'NFL', '1', .61, 0), n('c', 'NFL', '1', .7, 1, 0), n('d', 'NFL', '2', .55, 1), n('e', 'NBA', '3', .6, 1), n('f', 'NBA', '3', .7, 1)];
   lockOne(L); assert.deepEqual(L.filter(x => x.pv === 1).map(x => x.id), ['b', 'd', 'e', 'f'], 'the higher model % stays even when it lost; NBA has no limit');
 });
-await t('Citizen Locks: NBA picks need a 65% model chance from Dec 31, earlier nights and started games stay', async () => {
+await t('Citizen Locks: NBA picks need a 65% model chance from Dec 31, started games stay; earlier nights are counted with it, saved picks stay', async () => {
   const { lockP, LOCK_P } = await import('../netlify/functions/_proven.mjs'), n = (sport, p) => ({ sport, p });
-  for (const [x, d, want] of [[n('NBA', .65), LOCK_P.from, true], [n('NBA', .64), LOCK_P.from, false], [n('NBA', null), LOCK_P.from, false], [n('NBA', .5), '2026-12-30', true], [n('NFL', .55), LOCK_P.from, true]]) assert.equal(lockP(x, d), want);
+  for (const [x, want] of [[n('NBA', .65), true], [n('NBA', .64), false], [n('NBA', null), false], [n('NFL', .55), true]]) assert.equal(lockP(x), want);
   const st = await (await import('../netlify/functions/_shared.mjs')).store(), D = t => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(t), real = Date.now, now = Date.parse('2027-01-02T20:00:00Z'), day = D(now);
   const keep = [await st.get('preds/index', { type: 'json' }), await st.get('preds/pvp', { type: 'json' }), await st.get('pieces/sum', { type: 'json' })];
   await st.setJSON('preds/index', { '2026-12-20': 1 }); await st.setJSON('preds/pvp', { days: { '2026-12-20': { t: { 'NBA|1': [40, 28, 21, 40, 14, 'Strong', 'A'] } } } }); await st.setJSON('pieces/sum', {});
@@ -79,17 +79,20 @@ await t('Citizen Locks: NBA picks need a 65% model chance from Dec 31, earlier n
   await st.setJSON('pieces/' + day, Object.fromEntries([x('hi', .7, 2), x('lo', .6, 2), x('begun', .6, -1)].map(p => [p.id, p])));
   Date.now = () => now; let r; try { r = await call('pieces?day=' + day); } finally { Date.now = real; }
   assert.deepEqual(r.list.map(p => p.mk).sort(), ['begun', 'hi']); assert.equal(r.sum[day].NBA.n, 2);
+  const old = '2026-12-29', y = (mk, p, w) => ({ ...x(mk, p, 0), start: '2026-12-30T01:00:00Z', y: w, act: w ? 9 : 1 }), P = [y('hi', .7, 1), y('lo', .6, 0)]; await st.setJSON('pieces/' + old, Object.fromEntries(P.map(p => [p.id, p])));
+  await st.setJSON('pieces/sum', { [old]: { NBA: { n: 2, w: 1, l: 1, v: 0, u: -1 }, pv: 1, lk: 3 } }); Date.now = () => now; try { r = await call('pieces?day=' + old); } finally { Date.now = real; }
+  assert.deepEqual([r.list.map(p => p.mk), r.sum[old].NBA.w, r.sum[old].NBA.l], [['hi'], 1, 0]); assert.equal((await st.get('pieces/' + old, { type: 'json' }))['NBA|9|1|lo'].pv, 1, 'the posted pick stays saved'); await st.setJSON('pieces/' + old, {});
   await st.setJSON('preds/index', keep[0] || {}); await st.setJSON('preds/pvp', keep[1] || null); await st.setJSON('pieces/sum', keep[2] || {}); await st.setJSON('pieces/' + day, {});
 });
 await t('Citizen Locks: an older night is re-scored once, results stay', async () => {
   const st = await (await import('../netlify/functions/_shared.mjs')).store(), day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(Date.now() - 2 * 864e5), before = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(Date.now() - 5 * 864e5);
   const keep = [await st.get('preds/index', { type: 'json' }), await st.get('preds/pvp', { type: 'json' }), await st.get('pieces/sum', { type: 'json' })];
   await st.setJSON('preds/index', { [before]: 1 }); await st.setJSON('preds/pvp', { days: { [before]: { t: { 'NBA|1': [40, 28, 21, 40, 14, 'Strong', 'A'], 'NBA|2': [20, 13, 10, 20, 7, 'Few games', 'B'], 'NFL|3': [20, 13, 10, 20, 7, 'Nfl', 'C'] } } } });
-  const x = (sp, pid, y) => ({ id: `${sp}|9|${pid}|m`, sport: sp, eid: '9', pid, mk: 'm', name: 'n' + pid, ou: 'o', line: 5.5, price: -200, start: new Date(Date.now() - 2 * 864e5).toISOString(), pv: 1, y, act: y ? 9 : 2 });
+  const x = (sp, pid, y) => ({ id: `${sp}|9|${pid}|m`, sport: sp, eid: '9', pid, mk: 'm', name: 'n' + pid, ou: 'o', line: 5.5, price: -200, p: .7, start: new Date(Date.now() - 2 * 864e5).toISOString(), pv: 1, y, act: y ? 9 : 2 });
   const L = [x('NBA', '1', 1), x('NBA', '2', 0), x('NFL', '3', 1)], S = { n: 2, w: 1, l: 1, v: 0, u: -1 };
   await st.setJSON('pieces/' + day, Object.fromEntries(L.map(p => [p.id, p]))); await st.setJSON('pieces/sum', { [day]: { NBA: S, NFL: { n: 1, w: 1, l: 0, v: 0, u: 1 }, pv: 1 } });
   const other = await call('pieces');   // opening any night re-scores the older ones
-  assert.deepEqual(other.sum[day].NBA, { n: 1, w: 1, l: 0, v: 0, u: 1 }); assert.deepEqual(other.sum[day].NFL, { n: 1, w: 1, l: 0, v: 0, u: 1 }); assert.equal(other.sum[day].lk, 3);
+  assert.deepEqual(other.sum[day].NBA, { n: 1, w: 1, l: 0, v: 0, u: 1 }); assert.deepEqual(other.sum[day].NFL, { n: 1, w: 1, l: 0, v: 0, u: 1 }); assert.equal(other.sum[day].lk, 4);
   const saved = await st.get('pieces/' + day, { type: 'json' }); assert.equal(Object.keys(saved).length, 3); assert.equal(saved['NBA|9|2|m'].pv, 0); assert.equal(saved['NBA|9|2|m'].y, 0); assert.equal(saved['NBA|9|1|m'].y, 1);
   assert.deepEqual((await call('pieces?day=' + day)).list.map(p => p.id).sort(), ['NBA|9|1|m', 'NFL|9|3|m']);
   await st.setJSON('preds/index', keep[0] || {}); await st.setJSON('preds/pvp', keep[1] || null); await st.setJSON('pieces/sum', keep[2] || {}); await st.setJSON('pieces/' + day, {});

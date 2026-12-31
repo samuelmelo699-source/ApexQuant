@@ -2894,7 +2894,9 @@ html:has(#mcPlayerWhy[open]){overflow:hidden}
 #pfBody .pvr.mini .pvr-h .pvr-r b{font-size:17px}
 #pfBody .pvr.mini .pvr-h .pvr-b{grid-column:auto;border:0;padding:0}
 #pfBody .pvr.mini .pvr-h .pvr-un{grid-column:1/-1}
-#pfBody .pvr.mini :is(.mc-serial,.pvr-mid>small){display:none}
+#pfBody .pvr.mini :is(.mc-serial,.pvr-mid>small:not(.pvr-bt)){display:none}
+#pfBody .pvr .pvr-mid>small.pvr-bt{display:block;color:#c9a861;font-size:12px;line-height:1.35;margin-top:2px}
+@media(max-width:900px){#pfBody .pvr.mini .pvr-mid{flex-wrap:wrap}#pfBody .pvr.mini .pvr-mid>span{flex:1 1 0;min-width:0}#pfBody .pvr.mini .pvr-mid>small.pvr-bt{flex:0 0 100%;margin:0;white-space:nowrap}}
 @container(max-width:1080px){
  #pfBody .pvr.mini .pvr-h{gap:6px 12px;padding:14px 16px}
  #pfBody .pvr.mini .pvr-h .pvr-b button{padding:6px 9px;font-size:12px}
@@ -13803,7 +13805,9 @@ const pvrLab = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { wee
 function pvrTally(L) { const w = L.filter(x => x.y === 1), l = L.filter(x => x.y === 0), g = [...w, ...l], wait = L.filter(x => x.y === undefined).length;
   return { w: w.length, l: l.length, n: g.length, v: L.filter(x => x.y === null).length, wait, u: w.length - l.reduce((a, x) => a + 1 / payout(x.price), 0),   // to win 1u: a hit is +1u, a miss costs what it took to win it
     need: g.length ? g.reduce((a, x) => a + implied(x.price), 0) / g.length : null, avg: L.length ? toAmerican(L.reduce((a, x) => a + implied(x.price), 0) / L.length) : null }; }
-function pvrRange(from) { const t = { w: 0, l: 0, u: 0 }; for (const [d, S] of Object.entries(PVR.sum)) { const x = S[APP.sport]; if (x && d >= from) { t.w += x.w; t.l += x.l; t.u += x.u; } } return t; }
+const PVR_LIVE = '2026-12-31';   // NBA nights before this are back-tested with the 65% model minimum (_proven.mjs LOCK_P): the card says so, and they have no share image
+const pvrBt = day => APP.sport === 'NBA' && day < PVR_LIVE;
+function pvrRange(from, to = '9') { const t = { w: 0, l: 0, u: 0 }; for (const [d, S] of Object.entries(PVR.sum)) { const x = S[APP.sport]; if (x && d >= from && d < to) { t.w += x.w; t.l += x.l; t.u += x.u; } } return t; }
 function pvrDay() {
   const today = etDayOf(Date.now()), ds = Object.keys(PVR.sum).filter(d => PVR.sum[d][APP.sport]?.n).sort();
   if (PVR.day) return PVR.day;
@@ -13833,17 +13837,17 @@ async function pvrLogsFor(L) {
 function pvrHtml() {
   if (!['NBA', 'NFL'].includes(APP.sport)) return '';
   const today = etDayOf(Date.now()), day = pvrDay(); setTimeout(() => { pvrLoad(today); if (day !== today) pvrLoad(day); }, 0);
-  const L = pvrList(day), T = pvrTally(L), open = PVR.open ?? false, uOn = Boolean(STORE.pf?.pvrU), wk = pvrRange(pvrShift(today, -6)), all = pvrRange('2026'), done = T.n > 0;
+  const L = pvrList(day), T = pvrTally(L), open = PVR.open ?? false, uOn = Boolean(STORE.pf?.pvrU), wk = pvrRange(pvrShift(today, -6)), all = pvrRange('2026'), bt = APP.sport === 'NBA' ? pvrRange('2026', PVR_LIVE) : null, done = T.n > 0;
   const btn = (k, t, x = '') => `<button type="button" data-pvr="${k}" ${x}>${t}</button>`;
   const uBtn = all.w + all.l || done ? btn('units', 'Units', `class="pvr-u ${uOn ? 'on' : ''}" aria-pressed="${uOn}" title="Show units, every pick sized to win 1u: at -280 that risks 2.8u, so a miss costs 2.8u"`) : '';
   const games = [...new Set(L.map(x => x.eid))].map(eid => { const g = L.filter(x => x.eid === eid); return { eid, g, t: pvrTally(g) }; }).sort((a, b) => a.g[0].start.localeCompare(b.g[0].start));
   if (open) setTimeout(() => pvrLogsFor(L), 0);
   return `<section class="pvr ${open ? '' : 'mini'}"><div class="pvr-h"><div class="mc-stub"><small>Citizen Locks</small><div class="mc-score"><b class="pvr-wl">${done ? `${T.w}-${T.l}` : L.length ? `${L.length} pick${L.length === 1 ? '' : 's'}` : '—'}</b>${done ? `<span class="mc-stamp">${pct(T.w/T.n,0)}<small>Hit rate</small></span>` : ''}</div><span class="mc-serial">${APP.sport} · No. ${day.slice(5,7)}${day.slice(8,10)}${day.slice(2,4)}</span></div>
       <div class="pvr-mid"><div class="pvr-nav">${btn('prev', '‹', 'aria-label="Day before"')}<span>${day === today ? 'Tonight' : pvrLab(day)}</span>${btn('next', '›', `aria-label="Day after" ${day >= today ? 'disabled' : ''}`)}</div>
-        <span>${done ? `Break-even rate ${pct(T.need, 0)}${uOn ? ` · <b class="${T.u >= 0 ? 'green' : 'rose'}">${pvrUn(T.u)}</b>` : ''}${T.wait ? ` · ${T.wait} still to finish` : ''}${T.v ? ` · ${T.v} void` : ''}` : L.length ? (open ? `Pregame · starter changes checked near tip · average price ${fmtOdds(T.avg)}. Results fill in game by game.` : `Before tip · average price ${fmtOdds(T.avg)}`) : 'Picks show here before tip, then get graded.'}</span><small>${APP.sport === 'NFL' ? 'One pick per player · 65%+ over 6+ games' : '65%+ over 12+ games'}</small></div>
+        <span>${done ? `Break-even rate ${pct(T.need, 0)}${uOn ? ` · <b class="${T.u >= 0 ? 'green' : 'rose'}">${pvrUn(T.u)}</b>` : ''}${T.wait ? ` · ${T.wait} still to finish` : ''}${T.v ? ` · ${T.v} void` : ''}` : L.length ? (open ? `Pregame · starter changes checked near tip · average price ${fmtOdds(T.avg)}. Results fill in game by game.` : `Before tip · average price ${fmtOdds(T.avg)}`) : 'Picks show here before tip, then get graded.'}</span><small>${APP.sport === 'NFL' ? 'One pick per player · 65%+ over 6+ games' : '65%+ over 12+ games · 65%+ model'}</small>${bt?.w ? `<small class="pvr-bt">Back-tested, Dec 23–30: ${bt.w}-${bt.l}</small>` : ''}</div>
       <div class="pvr-r">${[['7 days', wk], ['All time', all]].map(([l, t]) => `<div><small>${l}</small><b>${t.w + t.l ? `${t.w}-${t.l}` : '—'}</b>${uOn && t.w + t.l ? `<i class="${t.u >= 0 ? 'green' : 'rose'}">${pvrUn(t.u)}</i>` : ''}</div>`).join('')}${open ? uBtn : ''}</div>${uOn && open ? '<div class="xs muted pvr-un">To win 1u per pick. At −280, a hit is +1u and a miss is −2.8u.</div>' : ''}
-      ${L.length || all.w + all.l ? `<div class="pvr-b">${open ? '' : uBtn}${L.length ? (open ? '' : btn('open', 'See the picks')) + btn('share', 'Share image', 'class="go"') : ''}</div>` : ''}</div>
-    ${open && L.length ? `<div class="pvr-g">${games.map(({ eid, g, t }) => `<div><div class="pvr-gh"><b>${esc(g[0].game)}</b><span>${t.n ? `<b class="${t.w >= t.l ? 'green' : 'rose'}">${t.w}-${t.l}</b>` : Date.parse(g[0].start) < Date.now() ? 'In progress' : new Date(g[0].start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) + ' ET'}</span>${btn('shareg', 'Share game', `data-eid="${esc(eid)}"`)}</div><div class="pc-grid">${g.slice().sort((a, b) => (b.y ?? -1) - (a.y ?? -1) || (b.p || 0) - (a.p || 0)).map(x => ppCard(pvrPiece(x))).join('')}</div></div>`).join('')}</div>` : ''}</section>`;
+      ${L.length || all.w + all.l ? `<div class="pvr-b">${open ? '' : uBtn}${L.length ? (open ? '' : btn('open', 'See the picks')) + (pvrBt(day) ? '' : btn('share', 'Share image', 'class="go"')) : ''}</div>` : ''}</div>
+    ${open && L.length ? `<div class="pvr-g">${games.map(({ eid, g, t }) => `<div><div class="pvr-gh"><b>${esc(g[0].game)}</b><span>${t.n ? `<b class="${t.w >= t.l ? 'green' : 'rose'}">${t.w}-${t.l}</b>` : Date.parse(g[0].start) < Date.now() ? 'In progress' : new Date(g[0].start).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York' }) + ' ET'}</span>${pvrBt(day) ? '' : btn('shareg', 'Share game', `data-eid="${esc(eid)}"`)}</div><div class="pc-grid">${g.slice().sort((a, b) => (b.y ?? -1) - (a.y ?? -1) || (b.p || 0) - (a.p || 0)).map(x => ppCard(pvrPiece(x))).join('')}</div></div>`).join('')}</div>` : ''}</section>`;
 }
 function pvrClick(b) {
   const k = b.dataset.pvr, today = etDayOf(Date.now()), d = pvrDay();
