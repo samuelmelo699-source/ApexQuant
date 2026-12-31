@@ -804,7 +804,7 @@ body.hdr-min #hdrGate{display:none}
 /* ---- Prop Finder highlights ---- */
 tr.pf-top td{background:rgba(250,204,21,.07)}tr.pf-top td:first-child,tr.pf-top td:nth-child(2){box-shadow:inset 3px 0 0 #facc15}
 .pf-best{display:inline-block;font-size:var(--fs-6);font-weight:800;color:#1a1305;background:linear-gradient(180deg,#fde68a,#f59e0b);border-radius:6px;padding:.05rem .4rem;margin-bottom:.2rem}
-.hp-sig h2 span{color:#94a3b8;font-weight:600;font-size:.72em}.hp-sig .muted{margin-top:.55rem}@media(max-width:600px){.hp-sig .hp-tiles.t3{grid-template-columns:1fr!important}}.g-sig{display:inline-block;vertical-align:middle}.gd-sigs{display:flex;flex-wrap:wrap;gap:.3rem .9rem;padding:.35rem .9rem;font-size:var(--fs-5)}.pf-tier{font-size:var(--fs-6);font-weight:800;border-radius:6px;padding:.02rem .35rem;white-space:nowrap}.pf-tier.split{background:rgba(168,85,247,.16);color:#d8b4fe}.pf-tier.strong{background:rgba(34,197,94,.15);color:#4ade80}.pf-tier.lean{background:rgba(234,179,8,.15);color:#facc15}.pf-tier.pass{background:rgba(244,63,94,.12);color:#fb7185}
+.hp-sig h2 span{color:#94a3b8;font-weight:600;font-size:.72em}.hp-sig .muted{margin-top:.55rem}@media(max-width:600px){.hp-sig .hp-tiles.t3{grid-template-columns:1fr!important}}button.pf-pill{border:0;cursor:pointer;font-family:inherit;line-height:1.2;min-height:0}button.pf-pill::after{content:'';display:inline-block;width:.32em;height:.32em;margin-left:.45em;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-.12em,-.12em)}button.pf-pill[aria-expanded=true]::after{transform:rotate(225deg) translate(-.06em,-.06em)}button.pf-pill:focus-visible{outline:2px solid #fff;outline-offset:2px}.pf-row.pv-on>:is(.pf-price,.pf-ev,.pf-hit,.pf-btns,.mx-stats,.pf-adjsm,.pf-edit,.mc-recent){display:none!important}.pf-pv{grid-column:1/-1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:.75rem;border-top:1px solid var(--line);padding-top:.7rem}.pf-pvt{display:grid;grid-template-columns:repeat(auto-fit,minmax(52px,1fr));gap:.5rem}.pf-pvt small{display:block;color:var(--muted);font-size:var(--fs-6)}.pf-pvt b{font-family:var(--mono);font-size:var(--fs-4)}.pf-pvl{width:100%;border-collapse:collapse;font-size:var(--fs-5)}.pf-pvl th{font-size:var(--fs-6);font-weight:600;color:var(--muted);text-align:right;padding:.2rem .3rem}.pf-pvl td{text-align:right;padding:.34rem .3rem;border-top:1px solid var(--line);font-family:var(--mono);white-space:nowrap}.pf-pvl :is(th,td):first-child{text-align:left}.pf-pvl td small{color:var(--muted);font-family:Inter,system-ui,sans-serif;font-size:var(--fs-6);margin-left:.3rem}.pf-pvl tr.cur td{background:#ffffff0a}@media(max-width:520px){.pf-pvl td small{display:block;margin:0}.pf-pvl :is(th,td){padding-inline:.16rem;letter-spacing:0!important}}.g-sig{display:inline-block;vertical-align:middle}.gd-sigs{display:flex;flex-wrap:wrap;gap:.3rem .9rem;padding:.35rem .9rem;font-size:var(--fs-5)}.pf-tier{font-size:var(--fs-6);font-weight:800;border-radius:6px;padding:.02rem .35rem;white-space:nowrap}.pf-tier.split{background:rgba(168,85,247,.16);color:#d8b4fe}.pf-tier.strong{background:rgba(34,197,94,.15);color:#4ade80}.pf-tier.lean{background:rgba(234,179,8,.15);color:#facc15}.pf-tier.pass{background:rgba(244,63,94,.12);color:#fb7185}
 td.pf-p{font-weight:800}td.pf-p.strong{color:#4ade80}td.pf-p.lean{color:#facc15}td.pf-p.pass{color:#fb7185}
 /* ---- Sim Breakdown ---- */
 .sb-sprites{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
@@ -10768,6 +10768,7 @@ const HELP = [
     <li>The boxes along the bottom: <b>Model</b> % · <b>Implied</b> (the price's own %, vig included) · <b>No-vig</b> (the books' fair %) · <b>Projection</b> · <b>Last 10</b> at this line. Phones show Model, No-vig and Last 10.</li>
     <li>On each card: projection vs the line, best price + book, EV, the model %, <b>real ≈ %</b> (how often picks like this have actually hit) and the last 10 games as squares.</li>
     <li><b>Headshot + letter grade</b> on each pick: the grade blends the model %, his last 10, his season and tonight's defense. <b>Blowout risk</b> tag: the model has a lopsided game, so starters may sit the fourth quarter. A <b>greyed card with ⚠</b> means the model may be missing data on that player (no recent games, or a big under on thin numbers): don't trust that one.</li>
+    <li>Tap the <b>OVER / UNDER</b> pill to see the projection, Defense vs Position and the lines past the main one with prices. Tap anywhere else to close it.</li>
     <li>Tap a card for the <b>Why</b> panel: minutes, defense, injuries, splits and every line the books offer. The flask opens Player Lab, <b>✎</b> (or tapping the card on a phone; on a computer the slider is already on the card) lets you slide the line and watch the model's %, fair odds and the books' price change, or type your own, and the <b>share</b> button makes a clean image of the card to save, copy or post on X.</li></ul>
     <p class="muted">Tabs inside Prop Finder: <b>Spotlight</b> (projection far past the line) · <b>Overload</b> (players over on 3+ stats) · <b>Heat Check</b> (hot / cold shooters) · <b>Parlay Pieces</b> (a quick leg finder, see below) · <b>Outliers</b> (best prices across books) · <b>Player Lab</b> (one player, every line) · <b>Defense vs Position</b> (Grid, Matchup edges, By position and Fantasy ranks; tap any matchup to see those players' props). Open The Board → Scoreboard → Locked In for pregame lines and live totals.</p>
     <p><b>Defense vs Position</b> opens on a <b>grid</b>: one row per defense, one column per position (NBA PG–C, NFL QB / RB1–2 / WR1–3 / TE1). Each cell is what that defense allows per game, with its league rank under it: <span style="color:#34d399">green = soft</span> (allows the most), <span style="color:#fb7185">red = tough</span>. Pick a <b>market</b> (fantasy points allowed — NBA DraftKings, NFL PPR — or points, rebounds, yards…), <b>Tonight</b> or all teams, and tap a column to sort. Best and worst matchups compare positions against the opposing defense. #1 allows the most per game. FPTS totals cover everyone at the position. ⬇ CSV downloads the table.</p>`, 'props'],
@@ -14419,6 +14420,36 @@ function nflSigRow(r, L, line, price, back = 0) {   // undefined = not NFL, or n
   if (line == null || pfThin(r) || (/^(rush|pass_att)/.test(r.market) && !r.rf) || (/^(rec_yds|pass_yds|pass_td)$/.test(r.market) && !r.rx)) return null;
   const q = probAtLineRaw(r, line), o = L.side === 'O'; return nflSig(r.market, o, line, (o ? q.over : q.under) / Math.max(1e-9, q.over + q.under) - back, price, { qb: r.rf === 2, tp: r.tp });
 }
+// 👆 The OVER / UNDER pill opens a pick view inside its card (Melo, Dec 31 2026): projection, DvP and the lines past the main one (higher for an over, lower for an
+// under) with the model's %, fair odds and the best posted price. One card at a time; a tap anywhere outside it, the pill or Esc brings the normal card back.
+// The card's own parts are only hidden, never redrawn. Prices are the ones already loaded: 0 credits.
+let PF_PICK = null;
+function pfPickView(r, side, P) {
+  const O = side === 'O', main = propEval(r).line, all = pfAdjLines(r), logs = (() => { try { return (logAll(APP.sport, r.playerId, r.market) || []).slice(0, 10).map(g => g.v); } catch { return []; } })();
+  const lines = [...all].filter(([l, e]) => l === main || (O ? l > main : l < main) && e[O ? 'o' : 'u']).map(x => x[0]).sort((a, b) => O ? a - b : b - a).slice(0, 7), gap = main == null ? null : r.mean - main, avg = logs.length ? logs.reduce((a, b) => a + b, 0) / logs.length : null;
+  const row = l => { const q = probAtLine(r, l), p0 = (O ? q.over : q.under) / Math.max(1e-9, q.over + q.under), p = l === main ? P : Math.min(P, p0), b = all.get(l)?.[O ? 'o' : 'u'], v = logs.filter(x => x !== l), h = v.filter(x => O ? x > l : x < l).length;
+    return `<tr class="${l === main ? 'cur' : ''}"><td><b>${O ? 'Over' : 'Under'} ${l}</b>${l === main ? ' <small>main</small>' : ''}</td><td>${pct(p, 0)}</td><td>${fmtOdds(toAmerican(p))}</td><td>${b ? `<b>${fmtOdds(b.price)}</b><small>${esc(b.book)}</small>` : '<small>none</small>'}</td><td>${v.length ? `${h}/${v.length}` : '—'}</td></tr>`; };
+  const tile = (l, v, c = '') => `<div><small>${l}</small><b class="${c}">${v}</b></div>`, x = ['NBA', 'NFL'].includes(APP.sport) ? pfDvpRow(r) : null;
+  return `<div class="pf-pv" role="region" aria-label="${esc(r.name)}: projection, matchup and lines">
+    <div class="pf-pvt">${tile('Projected', r.mean.toFixed(1))}${tile('Line', main ?? '—')}${gap == null ? '' : tile('Difference', `${gap > 0 ? '+' : ''}${gap.toFixed(1)}`, (gap > 0) === O ? 'green' : 'rose')}${APP.sport === 'NBA' && r.mx?.min ? tile('Minutes', r.mx.min.toFixed(0)) : ''}${avg == null ? '' : tile(`L${logs.length} avg`, avg.toFixed(1))}</div>
+    ${x ? `<div class="pf-pvd">${olDvpGraph(x, 'pfdvpwin')}</div>` : ''}
+    ${main == null ? '' : `<table class="pf-pvl"><thead><tr><th>${lines.length > 1 ? (O ? 'Higher lines' : 'Lower lines') : 'Line'}</th><th>Model</th><th>Fair</th><th>Price</th><th>L10</th></tr></thead><tbody>${lines.map(row).join('')}</tbody></table>${lines.length > 1 ? '' : `<p class="xs muted">The books haven't posted ${O ? 'higher' : 'lower'} lines for this one.</p>`}`}</div>`;
+}
+function pfPickShut() {
+  const id = PF_PICK; if (!id) return; PF_PICK = null;
+  for (const c of document.querySelectorAll('.pf-row.pv-on')) { c.classList.remove('pv-on'); c.querySelector('.pf-pv')?.remove(); c.querySelector('[data-pfpick]')?.setAttribute('aria-expanded', 'false'); }
+}
+function pfPickDraw(card, r) {
+  const b = card.querySelector('[data-pfpick]'); if (!b) return; card.querySelector('.pf-pv')?.remove(); card.classList.add('pv-on'); b.setAttribute('aria-expanded', 'true');
+  card.insertAdjacentHTML('beforeend', pfPickView(r, b.dataset.side, +b.dataset.p));
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('[data-pfpick]'), same = b && PF_PICK === b.dataset.pfpick;
+  if (!b) { if (PF_PICK && !e.composedPath().some(x => x.classList?.contains('pv-on'))) pfPickShut(); return; }
+  pfPickShut(); if (same) return; const card = b.closest('[data-pfrow]'), r = propFinderRows().find(x => x.id === b.dataset.pfpick); if (!card || !r) return;
+  PF_PICK = r.id; pfPickDraw(card, r); if (innerWidth <= 700 && card.getBoundingClientRect().bottom > innerHeight) card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && PF_PICK) { const id = PF_PICK; pfPickShut(); document.querySelector(`[data-pfpick="${CSS.escape(id)}"]`)?.focus({ preventScroll: true }); } });
 function pfCard(r) {
   if (r.binary) return pfCardTd(r);
   const x = propEval(r), L = PF_HL?.lean.get(r.id) || { side: 'O', p: 0.5 }, top = PF_HL?.best.has(r.id);
@@ -14438,12 +14469,13 @@ function pfCard(r) {
   const open = APP.whyOpen.has(r.id), edit = PF_EDIT.has(r.id);
   const parts = open ? {} : null;
   const explanation = open ? whyHtml(r.id,undefined,undefined,parts) : '';
-  return `<div class="pf-row t-${tier.k} sd-${L.side} ${top ? 'top' : ''} ${thin ? 'pf-warn' : ''}" ${mcCardTone(r)} data-pfrow="${esc(r.id)}">
+  const pv = PF_PICK === r.id && sg !== null && !open;
+  return `<div class="pf-row t-${tier.k} sd-${L.side} ${top ? 'top' : ''} ${thin ? 'pf-warn' : ''} ${pv ? 'pv-on' : ''}" ${mcCardTone(r)} data-pfrow="${esc(r.id)}">
     <div class="pf-who">${top ? `<span class="pf-flame">Best in game</span>` : ''}<div class="pf-name">${pfFace(r)}${esc(r.name)}${thin ? ` <span class="pf-chk" title="${esc(thin)}">⚠ Model may be missing something</span>` : sg === null ? '' : pfGradeChip(pfGrade(r, L.side, P))}${r.status !== 'verified' ? ` <span class="badge s-${r.status}">${r.status[0].toUpperCase()}</span>` : ''}${(rs => rs && rs.p >= RF_SHOW ? ` <span class="rf-badge" title="Rest forecast (${rs.night === 'b' ? '2nd' : '1st'} night of a back-to-back): ${esc(rs.why.join(' · ') || 'team and schedule')}. Props are void if he sits.">${Math.round(rs.p * 100)}%</span>` : '')((() => { try { return rfForRow(r); } catch { return null; } })())}</div>
       ${pfMeta(r, r.label, L.side)}${(t => t ? `<div class="pf-blowrow">${t}</div>` : '')(pfBlowTag(r))}</div>
     <div class="pf-proj" data-pfadj="${esc(r.id)}"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>${spl != null ? `<div class="pf-typ" title="Split signal: his average (${r.mean.toFixed(1)}) is ${r.mean > line ? 'above' : 'below'} the line, but his typical night (median ${spl.toFixed(1)}) is ${spl > line ? 'above' : 'below'} it — a few big games pull the average up. The % follows the typical night.">typical night ${spl.toFixed(1)}</div>` : ''}
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
-    <div class="pf-pick">${sg === null ? '' : `<span class="pf-pill ${tier.k} sd-${L.side}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(P, 0)}</span><span class="pf-tier2">${tier.t.replace(/^\S+ /, '')}</span>${sg ? '' : pfTrueHtml(r, L, price)}`}</div>
+    <div class="pf-pick">${sg === null ? '' : `<button type="button" class="pf-pill ${tier.k} sd-${L.side}" data-pfpick="${esc(r.id)}" data-side="${L.side}" data-p="${P}" aria-expanded="${pv}" title="Projection, matchup and ${L.side === 'O' ? 'higher' : 'lower'} lines">${L.side === 'O' ? 'OVER' : 'UNDER'} ${pct(P, 0)}</button><span class="pf-tier2">${tier.t.replace(/^\S+ /, '')}</span>${sg ? '' : pfTrueHtml(r, L, price)}`}</div>
     <div class="pf-price">${price ? `<b class="mono">${fmtOdds(price)}</b><span>${esc(book || 'book')}</span>` : '<span class="muted">no price yet</span>'}</div>
     <div class="pf-ev ${ev == null || sg === null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span></div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>L10 ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
@@ -14453,6 +14485,7 @@ function pfCard(r) {
     ${edit ? `<div class="pf-edit">${pfAdjHtml(r)}<span class="pf-adjh">Or type your own line and prices</span><label>Line<input type="number" step="0.5" class="mono" data-pb="${esc(r.id)}" data-f="line" value="${bk?.line ?? ''}" placeholder="${r.fair.toFixed(1)}"></label><label>Over<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="over" value="${bk?.over ?? ''}" placeholder="−110"></label><label>Under<input type="number" step="5" class="mono" data-pb="${esc(r.id)}" data-f="under" value="${bk?.under ?? ''}" placeholder="−110"></label><span class="xs muted">Model fair line ${r.fair.toFixed(1)} · fair odds O ${fmtOdds(toAmerican(x.p.over / Math.max(1e-9, x.p.over + x.p.under)))} / U ${fmtOdds(toAmerican(x.p.under / Math.max(1e-9, x.p.over + x.p.under)))}</span></div>` : ''}
     ${parts?.form ? `<div class="mc-recent why2">${parts.form}</div>` : ''}
     ${open ? `<div class="pf-whybox" role="region" aria-label="Why · ${esc(r.name)}" tabindex="0"><button class="mv-done" type="button">Done</button>${mcWhyBrief(r,L.side,line,P,price)}${(st => st ? `<div class="pf-hitrow"><span>${L.side === 'O' ? 'Over' : 'Under'} ${line ?? ''} hit rate</span>${st}</div>` : '')(pfHitStrip(r, L.side))}${explanation}</div>` : ''}
+    ${pv ? pfPickView(r, L.side, P) : ''}
   </div>`;
 }
 const PF_EDIT = new Set();
@@ -27317,13 +27350,14 @@ function bind() {
       const ev = r && (APP.simCache.get(`${APP.sport}:${r.eventId}`)?.ev || REG.events.get(`${APP.sport}:${r.eventId}`)), rk = /#(\d+)/.exec(row.querySelector('.pf-rank')?.textContent || '');
       cardShot(row, `prop-${row.dataset.pfrow}`, [], { ev, team: r?.team, stat: String(r?.label || '').replace(/^(NBA|NFL|NHL|CFB|CBB) /, ''), rank: rk ? +rk[1] : null }); return; }
     const dw = e.target.closest('[data-pfdvpwin]');
+    if (dw && dw.closest('.pf-pv')) { const c = dw.closest('[data-pfrow]'), r = propFinderRows().find(x => x.id === PF_PICK); if (MDV_WIN[APP.sport]?.some(w => w[0] === dw.dataset.pfdvpwin)) { DVP.win[APP.sport] = dw.dataset.pfdvpwin; PFDVP.m.clear(); } if (c && r) pfPickDraw(c, r); return; }
     if (dw) { if (MDV_WIN[APP.sport]?.some(w => w[0] === dw.dataset.pfdvpwin)) { DVP.win[APP.sport] = dw.dataset.pfdvpwin; PFDVP.m.clear(); } const row = dw.closest('[data-pfrow]'), r = row && propFinderRows().find(x => x.id === row.dataset.pfrow); if (row && r) row.outerHTML = pfCard(r); else if (dw.closest('.pc')) renderPropFinder(true); return; }
     // tapping an open card (anywhere but its controls or the Why box) folds the Why back up
     const card = e.target.closest('[data-pfrow]');
-    if (card && !e.target.closest('button, input, select, a, label, .pf-whybox, .pf-edit') && APP.whyOpen.has(card.dataset.pfrow)) {
+    if (card && !e.target.closest('button, input, select, a, label, .pf-whybox, .pf-edit, .pv-on') && APP.whyOpen.has(card.dataset.pfrow)) {
       const id = card.dataset.pfrow, r = propFinderRows().find(x => x.id === id); APP.whyOpen.delete(id); if (r) card.outerHTML = pfCard(r); return; }
     // phones: a tap anywhere on a card (not its buttons) opens / closes the line adjuster
-    if (card && !pfAdjDesk() && card.querySelector('[data-pfadj]') && !e.target.closest('button, input, select, a, label, .pf-whybox, .pf-edit')) {
+    if (card && !pfAdjDesk() && card.querySelector('[data-pfadj]') && !e.target.closest('button, input, select, a, label, .pf-whybox, .pf-edit, .pv-on')) {
       const id = card.dataset.pfrow, r = propFinderRows().find(x => x.id === id); if (!r) return; PF_EDIT.has(id) ? (PF_EDIT.delete(id), PF_ADJ.delete(id)) : PF_EDIT.add(id); card.outerHTML = pfCard(r); return; }
     const w = e.target.closest('[data-pfwhy]'), ed = e.target.closest('[data-pfedit]'); if (!w && !ed) return;
     if (w && !APP.whyOpen.has(w.dataset.pfwhy)) {
