@@ -5265,7 +5265,8 @@ async function lineupSaveNow() {
 function lineupApply(j) {
   if (!j || j.day !== ovToday()) return false;
   if (!LSRV.posSaving && applyPositions(j)) repaintPositions();
-  const sig = JSON.stringify([j.statusOv || {}, j.picks || {}]); if (sig === LSRV.sig) return false;
+  if(j.caps)LSRV.caps=j.caps;
+  const sig = JSON.stringify([LSRV.caps,j.statusOv || {}, j.picks || {}]); if (sig === LSRV.sig) return false;
   Object.assign(LSRV, { day: j.day, statusOv: j.statusOv || {}, picks: j.picks || {}, at: j.at || 0, by: j.by || '', sig });
   return true;
 }
@@ -7458,6 +7459,13 @@ function nbaMinutesPlan(ev, teamId, sim, v = 0) {
     // his teammates still get his minutes weighted by the chance he sits (the 35% above)
     plan.set(p.playerId, { base: st === 'questionable' ? r.min * 0.95 : r.min, cap, group: p.group, add: 0, notes: r.blow ? [`${r.blow} short blowout game${r.blow === 1 ? '' : 's'} (he sat early) left out of his usual minutes`] : [], norm: r.minNorm });
   }
+  for(const [id,row] of plan){
+    const limit=nbaEventDay(ev)===ovToday().replaceAll('-','')?capToday(id):null;
+    if(!limit)continue;
+    row.cap=Math.min(row.cap,limit);
+    if(row.base>limit){freed.push({id,name:roster.find(p=>p.playerId===id)?.playerName,min:row.base-limit,group:row.group});row.base=limit;}
+    row.notes.push('Confirmed minutes limit: '+limit);
+  }
   if (freed.length && plan.size) {
     for (const f of freed) {
       // freed minutes go where there is room (bench and same-position players first), never back to the player himself
@@ -8497,7 +8505,7 @@ const LU_HURT = new Set(['out', 'inactive', 'doubtful']);
 function luSrc(s) { return s.source === 'official' ? 'Official starter' : s.source === 'pick' ? 'Your pick' : s.source === 'site' ? 'Site-wide pick' : s.source === 'fill' ? `In for ${s.forName}: ${s.why}` : ''; }
 function luStatusSel(ev, teamId, r) {
   const st = effStatus(r), v = PLAYABLE.has(st) ? (st === 'questionable' ? 'questionable' : 'verified') : 'out';
-  return `<select class="lu-st ${v}" data-status="${esc(playerKey(ev.sport, teamId, r.playerId))}" aria-label="${esc(r.playerName)} status">${[['verified', 'Active'], ['questionable', 'Questionable'], ['out', 'Out']].map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  return `<select class="lu-st ${v}" data-status="${esc(playerKey(ev.sport, teamId, r.playerId))}" aria-label="${esc(r.playerName)} status">${[['verified', 'Active'], ['questionable', 'Questionable'], ['out', 'Out']].map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select>${ev.sport==='NBA'&&nbaMayEdit()&&ev.state==='pre'?`<label class="xs">Max min <input style="width:4em" type="number" min="1" max="48" step="1" data-daycap="${esc(r.playerId)}" value="${capToday(r.playerId)??''}" placeholder="Auto" aria-label="${esc(r.playerName)} minutes cap"></label>`:''}`;
 }
 function luRow(ev, side, teamId, s, pos, choices, depth) {
   const p = s.player;
@@ -13742,7 +13750,7 @@ async function pvrReview(day,sp,robot=false){
         !teamRoster('NBA',String(ev.awayTeamId)).concat(teamRoster('NBA',String(ev.homeTeamId))).some(r=>String(r.playerId)===x.pid && ['out','inactive'].includes(effStatus(r))))) continue;
       const picks=pvrCandidates(sim.players.filter(r=>!PF_HIDE.has(r.market)),sp).filter(x=>x.eid===eid);
       if(!picks.length && !prior.every(x=>!five.includes(nbpNorm(x.name)) || legs.some(l=>String(l.r.playerId)===x.pid&&l.r.market===x.mk&&ppHit(l.r,l.line,l.ou)?.n>=5)))continue;
-      const d=await pvrPost({review:{day,eid,five,before:prior[0].five},picks});
+      const d=await pvrPost({review:{day,eid,five,before:prior[0].five,context:dayStamp(dayContext(ev))},picks});
       if(d?.updated)await pvrLoad(day,true);
     }
   }catch(e){console.warn('Keeping prior locks until a complete lineup review is available',e.message);}
@@ -13767,6 +13775,7 @@ async function pvrLog(rows){
       if(ev&&!fives.has(x.eid))fives.set(x.eid,pvrFive(ev));
       x.five=fives.get(x.eid)||'';
     }
+    for(const x of picks){const ev=APP.simCache.get(sp+':'+x.eid)?.ev;if(ev)x.context=dayStamp(dayContext(ev));}
     if(picks.length){await pvrPost({picks});for(const x of picks)PVR.known.add(x.id);await pvrLoad(day,true);}
     if(!PVR.days[day])await pvrLoad(day,true);
     await pvrReview(day,sp);
@@ -14828,7 +14837,241 @@ async function refreshSportView(requestedSport, force, quiet) {
 }
 
 // Keep everything current without user action.
+// Only accepted pre-start quotes can originate or revise a ticket.
+function settleEntry(old,r,now){
+ const start=Date.parse(old?.start||r.start);
+ if(!(now<start&&r.t<=now+30000&&r.t<start)||old?.y!==undefined||old&&r.t<old.t)return old?.entry;
+ const prev=old?.entry;
+ if(!r.observation)return prev;
+ const x=r.observation;
+ if(!x.context||!Number.isFinite(x.priceAt)||x.priceAt>now+30000||x.priceAt>=start||now-x.priceAt>15*60000||x.priceAt<(prev?.close?.priceAt||0))return prev;
+ const side=x.side;
+ if(!['O','U',''].includes(side)||!Number.isFinite(r.line)||!Number.isFinite(r.oA)||!Number.isFinite(r.oB)||!r.oA||!r.oB)return prev;
+ const close={line:r.line,oA:r.oA,oB:r.oB,priceAt:x.priceAt,pm:r.pm};
+ const next={...prev,context:x.context,close,at:now};
+ const changed=prev?.context&&prev.context!==x.context;
+ const active=prev?.active;
+ if(active&&changed){
+  const check=x.original;
+  // A tab that never saw the original number cannot revoke it.
+  if(!check||check.at!==active.at||check.side!==active.side||check.line!==active.line)return {...prev,close};
+  if(check.stillValid)return next;
+ }
+ if(!side){
+  if(active&&changed&&x.material){next.previous=active;next.active=null;next.action='withdrawn'}
+  return next;
+ }
+ if(active?.side===side)return next;
+ if(prev?.context&&(!changed||!x.material))return next;
+ const ticket={...close,side,at:now,p:r.p,pr:r.pr,mu:r.mu,mn:r.mn,slot:r.slot,tier:x.tier,model:x.model};
+ return {...next,first:prev?.first||ticket,previous:active||prev?.previous,active:ticket,action:active?'flipped':prev?'added':'original'};
+}
+
+const dayWatch={seen:new Map(),busy:false,steps:[5,15,30,60,90,360]};
+function rankWords(rank,n){
+  if(!(rank>=1&&rank<=n))return 'Rank unavailable';
+  if(rank===1)return 'most';
+  if(rank===n)return 'fewest';
+  const low=rank>n/2, i=low?n-rank+1:rank;
+  return i+([11,12,13].includes(i%100)?'th':({1:'st',2:'nd',3:'rd'}[i%10]||'th'))+'-'+(low?'fewest':'most');
+}
+function capToday(id){return LSRV.day===ovToday()?LSRV.caps?.[id]:null}
+async function editCap(id,value){
+ if(!nbaMayEdit())return;
+ const cap=value===''?null:Number(value);
+ if(cap!==null&&(!Number.isInteger(cap)||cap<1||cap>48))return;
+ const res=await serverJSON('/api/data/lineup',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({minuteEdit:{id,cap}})});
+ if(!res?.ok)throw Error('Minutes limit not saved');
+ LSRV.day=ovToday();LSRV.caps=res.caps;LSRV.sig='';
+ lineupChanged();dayWatch.seen.clear();dayTick();
+}
+function dayStep(ms){return ms>0?dayWatch.steps.find(m=>ms<=m*60000):undefined}
+function dayKeyFor(ev){return ev.sport+':'+ev.eventId}
+function dayContext(ev){
+ const sp=ev.sport;
+ return [ev.awayTeamId,ev.homeTeamId].map(t=>{
+   const roster=teamRoster(sp,String(t));
+   if(!roster.length)return '';
+   const roles=buildSlots(sp,String(t),ev).filter(s=>sp==='NBA'?/^S\d/.test(s.slot):/^(QB|RB|TE|WR)/.test(s.slot)).map(s=>s.slot+'='+ (s.player?.playerId||'')).join(',');
+   const changes=roster.filter(r=>['out','inactive','doubtful'].includes(effStatus(r))||sp==='NBA'&&capToday(r.playerId)).map(r=>[r.playerId,effStatus(r),sp==='NBA'?capToday(r.playerId):null].join(':')).sort();
+   return roles+';'+changes.join(',');
+ }).join('|');
+}
+function dayStamp(value){
+ let h=2166136261;
+ for(const ch of value)h=Math.imul(h^ch.charCodeAt(0),16777619);
+ return (h>>>0).toString(16);
+}
+function tracePick(old,r,lt){
+ const snap={t:r.t,line:r.line,p:r.p,raw:r.pr,mu:r.mu,mn:r.mn,oA:r.oA,oB:r.oB,priceAt:lt||null};
+ const prev=old?.historyDay;
+ const first=prev?.first||(old?{t:old.t,line:old.line,p:old.p,raw:old.pr,mu:old.mu,mn:old.mn,oA:old.oA,oB:old.oB}:snap);
+ const changed=old&&['mn','mu','slot','us'].some(k=>old[k]!==r[k]);
+ return {first,update:changed?snap:prev?.update};
+}
+function dayTicketLabel(r){
+ const a=r.entry?.active,c=r.entry?.close;
+ if(!a)return r.entry?.first?'Withdrawn':'No official pick';
+ const over=a.side==='O',price=over?a.oA:a.oB;
+ const points=c?(c.line-a.line)*(over?1:-1):null;
+ const quote=c&&(over?c.oA:c.oB);
+ const move=points===null?'':points!==0?(points>0?'+':'')+Number(points.toFixed(2))+' pts':quote?((implied(quote)-implied(price))*100).toFixed(1)+' pp implied':'';
+ return esc((over?'Over ':'Under ')+a.line+' ('+fmtOdds(price)+') · '+r.entry.action+(move?' · vs last quote '+move:''));
+}
+function dayAudit(rows){
+ const list=rows.filter(r=>(r.historyDay?.update||r.entry?.first)&&r.historyDay&&['NBA','NFL'].includes(r.sport)).sort((a,b)=>b.t-a.t);
+ if(!list.length)return '';
+ const fmt=x=>x?.mu==null?'—':Number(x.mu).toFixed(1);
+ return '<details class="inset xs"><summary>Pregame projection changes · '+list.length+'</summary><p>First saved → latest revision → final saved projection. Pending until scheduled start.</p>'+list.map(r=>'<p>'+esc(r.player)+' · '+esc(r.lab)+' · '+fmt(r.historyDay.first)+' → '+fmt(r.historyDay.update)+' → '+fmt(r)+' · '+dayTicketLabel(r)+' · '+(Date.parse(r.start)>Date.now()?'Pending':'Closed')+'</p>').join('')+'</details>';
+}
+async function dayPrices(ev){
+ const sp=ev.sport, cache=olCacheLoad();
+ const oe=matchOddsEvent(ev,Object.values(cache).map(c=>c?.data).filter(x=>x?.sport_key===OL_SPORTS[sp].key));
+ if(!oe)return null;
+ let hit=cache[oe.id];
+ if(SERVER.proxy&&sharedMarkets(sp)?.length){
+  const params=new URLSearchParams({sport:OL_SPORTS[sp].key,markets:sharedMarkets(sp).join(','),...bookParams(),ids:oe.id});
+  const hits=await serverJSON('/api/odds/saved-boards?'+params,{signal:AbortSignal.timeout(5000)}).catch(()=>[]);
+  const newer=Array.isArray(hits)&&hits.find(x=>x.data?.id===oe.id&&x.data.sport_key===oe.sport_key&&x.t>hit.t&&x.t<=Date.now());
+  if(newer)hit=newer;
+ }
+ return hit?.data?.bookmakers?.length&&hit.t<=Date.now()&&Date.now()-hit.t<propCacheS(sp,Date.parse(ev.start))*1000?hit:null;
+}
+function dayApply(sim,hit){
+ const valid=new Set();
+ if(!hit)return valid;
+ const find=playerIndex(buildGroups(hit.data,sim.ev.sport),sim.players.map(r=>r.name));
+ for(const r of sim.players){
+  if(r.binary||!MODEL_TO_ODDS[r.market])continue;
+  const cur=STORE.propBook[r.id];
+  if(cur&&(!cur.auto||cur.t>hit.t))continue;
+  const group=find(r.name,MODEL_TO_ODDS[r.market]), m=group&&mainLineQuotes(group);
+  if(!m?.over||!m.under)continue;
+  valid.add(r.id);
+  STORE.propBook[r.id]={line:m.line,over:m.over.price,under:m.under.price,overBook:m.over.title,underBook:m.under.title,nBooks:m.nBooks,fairO:m.fairO,nFair:m.nFair,auto:true,t:hit.t};
+ }
+ return valid;
+}
+async function dayReview(sim,stamp,valid){
+ const ev=sim.ev,sp=ev.sport,eid=String(ev.eventId),start=Date.parse(ev.start),day=etDayOf(start);
+ if(!SERVER.on||!nbaMayEdit()||!valid.size||APP.sport!==sp||PVR.reviewing||AF.busy)return;
+ await pvLoad();await pvrLoad(day,true);
+ if(!PV.d?.now||APP.sport!==sp||Date.now()>=start||ev.state!=='pre'||AF.busy||PVR.reviewing||APP.simCache.get(dayKeyFor(ev))!==sim)return;
+ const prior=(PVR.days[day]||[]).filter(x=>x.eid===eid&&x.sport===sp);
+ const live=sim.players.filter(r=>valid.has(r.id)&&!r.quick&&!PF_HIDE.has(r.market));
+ const picks=pvrCandidates(live,sp).filter(x=>x.eid===eid);
+ if(!prior.length){if(picks.length){PVR.logAt=0;await pvrLog(live)}return}
+ if(prior.some(x=>x.y!==undefined))return;
+ const roster=[ev.awayTeamId,ev.homeTeamId].flatMap(id=>teamRoster(sp,String(id)));
+ const ruled=x=>roster.some(r=>String(r.playerId)===x.pid&&['out','inactive'].includes(effStatus(r)));
+ const missing=prior.some(x=>!ruled(x)&&!live.some(r=>String(r.playerId)===x.pid&&r.market===x.mk));
+ if(missing)return;
+ const legs=pbLegs(sim,'best',true,-400).legs;
+ if(prior.some(x=>!ruled(x)&&!legs.some(l=>String(l.r.playerId)===x.pid&&l.r.market===x.mk&&ppHit(l.r,l.line,l.ou)?.n>=5)))return;
+ const before=prior[0].context;
+ if(!prior.some(ruled)&&(!before||before===stamp))return;
+ if(sp==='NBA'&&prior[0].five&&prior[0].five!==pvrFive(ev)&&!pvrFive(ev,true)&&!prior.some(ruled))return;
+ const five=sp==='NBA'?pvrFive(ev):'';
+ if(Date.now()>=start||stamp!==dayStamp(dayContext(ev)))return;
+ PVR.reviewing=true;
+ try{
+ const res=await pvrPost({contextReview:{day,eid,sp,start,before:prior[0].at,stamp,five},picks});
+ if(res?.updated)await pvrLoad(day,true);
+ }finally{PVR.reviewing=false}
+}
+async function dayTick(){
+ const sp=APP.sport;
+ if(document.hidden||APP.loading||dayWatch.busy||AF.busy||!['NBA','NFL'].includes(sp))return;
+ const now=Date.now();
+ const due=eventsForSport().filter(e=>{
+   const step=dayStep(Date.parse(e.start)-now),last=dayWatch.seen.get(dayKeyFor(e));
+   return e.state==='pre'&&step&&(!last||step!==last.step||last.ver!==LINEUP_VER||now-last.t>=(step<=15?120:300)*1000);
+ });
+ if(!due.length)return;
+ dayWatch.busy=true;
+ try{
+  const check=due.filter(e=>dayWatch.seen.get(dayKeyFor(e))?.step!==dayStep(Date.parse(e.start)-now));
+  for(const e of due)await Promise.all(['away','home'].map(side=>ensureTeam(e,side,false)));
+  await Promise.all([ensurePregame(due,!!check.length),refreshInjuries(sp,!!check.length),sp==='NBA'?nbaRefresh(due[0],true):null]);
+  let touched=false;
+  for(const ev of due){
+   const start=Date.parse(ev.start),key=dayKeyFor(ev),step=dayStep(start-Date.now()),last=dayWatch.seen.get(key);
+   const open=()=>APP.sport===sp&&!document.hidden&&ev.state==='pre'&&Date.now()<start;
+   if(!open()||!step)continue;
+   const stamp=dayStamp(dayContext(ev)),changed=last?.stamp!==stamp;
+   const state={stamp,step,t:Date.now(),ver:LINEUP_VER};
+   if(!changed&&last.step===step&&step>15&&APP.simCache.has(key)){dayWatch.seen.set(key,state);continue}
+   const hit=await dayPrices(ev);
+   if(!open()||AF.busy)continue;
+   const P=paramsFor(ev,10000),pr=projection(ev,P),t=performance.now();
+   const scores=await mcAsyncScores(hashStr(String(ev.eventId)),SPORTS[sp],pr,P);
+   if(!open()||stamp!==dayStamp(dayContext(ev)))continue;
+   const sim=mcFinish(ev,P,pr,scores,t);
+   if(!sim.players?.length)continue;
+   const valid=dayApply(sim,hit);
+   APP.simCache.set(key,sim);dayWatch.seen.set(key,state);touched=true;
+   logPredictions([sim]);
+   if(step<=90||!last)await dayReview(sim,stamp,valid);
+  }
+  if(touched&&APP.sport===sp){
+   if(APP.view==='props')renderPropFinder(false);
+   if(APP.view==='outliers')renderOutliers();
+   if(APP.view==='slate')renderSlate();
+   if(APP.view==='sim')runSelected();
+  }
+ }catch(e){console.warn('Pregame refresh incomplete',e)}finally{dayWatch.busy=false}
+}
+function dayOriginal(a,r,model){
+ if(!a||!model||!Number.isFinite(a.line))return null;
+ const q=probAtLine(model,a.line),raw=probAtLineRaw(model,a.line);
+ if(!(q.over+q.under>0&&raw.over+raw.under>0))return null;
+ const check={...r,line:a.line,oA:a.oA,oB:a.oB,p:q.over/(q.over+q.under),pr:raw.over/(raw.over+raw.under)};
+ const candidate=check.sport==='NBA'?nbaPickBase(check):nflPickBase(check);
+ return {at:a.at,line:a.line,side:a.side,stillValid:!!candidate&&candidate.pick.startsWith(a.side==='O'?'Over ':'Under ')};
+}
+function dayObserve(old,r,lt,context,model){
+ const x=r.sport==='NBA'?nbaPickBase(r):nflPickBase(r);
+ const side=x?(x.pick.startsWith('Over ')?'O':'U'):'';
+ const material=!!old&&(r.slot!==old.slot||Math.abs(r.mn-old.mn)>=1||Math.abs(r.mu-old.mu)>=.01||JSON.stringify(r.nx)!==JSON.stringify(old.nx));
+ const active=old?.entry?.active;
+ const original=old?.entry?.context!==context?dayOriginal(active,r,model):null;
+ r.observation={context,side,priceAt:lt,material:material||!!original,original,tier:x?.tier,model:x?.p};
+ r.entry=settleEntry(old,r,Date.now())||{active:null};
+}
+function dayOfficial(r){
+ if(!r.entry)return r;
+ const a=r.entry.active;
+ if(!a)return null;
+ const actual=r.act;
+ const y=actual!=null&&actual!==''&&Number.isFinite(+actual)?(+actual===a.line?null:Number(+actual>a.line)):r.y;
+ return {...r,...a,y};
+}
+function daySignal(r,sport,base){
+ if(r.sport!==sport)return null;
+ if(!r.entry)return base(r);
+ const official=dayOfficial(r);
+ if(!official||official.y===null)return null;
+ const a=r.entry.active, over=a.side==='O';
+ return {r:official,k:r.market,type:'prop',tier:a.tier,p:a.model,price:over?a.oA:a.oB,who:r.player,hit:over?official.y===1:official.y===0,pick:(over?'Over ':'Under ')+a.line+' '+String(r.lab||'').replace(/^(NBA|NFL) /,'')};
+}
+function nbaPick(r){return daySignal(r,'NBA',nbaPickBase)}
+function nflPick(r){return daySignal(r,'NFL',nflPickBase)}
+function dayGraded(r){
+ if(!r.entry)return r.y===0||r.y===1;
+ if(r.y===undefined||!r.entry.active)return false;
+ const copy=dayOfficial(r);
+ return copy?.y===0||copy?.y===1;
+}
+
 function startAutoRefresh() {
+  setTimeout(dayTick,15000);
+  setInterval(dayTick,30000);
+  document.addEventListener('visibilitychange',dayTick);
+  window.addEventListener('pageshow',dayTick);
+  window.addEventListener('change',e=>{
+   const id=e.target.dataset?.daycap;
+   if(id)editCap(id,e.target.value).catch(()=>{e.target.value=capToday(id)??'';alert('Could not save the minutes limit.');});
+  });
   setInterval(msCheckVisible, 5*60e3);
   document.addEventListener('visibilitychange', msCheckVisible);
   window.addEventListener('pageshow', msCheckVisible);
@@ -15790,10 +16033,13 @@ function olDvpLine(r) {
   if (!fp) return `<div class="nx-dvp muted">FPTS allowed · ${D?.loading ? 'Loading…' : 'Unavailable'}</div>`;
   const me = D.rows.find(x => x.hl), delta = fp.v - fp.avg, label = MDV_WIN[r.sport].find(w => w[0] === D.W)?.[1];
   const grade = olRkCls(fp.rank,fp.n);
-  const diff = Math.abs(delta)<.05 ? 'Avg' : (delta>0?'+':'')+delta.toFixed(1)+' vs avg';
-  return `<div class="nx-dvp nx-fp" title="FPTS allowed per game to the whole position · #1 allows the most · ${fp.games} games · league average ${fp.avg.toFixed(1)}">
+  const team=D.oppAbbr==='IND'&&r.sport==='NBA'?'Indiana':D.oppAbbr;
+  const pos=({PG:'point guards',SG:'shooting guards',SF:'small forwards',PF:'power forwards',C:'centers',QB:'quarterbacks',RB:'running backs',WR:'wide receivers',TE:'tight ends'})[D.pos]||D.pos;
+  const desc=team+' allows the '+rankWords(fp.rank,fp.n)+' fantasy points to '+pos+'.';
+  const diff=Math.abs(delta)<.05?'League average':Math.abs(delta).toFixed(1)+(delta>0?' above':' below')+' league avg';
+  return `<div class="nx-dvp nx-fp" title="${esc(desc)}">
     <b class="dq-rk ${grade}">#${fp.rank}/${fp.n}</b><b>${esc(D.oppAbbr)} vs ${esc(D.pos)}</b><b class="mono">${fp.v.toFixed(1)} FPTS/G</b>
-    <span class="muted">${esc(label)} · ${fp.games} GP · ${diff}${me ? ` · ${esc(me.lab)} #${me.rank}` : ''} · #1 most allowed${msFlag(r.sport)}</span></div>`;
+    <span class="muted" style="white-space:normal;overflow:visible">${esc(desc)}<br>${esc(label)} · ${fp.games} games · ${diff}${me ? ' · '+esc(me.lab)+' #'+me.rank : ''}${msFlag(r.sport)}</span></div>`;
 }
 function olDvpGraph(r, attr = 'mcwin') {
   let D = null; try { D = olDvp(r); } catch (e) { logReq('Outliers DvP', 'error', String(e)); }
@@ -24321,10 +24567,12 @@ async function predsPush() {
   PSYNC.busy = true;
   try {
     for (let i = 0; i < todo.length; i += 1500) {
-      const chunk = todo.slice(i, i + 1500);
+      const chunk = todo.slice(i, i + 1500), sent=chunk.map(predSig);
       const res = await fetch('/api/data/preds', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ preds: chunk.map(({ su, ...r }) => r) }) });
       if (!res.ok) break;
-      for (const r of chunk) r.su = predSig(r);
+      const ack=await res.json();
+      for(const [i,r] of chunk.entries())if(sent[i]===predSig(r)&&r.observation&&ack.entries&&Object.hasOwn(ack.entries,r.k))r.entry=ack.entries[r.k]||{active:null};
+      chunk.forEach((r,j)=>{if(predSig(r)===sent[j])r.su=sent[j]});
       PRED.dirty = true;
     }
   } catch {} finally { PSYNC.busy = false; }
@@ -24336,6 +24584,7 @@ function mergePredLocal(r) {
   if (!old) { r.su = predSig(r); PRED.list.push(r); PRED.byK.set(r.k, r); return true; }
   const og = old.y !== undefined, rg = r.y !== undefined;
   if (og && !rg) return false;
+  if(r.observation&&r.t===old.t&&r.entry){old.entry=r.entry;old.su=predSig(old);}
   if (old.y === null && /^not in box score/.test(old.why || '') && (r.y === 0 || r.y === 1)) { Object.assign(old, r); delete old.why; old.su = predSig(old); return true; }   // re-graded with the NFL game roster
   if ((rg && !og) || (!og && (r.t || 0) > (old.t || 0))) { const f = predKeepFirst(old, r); Object.assign(old, r); if (f) old.f = f; old.su = predSig(old); return true; }
   return false;
@@ -24935,7 +25184,14 @@ function logPredictions(sims = APP.simCache.values()) {
     if (ev.state !== 'pre' || new Date(ev.start).getTime() <= now) continue;
     if (ev.sport === 'NBA' && !NBF.d && NBF.busy) continue;   // the new projections are on their way
     const base = { ...(ev.sport==='NFL'?{nflVersion:'team-v3'}:{}), sport: ev.sport, eid: ev.eventId, start: ev.start, game: `${ev.awayAbbr} @ ${ev.homeAbbr}` };
-    const up = r => { if(r.kind==='game'){if(ev.sport==='NBA')r.nf=sim.nf?1:undefined;if(HON.on&&HON_FULL.has(ev.sport))r.hs=1;r.neutral=!!ev.neutral;r.aid=ev.awayTeamId;r.hid=ev.homeTeamId;} const old = PRED.byK.get(r.k); if (old && old.y !== undefined) return; const lt = r.lt; delete r.lt; const rec = { ...base, ...r, t: now }; const f0 = predFirst(old, rec, now); if (f0) rec.f = f0; if (old?.nc || (lt && Date.parse(ev.start) - lt <= CLC_NEAR)) rec.nc = 1; if (old && predSame(old, rec)) return;
+    let dayCtx,dayModels; const up = r => { if(r.kind==='game'){if(ev.sport==='NBA')r.nf=sim.nf?1:undefined;if(HON.on&&HON_FULL.has(ev.sport))r.hs=1;r.neutral=!!ev.neutral;r.aid=ev.awayTeamId;r.hid=ev.homeTeamId;} const old = PRED.byK.get(r.k); if (old && old.y !== undefined) return; const lt = r.lt; delete r.lt; const rec = { ...base, ...r, t: now }; const f0 = predFirst(old, rec, now); if (f0) rec.f = f0; if (old?.nc || (lt && Date.parse(ev.start) - lt <= CLC_NEAR)) rec.nc = 1; const tracked=['NBA','NFL'].includes(ev.sport)&&rec.kind==='ou';
+      if(tracked){
+        dayCtx??=dayStamp(dayContext(ev));
+        if(old&&old.observation?.context===dayCtx&&old.observation?.priceAt===lt&&predSame(old,rec))return;
+        dayModels??=new Map((sim.players||[]).map(x=>[x.id,x]));
+        dayObserve(old,rec,lt,dayCtx,dayModels.get(rec.k));
+      }else if(old&&predSame(old,rec))return;
+      if(['NBA','NFL'].includes(ev.sport)&&rec.kind==='ou')rec.historyDay=tracePick(old,rec,lt);
       if (old) Object.assign(old, rec); else { PRED.list.push(rec); PRED.byK.set(rec.k, rec); } PRED.dirty = true; };
     const rows = gameMarketRows(sim), L = sim.P.lines;
     const byKey = (mkt, side) => rows.find(r => r.sideKey === side && (mkt === 'ml' ? r.mkt === 'Moneyline' : mkt === 'tot' ? r.line === L.total && /over|under/.test(r.sideKey) : r.mkt !== 'Moneyline' && /home|away/.test(r.sideKey)));
@@ -24971,6 +25227,7 @@ function logPredictions(sims = APP.simCache.values()) {
     }
   }
   savePreds();
+  if(SERVER.on&&!PSYNC.busy&&PRED.list.some(r=>r.observation&&r.su!==predSig(r)&&Date.parse(r.start)>now&&Date.parse(r.start)-now<90000))predsPush();
 }
 
 
@@ -25728,8 +25985,8 @@ function srcCompute() {
   const ue = (ueSt().log || []).filter(x => x.y != null && !x.push && x.at >= cut && (UE_EURO || x.lg !== 'FIBA') && (!sp || (ueSp && ueSp.includes(x.lg))))
     .map(x => ({ hit: x.y === 1, price: +x.price || -110, day: scDay(new Date(x.at)), lg: x.lg, type: 'ue', sport: x.lg === 'NBA' ? 'NBA' : 'CBB', p: x.p }));
   // 🏈 NFL signals stand in for the NFL's daily-card picks from Dec 31 on
-  const sigF = R.filter(r => r.y === 0 || r.y === 1).map(nflPick).filter(Boolean).map(x => ({ hit: x.hit, price: x.price, type: x.type, day: day(x.r), p: x.p, sport: 'NFL', r: x.r }));
-  const sigN = R.filter(r => r.y === 0 || r.y === 1).map(nbaPick).filter(Boolean).map(x => ({ hit: x.hit, price: x.price, type: x.type, day: day(x.r), p: x.p, sport: 'NBA', r: x.r }));   // and the NBA's
+  const sigF = R.filter(dayGraded).map(nflPick).filter(Boolean).map(x => ({ hit: x.hit, price: x.price, type: x.type, day: day(x.r), p: x.p, sport: 'NFL', r: x.r }));
+  const sigN = R.filter(dayGraded).map(nbaPick).filter(Boolean).map(x => ({ hit: x.hit, price: x.price, type: x.type, day: day(x.r), p: x.p, sport: 'NBA', r: x.r }));   // and the NBA's
   const official = [...card, ...sig, ...sigF, ...sigN, ...ue];
   // official plays by sport × play type, and every sport × type group ranked by units (the shareable image uses only these)
   const OFF_T = { sp: 'Spreads', ml: 'Moneylines', tot: 'Totals', prop: 'Player props', ue: 'UnderEdge live unders' };
@@ -25908,7 +26165,7 @@ function sigCard(name, groups, R) {   // one running record: the replay plus eve
 // report card and the recap. The starting record is the replay the rules were set on (owner chose to start from it, with "back-tested" in the title)
 const NFL_SIG_FROM = '2026-12-31', NFL_ML = { p: .6, min: -300 }, NFL_ROWS = [['Moneylines', ['ml']], ['Receptions', ['rec']], ['Receiving yards', ['rec_yds']], ['Rush yards', ['rush_yds']], ['Rush attempts', ['rush_att']], ['Completions', ['pass_cmp']], ['Pass attempts', ['pass_att']], ['Passing yards', ['pass_yds']], ['Passing TDs', ['pass_td']]];
 const NFL_REPLAY = { from: 'Nov 3', to: 'Dec 29', rows: [['Moneylines', 36, 15, 3.1], ['Receptions', 278, 145, 50.2], ['Receiving yards', 142, 87, 42.2], ['Rush yards', 173, 136, 21.8], ['Rush attempts', 112, 93, 9.0], ['Completions', 41, 19, 15.4], ['Pass attempts', 35, 24, 7.8], ['Passing yards', 29, 19, 7.2], ['Passing TDs', 98, 57, 16.2], ['Total', 944, 595, 172.9]] };
-function nflPick(r) {
+function nflPickBase(r) {
   if (r.sport !== 'NFL' || scDay(new Date(r.start)) < NFL_SIG_FROM) return null; const a = r.p >= .5, price = a ? r.oA : r.oB; if (!price) return null;
   const base = { r, price, hit: (a ? r.y : 1 - r.y) === 1 };
   if (r.kind === 'game' && r.mkt === 'ml') { const p = a ? r.p : 1 - r.p, [aw, hm] = String(r.game).split(' @ '); return p >= NFL_ML.p && price >= NFL_ML.min ? { ...base, k: 'ml', type: 'ml', p, who: r.game, pick: `${a ? hm : aw} ML` } : null; }
@@ -25919,7 +26176,7 @@ function nflPick(r) {
 // 🏀 NBA signals (Melo, Dec 30 2026): the same as the NFL's, from games on NBA_SIG_FROM on, only records logged with the new formulas (`nx`, `nf`)
 const NBA_SIG_FROM = '2026-12-31', NBA_ROWS = [['Points', ['nba_pts']], ['Rebounds', ['nba_reb']], ['Assists', ['nba_ast']], ['Threes', ['nba_3pm']], ['Combos', ['nba_pra', 'nba_pr', 'nba_pa', 'nba_ra']], ['Spread underdogs', ['sp']], ['Moneylines', ['ml']], ['Totals', ['tot']]];
 const NBA_REPLAY = { from: 'Nov 2', to: 'Dec 29', rows: [['Points', 1430, 1182, 122.1], ['Rebounds', 1719, 1320, 96.6], ['Assists', 1067, 719, 104.9], ['Threes', 829, 510, 9.9], ['Combos', 3033, 2493, 208.9], ['Spread underdogs', 81, 47, 29.2], ['Moneylines', 46, 38, 27.0], ['Totals', 44, 26, 15.0], ['Total', 8249, 6335, 613.6]] };
-function nbaPick(r) {
+function nbaPickBase(r) {
   if (r.sport !== 'NBA' || scDay(new Date(r.start)) < NBA_SIG_FROM) return null;
   if (r.kind === 'game') { if (!r.nf || !Number.isFinite(r.p)) return null; const [aw, hm] = String(r.game).split(' @ ');
     for (const a of [true, false]) { const p = a ? r.p : 1 - r.p, price = a ? r.oA : r.oB, line = r.line == null ? null : r.mkt === 'sp' && !a ? -r.line : r.line, k = nbaGameSig(r.mkt, p, price, line, r.pm == null ? null : a ? r.pm : 1 - r.pm, r.b2, r.lo == null ? null : a ? r.lo : 1 - r.lo);
@@ -25929,11 +26186,11 @@ function nbaPick(r) {
   return k ? { r, price, p: a ? r.p : 1 - r.p, tier: k, k: r.market, type: 'prop', hit: (a ? r.y : 1 - r.y) === 1, who: r.player, pick: `${a ? 'Over' : 'Under'} ${r.line} ${String(r.lab || '').replace(/^NBA /, '')}` } : null;
 }
 function nbaCardHtml(recs) {
-  const xs = (recs || []).filter(r => r.y === 0 || r.y === 1).map(nbaPick).filter(Boolean);
+  const xs = (recs || []).filter(dayGraded).map(nbaPick).filter(Boolean);
   return sigCard('NBA', NBA_ROWS.map(([l, ks]) => [l, xs.filter(x => ks.includes(x.k))]), NBA_REPLAY);
 }
 function nflCardHtml(recs) {
-  const xs = (recs || []).filter(r => r.y === 0 || r.y === 1).map(nflPick).filter(Boolean);
+  const xs = (recs || []).filter(dayGraded).map(nflPick).filter(Boolean);
   return sigCard('NFL', NFL_ROWS.map(([l, ks]) => [l, xs.filter(x => ks.includes(x.k))]), NFL_REPLAY);
 }
 function cbsHtml(recs) {
@@ -26051,6 +26308,8 @@ function srcWire() {
 
 function renderReport() {
   if (!$('rcBody')) return;
+  if(!$('dayReviewLog'))$('rcBody').insertAdjacentHTML('beforebegin','<div id="dayReviewLog"></div>');
+  $('dayReviewLog').innerHTML=dayAudit(PRED.list.filter(r=>Date.now()-Date.parse(r.start)<7*864e5&&Date.parse(r.start)<=Date.now()));
   try { srcWire(); if (!SRC.out && !SRC.busy) srcRun(); else { srcPaint(); cbsPaint(); } } catch (e) { console.warn('report card', e); }
   try { $('honWkCard').innerHTML = honWkHtml(); } catch (e) { $('honWkCard').innerHTML = ''; }
   // 📉 UnderEdge all-time record (owner, Dec 6 2026: "the all time record leave it for the report card"); the server copy is pulled once
@@ -26294,7 +26553,7 @@ const RC_SIG_FROM = '2026-12-31', RC_SPORTS = { NBA: 'NBA', NFL: 'NFL', CBB: 'NC
 function recapSignals(all, day, sport = '') {
   if (day < RC_SIG_FROM) return recapPlays(all.filter(r => !sport || r.sport === sport), rpPvFor(day));
   const out = recapPlays(all, rpPvFor(day)).filter(x => !['CBB', 'NFL', 'NBA'].includes(x.r.sport));
-  for (const r of all) { if (r.y !== 0 && r.y !== 1) continue; const x = nflPick(r) || nbaPick(r); if (!x) continue; const a = Number(r.act), [fa, fh] = String(r.act || '').split('-').map(Number), ml = x.type !== 'prop';
+  for (const saved of all) { if (!dayGraded(saved)) continue; const x = nflPick(saved) || nbaPick(saved); if (!x) continue; const r=x.r; const a = Number(r.act), [fa, fh] = String(r.act || '').split('-').map(Number), ml = x.type !== 'prop';
     out.push({ r, type: x.type, who: x.who, pick: x.pick, p: x.p, price: x.price, hit: x.hit, had: r.act == null ? '' : ml ? `final ${String(r.act).replace('-', '–')}` : `had ${r.act}`, big: ml ? (Number.isFinite(fh) ? `${fa}–${fh}` : '') : Number.isFinite(a) ? String(a) : '', unit: ml ? 'FINAL' : (WHY_UNIT[r.market] || String(r.lab || '').replace(/^(NFL|NBA) /, '')).toUpperCase(), diff: !ml && Number.isFinite(a) ? `${+Math.abs(a - r.line).toFixed(1)} ${a > r.line ? 'over' : 'under'} the line` : '' }); }
   for (const r of all) { if (r.y !== 0 && r.y !== 1) continue; const x = cbsPick(r); if (!x || !x.un) continue; const [fa, fh] = String(r.act || '').split('-').map(Number);
     out.push({ r, type: x.mkt, who: r.game, pick: x.pick, p: x.p, price: x.price, hit: x.hit, had: r.act ? `final ${String(r.act).replace('-', '–')}` : '', big: Number.isFinite(fh) ? `${fa}–${fh}` : '', unit: Number.isFinite(fh) ? 'FINAL' : '', diff: '' }); }
@@ -26682,7 +26941,7 @@ function renderRecap() {
   $('recapStatus').innerHTML = `${fmtDay(RECAP.day)} · ${games.size} game${games.size === 1 ? '' : 's'} ${nPend ? ' · some games not final yet' : ''}${GR.busy ? ' · checking final scores…' : ''}`;
   if ($('recapPlays')) { if (!RECAP.we || Date.now() - RECAP.weAt > 10 * 60e3) { RECAP.weAt = Date.now(); RECAP.we ||= []; serverJSON('/api/data/we').then(l => { if (Array.isArray(l)) { RECAP.we = l; if (APP.view === 'recap') renderRecap(); } }).catch(() => {}); }
     const sig = recapSignals(all.filter(r => dayKey(r.start) === RECAP.day), RECAP.day, o.sport);
-    $('recapPlays').innerHTML = rpHtml(sig, RECAP.day); $('recapPlays').onclick = e => { if (e.target.closest('[data-rpx]')) rpOpen(sig, RECAP.day); };
+    $('recapPlays').innerHTML = rpHtml(sig, RECAP.day)+dayAudit(all.filter(r=>dayKey(r.start)===RECAP.day&&(!o.sport||r.sport===o.sport))); $('recapPlays').onclick = e => { if (e.target.closest('[data-rpx]')) rpOpen(sig, RECAP.day); };
     $('recapSpot').innerHTML = rsHtml(rows); $('recapSpot').onclick = e => { const rs = e.target.closest('[data-rsx]'); if (rs) rsOpen(rs.dataset.rsx, rows, RECAP.day); }; }
   $('recapTally').innerHTML = Object.keys(tally).length ? Object.entries(tally).map(([k, [w, l]]) => `<div class="inset"><div class="xs muted">${k}: model's pick</div><div class="lg b mono">${w}-${l} <span class="xs ${w / (w + l) >= 0.5 ? 'green' : 'rose'}">${pct(w / (w + l), 0)}</span></div></div>`).join('') : '';
   if (!games.size) {
