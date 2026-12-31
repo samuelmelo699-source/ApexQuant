@@ -14445,7 +14445,7 @@ function pfPickView(r, side, P) {
   return `<div class="pf-pv" role="region" aria-label="${esc(r.name)}: projection, matchup and lines">
     <div class="pf-pvt">${tile('Projected', r.mean.toFixed(1))}${tile('Line', main ?? '—')}${gap == null ? '' : tile('Difference', `${gap > 0 ? '+' : ''}${gap.toFixed(1)}`, (gap > 0) === O ? 'green' : 'rose')}${APP.sport === 'NBA' && r.mx?.min ? tile('Minutes', r.mx.min.toFixed(0)) : ''}${avg == null ? '' : tile(`L${logs.length} avg`, avg.toFixed(1))}</div>
     ${x ? `<div class="pf-pvd">${olDvpGraph(x, 'pfdvpwin')}</div>` : ''}
-    ${main == null ? '' : `<table class="pf-pvl"><thead><tr><th>${lines.length > 1 ? (O ? 'Higher lines' : 'Lower lines') : 'Line'}</th><th>Model</th><th>Fair</th><th>Price</th><th>L10</th></tr></thead><tbody>${lines.map(row).join('')}</tbody></table>${lines.length > 1 ? '' : `<p class="xs muted">The books haven't posted ${O ? 'higher' : 'lower'} lines for this one.</p>`}`}</div>`;
+    ${main == null ? '' : `<table class="pf-pvl"><thead><tr><th>${lines.length > 1 ? (O ? 'Higher lines' : 'Lower lines') : 'Line'}</th><th>Model</th><th>Fair</th><th>Price</th><th>L10</th></tr></thead><tbody>${lines.map(row).join('')}</tbody></table>${lines.length > 1 ? '' : `<p class="xs muted">${(() => { try { const m = pfRowSim(r); return m && pbGroups(m); } catch { return null; } })() ? `The books haven't posted ${O ? 'higher' : 'lower'} lines for this one.` : 'The other lines haven\'t loaded yet.'}</p>`}`}</div>`;
 }
 function pfPickShut() {
   const id = PF_PICK; if (!id) return; PF_PICK = null;
