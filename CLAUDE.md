@@ -92,7 +92,7 @@ UnderEdge is its own page (Dec 30 2026): the button beside the leagues opens it 
 - **Parked:** Parlay Builder, Arbitrage.
 - Video export is admin-only, and nothing in the video mentions the score blend. Phone alerts are UnderEdge TAKE NOW only.
 - **Parlay Pieces is a quick leg finder (Dec 24):** no Sort menu, no "Projection past the line" filter, no Game lines kind, no ＋ Parlay. Cards are ordered by how far the model beats the line, measured in that stat's normal swing. Ask before adding any filter.
-- **Citizen Locks: hands off (Dec 30).** Don't change or test their rules, prices, units or record until the owner says so. They do follow new NFL and NBA projections (Melo, Dec 30); check their picks after each stat is backtested. The −200 unit limit on other signals doesn't apply to them.
+- **Citizen Locks: hands off (Dec 30).** Don't change or test their rules, prices, units or record until the owner says so. (Shuzon did on Dec 31: NBA locks also need a 65%+ model chance from that night on, `LOCK_P`; earlier nights weren't re-scored for it.) They do follow new NFL and NBA projections (Melo, Dec 30); check their picks after each stat is backtested. The −200 unit limit on other signals doesn't apply to them.
 - **Share images for Citizen Locks show no pick counts** (Dec 24).
 - **Game Trends is background only (Dec 26):** no score, grade or play labels; the 60+ score went 50.2% on 3,131 replayed games (`docs/board-and-gameday.md`).
 - No new decorative emoji.

@@ -42,6 +42,9 @@ export function pvpTable(days, before) {   // saved days → the proven players 
 // NFL (Shuzon, Dec 28): the same 65% and 10 pts over 6+ games (nobody has 12 yet), and one lock per player a game, his highest model %. 47-12 → 19-2.
 export const LOCK2 = { NBA: { g: 12, hit: 0.65, edge: 0.10 }, NFL: { g: 6, hit: 0.65, edge: 0.10 } };
 export const lockOK = (sport, c) => { const b = LOCK2[sport]; return Boolean(c && b) && c.g >= b.g && c.hit >= b.hit && c.hit - c.books >= b.edge - 1e-9; };
+// NBA picks from this night on also need this model % at the locked line (Shuzon, Dec 31 2026). Never applied to a game that has started.
+export const LOCK_P = { from: '2026-12-31', p: 0.65 };
+export const lockP = (x, day) => x.sport !== 'NBA' || day < LOCK_P.from || (x.p || 0) >= LOCK_P.p - 1e-9;
 export function lockOne(L) {   // NFL: of each player's locks in a game, only the highest model % stays (pv 1); picked from pre-game numbers, never from results
   const best = {}, k = x => x.eid + '|' + x.pid, A = L.filter(x => x.sport === 'NFL' && x.pv === 1 && !x.retired);
   for (const x of A) { const b = best[k(x)]; if (!b || (x.p || 0) > (b.p || 0) || (x.p || 0) === (b.p || 0) && x.id < b.id) best[k(x)] = x; }
