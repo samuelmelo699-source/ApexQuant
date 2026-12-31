@@ -42,7 +42,57 @@ export function lineHist(snaps) {
   }
   return [...by.values()];
 }
+// Only accepted pre-start quotes can originate or revise a ticket.
+function settleEntry(old,r,now){
+ const start=Date.parse(old?.start||r.start);
+ if(!(now<start&&r.t<=now+30000&&r.t<start)||old?.y!==undefined||old&&r.t<old.t)return old?.entry;
+ const prev=old?.entry;
+ if(!r.observation)return prev;
+ const x=r.observation;
+ if(!x.context||!Number.isFinite(x.priceAt)||x.priceAt>now+30000||x.priceAt>=start||now-x.priceAt>15*60000||x.priceAt<(prev?.close?.priceAt||0))return prev;
+ const side=x.side;
+ if(!['O','U',''].includes(side)||!Number.isFinite(r.line)||!Number.isFinite(r.oA)||!Number.isFinite(r.oB)||!r.oA||!r.oB)return prev;
+ const close={line:r.line,oA:r.oA,oB:r.oB,priceAt:x.priceAt,pm:r.pm};
+ const next={...prev,context:x.context,close,at:now};
+ const changed=prev?.context&&prev.context!==x.context;
+ const active=prev?.active;
+ if(active&&changed){
+  const check=x.original;
+  // A tab that never saw the original number cannot revoke it.
+  if(!check||check.at!==active.at||check.side!==active.side||check.line!==active.line)return {...prev,close};
+  if(check.stillValid)return next;
+ }
+ if(!side){
+  if(active&&changed&&x.material){next.previous=active;next.active=null;next.action='withdrawn'}
+  return next;
+ }
+ if(active?.side===side)return next;
+ if(prev?.context&&(!changed||!x.material))return next;
+ const ticket={...close,side,at:now,p:r.p,pr:r.pr,mu:r.mu,mn:r.mn,slot:r.slot,tier:x.tier,model:x.model};
+ return {...next,first:prev?.first||ticket,previous:active||prev?.previous,active:ticket,action:active?'flipped':prev?'added':'original'};
+}
+
 function mergePred(old, r) {
+  if(r.kind==='ou'&&['NBA','NFL'].includes(r.sport)&&(r.observation||old?.entry)){
+    const now=Date.now(),start=Date.parse(old?.start||r.start);
+    if(!graded(r)){
+      if(!(now<start&&r.t<start)||old?.y!==undefined||old&&old.t>=r.t)return old;
+      if(!r.observation&&old?.entry)return old;
+      r.entry=settleEntry(old,r,now)||{active:null};
+    }else{
+      if(!old||now<start)return old;
+      r.entry=old.entry;
+    }
+  }
+  if(['NBA','NFL'].includes(old?.sport||r.sport)&&r.kind==='ou'){
+    if(old?.historyDay?.first)r.historyDay={...r.historyDay,first:old.historyDay.first,update:r.historyDay?.update||old.historyDay.update};
+    if(!graded(r)&&(!(r.t<Date.parse(old?.start||r.start))||old&&Date.now()>=Date.parse(old.start)))return old;
+    if(old&&graded(r)&&old.historyDay){
+      if(graded(old)&&old.y!==null)return old;
+      if(old.line!==r.line||r.t<old.t)return old;
+      return {...old,y:r.y,act:r.act,why:r.why,res:r.res,amin:r.amin,gradedAt:r.gradedAt};
+    }
+  }
   if (!old) return r;
   if (graded(old) && !graded(r)) return old;
   if (old.y === null && /^not in box score/.test(old.why || '') && (r.y === 0 || r.y === 1)) { const { why, ...o } = old; return { ...o, ...r, ...(old.f ? { f: old.f } : {}) }; }   // NFL picks re-graded with the game roster (Dec 30 2026)
@@ -98,7 +148,7 @@ export default async (req) => {
   if (req.method === 'POST' && what === 'preds') {
     if (!sameSite(req)) return json({ error: 'forbidden' }, 403);
     const body = await req.json().catch(() => ({}));
-    const byDay = new Map();
+    const entries=Object.create(null), byDay = new Map();
     for (const r of (body.preds || []).slice(0, 5000)) {
       if (!keepRecord(r) || !r || typeof r.k !== 'string' || !r.start || r.k.length > 200) continue;
       const day = etDay(Date.parse(r.start)); if (!day) continue;
@@ -108,17 +158,17 @@ export default async (req) => {
     let n = 0;
     for (const [day, recs] of byDay) {
       const cur = await getJSON(st, `preds/${day}`, {}); let nd = 0;
-      for (const r of recs) { const old = cur[r.k]; const m = mergePred(old, r); if (m !== old) { cur[r.k] = m; nd++; } }
+      for (const r of recs) { const old = cur[r.k]; const m = mergePred(old, r); if(r.observation)entries[r.k]=m?.entry||null; if (m !== old) { cur[r.k] = m; nd++; } }
       if (!nd) continue;   // nothing new for that day: no write, no new stamp
       n += nd; await st.setJSON(`preds/${day}`, cur);
       index[day] = Object.keys(cur).length; upd[day] = Date.now();
     }
-    if (!n) return json({ ok: true, merged: 0 });
+    if (!n) return json({ ok: true, merged: 0, entries });
     // per-day "last changed" stamps (Dec 19 2026): devices re-download a day's file only when it changed (was every 10 min per device)
     await st.setJSON('preds/upd', Object.fromEntries(Object.keys(upd).sort().slice(-60).map(d => [d, upd[d]])));
     const keep = Object.keys(index).sort().slice(-400); const idx = Object.fromEntries(keep.map(d => [d, index[d]]));
     await st.setJSON('preds/index', idx);
-    return json({ ok: true, merged: n });
+    return json({ ok: true, merged: n, entries });
   }
   // One compact cross-sport feed. No calls to an odds provider, no player data.
   if (what === 'gamehistory') {
@@ -231,6 +281,13 @@ export default async (req) => {
       const w = await whoIs(req); if (!w.ok || !isEditor(w.member)) return json({ error: 'not_editor' }, 403);
       const b = await req.json().catch(() => ({})); if (b.day && b.day !== day) return json({ error: 'stale_day', day }, 409);
       // Independent of full lineup saves, which may come from an older client.
+      if(b?.minuteEdit){
+        const {id,cap}=b.minuteEdit;
+        if(!/^\d{1,16}$/.test(id)||!(cap===null||Number.isInteger(cap)&&cap>=1&&cap<=48))return json({error:'invalid'},400);
+        const path='minute-limits/'+day,caps=await getJSON(st,path,{});
+        if(cap===null)delete caps[id];else caps[id]=cap;
+        await st.setJSON(path,caps);return json({ok:true,caps});
+      }
       if (b && 'positionChange' in Object(b)) {
         const { key: id, pos } = b.positionChange || {};
         if (b.day !== day || typeof id !== 'string' || !/^\d{1,15}:\d{1,12}:\d{1,15}$/.test(id) ||
@@ -252,7 +309,7 @@ export default async (req) => {
       getJSON(st, key, { day, statusOv: {}, picks: {}, at: 0 }),
       getJSON(st, 'nba-positions/' + day, {})
     ]);
-    return json({ ...base, positions });
+    return json({ ...base, positions, caps:await getJSON(st,'minute-limits/'+day,{}) });
   }
   // 📉 UnderEdge pre-game totals shared between devices (owner, Dec 11 2026: "most games never show because there's no pre-game line"):
   // a device that saw a game's pre-game total (ESPN scoreboard before tip, the Odds API pull, ESPN pickcenter) posts it; every device reads
@@ -320,7 +377,17 @@ export default async (req) => {
       const b = await req.json().catch(() => ({})), days = {}, dirty = new Set(), load = async k => days[k] ||= await getJSON(st, `pieces/${k}`, {});
       // Only one game can be revised. The stored start, prior lineup and NBA feed must agree.
       let review=null, previous=null, updated=false;
-      if(b.review){
+      if(b.contextReview){
+        const {day:k,sp,eid,start,before,stamp,five}=b.contextReview;
+        const reject=()=>json({ok:true,updated:false});
+        const w=await whoIs(req);if(!w.ok||!isEditor(w.member))return reject();
+        if(!okDay(k)||!['NBA','NFL'].includes(sp)||!/^\d+$/.test(eid)||!Number.isFinite(start)||etDayOf(start)!==k||start<=now||start-now>90*60000||!/^([a-f0-9]{1,8})$/.test(stamp)||typeof five!=='string'||five.length>750||!Array.isArray(b.picks)||b.picks.length>400)return reject();
+        const cur=await load(k),prior=Object.values(cur).filter(x=>x.sport===sp&&x.eid===eid&&!x.retired);
+        if(!prior.length||prior.some(x=>x.at!==before||x.context===stamp||x.y!==undefined||Date.parse(x.start)!==start))return reject();
+        if(b.picks.some(x=>x?.sport!==sp||typeof x.id!=='string'||x.id.split('|')[1]!==eid||Date.parse(x.start)!==start))return reject();
+        review={k,eid,sp,start,five,stamp};previous=prior;
+        for(const x of prior)delete cur[x.id];
+      }else if(b.review){
         const {day:k,eid,five,before}=b.review;
         const reject=()=>json({ok:true,updated:false});
         if(!okDay(k)||!/^\d+$/.test(eid)||typeof five!=='string'||!before||five===before||!Array.isArray(b.picks)||b.picks.length>400)return reject();
@@ -339,26 +406,33 @@ export default async (req) => {
         });
         if(!verified.every(Boolean)||verified.join('|')!==five || b.picks.some(x=>x?.sport!=='NBA'||typeof x.id!=='string'||x.id.split('|')[1]!==eid||Date.parse(x.start)!==start))return reject();
         if(!(await robotReq(req))){const w=await whoIs(req);if(!w.ok||!isEditor(w.member))return reject();}
-        review={k,eid,five,start}; previous=prior;
+        review={k,eid,five,start,stamp:/^[a-f0-9]{1,8}$/.test(b.review.context)?b.review.context:''}; previous=prior;
         for(const x of prior) delete cur[x.id];
       }
       const initial=new Map();
       for (const x of (Array.isArray(b.picks) ? b.picks : []).slice(0, 400)) {
         const t = Date.parse(x?.start); if (!(t > now && t < now + 36 * 36e5) || !['NBA', 'NFL'].includes(x.sport) || typeof x.id !== 'string' || !/^(NBA|NFL)\|\d+\|\d+\|\w+$/.test(x.id) || !x.id.startsWith(x.sport + '|')) continue;
         if (!['o', 'u'].includes(x.ou) || !(x.line > 0 && x.line < 1000) || !(Number.isInteger(x.price) && x.price >= -400 && x.price <= -175)) continue;
-        const k = etDayOf(t), cur = await load(k); if (cur[x.id]) continue;
+        const k = etDayOf(t), cur = await load(k); if (cur[x.id]&&!(review&&cur[x.id].retired&&cur[x.id].y===undefined)) continue;
         const [, eid, pid, mk] = x.id.split('|'), tx = (v, n) => String(v || '').replace(/[<>]/g, '').slice(0, n);
         const gameKey=k+'|'+x.sport+'|'+eid;
         if(!initial.has(gameKey))initial.set(gameKey,Object.values(cur).some(r=>r.sport===x.sport&&r.eid===eid));
         if(initial.get(gameKey)&&!review)continue;
         const five=review?.five || (typeof x.five==='string' && /^[A-Z]{2,4}:[a-z ,]{9,360}\|[A-Z]{2,4}:[a-z ,]{9,360}$/.test(x.five)?x.five:'');
-        cur[x.id] = { id: x.id, sport: x.sport, eid, pid, mk, five, name: tx(x.name, 60), team: tx(x.team, 8), game: tx(x.game, 30), lab: tx(x.lab, 30), ou: x.ou, line: +x.line, price: Math.round(x.price), book: tx(x.book, 24), p: +x.p || null, mu: +x.mu || null, start: new Date(t).toISOString(), at: now };
+        cur[x.id] = { id: x.id, sport: x.sport, eid, pid, mk, five, context:review?.stamp||(/^[a-f0-9]{1,8}$/.test(x.context)?x.context:''), name: tx(x.name, 60), team: tx(x.team, 8), game: tx(x.game, 30), lab: tx(x.lab, 30), ou: x.ou, line: +x.line, price: Math.round(x.price), book: tx(x.book, 24), p: +x.p || null, mu: +x.mu || null, start: new Date(t).toISOString(), at: now };
         dirty.add(k);
       }
       if(review){
-        const cur=days[review.k], added=Object.values(cur).filter(x=>x.sport==='NBA'&&x.eid===review.eid&&!x.retired);
+        const cur=days[review.k], added=Object.values(cur).filter(x=>x.sport===(review.sp||'NBA')&&x.eid===review.eid&&!x.retired);
         if(Date.now()>=review.start||added.length!==b.picks.length)return json({ok:true,updated:false});
-        for(const x of previous) if(!cur[x.id])cur[x.id]={...x,retired:true};
+        for(const x of previous){
+          const fresh=cur[x.id];
+          if(!fresh)cur[x.id]={...x,retired:true};
+          else if(fresh.ou===x.ou){
+            // Never swap the booked number or price for a later quote on the same side.
+            Object.assign(fresh,{originalAt:x.originalAt||x.at,line:x.line,price:x.price,book:x.book,p:x.p,mu:x.mu,pv:x.pv,lk:x.lk});
+          }
+        }
         dirty.add(review.k); updated=true;
         await st.setJSON('pieces-audit/'+review.k+'/'+review.eid+'/'+now,{before:previous,after:added,at:now});
       }
@@ -368,7 +442,7 @@ export default async (req) => {
         x.y = typeof g.act === 'number' ? (g.act === x.line ? null : Number((g.act > x.line) === (x.ou === 'o'))) : null; dirty.add(b.day);   // worked out here from the stat, not taken from the page
       }
       const sum = await getJSON(st, 'pieces/sum', {});
-      for (const k of dirty) { await mark(k, days[k]); if(review&&Date.now()>=review.start)return json({ok:true,updated:false}); await st.setJSON(`pieces/${k}`, days[k]); sum[k] = addUp(days[k]); }
+      for (const k of dirty) { await mark(k, days[k]); if(review?.stamp&&b.picks.length&&!Object.values(days[k]).some(x=>x.eid===review.eid&&x.sport===review.sp&&counts(x)))return json({ok:true,updated:false}); if(review&&Date.now()>=review.start)return json({ok:true,updated:false}); await st.setJSON(`pieces/${k}`, days[k]); sum[k] = addUp(days[k]); }
       if (dirty.size) await st.setJSON('pieces/sum', sum);
       return json({ ok: true, sum, updated });
     }
