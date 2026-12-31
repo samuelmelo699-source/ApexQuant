@@ -3816,7 +3816,7 @@ try {
         <button type="button" data-oltab="NBA">NBA <span class="xs muted" data-olcount="NBA"></span></button>
         <select id="olSocLeague" aria-label="Soccer league" class="hidden" disabled></select>
       </nav>
-      <details class="ol-set" id="olSet"><summary>⚙︎ Filters <span class="xs muted ol-sumn" id="olSumN"></span><span class="xs muted ol-sumt">odds range, min EV, hit rate, books, market, sort, search</span></summary>
+      <details class="ol-set" id="olSet"><summary>⚙︎ Filters <span class="xs muted ol-sumn" id="olSumN"></span><span class="xs muted ol-sumt">odds range, hit rate, books, market, search</span></summary>
       <div class="inset grid g4 xs">
         <div class="dev-only"><label class="muted" for="olKey">The Odds API key</label><input id="olKey" type="password" autocomplete="off" placeholder="paste key" style="width:100%">
           <div class="note" id="olKeyNote">Free key at the-odds-api.com. It's stored only in this browser.</div></div>
@@ -3825,7 +3825,6 @@ try {
         <div class="g2s">
           <div><label class="muted" for="olMin">Min odds</label><input id="olMin" type="number" step="10" class="mono"></div>
           <div><label class="muted" for="olMax">Max odds</label><input id="olMax" type="number" step="10" class="mono"></div>
-          <div><label class="muted" for="olMinEV">Min EV %</label><input id="olMinEV" type="number" step="1" class="mono"></div>
           <div><label class="muted" for="olMinBooks">Min books</label><input id="olMinBooks" type="number" step="1" min="2" class="mono"></div>
           <div><label class="muted" for="olHitWin">Hit-rate window</label><select id="olHitWin" style="width:100%"><option value="L5">Last 5 games</option><option value="L10">Last 10 games</option><option value="L15">Last 15 games</option><option value="S">Season</option></select></div>
           <div><label class="muted" for="olMinGames">Min games</label><input id="olMinGames" type="number" step="1" min="0" class="mono"></div>
@@ -3839,8 +3838,6 @@ try {
           <div><label class="muted" for="olMaxAge">Max price age (min)</label><input id="olMaxAge" type="number" step="5" min="1" class="mono"></div>
           <div class="dev-only"><label class="row" style="margin-top:1.2rem" title="Moneyline, spread and total for NBA, NFL and NCAAB from 10 books. About 3 credits per sport, refreshed at most every 30 min."><input type="checkbox" id="olGameLines"> Game lines from these books</label></div>
           <div class="hidden"><select id="olMarket" aria-hidden="true" tabindex="-1"></select></div>
-          <div><label class="muted" for="olSort">Sort by</label><select id="olSort" style="width:100%">
-            <option value="ev">EV % (best first)</option><option value="model">Model % (highest first)</option><option value="fair">Books' fair % (highest first)</option><option value="hit">Hit rate % (highest first)</option></select></div>
 
           <div><label class="muted" for="olSide">Show</label><select id="olSide" style="width:100%">
             <option value="all">Overs &amp; unders</option><option value="O">Overs only (incl. yes bets)</option><option value="U">Unders only</option></select></div>
@@ -3855,7 +3852,9 @@ try {
       <div id="olServer" class="dev-only"></div>
       <section id="mcSummary" aria-label="Filtered board statistics"></section>
       <div class="mc-tools"><input id="olSearch" aria-label="Search player or team" type="search" placeholder="Search player or team">
-        <div id="mcQuick" aria-label="Quick filters"><button type="button" data-quick="all">All matches</button><button type="button" data-quick="ev" title="The model also says this price pays more than it should">Model agrees</button><button type="button" data-quick="model">Model ≥65%</button><button type="button" data-quick="fresh">Fresh prices</button></div>
+        <div id="mcQuick" aria-label="Quick filters"><button type="button" data-quick="all">All Outliers</button><button type="button" data-quick="ev" title="The model also says this price pays more than it should">Model agrees</button><button type="button" data-quick="green" title="Favorable third by stat, falling back to positional FPTS">Green DvP</button><button type="button" data-quick="recent" title="Odds-adjusted hits over the last 5 or 10 games">Recent Hits</button><button type="button" data-quick="combo" title="Model agrees, Green DvP and Recent Hits together">Confluence</button></div>
+        <div><label class="muted" for="olSort">Sort by</label><select id="olSort" style="max-width:100%">
+            <option value="ev">EV ↓ Highest</option><option value="evLow">EV ↑ Lowest</option><option value="model">Model % (highest first)</option><option value="fair">Books' fair % (highest first)</option><option value="hit">Hit rate % (highest first)</option></select></div>
         <select id="olView" aria-label="View"><option value="cards">Cards</option><option value="all">Compact table</option><option value="top10">Top 10 per stat</option></select>
       </div>
       <div id="olActive" class="flt" aria-live="polite"></div>
@@ -13092,8 +13091,8 @@ function olFltOff(k) {
   const o = STORE.ol, D = OL_DEFAULTS, all = k === '*';
   if (all || k === 'q') o.q = ''; if (all || k === 'mk') $('olMarket').value = ''; if (all || k === 'side') o.side = 'all'; if (all || k === 'quick') mcBoard.quick = 'all';
   if (all || k === 'hit') { o.minHit = 0; o.minGames = 0; } if (all || k === 'books') o.myBooks = [];
-  if (k === 'odds') { o.min = -10000; o.max = 100000; } if (k === 'ev') o.minEV = 0; if (all || k === 'nb') o.minBooks = D.minBooks;
-  if (all) { o.min = D.min; o.max = D.max; o.minEV = D.minEV; }
+  if (k === 'odds') { o.min = -10000; o.max = 100000; } if (all || k === 'nb') o.minBooks = D.minBooks;
+  if (all) { o.min = D.min; o.max = D.max; }
   save(); if (all || k === 'nb' || k === 'books') computeOutliers(); renderOutliers();
 }
 // tabs renamed Dec 21 2026 (owner): Simulator → Gameday, the old Gameday sub-tab → Scoreboard, Sim Breakdown → Simulator. A small pointer
@@ -15051,8 +15050,9 @@ const OL_MARKETS = {
   NBA: { main: ['player_points', 'player_rebounds', 'player_assists', 'player_threes', 'player_points_rebounds_assists', 'player_double_double'],   // steals, blocks and stl + blk: not pulled or tracked any more (owner, Dec 30 2026)
          alt: ['player_points_alternate', 'player_rebounds_alternate', 'player_assists_alternate', 'player_threes_alternate', 'player_points_rebounds_assists_alternate'] }
 };
-const OL_DEFAULTS = { key: '', sports: ['NFL', 'NBA'], alt: true, minHit: 0, sort: 'ev', side: 'all', books: 'sharp', min: -150, max: 1000, minEV: 5, minBooks: 3, ttl: 30, maxAge: 30, hideStale: false, q: '', myBooks: [] };
+const OL_DEFAULTS = { key: '', sports: ['NFL', 'NBA'], alt: true, minHit: 0, sort: 'ev', side: 'all', books: 'sharp', min: -150, max: 1000, minBooks: 3, ttl: 30, maxAge: 30, hideStale: false, q: '', myBooks: [] };
 STORE.ol = { ...OL_DEFAULTS, ...(STORE.ol || {}) };
+delete STORE.ol.minEV;
 if (STORE.ol.sort === 'units') STORE.ol.sort = 'ev';
 delete STORE.ol.minUnits;
 // minutes between automatic prop reloads: NBA 120 (2 h), all other sports 240 (4 h); the shared server cache serves every visitor in between
@@ -15509,18 +15509,18 @@ function renderOutliersControls() {
   $('olSocLeague').classList.toggle('hidden', !isSoc(o.tab)); if (isSoc(o.tab)) $('olSocLeague').value = o.tab;
   for (const sp of Object.keys(OL_SPORTS)) {
     const el = document.querySelector(`[data-olcount="${sp}"]`); if (!el) continue;
-    const n = OL.rows.filter(r => r.sport === sp && r.price >= o.min && r.price <= o.max && r.ev * 100 >= o.minEV && r.nBooks >= o.minBooks && olHitOK(r) && olSideOK(r)).length;
+    const n = OL.rows.filter(r => r.sport === sp && r.price >= o.min && r.price <= o.max && r.nBooks >= o.minBooks && olHitOK(r) && olSideOK(r)).length;
     el.textContent = OL.scanAt[sp] ? `· ${n} · ${new Date(OL.scanAt[sp]).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
   }
   $('olScanBtn').textContent = `Scan ${spLabel(o.tab)}`;
   $('olAlt').checked = o.alt; $('olBooks').value = o.books; $('olGameLines').checked = o.gameLines !== false;
-  for (const [id, k] of [['olMin', 'min'], ['olMax', 'max'], ['olMinEV', 'minEV'], ['olMinBooks', 'minBooks'], ['olTtl', 'ttl'], ['olMaxAge', 'maxAge']]) $(id).value = o[k];
+  for (const [id, k] of [['olMin', 'min'], ['olMax', 'max'], ['olMinBooks', 'minBooks'], ['olTtl', 'ttl'], ['olMaxAge', 'maxAge']]) $(id).value = o[k];
   $('olSort').value = o.sort || 'ev'; $('olSide').value = o.side || 'all'; $('olView').value = o.view || 'cards';
   $('olMinHit').value = o.minHit || 0; $('olMinHitVal').textContent = o.minHit ? `${o.minHit}%+` : 'off';
   $('olHitWin').value = o.hitWin || 'L10'; $('olMinGames').value = o.minGames || 0; $('olMinHitWin').textContent = olWinLab(o.hitWin || 'L10');
   $('olSort').querySelector('option[value="hit"]').textContent = `Hit rate ${olWinLab(o.hitWin || 'L10')} (highest first)`;
   $('olSearch').value = o.q;
-  { const D = OL_DEFAULTS, nAct = [o.min !== D.min || o.max !== D.max, o.minEV !== D.minEV, o.minBooks !== D.minBooks, o.minHit, o.minGames, o.side && o.side !== 'all', o.view && o.view !== 'cards', false, o.myBooks?.length, !!o.alt !== D.alt, o.books !== D.books].filter(Boolean).length;
+  { const D = OL_DEFAULTS, nAct = [o.min !== D.min || o.max !== D.max, o.minBooks !== D.minBooks, o.minHit, o.minGames, o.side && o.side !== 'all', o.view && o.view !== 'cards', false, o.myBooks?.length, !!o.alt !== D.alt, o.books !== D.books].filter(Boolean).length;
     const sn = $('olSumN'); if (sn) sn.textContent = nAct ? `· ${nAct} on` : ''; }
   const per = Math.round(olMarketsFor(o.tab).length * regionCount());
   const games = OL.nEvents[o.tab] || 0;
@@ -15547,10 +15547,11 @@ function olHit_(r, wnd) {
   // yes/no props: double-double = 2nd-best of PTS/REB/AST is 10+; anytime TD etc. = the stat is 1+
   const win = v => r.side === 'Yes' ? (r.mm === 'nba_dd' ? v >= 10 : v > 0) : r.side === 'O' ? v > r.line : v < r.line;
   const graded = xs.filter(v => r.side === 'Yes' || v !== r.line);      // whole-number lines: pushes don't count
-  return graded.length ? { hits: graded.filter(win).length, n: graded.length, rate: graded.filter(win).length / graded.length } : null;
+  const near = r.side==='Yes'||!Number.isFinite(r.line)?null:graded.filter(v=>r.side==='O'?v===Math.floor(r.line):v===Math.ceil(r.line)).length;
+  return graded.length ? { near, hits: graded.filter(win).length, n: graded.length, rate: graded.filter(win).length / graded.length } : null;
 }
 // sort key for outlier cards (missing values go last)
-const olSortVal = (r, k) => k === 'model' ? r.modelP : k === 'fair' ? (r.pWin / Math.max(1e-9, r.pWin + (r.pLose ?? 1 - r.pWin))) : k === 'hit' ? olHit(r)?.rate ?? null : r.ev;
+const olSortVal = (r, k) => k === 'evLow' ? -r.ev : k === 'model' ? r.modelP : k === 'fair' ? (r.pWin / Math.max(1e-9, r.pWin + (r.pLose ?? 1 - r.pWin))) : k === 'hit' ? olHit(r)?.rate ?? null : r.ev;
 const olSortFn = k => (a, b) => { const x = olSortVal(a, k), y = olSortVal(b, k); return (y ?? -Infinity) - (x ?? -Infinity) || b.ev - a.ev; };
 const olSideOK = r => STORE.ol.side === 'all' || (STORE.ol.side === 'O' ? r.side !== 'U' : r.side === 'U');
 // min hit rate and min games (both on the chosen window); with either on, props without a game log are hidden
@@ -15585,13 +15586,37 @@ function mcMatches(r,q) {
   }
   return value.some(v=>v.includes(q));
 }
+const mcLabels = {ev:'Model agrees', green:'Green DvP', recent:'Recent Hits', combo:'Confluence'};
+function mcRecent(r) {
+  if (!Number.isFinite(r.price)) return false;
+  const [five,ten] = r.price<=100?[3,6]:r.price<=200?[2,4]:r.price<=400?[1,3]:r.price<=700?[1,2]:[1,1];
+  const qualifies=(window,n,min)=>{const h=olHit(r,window); return h?.n===n && h.hits>=min;};
+  return qualifies('L5',5,five)||qualifies('L10',10,ten);
+}
+const mcRanks=new Map();
+function mcGreen(r) {
+  let rows;
+  const key=JSON.stringify([r.sport,r.eventId,r.start,r.home,r.away,r.pid,r.player,r.mm]);
+  try {
+    if(!mcRanks.has(key)) mcRanks.set(key,olDvp(r)?.rows);
+    rows=mcRanks.get(key);
+  } catch { return false; }
+  const stat=rows?.find(x=>x.hl) ?? rows?.find(x=>x.fp);
+  if (!stat || !(stat.games>0 && stat.rank>=1 && stat.rank<=stat.n)) return false;
+  return (r.side==='U'?stat.n+1-stat.rank:stat.rank)<=Math.floor(stat.n/3);
+}
 function mcQuick(r) {
-  switch(mcBoard.quick) {
-    case 'ev': return r.modelP != null && r.modelP * (1 + payout(r.price)) > 1;   // was r.ev > 0, which changed nothing: every row is already past the min EV
-    case 'model': return r.modelP != null && r.modelP >= .65;
-    case 'fresh': return !r.stale && Number.isFinite(r.ageMin);
-    default: return true;
-  }
+  const keys=mcBoard.quick==='combo'?['ev','recent','green']:mcBoard.quick.split(',');
+  return keys.every(k=>k==='all'||(k==='ev'?r.modelP!=null && r.modelP*(1+payout(r.price))>1:
+    k==='recent'?mcRecent(r):k==='green'&&mcGreen(r)));
+}
+function mcToggle(key) {
+  if(key==='all') return 'all';
+  if(key==='combo') return mcBoard.quick==='combo'?'all':'combo';
+  const active=new Set(mcBoard.quick==='combo'?['ev','green','recent']:mcBoard.quick.split(','));
+  active.delete('all');
+  if(active.has(key)) active.delete(key); else active.add(key);
+  return active.size===3?'combo':[...active].join(',')||'all';
 }
 function mcSummary(rows, cards) {
   const n = rows.length, values = rows.map(r=>r.ev);
@@ -15600,7 +15625,7 @@ function mcSummary(rows, cards) {
   const target = $('mcSummary');
   const html = cards ? stats.map(([label,val])=>`<div><small>${label}</small><b>${val}</b></div>`).join('') : '';
   if(target.innerHTML!==html) target.innerHTML=html;
-  for(const el of $('mcQuick').querySelectorAll('button')) el.setAttribute('aria-pressed',String(el.dataset.quick===mcBoard.quick));
+  for(const el of $('mcQuick').querySelectorAll('button')) el.setAttribute('aria-pressed',String(mcBoard.quick.split(',').includes(el.dataset.quick)));
 }
 function mcModels(allSports=false) {
   const index=new Map();
@@ -15674,7 +15699,9 @@ function mcWhyPanel(r, model) {
   const sum = reviewGap+`<div class="nx-sum">${esc(r.book)} <b>${fmtOdds(r.price)}</b> needs <b>${pct(impliedP)}</b> · books' fair <b>${fair == null ? '—' : pct(fair)}</b> · model <b>${r.modelP == null ? '—' : pct(r.modelP)}</b>${real != null ? ` · real ≈ <b>${pct(real)}</b>` : ''} · ${r.nBooks} books${r.stale ? ' · <span class="amber">⚠ maybe stale</span>' : ''}</div>`;
   let body = '';
   if (T === 'f') {
-    body = `${olHitStrip(r)}${hit ? mcCurve(r, hit.m) : ''}${r.alt ? '<p class="muted xs">Alternate line. The curve shows the original estimate. Validated adjustments appear on the card.</p>' : ''}` || '<p class="muted xs">No game log loaded yet.</p>';
+    const last=olHit(r,'L5');
+    const nearText=last?.near!=null && !Number.isInteger(r.line)?'<p class="xs muted">L5 · '+last.near+'/'+last.n+' missed by one stat</p>':'';
+    body = nearText+`${olHitStrip(r)}${hit ? mcCurve(r, hit.m) : ''}${r.alt ? '<p class="muted xs">Alternate line. The curve shows the original estimate. Validated adjustments appear on the card.</p>' : ''}` || '<p class="muted xs">No game log loaded yet.</p>';
   } else if (T === 'x') {
     let short = '', full = '';
     try {
@@ -15828,7 +15855,7 @@ function olBooksCompact(r) {
 function renderOutliers(fast = false) {
   if (!fast && APP.view==='outliers' && Date.now()-(RC_BUSY.lastAttempt||0)>5*60e3) rcEnsure().catch(()=>{});
   clearTimeout(mcBoard.timer);
-  OL_HITC.clear();
+  OL_HITC.clear(); mcRanks.clear();
   if (fast !== true) { renderOutliersControls(); renderGLO(); }
   const o = STORE.ol, q = normName(o.q);
   const mk = $('olMarket'), prevM = mk.value;
@@ -15836,17 +15863,16 @@ function renderOutliers(fast = false) {
   mk.innerHTML = `<option value="">All markets</option>${markets.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}`;
   mk.value = markets.some(([k]) => k === prevM) ? prevM : '';
   const cards = !o.view || o.view === 'cards';
-  const filterKey = JSON.stringify([o.tab,q,mk.value,o.min,o.max,o.minBooks,o.minEV,o.sort,o.side,o.minHit,o.minGames,o.hitWin,o.myBooks,o.view,mcBoard.quick]);
+  const filterKey = JSON.stringify([o.tab,q,mk.value,o.min,o.max,o.minBooks,o.sort,o.side,o.minHit,o.minGames,o.hitWin,o.myBooks,o.view,mcBoard.quick]);
   if (filterKey !== mcBoard.filterKey) { mcBoard.limit = 12; mcBoard.filterKey = filterKey; }
   const base = [];
   {
     const D = OL_DEFAULTS, FL = [];
     if (q) FL.push({ k: 'q', x: 1, label: `"${o.q.trim()}"`, ok: r => mcMatches(r, q) });
     if (o.side !== 'all') FL.push({ k: 'side', x: 1, label: o.side === 'O' ? 'Overs only' : 'Unders only', ok: olSideOK });
-    if (mcBoard.quick !== 'all') FL.push({ k: 'quick', x: 1, label: { ev: 'Model agrees', model: 'Model 65%+', fresh: 'Fresh prices' }[mcBoard.quick], ok: mcQuick });
+    if (mcBoard.quick !== 'all') FL.push({ k: 'quick', x: 1, label: mcBoard.quick.split(',').map(k=>mcLabels[k]).join(' + '), ok: mcQuick });
     if (o.minHit || o.minGames) FL.push({ k: 'hit', x: 1, label: [o.minHit ? `${olWinLab(o.hitWin || 'L10')} hit ${o.minHit}%+` : '', o.minGames ? `${o.minGames}+ games` : ''].filter(Boolean).join(', '), ok: olHitOK });
     if (o.min > -10000 || o.max < 100000) FL.push({ k: 'odds', x: 1, dflt: o.min === D.min && o.max === D.max, label: `Odds ${fmtOdds(o.min)} to ${fmtOdds(o.max)}`, ok: r => r.price >= o.min && r.price <= o.max });
-    FL.push({ k: 'ev', x: o.minEV > 0, dflt: o.minEV === D.minEV, label: `EV ${o.minEV}%+`, ok: r => r.ev * 100 >= o.minEV });
     if (o.minBooks !== D.minBooks) FL.push({ k: 'nb', x: 1, label: `${o.minBooks}+ books`, ok: r => r.nBooks >= o.minBooks });
     const src = olThin(OL.rows).filter(r => r.sport === o.tab), okRows = fltRun(src, FL);
     const cnt = new Map(); let tot = 0; for (const r of okRows) { if (!mk.value || r.market === mk.value) base.push(r); cnt.set(r.market, (cnt.get(r.market) || 0) + 1); tot++; }
@@ -16113,7 +16139,7 @@ function bindOutliers() {
   $('olAlt').addEventListener('change', e => { o().alt = e.target.checked; saveRender(); });
   $('olBooks').addEventListener('change', e => { o().books = e.target.value; saveRender(); });
   $('olGameLines').addEventListener('change', e => { o().gameLines = e.target.checked; saveRender(); if (e.target.checked) syncSport(false, true); else { for (const ev of REG.events.values()) if (ev.espnOdds) { ev.odds = ev.espnOdds; delete ev.espnOdds; } APP.simCache.clear(); renderTicker(); renderSetup(); runSelected(); } });
-  for (const [id, k] of [['olMin', 'min'], ['olMax', 'max'], ['olMinEV', 'minEV'], ['olMinBooks', 'minBooks'], ['olTtl', 'ttl'], ['olMaxAge', 'maxAge']])
+  for (const [id, k] of [['olMin', 'min'], ['olMax', 'max'], ['olMinBooks', 'minBooks'], ['olTtl', 'ttl'], ['olMaxAge', 'maxAge']])
     $(id).addEventListener('change', e => { const v = num(e.target.value); if (v !== null) o()[k] = v; if (k === 'minBooks' || k === 'maxAge') computeOutliers(); saveRender(); });
   $('olSearch').addEventListener('input', e => {
     o().q = e.target.value; save(); clearTimeout(mcBoard.timer);
@@ -16121,7 +16147,7 @@ function bindOutliers() {
   });
   $('mcQuick').addEventListener('click', e => {
     const b = e.target.closest('[data-quick]'); if (!b) return;
-    mcBoard.quick = b.dataset.quick; renderOutliers(true);
+    mcBoard.quick = mcToggle(b.dataset.quick); renderOutliers(true);
   });
   $('olBookChips').addEventListener('click', e => { const b = e.target.closest('[data-olbook]'); if (!b) return; const k = b.dataset.olbook, cur = new Set(o().myBooks || []);
     if (!k) cur.clear(); else cur.has(k) ? cur.delete(k) : cur.add(k);
