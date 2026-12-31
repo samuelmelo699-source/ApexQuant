@@ -2895,7 +2895,7 @@ html:has(#mcPlayerWhy[open]){overflow:hidden}
 #pfBody .pvr.mini .pvr-h .pvr-b{grid-column:auto;border:0;padding:0}
 #pfBody .pvr.mini .pvr-h .pvr-un{grid-column:1/-1}
 #pfBody .pvr.mini :is(.mc-serial,.pvr-mid>small:not(.pvr-bt)){display:none}
-#pfBody .pvr .pvr-mid>small.pvr-bt{display:block;color:#c9a861;font-size:12px;line-height:1.35;margin-top:2px}
+#pfBody .pvr .pvr-mid>small.pvr-bt{display:block;color:#7d8590;font-size:10px;font-weight:400;line-height:1.3;margin-top:1px}
 @media(max-width:900px){#pfBody .pvr.mini .pvr-mid{flex-wrap:wrap}#pfBody .pvr.mini .pvr-mid>span{flex:1 1 0;min-width:0}#pfBody .pvr.mini .pvr-mid>small.pvr-bt{flex:0 0 100%;margin:0;white-space:nowrap}}
 @container(max-width:1080px){
  #pfBody .pvr.mini .pvr-h{gap:6px 12px;padding:14px 16px}
@@ -13805,7 +13805,7 @@ const pvrLab = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { wee
 function pvrTally(L) { const w = L.filter(x => x.y === 1), l = L.filter(x => x.y === 0), g = [...w, ...l], wait = L.filter(x => x.y === undefined).length;
   return { w: w.length, l: l.length, n: g.length, v: L.filter(x => x.y === null).length, wait, u: w.length - l.reduce((a, x) => a + 1 / payout(x.price), 0),   // to win 1u: a hit is +1u, a miss costs what it took to win it
     need: g.length ? g.reduce((a, x) => a + implied(x.price), 0) / g.length : null, avg: L.length ? toAmerican(L.reduce((a, x) => a + implied(x.price), 0) / L.length) : null }; }
-const PVR_LIVE = '2026-12-31';   // NBA nights before this are back-tested with the 65% model minimum (_proven.mjs LOCK_P): the card says so, and they have no share image
+const PVR_LIVE = '2026-12-31';   // NBA nights before this are back-tested with the 65% model minimum (_proven.mjs LOCK_P): the card says so on those nights, and they have no share image. From then on the card's totals count real picks only
 const pvrBt = day => APP.sport === 'NBA' && day < PVR_LIVE;
 function pvrRange(from, to = '9') { const t = { w: 0, l: 0, u: 0 }; for (const [d, S] of Object.entries(PVR.sum)) { const x = S[APP.sport]; if (x && d >= from && d < to) { t.w += x.w; t.l += x.l; t.u += x.u; } } return t; }
 function pvrDay() {
@@ -13837,7 +13837,7 @@ async function pvrLogsFor(L) {
 function pvrHtml() {
   if (!['NBA', 'NFL'].includes(APP.sport)) return '';
   const today = etDayOf(Date.now()), day = pvrDay(); setTimeout(() => { pvrLoad(today); if (day !== today) pvrLoad(day); }, 0);
-  const L = pvrList(day), T = pvrTally(L), open = PVR.open ?? false, uOn = Boolean(STORE.pf?.pvrU), wk = pvrRange(pvrShift(today, -6)), all = pvrRange('2026'), bt = APP.sport === 'NBA' ? pvrRange('2026', PVR_LIVE) : null, done = T.n > 0;
+  const L = pvrList(day), T = pvrTally(L), open = PVR.open ?? false, uOn = Boolean(STORE.pf?.pvrU), from = APP.sport === 'NBA' && !pvrBt(day) ? PVR_LIVE : '2026', w7 = pvrShift(today, -6), wk = pvrRange(w7 > from ? w7 : from), all = pvrRange(from), bt = pvrBt(day) ? pvrRange('2026', PVR_LIVE) : null, done = T.n > 0;
   const btn = (k, t, x = '') => `<button type="button" data-pvr="${k}" ${x}>${t}</button>`;
   const uBtn = all.w + all.l || done ? btn('units', 'Units', `class="pvr-u ${uOn ? 'on' : ''}" aria-pressed="${uOn}" title="Show units, every pick sized to win 1u: at -280 that risks 2.8u, so a miss costs 2.8u"`) : '';
   const games = [...new Set(L.map(x => x.eid))].map(eid => { const g = L.filter(x => x.eid === eid); return { eid, g, t: pvrTally(g) }; }).sort((a, b) => a.g[0].start.localeCompare(b.g[0].start));
