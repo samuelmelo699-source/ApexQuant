@@ -3705,7 +3705,7 @@ try {
         <label>on at least <select id="stMinN"><option value="3">3 stats</option><option value="4">4 stats</option><option value="5">5 stats</option></select></label></div>
       <div class="fb-tabs hidden" id="ppTabs" role="tablist" aria-label="Parlay Pieces sections"><button type="button" role="tab" data-pptab="pieces">Pieces</button><button type="button" role="tab" data-pptab="locks">Citizen Locks</button></div>
       <div id="pfPiecesBar" class="pf-strongbar hidden">
-        <label>Pieces <select id="ppKind"><option value="players">Player props</option><option value="alt">Alternate lines</option></select></label>
+        <label>Pieces <select id="ppKind"><option value="players">Player props</option><option value="alt">Alternate lines</option><option value="under">Alternate unders</option></select></label>
         <label class="hidden">Game <select id="ppAltGame" style="max-width: min(74vw,22rem)"><option value="all">All games</option></select></label>
         <label class="hidden">Lines <select id="ppAltType"><option value="both">Spreads &amp; totals</option><option value="spread">Alternate spreads</option><option value="total">Alternate totals</option></select></label>
         <button type="button" class="hidden" id="ppAltLoad">Load alternate lines</button>
@@ -10784,6 +10784,7 @@ const HELP = [
   ['pieces', 'Parlay Pieces', `<p>Heavy favorites for parlay builders. Open <b>Prop Finder → Parlay Pieces</b>. The ones the model beats by the most are always first, so you can start at the top.</p>
     <ul><li><b>Player props</b>: one line per player and stat, priced −400 to −175 unless you change the odds. Threes are measured by how much they normally swing, so 0.5 lines don't always lead.</li>
     <li><b>Alternate lines</b>: one spread and one total for every game (NBA, NFL, NCAAB). Tap <b>Load alternate lines</b> once and every game fills in. Each line is the one priced about halfway between Gameday's fair odds and your odds limit.</li>
+    <li><b>Alternate unders</b>: player prop unders above the main line, picked and ordered the same way. Each card names the Kalshi version: Under 24.5 is <b>No on 25+</b>. Most books don't post these, so a price with <b>≈</b> is our estimate from the books' overs at that line. Check the real price before you bet.</li>
     <li><b>On the card</b>: the line vs the projection, the last 10, <b>DvP</b> (what tonight's defense allows to his position and its league rank; #1 allows the most; green = good for this pick, red = tough), <b>Model</b> (its chance at that exact line), <b>Fair odds</b>, <b>Careful</b> (halfway between the model and the books) and <b>Needs</b> (what the price needs to break even). Careful turns <span style="color:#22c55e">green</span> when it beats Needs.</li>
     <li><b>Top 2 / 3 / 4 legs</b>: the best cards from different games, added up for you.</li>
     <li><b>Proven only</b>: players the model has been right about 60%+ of the time this season. Their picks are saved before the game as <b>Citizen Locks</b>, a graded record you can share as an image. Locks need more: 65%+ over 12+ games in the NBA, or 6+ games in the NFL with one pick per player. From Dec 31, an NBA lock also needs a 65%+ model chance on the pick itself.</li></ul>
@@ -12780,7 +12781,7 @@ function pfSubPaint() {
   $('view-props').classList.toggle('pp-locks', pvrTabOn());   // the filters don't touch the locks, so they're hidden there
   document.querySelectorAll('#ppTabs [data-pptab]').forEach(b => { const on = (b.dataset.pptab === 'locks') === pvrTabOn(); b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
   document.querySelector('.pf-main .pf-bar')?.classList.toggle('hidden',ppAltOn());
-  for (const id of PF_CTL.props) ($(id).closest('label') || $(id)).classList.toggle('hidden', !pfCtl(id) || id === 'pfChips' && ppAltOn());   // only controls this sub-tab uses
+  for (const id of PF_CTL.props) ($(id).closest('label') || $(id)).classList.toggle('hidden', !pfCtl(id) || id === 'pfChips' && ppAltOn() || id === 'pfSide' && ppUnderOn());   // only controls this sub-tab uses
   if (!pfCtl('pfMoreBtn')) { if($('pfMore').hasAttribute('popover')) mvDismiss(); $('pfMore').classList.add('hidden'); $('pfMoreBtn').setAttribute('aria-expanded', 'false'); }
   document.querySelectorAll('#view-props [data-pfsub]').forEach(b => { b.classList.toggle('on', b.dataset.pfsub === sub); b.setAttribute('aria-selected', String(b.dataset.pfsub === sub)); });
   const defense = sub === 'dvp' || sub === 'fpa';
@@ -13627,24 +13628,37 @@ function ppHit(r, line, ou) {
 // lines (fallback when the raw board isn't in the browser) count only when that book had the best price
 const ppBookName = k => (PB_BOOKS.find(b => b[0] === k)?.[1] || k);
 const ppBookIs = (name, k) => { const n = String(name || '').toLowerCase().replace(/[^a-z]/g, ''); return n === k.replace(/[^a-z]/g, '') || n === ppBookName(k).toLowerCase().replace(/[^a-z]/g, ''); };
-function ppPieces(rows, rowFl = [], fixed = null) {   // fixed = {o, P}: the record's own settings, whatever this user has picked
+// ⬇ Alternate unders (Melo, Dec 31 2026: "same rules just for unders. I know some books don't offer it but this would help for people who use kalshi"): player prop
+// unders ABOVE the main line. Kalshi sells them as "No" on "25+ points" = Under 24.5. Books mostly post only the over there, so when no under is posted the price is
+// estimated from their overs at that line (median, ~4.5% vig off, 3+ books) and marked ≈. Odds already loaded: 0 credits. Never in Citizen Locks or any record.
+const ppUnderOn = () => STORE.pf?.sub === 'pieces' && $('ppKind')?.value === 'under' && !pvrTabOn();
+function ppUnderLegs(sim, book) {
+  const G = pbGroups(sim), legs = []; if (!G) return legs;
+  for (const r of sim.players || []) { const base = MODEL_TO_ODDS[r.market], main = STORE.propBook[r.id]?.line; if (r.status === 'out' || r.binary || !base || main == null || pfThin(r)) continue;
+    const at = new Map(); for (const q of G.find(r.name, base)?.quotes || []) { if (q.line == null || !q.price || !(q.line > main) || !/^(over|under)$/i.test(q.side)) continue; const e = at.get(q.line) || { o: [], u: [] }; e[/^over$/i.test(q.side) ? 'o' : 'u'].push(q); at.set(q.line, e); }
+    for (const [line, e] of at) { const mine = q => book === 'best' || q.book === book, imp = l => median(l.map(q => 1 / pbDec(q.price))) * .955, u = e.u.filter(mine).sort((a, b) => payout(b.price) - payout(a.price))[0];
+      if (!u && !e.o.some(mine) || new Set([...e.o, ...e.u].map(q => q.book)).size < 3) continue; const cons = e.o.length ? 1 - imp(e.o) : imp(e.u); if (!(cons > .5 && cons < 1)) continue;
+      legs.push({ r, ou: 'u', line, price: u ? u.price : Math.round(toAmerican(cons) / 5) * 5, book: u ? u.title || u.book : '', p: probAtLine(r, line).under, cons, fair: cons, alt: true, est: !u, un: 1 }); } }
+  return legs;
+}
+function ppPieces(rows, rowFl = [], fixed = null, unders = false) {   // fixed = {o, P}: the record's own settings, whatever this user has picked
   const o = fixed?.o || ppOpts(), P = fixed?.P || STORE.pf, now = Date.now(), best = new Map(), bk = o.book || 'best', ids = new Set(rows.map(r => r.id)), pool = new Set();
   // proven = a proven player, any line and side that passes the tab's own filters (alternate lines aren't graded)
   const proven = l => pvPlayer(l.r);
   const FL = [...rowFl.map(f => ({ ...f, ok: x => f.ok(x.r) }))];
-  if (P.side && P.side !== 'all') FL.push({ k: 'side', x: 1, label: P.side === 'O' ? 'Overs only' : 'Unders only', ok: x => (x.ou === 'o' ? 'O' : 'U') === P.side });
+  if (!unders && P.side && P.side !== 'all') FL.push({ k: 'side', x: 1, label: P.side === 'O' ? 'Overs only' : 'Unders only', ok: x => (x.ou === 'o' ? 'O' : 'U') === P.side });
   if (P.proven) FL.push({ k: 'proven', x: 1, label: 'Proven only', ok: x => Boolean(proven(x)) });
-  if (bk !== 'best') FL.push({ k: 'ppbook', x: 1, label: ppBookName(bk), book: 1, ok: x => ppBookIs(x.book, bk) });
+  if (bk !== 'best') FL.push({ k: 'ppbook', x: 1, label: ppBookName(bk), book: 1, ok: x => x.un || ppBookIs(x.book, bk) });
   FL.push({ k: 'ppodds', x: o.lo !== -500 || o.hi !== -150, dflt: o.lo === -400 && o.hi === -175, label: `Odds ${fmtOdds(o.lo)} to ${fmtOdds(o.hi)}`, ok: x => x.price >= o.lo && x.price <= o.hi });
   if (fixed) FL.push({ k: 'ppcush', x: 1, label: `${o.minCush}%+ past the line`, ok: x => x.cush * 100 >= o.minCush - 1e-9 });   // the record's own rule
   if (o.minHit) FL.push({ k: 'pphit', x: 1, label: `L10 ${o.minHit / 10}/10+`, ok: x => { const h = x.hit === undefined ? (x.hit = ppHit(x.r, x.line, x.ou)) : x.hit; return Boolean(h) && h.rate * 100 >= o.minHit - 1e-9; } });
   const only = new Map(FL.map(f => [f, new Set()]));
   for (const sim of APP.simCache.values()) {
     if (sim.ev?.sport !== APP.sport || !(new Date(sim.ev.start).getTime() > now) || !pfDayOK(sim.ev)) continue;
-    let L; try { L = pbLegs(sim, bk, true, Math.min(-400, o.lo)); } catch { continue; }
+    let L; try { L = unders ? { legs: ppUnderLegs(sim, bk) } : pbLegs(sim, bk, true, Math.min(-400, o.lo)); } catch { continue; }
     for (const l of L.legs) {
       if (l.ou === 'y' || l.line == null || !ids.has(l.r.id) || !fixed && !(l.ou === 'o' ? l.r.mean > l.line : l.r.mean < l.line) || !(l.p >= 0.5) || !(l.price >= -500 && l.price <= -150)) continue;
-      const imp = 1 / pbDec(l.price), cons = l.cons ?? l.fair ?? imp * 0.955;
+      const imp = l.est ? l.cons : 1 / pbDec(l.price), cons = l.cons ?? l.fair ?? imp * 0.955;
       const x = { ...l, imp, cons, cush: l.line > 0 ? (l.ou === 'o' ? l.r.mean - l.line : l.line - l.r.mean) / l.line : 0 };
       pool.add(l.r.id);
       let bad = null, two = false; for (const f of FL) if (!f.ok(x)) { if (bad) { two = true; break; } bad = f; }
@@ -13682,8 +13696,8 @@ function ppCard(x, i) {
   const tint = sideKey && (sideKey === 'h' ? ev.homeColors : ev.awayColors)?.length ? teamPal(ev)[sideKey].c : '#c9a861';
   return `<article class="pc" style="--pc-team:${tint};--pc-glow:${tint}30" data-ppcard="${k ? 'lock' : i}" data-ppid="${esc(r.id)}">
     <div class="pc-h">${pfFace(r, 46)}<div class="pc-who"><b>${esc(r.name)}</b><small>${pfMatchup(r)}${L.pos ? ` · ${esc(L.pos)}` : ''}</small></div>
-      <div class="pc-px"><b>${fmtOdds(x.price)}</b><small>${esc(x.book || '')}</small></div></div>
-    <div class="pc-pick"><b>${side} ${x.line}</b><span>${esc(stat)}</span>${x.alt ? '<i title="Alternate line, not the main one">Alt</i>' : ''}${k ? pvrChip(k) : ''}</div>
+      <div class="pc-px"${x.est ? ` title="No book has posted this under. Estimated from the books' overs at ${x.line}"` : ''}><b>${x.est ? '≈ ' : ''}${fmtOdds(x.price)}</b><small>${x.est ? 'estimate' : esc(x.book || '')}</small></div></div>
+    <div class="pc-pick"><b>${side} ${x.line}</b><span>${esc(stat)}</span>${x.un && x.line % 1 ? `<i title="The same bet on Kalshi: buy No on ${Math.ceil(x.line + .01)}+">Kalshi: No on ${Math.ceil(x.line + .01)}+</i>` : x.alt ? '<i title="Alternate line, not the main one">Alt</i>' : ''}${k ? pvrChip(k) : ''}</div>
     ${r.mean == null ? '' : `<div class="pc-track" title="Projection ${r.mean.toFixed(1)} vs the line ${x.line}"><div class="pc-bar"><i style="left:${Math.min(a, b).toFixed(1)}%;width:${Math.abs(b - a).toFixed(1)}%"></i><em style="left:${a.toFixed(1)}%"></em><u style="left:${b.toFixed(1)}%"></u></div>
       <div class="pc-lab"><span>Line <b>${x.line}</b></span><span>Projected <b>${r.mean.toFixed(1)}</b> <strong>${Math.round(x.cush * 100)}% ${over ? 'over' : 'under'}</strong></span></div></div>`}
     <div class="pc-l10">${l10.length ? `<span class="pc-sq">${l10.map(g => { const w = won(g.v); return `<i class="${w == null ? 'p' : w ? 'w' : 'l'}" title="${esc(g.opp || '')} ${g.v}">${fmtN(g.v)}</i>`; }).join('')}</span><b>${x.hit ? `${x.hit.hits}/${x.hit.n}` : '—'}</b>` : '<small>Game log still loading</small>'}</div>
@@ -13691,9 +13705,9 @@ function ppCard(x, i) {
     <div class="pc-st"><div title="The model's own chance at this exact line"><small>Model</small><b>${x.p == null ? '—' : pct(x.p, 0)}</b></div>
       <div title="The odds the model's chance is worth. Longer than this at a book = good value"><small>Fair odds</small><b>${x.p == null ? '—' : fmtOdds(toAmerican(x.p))}</b></div>
       ${k ? '' : `<div title="Halfway between the model and the books' no-vig %: the safer number to trust"><small>Careful</small><b class="${ok ? 'green' : 'amber'}">${pct(x.careful, 0)}</b></div>`}
-      <div title="What this price needs to break even"><small>Needs</small><b>${pct(x.imp, 0)}</b></div>
-      <div title="How often he cleared this line this season"><small>Season</small><b>${szn == null ? '—' : pct(szn, 0)}</b></div></div>
-    <footer>${k && !x.why ? '' : `<button type="button" data-ppwhy="${esc(r.id)}" aria-expanded="${open}" title="Matchup, recent games and the reasons for and against this line">Why ${open ? '▴' : '▾'}</button>`}<button type="button" data-pfshot data-ppshot="${k ? 'lock:' + esc(k.id) : i}" title="Save or share an image of this card" aria-label="Share an image of ${esc(r.name)}'s card">Share</button></footer>${open && (!k || x.why) ? `<div class="pf-whybox"><button class="mv-done" type="button">Done</button>${whyHtml(r.id, { line: x.line, price: x.price, book: x.book, side: over ? 'O' : 'U', pWin: x.cons, pLose: 1 - x.cons, snap: true })}</div>` : ''}
+      <div title="${x.est ? "The books' own chance for this under, worked out from their overs at this line" : 'What this price needs to break even'}"><small>${x.est ? 'Market' : 'Needs'}</small><b>${pct(x.imp, 0)}</b></div>
+      <div title="How often ${x.ou === 'u' ? 'he stayed under' : 'he cleared'} this line this season"><small>Season</small><b>${szn == null ? '—' : pct(szn, 0)}</b></div></div>
+    <footer>${k && !x.why ? '' : `<button type="button" data-ppwhy="${esc(r.id)}" aria-expanded="${open}" title="Matchup, recent games and the reasons for and against this line">Why ${open ? '▴' : '▾'}</button>`}<button type="button" data-pfshot data-ppshot="${k ? 'lock:' + esc(k.id) : i}" title="Save or share an image of this card" aria-label="Share an image of ${esc(r.name)}'s card">Share</button></footer>${open && (!k || x.why) ? `<div class="pf-whybox"><button class="mv-done" type="button">Done</button>${whyHtml(r.id, { line: x.line, price: x.est ? null : x.price, book: x.est ? 'no book price, estimate' : x.book, side: over ? 'O' : 'U', pWin: x.cons, pLose: 1 - x.cons, snap: true })}</div>` : ''}
   </article>`;
 }
 /* 📒 Proven record (owner, Dec 21 2026: "at the end of the slate or game by game, there is a record … And also make a shareable image").
@@ -14166,27 +14180,27 @@ function ppAltBoard(){
 function ppStacks(all, name) {
   return [2, 3, 4].map(n => { const pick = [], gs = new Set(); for (const x of all) { if (gs.has(x.game)) continue; pick.push(x); gs.add(x.game); if (pick.length === n) break; }
     if (pick.length < n) return ''; const dec = pick.reduce((a, x) => a * pbDec(x.price), 1), pc = pick.reduce((a, x) => a * x.careful, 1);
-    return `<div class="pc-stk" title="${esc(pick.map(name).join(' · '))}"><small>Top ${n} legs</small><b>${fmtOdds(toAmerican(1 / dec))}</b><span>${pct(pc, 0)} careful · needs ${pct(1 / dec, 0)}</span></div>`; }).join('');
+    return `<div class="pc-stk" title="${esc(pick.map(name).join(' · '))}"><small>Top ${n} legs</small><b>${pick.some(x => x.est) ? '≈ ' : ''}${fmtOdds(toAmerican(1 / dec))}</b><span>${pct(pc, 0)} careful · needs ${pct(1 / dec, 0)}</span></div>`; }).join('');
 }
 // the bar under the tabs: which controls each kind uses, and their saved values
 function ppSync(o) {
   if ($('ppBook') && !$('ppBook').options.length) $('ppBook').innerHTML = [PB_BOOKS.find(b => b[0] === 'best'), ...PB_BOOKS.filter(b => b[0] !== 'best')].map(([k, l]) => `<option value="${k}">${esc(k === 'best' ? 'Best price (any book)' : l)}</option>`).join('');
   for (const [id, v, d] of [['ppBook', o.book || 'best', 'best'], ['ppLo', o.lo, -400], ['ppHi', o.hi, -175], ['ppMinHit', o.minHit, 0]]) if ($(id)) { $(id).value = String(v); $(id).classList.toggle('flt-on', d !== undefined && v !== d); }
-  const alt = $('ppKind').value === 'alt';
+  const alt = $('ppKind').value === 'alt', und = $('ppKind').value === 'under';
   for (const id of ['ppAltGame', 'ppAltType']) $(id).closest('label').classList.toggle('hidden', !alt);
   $('ppAltLoad').classList.toggle('hidden', !alt);
   $('ppMinHit').closest('label').classList.toggle('hidden', alt);
-  $('ppPlayerHelp').textContent = alt ? 'Alternate spreads and totals. The ones the model beats by the most are first.' : 'Heavy favorites on player props. The ones the model beats by the most are first.';
+  $('ppPlayerHelp').textContent = alt ? 'Alternate spreads and totals. The ones the model beats by the most are first.' : und ? 'Player prop unders above the main line, for Kalshi and books that offer them. ≈ = no book has posted that under, so the price is an estimate.' : 'Heavy favorites on player props. The ones the model beats by the most are first.';
 }
 function ppHtml(rows, rowFl) {
   const o = ppOpts();
   ppSync(o);
-  const all = ppPieces(rows, rowFl), list = PP.list = all.slice(0, 60);
-  fltPaint('pfActive', { n: all.length, total: PP.total, noun: 'pieces', list: PP.fl.filter(f => !f.dflt), scope: `${APP.sport}|pieces`, key: all.map(x => x.r.id + x.ou + x.line).sort().join() });
-  if (!list.length) return PP.total ? fltEmpty(PP.fl, 'pieces', STORE.pf.proven ? 'Proven needs a player the model has hit 60%+ on over 6+ games this season, so some nights have few or none.' : '') : `<div class="pf-empty"><b>No favorites loaded yet.</b><div style="margin-top:.35rem">Tap ↻ Refresh book lines. Alternate lines give the most pieces.</div></div>`;
+  const und = ppUnderOn(), all = ppPieces(rows, rowFl, null, und), list = PP.list = all.slice(0, 60);
+  fltPaint('pfActive', { n: all.length, total: PP.total, noun: 'pieces', list: PP.fl.filter(f => !f.dflt), scope: `${APP.sport}|${und ? 'unders' : 'pieces'}`, key: all.map(x => x.r.id + x.ou + x.line).sort().join() });
+  if (!list.length) return PP.total ? fltEmpty(PP.fl, 'pieces', STORE.pf.proven ? 'Proven needs a player the model has hit 60%+ on over 6+ games this season, so some nights have few or none.' : '') : und ? `<div class="pf-empty"><b>No alternate unders right now.</b><div style="margin-top:.35rem">They need the books' alternate lines for tonight's games. Tap ↻ Refresh book lines, or check back closer to the start.</div></div>` : `<div class="pf-empty"><b>No favorites loaded yet.</b><div style="margin-top:.35rem">Tap ↻ Refresh book lines. Alternate lines give the most pieces.</div></div>`;
   const st = ppStacks(all, x => `${x.r.name} ${x.ou === 'o' ? 'over' : 'under'} ${x.line} ${x.r.label}`);
   return `${st ? `<div class="pc-stks">${st}</div>` : ''}<div class="pc-grid">${list.map(ppCard).join('')}</div>
-    <div class="xs muted" style="padding:.6rem .2rem">${all.length > 60 ? `First 60 of ${all.length} shown. ` : ''}Ordered by how far the projection beats the line, compared with how much that stat usually swings, so 0.5 lines on 3s don't always lead. Model = the chance at that exact line; it never uses the price. Careful = halfway between the model and the books' no-vig %. Needs = the price's break-even. Heavy favorites still lose: four 80% legs all hit about 41% of the time.</div>`;
+    <div class="xs muted" style="padding:.6rem .2rem">${und ? "≈ = an estimate from the books' overs at that line, so check the real price before you bet. On Kalshi an under is a No: No on 25+ is the same as Under 24.5. The price there in cents is the chance you need, before fees. " : ''}${all.length > 60 ? `First 60 of ${all.length} shown. ` : ''}Ordered by how far the projection beats the line, compared with how much that stat usually swings, so 0.5 lines on 3s don't always lead. Model = the chance at that exact line; it never uses the price. Careful = halfway between the model and the books' no-vig %. Needs = the price's break-even. Heavy favorites still lose: four 80% legs all hit about 41% of the time.</div>`;
 }
 // 🏆 Top 10 per stat: one group per category, ranked 1–10
 function propCardsByStat(rows, markets) {

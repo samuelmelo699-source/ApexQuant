@@ -130,3 +130,10 @@ History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run ol
 - "if you click on the over tab that is there it interacts instead of just showing … show the DvP and projections etc. As well as the actual higher lines. And then once we click out of it it would revert to normal."
 - `pfPickView` inside the card, `PF_PICK` = the one open card: projection / line / difference / minutes / L10 average, the DvP graph (`olDvpGraph`, window buttons work), then the main line and up to 6 posted lines past it (higher for an over, lower for an under) with model %, fair odds, best price and L10 hits. A tap outside, the pill again or Esc closes it. The rest of the card is hidden with CSS (`.pv-on`), never redrawn, so it comes back exactly as it was.
 - Cards without a pill (projections, touchdowns) have no pick view. Lines come from `pfAdjLines` (already loaded, 0 credits). A line's % never shows higher than the main line's. Test: `tests/mock/pfpick.cjs`.
+
+## ⬇ Parlay Pieces: Alternate unders (Melo, Dec 31 2026)
+- "another tab in the parlay pieces for alternate unders? same rules just for unders. I know some books don't offer it but this would help for people who use kalshi." The Pieces menu is now Player props | Alternate lines | Alternate unders (`ppUnderOn`).
+- `ppUnderLegs`: player prop unders above the main line, from the odds already loaded (0 credits). Same rules as the player pieces (`ppPieces(..., unders)`): model 50%+, projection under the line, odds range, L10, Proven, book, one per player and stat, ordered by `ppBeat`. The Overs / unders menu is hidden there.
+- **Prices:** a posted under when a book has one, else an estimate from the books' overs at that line (median, ~4.5% vig off, 3+ books), always marked ≈ with "Market" in place of "Needs". Never shown as a book's price. Why judges an estimated one without a price.
+- Half-point lines name the Kalshi contract (Under 24.5 = No on 25+). We don't load Kalshi's prices.
+- Not in Citizen Locks or any record, and not backtested. Test: `tests/mock/altunders.cjs`.
