@@ -195,3 +195,12 @@ Idea: score each stat + side + line group and stat + side + odds group weekly fr
 - **The signal:** that rule, Lean, on top of the other rules (`nbaSig` → `NBA_SOFT`). About 11 a night, some already signals. `nx.dr` = the rank, saved on every pick. Judge after 100 live picks that no other rule makes.
 - **The bump:** rank 1-3 moves points, rebounds, assists and threes up 2% (and the combos built from them). It doesn't make projections better: misses on these matchups go 5.104 → 5.110 points, 1.440 → 1.449 assists, 1.077 → 1.084 threes, and the picks it pulls over 50% went 58-54 +1.0u. Shuzon wanted it anyway, as a small live trial. More was worse in every test.
 - **Same on every device:** `rank14` in `_nbadef.mjs` puts the ranks (`r14`) and positions (`pos`) in `/api/nbadef`. No table = no bump and no signal.
+
+## ✋ Signal overrides (Shuzon, Jan 1 2027)
+- "Introduce a way to override signals as admin for Shuzon." His choices: remove, flip Over / Under, change Strong / Lean, add a signal; his version replaces the model's pick in the record; no tag on the card.
+- **NBA and NFL props only** (the ones with signal rules and a locked pick). Buttons sit at the bottom of a card's lines panel (`sigHtml`), only for Shuzon's key (`lineupEditor`, server `isLineupOwner`).
+- Server: POST `/api/data/lineup` `{signal: {k, act: 'O'|'U'|'off'|'model', tier}}` → Blobs `sigov/<ET day>` `{day, at, m: {k: ov}}`. **Refused once the game has started**; today's games only; line and price come from the server's own log (the model's locked ticket when it's the same side), −200 or better. GET `/api/data/preds` adds `ov` to each record; a page can't send one.
+- Page: `SIGOV` (pulled with the site lineup), `sigOv(row)`, `sigTicket(record)`: the override, else `entry.active`. The model's pick is never touched, which is how "Model's pick" undoes a change. Citizen Locks, Parlay Pieces and game lines don't read it.
+- The model's % never changes. A pick against the model shows the line on the pill instead of a %, no EV and no grade; the Model box shows the real %.
+- No tag on the card (his choice); How to use says the team sometimes changes signals before games. Keep that sentence while overrides count in the record.
+- Test: `tests/mock/sigov.cjs`.

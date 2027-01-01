@@ -160,6 +160,7 @@ export default async (req) => {
     const entries=Object.create(null), byDay = new Map();
     for (const r of (body.preds || []).slice(0, 5000)) {
       if (!keepRecord(r) || !r || typeof r.k !== 'string' || !r.start || r.k.length > 200) continue;
+      delete r.ov;   // signal overrides only come from Shuzon's own save
       const day = etDay(Date.parse(r.start)); if (!day) continue;
       if (!byDay.has(day)) byDay.set(day, []); byDay.get(day).push(r);
     }
@@ -249,7 +250,7 @@ export default async (req) => {
   if (what === 'preds') {
     const days = String(url.searchParams.get('days') || '').split(',').filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 10);
     const out = [];
-    for (const d of days) out.push(...Object.values(await getJSON(st, `preds/${d}`, {})).filter(keepRecord));
+    for (const d of days) { const m = d >= '2027-01-01' ? (await getJSON(st, `sigov/${d}`, null))?.m || {} : {}; out.push(...Object.values(await getJSON(st, `preds/${d}`, {})).filter(keepRecord).map(r => m[r.k] ? { ...r, ov: m[r.k] } : r)); }
     return json(out);
   }
   // UnderEdge TAKE NOW record shared by every device (owner, Dec 4 2026: plays were only on the iPad that saw them)
@@ -309,6 +310,23 @@ export default async (req) => {
         return json({ ok: true, day, positions });
       }
       if (!isLineupOwner(w.member)) return json({ error: 'only Shuzon can change the lineup' }, 403);
+      // Shuzon's signal override (Jan 1 2027): off, or a side and a level, for one NBA / NFL prop in today's log. Only before the game starts; line and price come from
+      // the server's own log, never from the page. Kept apart from the record (`sigov/<day>`), so the model's own pick stays underneath.
+      if (b.signal) {
+        const { k, act, tier } = b.signal, log = await getJSON(st, `preds/${day}`, {}), rec = typeof k === 'string' && Object.hasOwn(log, k) ? log[k] : null, now = Date.now();
+        if (!['off', 'O', 'U', 'model'].includes(act) || (/^[OU]$/.test(act) && !['strong', 'lean'].includes(tier))) return json({ error: 'invalid' }, 400);
+        if (!rec || rec.kind !== 'ou' || !['NBA', 'NFL'].includes(rec.sport)) return json({ error: 'not_logged' }, 409);
+        if (!(Date.parse(rec.start) > now) || rec.y !== undefined) return json({ error: 'started' }, 409);
+        const a = rec.entry?.active, c = rec.entry?.close, src = a && a.side === act ? a : rec, price = act === 'O' ? src.oA : src.oB;
+        if (/^[OU]$/.test(act) && (!Number.isFinite(src.line) || !price || price < -200)) return json({ error: 'price' }, 409);
+        const ov = act === 'model' ? null : { adm: 1, at: now, ...(act === 'off' ? { off: 1 } : { side: act, tier, line: src.line, oA: src.oA, oB: src.oB, priceAt: src.priceAt || c?.priceAt || rec.t, p: rec.p, pr: rec.pr, mu: rec.mu, mn: rec.mn, slot: rec.slot, model: act === 'O' ? rec.p : 1 - rec.p }) };
+        for (let i = 0; i < 5; i++) {
+          const cur = await st.getWithMetadata(`sigov/${day}`, { type: 'json', consistency: 'strong' }), m = { ...(cur?.data?.m || {}) }; if (ov) m[k] = ov; else delete m[k];
+          const sig = { day, at: Math.max(now, (cur?.data?.at || 0) + 1), m }, res = await st.setJSON(`sigov/${day}`, sig, cur?.etag ? { onlyIfMatch: cur.etag } : { onlyIfNew: true });
+          if (res?.modified !== false) return json({ ok: true, sig });
+        }
+        return json({ error: 'busy' }, 409);
+      }
       const clean = (o, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 400).map(([k, v]) => [String(k).slice(0, 80), f(v)]).filter(([, v]) => v != null));
       const okSt = v => ['verified', 'questionable', 'out', 'inactive'].includes(v) ? v : null, statusOv = clean(b.statusOv, okSt), was = clean(b.base, v => v === 'starts' ? v : okSt(v) || 'verified');   // was = what the injury report (or the official five: 'starts') said
       const picks = clean(b.picks, t => { const o = clean(t, id => id == null || id === '' ? '' : String(id).slice(0, 20)); return Object.keys(o).length ? o : null; });
@@ -328,7 +346,7 @@ export default async (req) => {
       getJSON(st, key, { day, statusOv: {}, picks: {}, at: 0 }),
       getJSON(st, 'nba-positions/' + day, {})
     ]);
-    return json({ ...base, positions, caps:await getJSON(st,'minute-limits/'+day,{}) });
+    return json({ ...base, positions, caps:await getJSON(st,'minute-limits/'+day,{}), sig: await getJSON(st, `sigov/${day}`, { day, at: 0, m: {} }) });
   }
   // 📉 UnderEdge pre-game totals shared between devices (owner, Dec 11 2026: "most games never show because there's no pre-game line"):
   // a device that saw a game's pre-game total (ESPN scoreboard before tip, the Odds API pull, ESPN pickcenter) posts it; every device reads
