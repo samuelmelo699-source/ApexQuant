@@ -135,5 +135,5 @@ History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run ol
 - "another tab in the parlay pieces for alternate unders? same rules just for unders. I know some books don't offer it but this would help for people who use kalshi." The Pieces menu is now Player props | Alternate lines | Alternate unders (`ppUnderOn`).
 - `ppUnderLegs`: player prop unders above the main line, from the odds already loaded (0 credits). Same rules as the player pieces (`ppPieces(..., unders)`): model 50%+, projection under the line, odds range, L10, Proven, book, one per player and stat, ordered by `ppBeat`. The Overs / unders menu is hidden there.
 - **Prices:** a posted under when a book has one, else an estimate from the books' overs at that line (median, ~4.5% vig off, 3+ books), always marked ≈ with "Market" in place of "Needs". Never shown as a book's price. Why judges an estimated one without a price.
-- Half-point lines name the Kalshi contract (Under 24.5 = No on 25+). We don't load Kalshi's prices.
+- Cards don't name the Kalshi contract (Melo, Jan 1 2027: "we don't need to include this"); they show the usual Alt tag. We don't load Kalshi's prices.
 - Not in Citizen Locks or any record, and not backtested. Test: `tests/mock/altunders.cjs`.
