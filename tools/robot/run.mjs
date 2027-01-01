@@ -21,6 +21,15 @@ export const mayWrite = u => /^\/api\/(access\/(login|me|account)|data\/(preds|p
 export async function guard(page) {
   await page.route('**/api/**', r => { const q = r.request(); return ['GET', 'HEAD'].includes(q.method()) || mayWrite(q.url()) ? r.fallback() : r.abort(); });
 }
+// ESPN's feed answers a plain request from GitHub but every one of the hidden browser's failed (Jan 1 2027, 2,126 of 2,126): the robot asks for the page and hands it the answer.
+// Same free public data, read only, 8 at a time.
+export async function espnDirect(page, get = u => fetch(u, { signal: AbortSignal.timeout(15e3) })) {
+  let on = 0; const line = [], next = () => { on--; line.shift()?.(); };
+  await page.route(u => /(^|\.)api\.espn\.com$/.test(u.hostname), async r => {
+    if (r.request().method() !== 'GET') return r.abort(); if (on >= 8) await new Promise(f => line.push(f)); on++;
+    try { const a = await get(r.request().url()); await r.fulfill({ status: a.status, headers: { 'access-control-allow-origin': '*', 'content-type': a.headers.get('content-type') || 'application/json' }, body: Buffer.from(await a.arrayBuffer()) }); }
+    catch { await r.abort().catch(() => {}); } finally { next(); } });
+}
 export async function signIn(page) {
   await page.goto(SITE + '/', { waitUntil: 'domcontentloaded', timeout: 60e3 });
   const s = await page.evaluate(async key => { const r = await fetch('/api/access/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) }), j = await r.json().catch(() => ({}));
@@ -75,7 +84,7 @@ async function main() {
   const b = await chromium.launch(); let bad = 0;
   try {
     const page = await (await b.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'America/New_York', serviceWorkers: 'block' })).newPage(); let errs = 0; page.on('pageerror', () => errs++);
-    netWatch(page); await guard(page); await signIn(page);
+    netWatch(page); await guard(page); await espnDirect(page); await signIn(page);
     if (mode === 'grade') console.log(JSON.stringify(await grade(page)));
     else for (const sp of sports) { const r = await saveSport(page, sp); console.log(JSON.stringify(r)); if (!r.sims || r.waitingToSave) bad++; if (mode === 'watch' && sports.length === 1) console.log(JSON.stringify(await watch(page, sp))); }
     if (mode === 'watch' && sports.length > 1) for (let i = 0; i < 6; i++) for (const sp of sports) { await saveSport(page, sp); console.log(JSON.stringify(await watch(page, sp, { max: 4 * 60e3 }))); }   // both leagues on: take turns
