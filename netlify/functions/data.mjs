@@ -310,15 +310,15 @@ export default async (req) => {
         return json({ ok: true, day, positions });
       }
       if (!isLineupOwner(w.member)) return json({ error: 'only Shuzon can change the lineup' }, 403);
-      // Shuzon's signal override (Jan 1 2027): off, or a side and a level, for one NBA / NFL prop in today's log. Only before the game starts; line and price come from
+      // Shuzon's signal override (Jan 1 2027): off, or a side and a level, for one NBA / NFL prop or NBA / NFL / NCAAB game line in today's log (side O = home or over, U = away or under). Only before the game starts; line and price come from
       // the server's own log, never from the page. Kept apart from the record (`sigov/<day>`), so the model's own pick stays underneath.
       if (b.signal) {
         const { k, act, tier } = b.signal, log = await getJSON(st, `preds/${day}`, {}), rec = typeof k === 'string' && Object.hasOwn(log, k) ? log[k] : null, now = Date.now();
         if (!['off', 'O', 'U', 'model'].includes(act) || (/^[OU]$/.test(act) && !['strong', 'lean'].includes(tier))) return json({ error: 'invalid' }, 400);
-        if (!rec || rec.kind !== 'ou' || !['NBA', 'NFL'].includes(rec.sport)) return json({ error: 'not_logged' }, 409);
+        const gm = rec?.kind === 'game' && ['ml', 'sp', 'tot'].includes(rec.mkt) && ['NBA', 'NFL', 'CBB'].includes(rec.sport); if (!rec || !(gm || rec.kind === 'ou' && ['NBA', 'NFL'].includes(rec.sport))) return json({ error: 'not_logged' }, 409);
         if (!(Date.parse(rec.start) > now) || rec.y !== undefined) return json({ error: 'started' }, 409);
         const a = rec.entry?.active, c = rec.entry?.close, src = a && a.side === act ? a : rec, price = act === 'O' ? src.oA : src.oB;
-        if (/^[OU]$/.test(act) && (!Number.isFinite(src.line) || !price || price < -200)) return json({ error: 'price' }, 409);
+        if (/^[OU]$/.test(act) && ((rec.mkt !== 'ml' && !Number.isFinite(src.line)) || !price || price < (rec.mkt === 'ml' && rec.sport !== 'CBB' ? -300 : -200))) return json({ error: 'price' }, 409);
         const ov = act === 'model' ? null : { adm: 1, at: now, ...(act === 'off' ? { off: 1 } : { side: act, tier, line: src.line, oA: src.oA, oB: src.oB, priceAt: src.priceAt || c?.priceAt || rec.t, p: rec.p, pr: rec.pr, mu: rec.mu, mn: rec.mn, slot: rec.slot, model: act === 'O' ? rec.p : 1 - rec.p }) };
         for (let i = 0; i < 5; i++) {
           const cur = await st.getWithMetadata(`sigov/${day}`, { type: 'json', consistency: 'strong' }), m = { ...(cur?.data?.m || {}) }; if (ov) m[k] = ov; else delete m[k];
