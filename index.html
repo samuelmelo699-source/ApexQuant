@@ -5305,7 +5305,11 @@ const lsrvOn = () => LSRV.day === ovToday();
 // applies across the board"). Other admins see them read-only; a member can still try his own on players Shuzon hasn't set, on his own screen.
 const lineupEditor = () => !!ACC.me?.lineup, luLocked = () => !!ACC.me?.editor && !lineupEditor();
 function manualStatus(r) { const k = playerKey(r.sport, r.teamId, r.playerId), site = (lsrvOn() && LSRV.statusOv[k]) || null, own = (!luLocked() && STORE.statusOvDay?.[k] === ovToday() && STORE.statusOv[k]) || null;
-  return lineupEditor() ? own || site : site || own; }
+  const mine = own && (lineupEditor() || !site), v = mine ? own : site, was = mine ? STORE.statusOvBase?.[k] : LSRV.base?.[k];
+  return v && !luOut(v) && luOut(r.status) && was != null && !luOut(was) ? null : v; }   // ruled out after it was set: the news wins (Shuzon, Jan 1 2027)
+const luOut = s => s === 'out' || s === 'inactive';
+// what the injury report said when a status was set, so only a later "ruled out" counts as news
+function luBase(k) { (STORE.statusOvBase ||= {})[k] = REG.players.get(k)?.status || 'verified'; }
 const effStatus = r => manualStatus(r) || r.status;
 const luFixed = k => luLocked() || (!lineupEditor() && lsrvOn() && !!LSRV.statusOv[k]);
 // (owner, Dec 14 2026: "I moved LaMelo to questionable from out … I wanted the projections to affect as if he was playing"):
@@ -5327,7 +5331,7 @@ function lineupMine(all) {   // all (the Save button): also this device's edits 
   if (all) { const S = lsrvOn() ? LSRV : { statusOv: {}, picks: {} };
     for (const [k, v] of Object.entries(STORE.statusOv || {})) if (STORE.statusOvDay?.[k] === d && v && !(k in statusOv) && !S.statusOv[k]) statusOv[k] = v;
     for (const [tk, sl] of Object.entries(STORE.picks || {})) for (const [slot, x] of Object.entries(sl || {})) if (x?.day === d && x.playerId && picks[tk]?.[slot] === undefined && S.picks[tk]?.[slot] === undefined) put(tk, slot, x.playerId); }
-  return { day: d, statusOv, picks };
+  return { day: d, statusOv, picks, base: Object.fromEntries(Object.keys(statusOv).filter(k => STORE.statusOvBase?.[k]).map(k => [k, STORE.statusOvBase[k]])) };
 }
 async function lineupSend(all) {   // a change made while this was on its way stays waiting
   const D = luDirty(), sent = { s: { ...D.s }, p: { ...D.p } };
@@ -5365,11 +5369,11 @@ function lineupApply(j) {
   // admins: the site's newest value replaces an older edit of this device, unless this device's change is still waiting to be sent
   let moved = false;
   if (lineupEditor()) { const D = luDirty(), d = ovToday();
-    for (const [k, v] of Object.entries(j.statusOv || {})) if (!(k in D.s) && STORE.statusOvDay?.[k] === d && STORE.statusOv[k] !== v) { STORE.statusOv[k] = v; moved = true; }
+    for (const [k, v] of Object.entries(j.statusOv || {})) if (!(k in D.s) && STORE.statusOvDay?.[k] === d && (STORE.statusOv[k] !== v || STORE.statusOvBase?.[k] !== j.base?.[k])) { STORE.statusOv[k] = v; (STORE.statusOvBase ||= {})[k] = j.base?.[k]; moved = true; }
     for (const [tk, sl] of Object.entries(j.picks || {})) for (const [slot, id] of Object.entries(sl || {})) { const x = STORE.picks[tk]?.[slot]; if (x?.day === d && !(`${tk}|${slot}` in D.p) && (x.playerId || '') !== id) { x.playerId = id || null; moved = true; } }
     if (moved) save(); }
-  const sig = JSON.stringify([LSRV.caps,j.statusOv || {}, j.picks || {}]); if (sig === LSRV.sig && !moved) return false;
-  Object.assign(LSRV, { day: j.day, statusOv: j.statusOv || {}, picks: j.picks || {}, at: j.at || 0, by: j.by || '', sig });
+  const sig = JSON.stringify([LSRV.caps,j.statusOv || {}, j.picks || {}, j.base || {}]); if (sig === LSRV.sig && !moved) return false;
+  Object.assign(LSRV, { day: j.day, statusOv: j.statusOv || {}, base: j.base || {}, picks: j.picks || {}, at: j.at || 0, by: j.by || '', sig });
   return true;
 }
 // 🧮 fewer server calls (owner, Dec 19 2026: Netlify usage from polling): the site lineup is pulled every 2 min only while a game of
@@ -27752,10 +27756,10 @@ function bind() {
         slot.playerId = t.value || null; slot.day = ovToday(); lineupMark('p', `${k}|${t.dataset.slot}`, t.value);
         // Picking a player the feed still lists as out/inactive means he's playing today (e.g. back from injury before ESPN updates)
         const pp = t.value && teamRoster(APP.sport, teamIdFor(t.dataset.pick)).find(r => r.playerId === t.value);
-        if (pp && !PLAYABLE.has(effStatus(pp))) { const pk = playerKey(APP.sport, teamIdFor(t.dataset.pick), pp.playerId); STORE.statusOv[pk] = 'verified'; (STORE.statusOvDay ||= {})[pk] = ovToday(); lineupMark('s', pk, 'verified'); }
+        if (pp && !PLAYABLE.has(effStatus(pp))) { const pk = playerKey(APP.sport, teamIdFor(t.dataset.pick), pp.playerId); STORE.statusOv[pk] = 'verified'; (STORE.statusOvDay ||= {})[pk] = ovToday(); luBase(pk); lineupMark('s', pk, 'verified'); }
         save(); renderSetup(); lineupChanged(); lineupPush();
       } else if (t.dataset.status) {
-        STORE.statusOv[t.dataset.status] = t.value; (STORE.statusOvDay ||= {})[t.dataset.status] = ovToday(); lineupMark('s', t.dataset.status, t.value); save(); renderSetup(); lineupChanged(); lineupPush();
+        STORE.statusOv[t.dataset.status] = t.value; (STORE.statusOvDay ||= {})[t.dataset.status] = ovToday(); luBase(t.dataset.status); lineupMark('s', t.dataset.status, t.value); save(); renderSetup(); lineupChanged(); lineupPush();
       } else if (t.dataset.usage) {
         const k = teamKey(APP.sport, teamIdFor(t.dataset.usage));
         ((STORE.picks[k] ||= {})[t.dataset.slot] ||= {}).usage = clamp(num(t.value) ?? 1, 0.3, 2);

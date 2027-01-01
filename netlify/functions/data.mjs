@@ -310,14 +310,15 @@ export default async (req) => {
       }
       if (!isLineupOwner(w.member)) return json({ error: 'only Shuzon can change the lineup' }, 403);
       const clean = (o, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 400).map(([k, v]) => [String(k).slice(0, 80), f(v)]).filter(([, v]) => v != null));
-      const statusOv = clean(b.statusOv, v => ['verified', 'questionable', 'out', 'inactive'].includes(v) ? v : null);
+      const okSt = v => ['verified', 'questionable', 'out', 'inactive'].includes(v) ? v : null, statusOv = clean(b.statusOv, okSt), was = clean(b.base, v => okSt(v) || 'verified');   // was = the injury report when he set it
       const picks = clean(b.picks, t => { const o = clean(t, id => id == null || id === '' ? '' : String(id).slice(0, 20)); return Object.keys(o).length ? o : null; });
       // merged, never replaced (Shuzon, Jan 1 2027): one admin's save used to wipe what the others, or his other device, had set today.
       // '' = a pick put back on Auto. Two saves at once: the second one reads again and adds its own.
       for (let i = 0; i < 5; i++) {
         const cur = await st.getWithMetadata(key, { type: 'json', consistency: 'strong' }), old = cur?.data || {}, all = { ...(old.picks || {}) };
         for (const [t, o] of Object.entries(picks)) all[t] = { ...(all[t] || {}), ...o };
-        const rec = { day, statusOv: { ...(old.statusOv || {}), ...statusOv }, picks: all, at: Math.max(Date.now(), (old.at || 0) + 1), by: w.member.name || '' };
+        const base = { ...(old.base || {}) }; for (const k of Object.keys(statusOv)) if (was[k]) base[k] = was[k]; else delete base[k];
+        const rec = { day, statusOv: { ...(old.statusOv || {}), ...statusOv }, base, picks: all, at: Math.max(Date.now(), (old.at || 0) + 1), by: w.member.name || '' };
         const res = await st.setJSON(key, rec, cur?.etag ? { onlyIfMatch: cur.etag } : { onlyIfNew: true });
         if (res?.modified !== false) return json({ ok: true, ...rec });
       }
