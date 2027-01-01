@@ -5340,7 +5340,8 @@ function sigApply(g) { if (!g || g.day !== ovToday() || (SIGOV.day === g.day && 
 const sigRec = r => r.start && etDayOf(Date.parse(r.start)) === SIGOV.day ? SIGOV.m[r.k] || null : r.ov || null;   // the override on a logged pick
 const SIG_ERR = { not_logged: "This prop isn't in today's log yet. Try again in a minute.", started: 'The game has started, so signals are locked.', price: 'Price not allowed: signals need −200 or better (−300 on NBA and NFL moneylines).', busy: 'Busy, try again.' };
 const sigKeyOv = k => SIGOV.day === ovToday() && SIGOV.m[k] || null;
-const sigCan = ev => lineupEditor() && ev?.state === 'pre' && Date.parse(ev.start) > Date.now() && etDayOf(Date.parse(ev.start)) === ovToday();
+// changed on a computer only (Shuzon: "i can do it on desktop"); phones and tablets show the signals like everyone sees them
+const sigCan = ev => pfAdjDesk() && lineupEditor() && ev?.state === 'pre' && Date.parse(ev.start) > Date.now() && etDayOf(Date.parse(ev.start)) === ovToday();
 function sigPaint() { if (APP.view === 'props') renderPropFinder(true); if (APP.view === 'outliers') renderOutliers(); if (APP.view === 'slate') renderSlate(); if (APP.view === 'sim') runSelected(); }
 // The dropdown on a pill (Shuzon: "when i click on the signal pill … a small drop down to change it, please apply the same for the game lines"). d: kind prop | game, k = log key,
 // s = the row's side on a game line, e = `SPORT:event`, n = what the menu is for
