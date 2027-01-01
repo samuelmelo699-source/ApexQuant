@@ -14848,11 +14848,19 @@ function settleEntry(old,r,now){
  const prev=old?.entry;
  if(!r.observation)return prev;
  const x=r.observation;
- if(!x.context||!Number.isFinite(x.priceAt)||x.priceAt>now+30000||x.priceAt>=start||now-x.priceAt>15*60000||x.priceAt<(prev?.close?.priceAt||0))return prev;
+ if(!x.context)return prev;
+ if(!Number.isFinite(x.priceAt)||x.priceAt>now+30000||x.priceAt>=start||now-x.priceAt>15*60000||x.priceAt<(prev?.close?.priceAt||0)){
+  // Old odds can't price a pick, but news that breaks the saved one still drops it (Shuzon, Jan 1 2027). `wait` = the new side is decided at the next fresh
+  // odds. Only a page that just re-checked injuries and lineups (`checkedAt`) may do this, so an old tab can't drop good picks.
+  const a=prev?.active,c=x.original;
+  if(!a||prev.context===x.context||!(now-x.checkedAt<=5*60000)||x.checkedAt>now+30000||c?.stillValid!==false||c.at!==a.at||c.side!==a.side||c.line!==a.line)return prev;
+  return {...prev,context:x.context,at:now,previous:a,active:null,action:'withdrawn',wait:true};
+ }
  const side=x.side;
  if(!['O','U',''].includes(side)||!Number.isFinite(r.line)||!Number.isFinite(r.oA)||!Number.isFinite(r.oB)||!r.oA||!r.oB)return prev;
  const close={line:r.line,oA:r.oA,oB:r.oB,priceAt:x.priceAt,pm:r.pm};
- const next={...prev,context:x.context,close,at:now};
+ const {wait,...kept}=prev||{};
+ const next={...kept,context:x.context,close,at:now};
  const changed=prev?.context&&prev.context!==x.context;
  const active=prev?.active;
  if(active&&changed){
@@ -14866,12 +14874,13 @@ function settleEntry(old,r,now){
   return next;
  }
  if(active?.side===side)return next;
- if(prev?.context&&(!changed||!x.material))return next;
+ if(wait&&prev.previous?.side===side)return {...next,active:prev.previous,action:'kept'};   // same side as before the news: the first line stands
+ if(!wait&&prev?.context&&(!changed||!x.material))return next;
  const ticket={...close,side,at:now,p:r.p,pr:r.pr,mu:r.mu,mn:r.mn,slot:r.slot,tier:x.tier,model:x.model};
- return {...next,first:prev?.first||ticket,previous:active||prev?.previous,active:ticket,action:active?'flipped':prev?'added':'original'};
+ return {...next,first:prev?.first||ticket,previous:active||prev?.previous,active:ticket,action:active||wait?'flipped':prev?'added':'original'};
 }
 
-const dayWatch={seen:new Map(),busy:false,steps:[5,15,30,60,90,360]};
+const dayWatch={seen:new Map(),ok:new Map(),news:new Map(),busy:false,steps:[5,15,30,60,90,360]};
 function rankWords(rank,n){
   if(!(rank>=1&&rank<=n))return 'Rank unavailable';
   if(rank===1)return 'most';
@@ -14956,6 +14965,22 @@ function dayApply(sim,hit){
  }
  return valid;
 }
+// News dropped a pick and its new side needs fresh odds: in the last 90 minutes load that one game (about 14 credits, shared by every device), at most every 15 minutes.
+// The server lets the robot spend credits for this only (`_w=news`, ROBOT_CREDITS_DAY).
+async function dayNews(sim,step){
+ const ev=sim.ev,sp=ev.sport,key=dayKeyFor(ev),eid=String(ev.eventId);
+ const waiting=()=>PRED.list.some(r=>r.sport===sp&&String(r.eid)===eid&&r.entry?.wait&&r.y===undefined);
+ if(step>90||!hasOdds()||document.hidden||!waiting()||Date.now()-(dayWatch.news.get(key)||0)<15*60000)return;
+ dayWatch.news.set(key,Date.now());
+ try{
+  const oe=matchOddsEvent(ev,await oddsEventList(sp));
+  if(!oe)return;
+  const data=await olOddsGet(`${OL_SPORTS[sp].key}/events/${oe.id}/odds`,{...bookParams(),markets:sharedMarkets(sp).join(','),oddsFormat:'american'},900,'news');
+  if(!data?.bookmakers?.length||ev.state!=='pre'||Date.now()>=Date.parse(ev.start))return;
+  const cache=olCacheLoad();cache[oe.id]={t:olT(data),mk:sharedMarkets(sp).join(','),bk:STORE.ol.books,data};
+  dayApply(sim,{data,t:olT(data)});logPredictions([sim]);
+ }catch(e){console.warn('Odds after news not loaded',e?.message)}
+}
 async function dayReview(sim,stamp,valid){
  const ev=sim.ev,sp=ev.sport,eid=String(ev.eventId),start=Date.parse(ev.start),day=etDayOf(start);
  if(!SERVER.on||!nbaMayEdit()||!valid.size||APP.sport!==sp||PVR.reviewing||AF.busy)return;
@@ -15014,7 +15039,9 @@ async function dayTick(){
    if(!sim.players?.length)continue;
    const valid=dayApply(sim,hit);
    APP.simCache.set(key,sim);dayWatch.seen.set(key,state);touched=true;
+   if(Date.now()-NBA_OFF.at<10*60000)dayWatch.ok.set(key,Date.now());
    logPredictions([sim]);
+   await dayNews(sim,step);
    if(step<=90||!last)await dayReview(sim,stamp,valid);
   }
   if(touched&&APP.sport===sp){
@@ -15039,7 +15066,8 @@ function dayObserve(old,r,lt,context,model){
  const material=!!old&&(r.slot!==old.slot||Math.abs(r.mn-old.mn)>=1||Math.abs(r.mu-old.mu)>=.01||JSON.stringify(r.nx)!==JSON.stringify(old.nx));
  const active=old?.entry?.active;
  const original=old?.entry?.context!==context?dayOriginal(active,r,model):null;
- r.observation={context,side,priceAt:lt,material:material||!!original,original,tier:x?.tier,model:x?.p};
+ const checkedAt=dayWatch.ok.get(r.sport+':'+r.eid);
+ r.observation={context,side,priceAt:lt,...(Date.now()-checkedAt<5*60000?{checkedAt}:{}),material:material||!!original,original,tier:x?.tier,model:x?.p};
  r.entry=settleEntry(old,r,Date.now())||{active:null};
 }
 function dayOfficial(r){
@@ -15480,7 +15508,7 @@ const OLQ = { inflight: new Map(), mem: new Map(), live: 0, hits: 0 };
 const ODDS_TIMEOUT_MS = 25e3;
 function oddsSignal() { try { return AbortSignal.timeout(ODDS_TIMEOUT_MS); } catch { const c = new AbortController(); setTimeout(() => c.abort(), ODDS_TIMEOUT_MS); return c.signal; } }
 const OLT = new WeakMap(), olT = d => (d && typeof d === 'object' && OLT.get(d)) || Date.now();   // when a board was really pulled from the books
-async function olOddsGet(path, params, ttl) {
+async function olOddsGet(path, params, ttl, why = '') {
   if (document.hidden && /\/odds$/.test(path)) throw Object.assign(new Error('paused while the site is in the background (saves credits)'), { hidden: true });
   const key = `${path}?${new URLSearchParams(params)}`, m = OLQ.mem.get(key);
   if (m && Date.now() - m.t < ttl * 1000) { if (/\/odds$/.test(path)) OLQ.hits++; return m.data; }
@@ -15488,7 +15516,7 @@ async function olOddsGet(path, params, ttl) {
   const job = (async () => {
     let data;
     if (SERVER.proxy) {
-      const res = await fetch(`/api/odds/${path}?${new URLSearchParams({ ...params, _c: String(ttl), _s: APP.view || '' })}`, { cache: 'no-store', signal: oddsSignal() });
+      const res = await fetch(`/api/odds/${path}?${new URLSearchParams({ ...params, _c: String(ttl), _s: APP.view || '', ...(why ? { _w: why } : {}) })}`, { cache: 'no-store', signal: oddsSignal() });
       const rem = res.headers.get('x-requests-remaining'), hit = res.headers.get('x-cache') === 'HIT';
       if (rem) OL.credits = +rem;
       const paid = /\/odds$/.test(path);   // the event list is free; only odds requests cost credits
@@ -25191,7 +25219,7 @@ function logPredictions(sims = APP.simCache.values()) {
     let dayCtx,dayModels; const up = r => { if(r.kind==='game'){if(ev.sport==='NBA')r.nf=sim.nf?1:undefined;if(HON.on&&HON_FULL.has(ev.sport))r.hs=1;r.neutral=!!ev.neutral;r.aid=ev.awayTeamId;r.hid=ev.homeTeamId;} const old = PRED.byK.get(r.k); if (old && old.y !== undefined) return; const lt = r.lt; delete r.lt; const rec = { ...base, ...r, t: now }; const f0 = predFirst(old, rec, now); if (f0) rec.f = f0; if (old?.nc || (lt && Date.parse(ev.start) - lt <= CLC_NEAR)) rec.nc = 1; const tracked=['NBA','NFL'].includes(ev.sport)&&rec.kind==='ou';
       if(tracked){
         dayCtx??=dayStamp(dayContext(ev));
-        if(old&&old.observation?.context===dayCtx&&old.observation?.priceAt===lt&&predSame(old,rec))return;
+        if(old&&old.observation?.context===dayCtx&&old.observation?.priceAt===lt&&(old.observation.checkedAt||!(now-dayWatch.ok.get(dayKeyFor(ev))<5*60000))&&predSame(old,rec))return;
         dayModels??=new Map((sim.players||[]).map(x=>[x.id,x]));
         dayObserve(old,rec,lt,dayCtx,dayModels.get(rec.k));
       }else if(old&&predSame(old,rec))return;

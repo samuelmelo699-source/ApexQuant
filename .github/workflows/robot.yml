@@ -2,7 +2,7 @@ name: robot
 # Opens the live site in a hidden browser on game nights so predictions and Citizen Locks are saved with nobody's screen open.
 # Off until the repo variable ROBOT_ON is 1. Needs the repo secret ROBOT_KEY (a site key named "Robot"). See docs/cloud.md.
 on:
-  workflow_dispatch: { inputs: { mode: { description: 'save or grade', default: 'save' } } }
+  workflow_dispatch: { inputs: { mode: { description: 'save, grade or watch', default: 'save' } } }
   schedule:
     - cron: '21,51 0-4,16-23 * * *'   # every 30 min, 11 AM - 11:51 PM ET (an hour later in summer); no game soon = stops in seconds
     - cron: '20 14 * * *'            # morning: grade last night
@@ -12,7 +12,7 @@ jobs:
   run:
     if: vars.ROBOT_ON == '1' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 170   # watch mode stays until the last close tip
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

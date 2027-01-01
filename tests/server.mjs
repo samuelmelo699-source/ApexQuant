@@ -186,12 +186,31 @@ await t('robot key: saved odds only, may save picks, nothing else', async () => 
     const m = { status: 'active', source: 'admin', name: 'Robot', sids: [{ s: 'a' }] }; assert.ok(isRobot(m)); assert.ok(!isAdmin(m)); assert.ok(!isRobot({ ...m, source: 'whop' })); assert.ok(!isRobot({ ...m, admin: true }));
     await globalThis.__AQ_STORE__.setJSON('members/rob', m); await globalThis.__AQ_STORE__.setJSON('members/hum', { ...m, name: 'Sam' });
     const tok = { rob: await sign({ m: 'rob', s: 'a' }), hum: await sign({ m: 'hum', s: 'a' }) };
-    const ask = (w, id) => odds(new Request(`https://x.test/api/odds/basketball_nba/events/${id}/odds?markets=player_points&_c=900`, { headers: { 'sec-fetch-site': 'same-origin', 'x-access': tok[w] } }));
+    const ask = (w, id, x = '') => odds(new Request(`https://x.test/api/odds/basketball_nba/events/${id}/odds?markets=player_points&_c=900${x}`, { headers: { 'sec-fetch-site': 'same-origin', 'x-access': tok[w] } }));
     assert.equal((await ask('rob', 'g1')).status, 409); assert.equal(live, 0); assert.equal((await ask('hum', 'g1')).status, 200); assert.equal(live, 1); assert.equal((await ask('rob', 'g1')).headers.get('x-cache'), 'HIT'); assert.equal(live, 1);
-    process.env.ROBOT_CREDITS_DAY = '17'; assert.equal((await ask('rob', 'g2')).status, 200); assert.equal((await ask('rob', 'g3')).status, 409); assert.equal(live, 2);
+    assert.equal((await ask('rob', 'g2', '&_w=news')).status, 409); process.env.ROBOT_CREDITS_DAY = '17'; assert.equal((await ask('rob', 'g2')).status, 409, 'no news, no spending'); assert.equal((await ask('rob', 'g2', '&_w=news')).status, 200); assert.equal((await ask('hum', 'g2')).headers.get('x-cache'), 'HIT', 'shared with everyone'); assert.equal((await ask('rob', 'g3', '&_w=news')).status, 409); assert.equal(live, 2);
     const post = (w, p) => data(new Request('https://x.test/api/data/' + p, { method: 'POST', headers: { 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', 'x-access': tok[w] }, body: '{}' }));
     assert.equal((await post('rob', 'ue')).status, 403); assert.equal((await post('rob', 'lineup')).status, 403); assert.equal((await post('rob', 'preds')).status, 200); assert.notEqual((await post('hum', 'ue')).status, 403);
   } finally { globalThis.fetch = was; for (const k of ['PAYWALL_ON', 'ACCESS_SECRET', 'ODDS_API_KEY', 'ROBOT_CREDITS_DAY']) delete process.env[k]; }
+});
+await t('picks after news: dropped on old odds, flipped on fresh ones, old tabs can do neither', async () => {
+  const fs = await import('node:fs'), cut = s => { const i = s.indexOf('function settleEntry'); return s.slice(i, s.indexOf('\n}', i) + 2); }, src = f => cut(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n'));
+  assert.equal(src('index.html'), src('netlify/functions/data.mjs'), 'both copies match'); const settle = new Function('return ' + src('index.html'))();
+  const now = 1e12, start = new Date(now + 20 * 6e4).toISOString(), obs = o => ({ start, t: now, line: 24.5, oA: -110, oB: -110, p: .6, pr: .6, mu: 27, mn: 36, slot: 'S1', observation: { context: 'b', side: 'O', priceAt: now - 6e4, checkedAt: now, material: true, tier: 'strong', model: .6, ...o } });
+  const a = { line: 24.5, side: 'U', at: now - 36e5, oA: -110, oB: -110 }, old = { start, t: now - 36e5, entry: { context: 'a', active: a, first: a, close: { line: 24.5, priceAt: now - 36e5 } } }, bad = { at: a.at, line: 24.5, side: 'U', stillValid: false }, stale = { priceAt: now - 5 * 36e5 };
+  const drop = settle(old, obs({ ...stale, original: bad }), now); assert.equal(drop.active, null); assert.equal(drop.action, 'withdrawn'); assert.equal(drop.wait, true);
+  assert.equal(settle(old, obs({ ...stale, original: { ...bad, stillValid: true } }), now).active, a, 'still a good pick: stays');
+  assert.equal(settle(old, obs({ ...stale, original: bad, checkedAt: undefined }), now).active, a, 'a tab that did not re-check'); assert.equal(settle(old, obs({ ...stale, original: bad, checkedAt: now - 9 * 6e4 }), now).active, a, 'checked too long ago');
+  assert.equal(settle(old, obs({ ...stale, original: bad, context: 'a' }), now).active, a, 'no news: stays'); const then = { ...old, entry: drop };
+  const flip = settle(then, obs({ material: false }), now); assert.equal(flip.active.side, 'O'); assert.equal(flip.action, 'flipped'); assert.equal(flip.wait, undefined); assert.equal(flip.previous, a);
+  const none = settle(then, obs({ side: '' }), now); assert.equal(none.active, null); assert.equal(none.wait, undefined); assert.equal(settle(then, obs({ side: 'U' }), now).active, a, 'same side again: first line stands');
+  const now2 = settle(old, obs({ original: bad }), now); assert.equal(now2.active.side, 'O', 'fresh odds: flips at once'); assert.equal(settle(old, obs({ ...stale, original: bad }), now + 30 * 6e4), old.entry, 'after tip: nothing changes');
+});
+await t('robot start: once per tip time plus a backup, silent without a token, retried when GitHub refuses', async () => {
+  const { robotStart } = await import('../netlify/functions/robot-cron.mjs'), st = globalThis.__AQ_STORE__, now = Date.parse('2027-01-02T00:00:00Z'); let sent = [], code = 204;
+  const ev = m => ({ date: new Date(now + m * 6e4).toISOString(), status: { type: { state: 'pre' } } }), get = async (u, o) => u.includes('github') ? (sent.push(JSON.parse(o.body).inputs.mode), { ok: code < 300, status: code }) : { ok: true, json: async () => ({ events: u.includes('nba') ? [ev(40), ev(40), ev(200)] : [] }) };
+  delete process.env.ROBOT_GH_TOKEN; assert.equal(await robotStart(st, now, get), 'no token'); process.env.ROBOT_GH_TOKEN = 'x';
+  try { code = 403; await robotStart(st, now, get); code = 204; await robotStart(st, now, get); await robotStart(st, now + 5 * 6e4, get); assert.deepEqual(sent, ['watch', 'watch'], 'refused, then started once'); await robotStart(st, now + 20 * 6e4, get); await robotStart(st, now + 25 * 6e4, get); await robotStart(st, now + 33 * 6e4, get); assert.equal(sent.length, 3, 'one backup, nothing in the last 10 minutes'); } finally { delete process.env.ROBOT_GH_TOKEN; }
 });
 await t('UnderEdge clock: under a minute is read as seconds', () => import('./mock/clock.mjs'));
 await t('robot: only runs near a game and only sends sign-in, picks and locks', async () => {

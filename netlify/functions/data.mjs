@@ -49,11 +49,19 @@ function settleEntry(old,r,now){
  const prev=old?.entry;
  if(!r.observation)return prev;
  const x=r.observation;
- if(!x.context||!Number.isFinite(x.priceAt)||x.priceAt>now+30000||x.priceAt>=start||now-x.priceAt>15*60000||x.priceAt<(prev?.close?.priceAt||0))return prev;
+ if(!x.context)return prev;
+ if(!Number.isFinite(x.priceAt)||x.priceAt>now+30000||x.priceAt>=start||now-x.priceAt>15*60000||x.priceAt<(prev?.close?.priceAt||0)){
+  // Old odds can't price a pick, but news that breaks the saved one still drops it (Shuzon, Jan 1 2027). `wait` = the new side is decided at the next fresh
+  // odds. Only a page that just re-checked injuries and lineups (`checkedAt`) may do this, so an old tab can't drop good picks.
+  const a=prev?.active,c=x.original;
+  if(!a||prev.context===x.context||!(now-x.checkedAt<=5*60000)||x.checkedAt>now+30000||c?.stillValid!==false||c.at!==a.at||c.side!==a.side||c.line!==a.line)return prev;
+  return {...prev,context:x.context,at:now,previous:a,active:null,action:'withdrawn',wait:true};
+ }
  const side=x.side;
  if(!['O','U',''].includes(side)||!Number.isFinite(r.line)||!Number.isFinite(r.oA)||!Number.isFinite(r.oB)||!r.oA||!r.oB)return prev;
  const close={line:r.line,oA:r.oA,oB:r.oB,priceAt:x.priceAt,pm:r.pm};
- const next={...prev,context:x.context,close,at:now};
+ const {wait,...kept}=prev||{};
+ const next={...kept,context:x.context,close,at:now};
  const changed=prev?.context&&prev.context!==x.context;
  const active=prev?.active;
  if(active&&changed){
@@ -67,9 +75,10 @@ function settleEntry(old,r,now){
   return next;
  }
  if(active?.side===side)return next;
- if(prev?.context&&(!changed||!x.material))return next;
+ if(wait&&prev.previous?.side===side)return {...next,active:prev.previous,action:'kept'};   // same side as before the news: the first line stands
+ if(!wait&&prev?.context&&(!changed||!x.material))return next;
  const ticket={...close,side,at:now,p:r.p,pr:r.pr,mu:r.mu,mn:r.mn,slot:r.slot,tier:x.tier,model:x.model};
- return {...next,first:prev?.first||ticket,previous:active||prev?.previous,active:ticket,action:active?'flipped':prev?'added':'original'};
+ return {...next,first:prev?.first||ticket,previous:active||prev?.previous,active:ticket,action:active||wait?'flipped':prev?'added':'original'};
 }
 
 function mergePred(old, r) {

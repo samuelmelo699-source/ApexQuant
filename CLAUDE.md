@@ -39,6 +39,7 @@ UnderEdge is its own page (Dec 30 2026): the button beside the leagues opens it 
    - UnderEdge: live totals only for leagues with a game on, through the shared 2-min cache, never while the page is hidden. The server watcher stops at `UE_WATCH_DAY_CAP` (900 credits a day).
    - Alternate lines (Parlay Pieces) load only on a tap: 2 credits a game, at most 30 games, shared cache.
    - The UnderEdge watcher also logs OverEdge (its own cap 150 a day, inside the 900) and looks at college halftimes.
+   - After news drops a pick, one game's odds are loaded again in the last 90 min (`dayNews`, about 14 credits, at most every 15 min a game). The robot may spend credits for this only (`ROBOT_CREDITS_DAY`).
    - Every paid call is logged by sport and tab: `/api/odds/usage`.
 5. **Netlify credits: every push to `main` is a production deploy that costs 15 credits** (1,000/month on the owner's Personal plan). When the credits run out, the whole site is paused until the billing cycle resets.
    - **Don't push to `main` until the owner says "push it"** (or clearly asks to deploy). Batch changes into one push.

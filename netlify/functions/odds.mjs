@@ -97,6 +97,7 @@ export default async (req, context) => {
   const ttl = Math.min(MAX_TTL, Math.max(0, parseInt(qs.get('_c') || '0', 10) || 0)); qs.delete('_c');
   // _f=<sec> (UnderEdge's fresh-line check, Dec 20 2026): use the shared copy only if it's at most that old, else pull live and refresh it
   const fresh = Math.min(ttl, Math.max(0, parseInt(qs.get('_f') || '0', 10) || 0)); qs.delete('_f');
+  const news = qs.get('_w') === 'news'; qs.delete('_w');   // a lineup or injury change dropped a pick and its new side needs fresh odds
   const pub = cacheParams(qs), robot = /\/odds$/.test(path) && await robotReq(req);   // the free events list is open to it
   let st = null, ck = null;
   if (ttl) {
@@ -105,12 +106,12 @@ export default async (req, context) => {
       st = globalThis.__AQ_STORE__ || (await import('@netlify/blobs')).getStore({ name: 'apexquant', consistency: 'strong' });
       ck = `oddscache/${await hashKey(`${path}?${pub}`)}`;
       const hit = await st.get(ck, { type: 'json' });
-      if (hit && Date.now() - hit.t < (robot ? MAX_TTL : fresh || ttl) * 1000)
+      if (hit && Date.now() - hit.t < (robot && !news ? MAX_TTL : fresh || ttl) * 1000)
         return new Response(hit.body, { status: 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-cache': 'HIT', 'x-cache-age': String(Math.round((Date.now() - hit.t) / 1000)), 'x-requests-remaining': hit.rem || '' } });
     } catch { st = null; }   // cache trouble never blocks a live call
   }
-  // 🤖 the cloud robot never spends more than ROBOT_CREDITS_DAY credits a day; unset = 0 = only odds someone already loaded
-  if (robot && !(await robotMay())) return json({ error: 'robot: not in the shared cache' }, 409);
+  // 🤖 the cloud robot spends credits only after news that changed a pick, never more than ROBOT_CREDITS_DAY a day; unset = 0 = only odds someone already loaded
+  if (robot && !(news && await robotMay())) return json({ error: 'robot: not in the shared cache' }, 409);
   // backstop: each visitor (IP) gets at most PAID_PER_HOUR live paid calls per hour (cache hits and the free events list don't count)
   if (/\/odds$/.test(path) && !(await underLimit(req))) return json({ error: 'Too many live odds requests from this connection, try again later.' }, 429);
   qs.set('apiKey', key);
