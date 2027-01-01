@@ -257,7 +257,7 @@ export default async (req) => {
   //   GET  /api/data/ue                  every logged play (last 120 days)
   // site-wide manual lineup (owner, Dec 7 2026): a lineup editor's picks / status changes for today apply on every device
   //   GET  /api/data/lineup                       { day, statusOv: { 'NBA:team:player': 'verified' }, picks: { 'NBA:team': { S1: id } }, at }
-  //   POST /api/data/lineup { day, statusOv, picks }   replaces today's set; only members flagged editor (access admin 'editor')
+  //   POST /api/data/lineup { day, statusOv, picks }   merges these changes into today's set; only members flagged editor (access admin 'editor')
   // 🧊 tip-off freeze (owner, Dec 7 2026): each game's last pre-game player numbers, so a device opened after tip shows them
   //   GET  /api/data/frz?day=YYYY-MM-DD        { 'NBA:<event>': { start, at, r: { rowId: [mean, sd, prob, fair] }, b: { rowId: book line } } }
   //   POST /api/data/frz { id, day, start, at, r }   kept when it's newer than the stored copy and taken before tip
@@ -311,8 +311,16 @@ export default async (req) => {
       const clean = (o, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 400).map(([k, v]) => [String(k).slice(0, 80), f(v)]).filter(([, v]) => v != null));
       const statusOv = clean(b.statusOv, v => ['verified', 'questionable', 'out', 'inactive'].includes(v) ? v : null);
       const picks = clean(b.picks, t => { const o = clean(t, id => id == null || id === '' ? '' : String(id).slice(0, 20)); return Object.keys(o).length ? o : null; });
-      const rec = { day, statusOv, picks, at: Date.now(), by: w.member.name || '' };
-      await st.setJSON(key, rec); return json({ ok: true, ...rec });
+      // merged, never replaced (Shuzon, Jan 1 2027): one admin's save used to wipe what the others, or his other device, had set today.
+      // '' = a pick put back on Auto. Two saves at once: the second one reads again and adds its own.
+      for (let i = 0; i < 5; i++) {
+        const cur = await st.getWithMetadata(key, { type: 'json', consistency: 'strong' }), old = cur?.data || {}, all = { ...(old.picks || {}) };
+        for (const [t, o] of Object.entries(picks)) all[t] = { ...(all[t] || {}), ...o };
+        const rec = { day, statusOv: { ...(old.statusOv || {}), ...statusOv }, picks: all, at: Math.max(Date.now(), (old.at || 0) + 1), by: w.member.name || '' };
+        const res = await st.setJSON(key, rec, cur?.etag ? { onlyIfMatch: cur.etag } : { onlyIfNew: true });
+        if (res?.modified !== false) return json({ ok: true, ...rec });
+      }
+      return json({ error: 'busy' }, 409);
     }
     const [base, positions] = await Promise.all([
       getJSON(st, key, { day, statusOv: {}, picks: {}, at: 0 }),
