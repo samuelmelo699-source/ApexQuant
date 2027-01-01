@@ -5306,10 +5306,23 @@ const lsrvOn = () => LSRV.day === ovToday();
 const lineupEditor = () => !!ACC.me?.lineup, luLocked = () => !!ACC.me?.editor && !lineupEditor();
 function manualStatus(r) { const k = playerKey(r.sport, r.teamId, r.playerId), site = (lsrvOn() && LSRV.statusOv[k]) || null, own = (!luLocked() && STORE.statusOvDay?.[k] === ovToday() && STORE.statusOv[k]) || null;
   const mine = own && (lineupEditor() || !site), v = mine ? own : site, was = mine ? STORE.statusOvBase?.[k] : LSRV.base?.[k];
-  return v && !luOut(v) && luOut(r.status) && was != null && !luOut(was) ? null : v; }   // ruled out after it was set: the news wins (Shuzon, Jan 1 2027)
-const luOut = s => s === 'out' || s === 'inactive';
-// what the injury report said when a status was set, so only a later "ruled out" counts as news
-function luBase(k) { (STORE.statusOvBase ||= {})[k] = REG.players.get(k)?.status || 'verified'; }
+  const n = v && luNews(r, v, was); return n === 'out' ? null : n || v; }
+// Confirmed news after he set a player wins, both ways (Shuzon, Jan 1 2027): ruled out → Out; cleared by the injury report or in the official starting five
+// → Active. `was` = what the news said when he set it, so old news and a plain "Questionable" never undo his pick.
+const luOut = s => s === 'out' || s === 'inactive', LU_INJ = new Map();   // LU_INJ = the last full injury report, player key -> status (a rebuilt roster alone isn't news)
+function luStarts(r) { for (const ev of REG.events.values()) { if (ev.sport !== r.sport || ev.state === 'post' || (String(ev.homeTeamId) !== String(r.teamId) && String(ev.awayTeamId) !== String(r.teamId)) || new Date(ev.start).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }) !== ovToday()) continue;
+    const five = (ev.sport === 'NBA' ? nbaConfirmed(ev) : REG.pregame?.[`${ev.sport}:${ev.eventId}`]?.starters || {})[String(r.teamId)]; if (five?.some(id => String(id) === String(r.playerId))) return true; } return false; }
+function luNews(r, v, was) {
+  if (was == null) return null; if (!luOut(v) && luOut(r.status) && !luOut(was)) return 'out';
+  if (v === 'verified' || was === 'starts') return null;
+  return (was !== 'verified' && LU_INJ.get(playerKey(r.sport, r.teamId, r.playerId)) === 'verified') || luStarts(r) ? 'verified' : null; }
+function luBase(k) { const r = REG.players.get(k); (STORE.statusOvBase ||= {})[k] = !r ? 'verified' : luStarts(r) ? 'starts' : r.status || 'verified'; }
+// Shuzon's page keeps `was` current while his pick still stands (Out → Questionable → Out again is news), and shares it
+function luTrack() {
+  if (!lineupEditor()) return; let n = 0;
+  for (const [k, v] of Object.entries(STORE.statusOv || {})) { const r = REG.players.get(k), was = STORE.statusOvBase?.[k], now = r && (luStarts(r) ? 'starts' : LU_INJ.get(k)); if (STORE.statusOvDay?.[k] !== ovToday() || !now || was == null || now === was || luNews(r, v, was)) continue; STORE.statusOvBase[k] = now; lineupMark('s', k, v); n++; }
+  if (n) { save(); lineupPush(); }
+}
 const effStatus = r => manualStatus(r) || r.status;
 const luFixed = k => luLocked() || (!lineupEditor() && lsrvOn() && !!LSRV.statusOv[k]);
 // (owner, Dec 14 2026: "I moved LaMelo to questionable from out … I wanted the projections to affect as if he was playing"):
@@ -5393,7 +5406,7 @@ document.addEventListener('click', e => { const b = e.target.closest('#sportPill
   setTimeout(() => { if (Date.now() - LPULL.at > 60e3) { LPULL.at = Date.now(); lineupPull(); } }, 400); });
 async function lineupPull() {
   if (document.visibilityState !== 'visible') return;
-  if (lineupEditor() && luWaiting()) lineupPush();   // a change that never reached the server
+  luTrack(); if (lineupEditor() && luWaiting()) lineupPush();   // a change that never reached the server
   try { const j = await serverJSON('/api/data/lineup'); if (lineupApply(j)) { LINEUP_VER++; try { refreshAllSims(); runSelected(); renderSetup(); } catch {} if (APP.view === 'props') renderPropFinder(false); } } catch {}
 }
 const teamRoster = (sport, teamId) => [...REG.players.values()].filter(r => r.sport === sport && r.teamId === teamId);
@@ -7864,7 +7877,9 @@ async function refreshInjuries(sport, force = false) {
       st = OFF_ST[o.status] || st; note = o.status === 'Available' ? null : `NBA report ${off.asOf?.slice(11) || ''}: ${o.status}${o.reason ? ` — ${o.reason}` : ''}`;
     }
     if (st !== r.status || (note || null) !== (r.injuryNote || null)) { if (st !== r.status) n++; r.status = st; r.injuryNote = note; }
+    const pk = playerKey(r.sport, r.teamId, r.playerId); if (LU_INJ.get(pk) !== st) { if (LU_INJ.has(pk) && manualStatus(r)) n++; LU_INJ.set(pk, st); }
   }
+  luTrack();
   return n;
 }
 /* ---------- pre-game info from ESPN's game page: weather, officials, confirmed starters ---------- */

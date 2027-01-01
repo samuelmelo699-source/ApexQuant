@@ -310,7 +310,7 @@ export default async (req) => {
       }
       if (!isLineupOwner(w.member)) return json({ error: 'only Shuzon can change the lineup' }, 403);
       const clean = (o, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 400).map(([k, v]) => [String(k).slice(0, 80), f(v)]).filter(([, v]) => v != null));
-      const okSt = v => ['verified', 'questionable', 'out', 'inactive'].includes(v) ? v : null, statusOv = clean(b.statusOv, okSt), was = clean(b.base, v => okSt(v) || 'verified');   // was = the injury report when he set it
+      const okSt = v => ['verified', 'questionable', 'out', 'inactive'].includes(v) ? v : null, statusOv = clean(b.statusOv, okSt), was = clean(b.base, v => v === 'starts' ? v : okSt(v) || 'verified');   // was = what the injury report (or the official five: 'starts') said
       const picks = clean(b.picks, t => { const o = clean(t, id => id == null || id === '' ? '' : String(id).slice(0, 20)); return Object.keys(o).length ? o : null; });
       // merged, never replaced (Shuzon, Jan 1 2027): one admin's save used to wipe what the others, or his other device, had set today.
       // '' = a pick put back on Auto. Two saves at once: the second one reads again and adds its own.
