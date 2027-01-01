@@ -18,3 +18,5 @@
   5. Test: GitHub → Actions → robot → Run workflow, mode `save`, within 2 h of a game. Green = working.
 - Its log is public with the repo, so it prints counts only.
 - `node tests/mock/robot.cjs` = the whole run against a fake site.
+
+- **Jan 1 2027, first server start (4:15 PM ET):** the token worked, but the robot's page had no games (0 sims, 0 upcoming), so watch mode stopped after one check. Since then it reloads the page up to twice, stays as long as ESPN's schedule (asked directly) has a tip within 45 min, and prints what the page saw plus failed requests by host and code. "Something was not saved" now means no simulated games or picks still waiting, not "nothing new".
