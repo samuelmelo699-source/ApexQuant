@@ -212,6 +212,12 @@ await t('robot start: once per tip time plus a backup, silent without a token, r
   delete process.env.ROBOT_GH_TOKEN; assert.equal(await robotStart(st, now, get), 'no token'); process.env.ROBOT_GH_TOKEN = 'x';
   try { code = 403; await robotStart(st, now, get); code = 204; await robotStart(st, now, get); await robotStart(st, now + 5 * 6e4, get); assert.deepEqual(sent, ['watch', 'watch'], 'refused, then started once'); await robotStart(st, now + 20 * 6e4, get); await robotStart(st, now + 25 * 6e4, get); await robotStart(st, now + 33 * 6e4, get); assert.equal(sent.length, 3, 'one backup, nothing in the last 10 minutes'); } finally { delete process.env.ROBOT_GH_TOKEN; }
 });
+await t('soft matchups: last-14-days ranks by position, 1 = allows the most', async () => {
+  const { rank14 } = await import('../netlify/functions/_nbadef.mjs'), now = Date.parse('2027-01-01T12:00:00Z'), day = 864e5, R = { ids: ['a', 'b'], pl: { a: ['A', 'PG', 100, 5, 5, 0], b: ['B', 'C', 100, 5, 5, 0] }, games: {} }; let id = 1;
+  const g = (ago, def, pts) => { R.games[id++] = [now - ago * day, 'x', def, [[0, 0, 30, pts, 4, pts / 2, 1], [1, 0, 30, 10, 9, 1, 0]]]; };
+  for (const d of [1, 3, 5]) { g(d, 'soft', 30); g(d, 'tough', 10); } for (const d of [20, 22, 24, 26]) { g(d, 'tough', 60); g(d, 'rare', 20); }
+  const r = rank14(R, null, now); assert.deepEqual([r.soft.PG.pts, r.rare.PG.pts, r.tough.PG.pts], [1, 2, 3], 'old games only count when there are under 3 recent ones'); assert.equal(r.soft.PG.ast, 1);
+});
 await t('UnderEdge clock: under a minute is read as seconds', () => import('./mock/clock.mjs'));
 await t('robot: only runs near a game and only sends sign-in, picks and locks', async () => {
   const { soon, mayWrite, sportsSoon } = await import('../tools/robot/run.mjs'), ev = (h, s = 'pre') => ({ date: new Date(Date.now() + h * 36e5).toISOString(), status: { type: { state: s } } });

@@ -7182,16 +7182,20 @@ function nbaDefSet(d) {
 }
 function nbaDefLoad() {
   if (!DVP_FULL || NBD.busy || Date.now() - NBD.t < 3 * 3600e3) return;
-  if (!NBD.d) try { const c = JSON.parse(localStorage.getItem(NBD_KEY) || 'null'); if (c?.d?.ready && Date.now() - c.at < 36 * 3600e3) { nbaDefSet(c.d); if (Date.now() - c.at < 3 * 3600e3) { NBD.t = c.at; return; } } } catch {}
+  if (!NBD.d) try { const c = JSON.parse(localStorage.getItem(NBD_KEY) || 'null'); if (c?.d?.ready && Date.now() - c.at < 36 * 3600e3) { nbaDefSet(c.d); if (c.d.r14 && Date.now() - c.at < 3 * 3600e3) { NBD.t = c.at; return; } } } catch {}
   NBD.busy = true;
   fetch('/api/nbadef').then(r => r.ok ? r.json() : null).then(d => {
     if (!d?.ready || !d.teams) { NBD.t = Date.now() - 3 * 3600e3 + 10 * 60e3; return; }   // still being built: ask again in 10 min
-    NBD.t = Date.now(); nbaDefSet(d); try { localStorage.setItem(NBD_KEY, JSON.stringify({ at: NBD.t, d })); } catch {}
+    NBD.t = Date.now() - (d.r14 ? 0 : 3 * 3600e3 - 10 * 60e3); nbaDefSet(d);   // a table from before the last-14-days ranks: ask again in 10 min
+    try { localStorage.setItem(NBD_KEY, JSON.stringify({ at: NBD.t, d })); } catch {}
   }).catch(() => { NBD.t = Date.now() - 3 * 3600e3 + 10 * 60e3; }).finally(() => { NBD.busy = false; });
 }
 // 🏀 NBA projection formulas (Melo, Dec 30 2026), read from the server's table (_nbaform.mjs, /api/nbaform): tonight's minutes, points, rebounds, assists, threes,
 // margin and total from who's out, who starts, rest and the opponent. Never betting lines. Tests and records: docs/report-and-record.md.
 // c = { away, home (team ids), day (YYYY-MM-DD, ET), out: { teamId: Set of player ids }, start: { teamId: Set } }. Returns { player(id, teamId), margin (home − away), total }
+// 🎯 Soft matchups (Shuzon, Jan 1 2027: "push it by a little bit of a %"): a defense in the top 3 of the matrix's last-14-days ranks at his position and stat moves
+// his projection up 2%, and points, assists and threes overs at 53%+ there are Lean signals. Records: docs/report-and-record.md
+const NBA_SOFT = { top: 3, up: 1.02, p: .53 }, NBA_SOFT_MK = new Set(['nba_pts', 'nba_ast', 'nba_3pm']);
 function nbaForm(T, c) {
   const W = T.W, day = Math.round(Date.parse(c.day + 'T00:00:00Z') / 864e5), dot = (m, f) => m.x.reduce((s, k, i) => s + m.w[i + 1] * f[k], m.w[0]), clip = (x, a, b) => Math.min(b, Math.max(a, x)), S = {};
   for (const t of [c.away, c.home]) { const x = T.teams[t]; if (!x || x.n < 5) return null; const gone = c.out[t] || new Set(), q = Object.entries(x.rec), out = q.filter(([a, r]) => gone.has(a) && r[0] >= 4), big = q.filter(([a, r]) => gone.has(a) && r[0] >= 6), av = q.filter(([a, r]) => !gone.has(a) || r[0] < 6), sum = (l, i) => l.reduce((s, [, r]) => s + r[i], 0), tm = sum(av, 0) || 1;
@@ -7211,6 +7215,7 @@ function nbaForm(T, c) {
     { const f = base('tpm'), ae = p.arr * pm, y1 = ae * p.pct, d3 = me.l3 - p.pl3, dla = me.la - p.pla, dlf = me.lf - p.plf, o3 = o.o3 / M.o3 - 1, op3 = o.op3[p.p];
       Object.assign(f, { ae, y1, y2: y1 * o3, y3: y1 * (op3 - 1), y4: y1 * d3 / 10, y5: y1 * dla / 5, y6: pm * d3 / 100, y7: p.a3m * p.pct, y8: p.ar5 * pm * p.pct, y9: y1 * p.asd, y10: y1 * sw, y11: y1 * (t.t3 / 36.6 - 1), y12: y1 * mis / 10, y13: y1 * dlf / 20 });
       R.tpm = (Math.max(.05, dot(W.tpm, f)) + lin(W.tpm.q, [ln(Math.max(.03, y1)), ln(Math.max(.03, f.x)), ln(f.y7 + .2), ln(Math.max(.02, f.y8) + .1), ln(pm), ln(p.pct), o3, op3 - 1, d3 / 10, dla / 5, dlf / 20, p.asd, ln(pc), home, mis / 10, sw, sb, st, H.x.ar3 - 1, t.t3 / 36.6 - 1, ln(o.pa)])) / 2; }
+    R.rk = c.rank?.(id, tid) || {}; for (const k of ['pts', 'reb', 'ast', 'tpm']) if (R.rk[k] <= NBA_SOFT.top) R[k] *= NBA_SOFT.up;
     const cb = W.combo, add = (w, ...v) => w[0] + v.reduce((s, z, i) => s + w[i + 1] * z, 0);
     R.pra = add(cb.PRA, R.pts, R.reb, R.ast); R.pr = add(cb.PR, R.pts, R.reb); R.pa = add(cb.PA, R.pts, R.ast); R.ra = add(cb.RA, R.reb, R.ast); return R;
   }
@@ -7229,6 +7234,7 @@ function nbaFormFor(ev) {
   const T = NBF.d; if (!NBF_ON || !T || ev.sport !== 'NBA' || Date.now() - T.t > 60 * 3600e3) return null; const c = { away: String(ev.awayTeamId), home: String(ev.homeTeamId), day: scDay(ev.start), out: {}, start: {} };
   for (const t of [c.away, c.home]) { const ro = teamRoster('NBA', t); if (ro.length < 8 || !T.teams[t]) return null; const ok = new Set(ro.filter(p => !['out', 'inactive'].includes(modelStatus(p))).map(p => String(p.playerId)));
     c.out[t] = new Set(Object.keys(T.teams[t].rec).filter(a => !ok.has(a))); c.start[t] = new Set(buildSlots('NBA', t, ev).filter(s => s.player && /^S\d/.test(s.slot)).map(s => String(s.player.playerId))); }
+  c.rank = (id, t) => { const D = NBD.d, p = D?.pos?.[id]; return p ? D.r14?.[String(t) === c.home ? c.away : c.home]?.[p] : null; };
   return nbaForm(T, c);
 }
 const nbCdf = (k, m, c) => { if (k < 0) return 0; const r = 1 / c, p = m / (r + m); let t = Math.exp(r * Math.log(1 - p)), s = t; for (let i = 1; i <= k; i++) { t *= p * (r + i - 1) / i; s += t; } return Math.min(1, s); };   // counts whose spread is mean + c × mean²
@@ -7239,7 +7245,7 @@ function nbaNewRows(ev, rows, combos = false) {
   const F = nbaFormFor(ev); if (!F) return; const lvOf = new Map(rows.filter(r => r.lv).map(r => [r.playerId + r.market, r.lv.mean])), own = new Map();
   for (const r of rows) { const k = NBA_KEY[r.market]; if (!k || r.nx || combos !== /^nba_p[ra]$|^nba_ra$/.test(r.market)) continue; const tid = r.team === ev.homeAbbr ? ev.homeTeamId : ev.awayTeamId; if (!own.has(r.playerId)) own.set(r.playerId, F.player(String(r.playerId), String(tid))); const f = own.get(r.playerId); if (!f || r.thin) continue;
     const parts = { nba_pr: ['nba_pts', 'nba_reb'], nba_pa: ['nba_pts', 'nba_ast'], nba_ra: ['nba_reb', 'nba_ast'] }[r.market]?.map(m => lvOf.get(r.playerId + m)), live = parts?.every(x => x != null) ? parts[0] + parts[1] : r.mean, m = f[k];
-    r.lv = { mean: live, sd: r.sd, dist: r.dist, min: r.mx?.min }; r.nx = { st: f.st, lp: +f.missPts.toFixed(1), top: +f.missTop.toFixed(1), lm: +live.toFixed(2) }; delete r.capNote;
+    r.lv = { mean: live, sd: r.sd, dist: r.dist, min: r.mx?.min }; r.nx = { st: f.st, lp: +f.missPts.toFixed(1), top: +f.missTop.toFixed(1), lm: +live.toFixed(2), ...(f.rk[k] ? { dr: f.rk[k] } : {}) }; delete r.capNote;
     const basis = `${f.min.toFixed(1)} min × his rates, opponent, pace and who's out`;
     if (NBA_NB[r.market]) Object.assign(r, { mean: m, sd: Math.sqrt(m + NBA_NB[r.market] * m * m), nb: NBA_NB[r.market], rf: 1, basis });
     else { const [A, lo] = NBA_CV[r.market], cv = clamp(A / Math.sqrt(m), lo, 1.2), s = Math.sqrt(Math.max(.01, cv * cv - (PROJ_ERR[r.market] ?? .2) ** 2));
@@ -14406,6 +14412,9 @@ const NFL_SIG = {
 // 🏀 NBA signals (Melo, Dec 30 2026, stat by stat, on trial; records in docs/report-and-record.md). raw = the model's own %, x = { st: starter, lp: points a game of
 // regulars out, top: the best scorer among them, lm: the older projection }. Returns 'strong', 'lean' or null (a projection). −200 or better only
 function nbaSig(m, over, line, raw, price, x) {
+  return nbaSigMain(m, over, line, raw, price, x) || (over && x && price && price >= -200 && line != null && NBA_SOFT_MK.has(m) && x.dr <= NBA_SOFT.top && raw >= NBA_SOFT.p - 1e-9 ? 'lean' : null);   // soft matchup
+}
+function nbaSigMain(m, over, line, raw, price, x) {
   if (!x || !price || price < -200 || line == null) return null; const far = x.lm != null && line > 0 ? x.lm / line - 1 : 0, at = c => raw >= c - 1e-9;
   if (m === 'nba_pts') return x.st ? (!over ? (at(.56) ? 'strong' : null) : !at(.53) ? null : x.lp >= 35 ? 'strong' : x.lp >= 30 || x.top >= 20 || far >= .25 ? 'lean' : null) : at(.53) ? (over ? 'lean' : 'strong') : null;
   if (m === 'nba_reb') return at(.57) ? 'strong' : at(over ? .55 : .53) ? 'lean' : null;

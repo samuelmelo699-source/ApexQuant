@@ -49,6 +49,17 @@ export function defTable(R, starts) {
   return teams;
 }
 
+// The Defense vs Position matrix's "Last 14 days" ranks (per game allowed to each position, 1 = allows the most; at least his last 3 games), the same for every
+// device: { teamId: { PG: { pts, reb, ast, tpm } } }. Read by the soft-matchup rule on the page (Shuzon, Jan 1 2027).
+export function rank14(R, starts, now = Date.now()) {
+  const P = R.ids.map(id => posOf(R.pl[id], starts)), by = {}, out = {}, val = {};
+  for (const [dt, a, h, ls] of Object.values(R.games)) for (const s of [0, 1]) { const g = {}; for (const [i, side, , ...v] of ls) if (side === s && P[i]) { const o = g[P[i]] ||= [0, 0, 0, 0]; v.forEach((x, j) => { o[j] += x; }); } (by[s ? a : h] ||= []).push([dt, g]); }
+  for (const [t, gs] of Object.entries(by)) { gs.sort((x, y) => y[0] - x[0]); let w = gs.filter(g => g[0] >= now - 14 * 864e5); if (w.length < 3) w = gs.slice(0, 3); if (w.length < 2) continue;
+    val[t] = {}; for (const p of POS5) val[t][p] = S4.map((_, j) => w.reduce((s, g) => s + (g[1][p]?.[j] || 0), 0) / w.length); }
+  for (const t in val) { out[t] = {}; for (const p of POS5) { out[t][p] = {}; S4.forEach((k, j) => { out[t][p][k] = 1 + Object.values(val).filter(o => o[p][j] > val[t][p][j] + 1e-9).length; }); } }
+  return out;
+}
+
 // One pass: read unread days, then unread games; stops on the time budget and saves. Does almost nothing once it's caught up.
 export async function nbaDefUpdate(st, { budgetMs = 20000, now = Date.now(), maxDays = 40, maxGames = 60 } = {}) {
   const t0 = Date.now(), left = () => budgetMs - (Date.now() - t0), season = seasonOf(now); let why = '';
@@ -68,11 +79,11 @@ export async function nbaDefUpdate(st, { budgetMs = 20000, now = Date.now(), max
         const p = R.pl[pid] ||= [name, letter, 0, 0, 0, 0]; p[0] = name; if (letter) p[1] = letter; p[2] += min; p[3] += reb; p[4] += ast; p[5] += blk; return [idx.get(pid), side, min, pts, reb, ast, tpm]; })];
       R.todo = R.todo.filter(x => x[0] !== id); ok++; changed = true; } catch (e) { why = 'box: ' + String(e?.message || e).slice(0, 50); } } }));
   if (changed) await st.setJSON('nba/def-raw', R);
-  const n = Object.keys(R.games).length, unread = Math.max(0, pending - okDays), teams = defTable(R, (await getJSON(st, 'nba/pos', null))?.p);
+  const n = Object.keys(R.games).length, unread = Math.max(0, pending - okDays), starts = (await getJSON(st, 'nba/pos', null))?.p, teams = defTable(R, starts), r14 = rank14(R, starts, now), pos = Object.fromEntries(R.ids.map(id => [id, posOf(R.pl[id], starts)]).filter(x => x[1]));
   // ready = the whole season is in (a few stragglers allowed) and every team has 10+ games; until then the page keeps its old numbers
   const ready = n >= 100 && !unread && R.todo.length <= Math.max(3, n * 0.02) && Object.values(teams).filter(t => t.n >= 10).length >= 30;
   const old = await getJSON(st, 'nba/def5', null);
-  const out = { t: Date.now(), season, games: n, left: R.todo.length, days: unread, ready: ready || (old?.ready && old.season === season && n >= old.games) || false, why: why || null, teams };
-  if (ok || !old || old.ready !== out.ready || Date.now() - old.t > 3 * 3600e3 || why !== (old.why || '')) await st.setJSON('nba/def5', out);
+  const out = { t: Date.now(), season, games: n, left: R.todo.length, days: unread, ready: ready || (old?.ready && old.season === season && n >= old.games) || false, why: why || null, teams, r14, pos };
+  if (ok || !old || !old.r14 || old.ready !== out.ready || Date.now() - old.t > 3 * 3600e3 || why !== (old.why || '')) await st.setJSON('nba/def5', out);
   return out;
 }
