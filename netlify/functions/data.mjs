@@ -1,4 +1,4 @@
-import { requirePro, whoIs, isEditor, robotReq } from './_access.mjs';
+import { requirePro, whoIs, isEditor, isLineupOwner, robotReq } from './_access.mjs';
 // Read what the background job collected, and tell it which bets to watch.
 //   GET  /api/data/lines?sport=NBA&day=2026-11-02   game-line snapshots of that day
 //   GET  /api/data/close?event=<odds event id>        closing prices captured ~30 min before start
@@ -308,6 +308,7 @@ export default async (req) => {
         await st.setJSON(pk, positions);
         return json({ ok: true, day, positions });
       }
+      if (!isLineupOwner(w.member)) return json({ error: 'only Shuzon can change the lineup' }, 403);
       const clean = (o, f) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).slice(0, 400).map(([k, v]) => [String(k).slice(0, 80), f(v)]).filter(([, v]) => v != null));
       const statusOv = clean(b.statusOv, v => ['verified', 'questionable', 'out', 'inactive'].includes(v) ? v : null);
       const picks = clean(b.picks, t => { const o = clean(t, id => id == null || id === '' ? '' : String(id).slice(0, 20)); return Object.keys(o).length ? o : null; });

@@ -90,6 +90,8 @@ export async function whoIs(req) {
 export const LINEUP_EDITORS = ['jawad', 'melo', 'shuzon'];
 // owner, Dec 12 2026: "we don't need it to be an editor, just the admin should cover both": lineup editing = admin (see isAdmin below)
 export const isEditor = m => isAdmin(m);
+// Player statuses and starters are set by Shuzon's key only and apply to everyone (Shuzon, Jan 1 2027). Other admins keep positions and minute limits.
+export const isLineupOwner = m => isAdmin(m) && String(m.name || '').trim().toLowerCase().split(/[^a-z]+/)[0] === 'shuzon';
 // site admins (owner, Dec 12 2026: "admin keys don't need to enter passwords … only visible for admin keys"): the same three
 // hand-made keys by name, or any key flagged with the admin action 'admin' ({on: false} removes one, even a named one).
 // A signed-in admin key can use /api/access/admin and /admin.html without the ACCESS_ADMIN_TOKEN password.

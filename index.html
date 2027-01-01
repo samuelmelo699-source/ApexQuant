@@ -5301,17 +5301,18 @@ const ovToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Americ
 // the server (/api/data/lineup) and apply on every device. This device's own edits today still win on this device.
 const LSRV = { day: '', statusOv: {}, picks: {}, at: 0, by: '', sig: '', timer: null };
 const lsrvOn = () => LSRV.day === ovToday();
-const effStatus = r => { const k = playerKey(r.sport, r.teamId, r.playerId), ov = STORE.statusOv[k];
-  if (ov && STORE.statusOvDay?.[k] === ovToday()) return ov;
-  return (lsrvOn() && LSRV.statusOv[k]) || r.status; };
-const lineupEditor = () => !!ACC.me?.editor;
+// Player statuses and starters are set by Shuzon's key only and apply to everyone (Shuzon, Jan 1 2027: "make it to where Shuzon can change it. and it
+// applies across the board"). Other admins see them read-only; a member can still try his own on players Shuzon hasn't set, on his own screen.
+const lineupEditor = () => !!ACC.me?.lineup, luLocked = () => !!ACC.me?.editor && !lineupEditor();
+function manualStatus(r) { const k = playerKey(r.sport, r.teamId, r.playerId), site = (lsrvOn() && LSRV.statusOv[k]) || null, own = (!luLocked() && STORE.statusOvDay?.[k] === ovToday() && STORE.statusOv[k]) || null;
+  return lineupEditor() ? own || site : site || own; }
+const effStatus = r => manualStatus(r) || r.status;
+const luFixed = k => luLocked() || (!lineupEditor() && lsrvOn() && !!LSRV.statusOv[k]);
 // (owner, Dec 14 2026: "I moved LaMelo to questionable from out … I wanted the projections to affect as if he was playing"):
 // then (same day): "maybe 80-85% instead of 65 … there are earlier reports from reputable accounts". A player YOU set to
 // Questionable in the lineup panel today (this device or the site-wide lineup) is modeled as ~82.5% to play (Q_SIT_MANUAL 0.175
 // chance he sits: that share of his minutes goes to teammates and of his value off the team); a feed-only Questionable keeps the
 // old 35% sit chance. His own projection assumes he plays either way. If he's ruled out later, the new status re-sims as usual.
-function manualStatus(r) { const k = playerKey(r.sport, r.teamId, r.playerId), ov = STORE.statusOv[k];
-  if (ov && STORE.statusOvDay?.[k] === ovToday()) return ov; return (lsrvOn() && LSRV.statusOv[k]) || null; }
 const Q_SIT_FEED = 0.35, Q_SIT_MANUAL = 0.175;
 const modelStatus = r => effStatus(r);
 const qSit = r => manualStatus(r) === 'questionable' ? Q_SIT_MANUAL : Q_SIT_FEED;
@@ -5512,7 +5513,7 @@ function buildSlots0(sport, teamId, ev = null) {
 
   // 1) Manual picks win (e.g. a late scratch the feed hasn't caught yet).
   for (const s of out) {
-    const site = lsrvOn() ? LSRV.picks[teamKey(sport, teamId)]?.[s.slot] : null, own = picks[s.slot]?.day === ovToday();
+    const site = lsrvOn() ? LSRV.picks[teamKey(sport, teamId)]?.[s.slot] : null, own = picks[s.slot]?.day === ovToday() && !luLocked() && (lineupEditor() || !site);
     const id = own ? picks[s.slot]?.playerId : site || null;
     const p = id && playable.find(r => r.playerId === id && (s.group === '*' || r.group === s.group));
     if (p && !used.has(p.playerId)) { s.player = p; s.source = own ? 'pick' : 'site'; used.add(p.playerId); }
@@ -8365,7 +8366,7 @@ function nbaEventDay(ev) {
   if (!nbaDateMemo.has(ev.start)) nbaDateMemo.set(ev.start,scDay(ev.start).replaceAll('-',''));
   return nbaDateMemo.get(ev.start);
 }
-const nbaMayEdit = () => ACC.me?.admin === true && lineupEditor();
+const nbaMayEdit = () => ACC.me?.admin === true && !!ACC.me?.editor;
 const nbaId = (ev,r) => [ev.eventId,r.teamId,r.playerId].join(':');
 function nbaGameRoles(ev,tid) {
   if (!ev || !nbaDays.size) return null;
@@ -8613,12 +8614,12 @@ const LU_HURT = new Set(['out', 'inactive', 'doubtful']);
 function luSrc(s) { return s.source === 'official' ? 'Official starter' : s.source === 'pick' ? 'Your pick' : s.source === 'site' ? 'Site-wide pick' : s.source === 'fill' ? `In for ${s.forName}: ${s.why}` : ''; }
 function luStatusSel(ev, teamId, r) {
   const st = effStatus(r), v = PLAYABLE.has(st) ? (st === 'questionable' ? 'questionable' : 'verified') : 'out';
-  return `<select class="lu-st ${v}" data-status="${esc(playerKey(ev.sport, teamId, r.playerId))}" aria-label="${esc(r.playerName)} status">${[['verified', 'Active'], ['questionable', 'Questionable'], ['out', 'Out']].map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select>${ev.sport==='NBA'&&nbaMayEdit()&&ev.state==='pre'?`<label class="xs">Max min <input style="width:4em" type="number" min="1" max="48" step="1" data-daycap="${esc(r.playerId)}" value="${capToday(r.playerId)??''}" placeholder="Auto" aria-label="${esc(r.playerName)} minutes cap"></label>`:''}`;
+  return `<select class="lu-st ${v}" data-status="${esc(playerKey(ev.sport, teamId, r.playerId))}" ${luFixed(playerKey(ev.sport, teamId, r.playerId)) ? 'disabled title="Set for the whole site"' : ''} aria-label="${esc(r.playerName)} status">${[['verified', 'Active'], ['questionable', 'Questionable'], ['out', 'Out']].map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select>${ev.sport==='NBA'&&nbaMayEdit()&&ev.state==='pre'?`<label class="xs">Max min <input style="width:4em" type="number" min="1" max="48" step="1" data-daycap="${esc(r.playerId)}" value="${capToday(r.playerId)??''}" placeholder="Auto" aria-label="${esc(r.playerName)} minutes cap"></label>`:''}`;
 }
 function luRow(ev, side, teamId, s, pos, choices, depth) {
   const p = s.player;
   return `<div class="slot lu xs">${ev.sport==='NBA'?nbaControl(ev,p,pos):`<b class="mono lu-pos">${esc(pos || '—')}</b>`}
-    <select data-pick="${side}" data-slot="${s.slot}" aria-label="${esc(pos || s.slot)} player"><option value="">${p ? 'Auto' + (p ? ` · ${esc(p.playerName)}` : '') : '— empty —'}</option>
+    <select data-pick="${side}" data-slot="${s.slot}" ${luLocked() || (!lineupEditor() && s.source === 'site') ? 'disabled title="Set for the whole site"' : ''} aria-label="${esc(pos || s.slot)} player"><option value="">${p ? 'Auto' + (p ? ` · ${esc(p.playerName)}` : '') : '— empty —'}</option>
       ${choices.map(o => { const os = effStatus(o); return `<option value="${esc(o.playerId)}" ${p && p.playerId === o.playerId && (s.source === 'pick' || s.source === 'site') ? 'selected' : ''}>${esc(o.playerName)}${o.lpos ? ` · ${esc(o.lpos)}` : ''}${os !== 'verified' ? ` · ${os}${PLAYABLE.has(os) ? '' : ' (pick = playing)'}` : ''}</option>`; }).join('')}</select>
     ${p ? luStatusSel(ev, teamId, p) : '<span></span>'}</div>${!p && s.warn ? `<div class="xs amber lu-note">${esc(s.warn)}</div>` : ''}`;
 }
@@ -8672,7 +8673,7 @@ function renderTeamPanel(ev, side) {
       <div style="border-bottom:1px solid var(--line);padding-bottom:.4rem"><div class="xs muted">${side === 'away' ? 'AWAY' : 'HOME'}</div><h3 class="sm xb">${esc(name)} (${esc(abbr)})</h3></div>
       <div class="row between xs"><b class="muted">Lineup${lineupEditor() ? ' <span class="green" title="Your picks and status changes today apply on every device">site-wide</span>' + (LSRV.msg ? ` <span class="amber">${esc(LSRV.msg)}</span>` : '') : lsrvOn() && slots.some(s => s.source === 'site') ? ` <span class="muted" title="Set for everyone${LSRV.by ? ' by ' + esc(LSRV.by) : ''}">site lineup</span>` : ''}</b>
         <span class="${['ok', 'stats', 'box'].includes(depth) ? 'green' : 'amber'}">${!roster.length ? 'Loading roster…' : depth === 'box' ? (ev.sport === 'NFL' ? 'From recent box scores (attempts, carries, targets)' : 'From recent box scores (starts + minutes)') : depth === 'ok' ? 'From ESPN depth chart' : depth === 'stats' ? 'Ordered by season stats' : 'Best guess from the roster — please confirm'}</span></div>
-      ${lineupEditor() ? `<div class="lu-save"><button type="button" class="primary" data-lusave="1">Save lineup &amp; re-run</button><span class="xs ${LSRV.saveErr ? 'rose' : 'muted'}">${esc(LSRV.saveMsg || 'Saves for every device and re-runs the projections now')}</span></div>` : ''}
+      ${luLocked() ? '<div class="xs muted">Shuzon sets player statuses and starters for the whole site. Positions and minute limits are still yours to change.</div>' : ''}${lineupEditor() ? `<div class="lu-save"><button type="button" class="primary" data-lusave="1">Save lineup &amp; re-run</button><span class="xs ${LSRV.saveErr ? 'rose' : 'muted'}">${esc(LSRV.saveMsg || 'Saves for every device and re-runs the projections now')}</span></div>` : ''}
       ${ev.sport === 'NBA' ? luNbaHtml(ev, side, teamId, slots, roster, depth) : luGroupHtml(ev, side, teamId, slots, roster, depth)}
       <div class="note">Positions are labels only. The projections change only when the lineup does: a player ruled out or back in, or a new starter picked here.</div>
       ${luUsageHtml(side, slots, labels)}
@@ -27744,7 +27745,7 @@ function bind() {
       }
     });
     panel.addEventListener('change', e => {
-      const t = e.target;
+      const t = e.target; if (luLocked() && (t.dataset.pick || t.dataset.status)) return;
       if (t.dataset.pick) {
         const k = teamKey(APP.sport, teamIdFor(t.dataset.pick));
         const slot = ((STORE.picks[k] ||= {})[t.dataset.slot] ||= {});

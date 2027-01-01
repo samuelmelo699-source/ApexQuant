@@ -16,7 +16,7 @@
 // Brakes: sign-in 10 tries / 10 min per IP; admin 5 wrong passwords / 15 min per IP (and 30 site-wide per hour)
 // lock the admin endpoint for everyone. ACCESS_ADMIN_TOKEN must be 24+ characters or the admin endpoint stays shut.
 import { json, sameSite } from './_shared.mjs';
-import { paywallOn, plans, PRO_VIEWS, sha, sign, unsign, whoIs, getMember, putMember, activeNow, newSid, setCookie, cookieTok, members, memberKey, addSid, dropSid, memberSids, isEditor, isAdmin, sealKey, openKey, MAX_DEVICES } from './_access.mjs';
+import { paywallOn, plans, PRO_VIEWS, sha, sign, unsign, whoIs, getMember, putMember, activeNow, newSid, setCookie, cookieTok, members, memberKey, addSid, dropSid, memberSids, isEditor, isAdmin, isLineupOwner, sealKey, openKey, MAX_DEVICES } from './_access.mjs';
 import { verifyWithProvider, whopNameForKey } from './_billing.mjs';
 import { ip, count, peek, sameSecret } from './_guard.mjs';
 const SESSION_DAYS = 30;
@@ -72,7 +72,7 @@ export default async (req) => {
     if (!w.ok && w.reason === 'inactive' || w.ok && w.member.source === 'whop' && Date.now() - Date.parse(w.member.checked || 0) > (w.member.pastDue ? 3600e3 : 12 * 3600e3)) w = await recheck(req, w);
     // keep the cookie in step with the token the page holds (it's what unlocks /api/pro.js); drop a stale one
     const tok = req.headers.get('x-access') || cookieTok(req);
-    return w.ok ? json({ ok: true, plan: w.member.plan, expires: w.member.expires || null, name: w.member.name || '', editor: isEditor(w.member), admin: isAdmin(w.member) }, 200, { 'set-cookie': setCookie(tok, SESSION_DAYS) })
+    return w.ok ? json({ ok: true, plan: w.member.plan, expires: w.member.expires || null, name: w.member.name || '', editor: isEditor(w.member), admin: isAdmin(w.member), lineup: isLineupOwner(w.member) }, 200, { 'set-cookie': setCookie(tok, SESSION_DAYS) })
       : json({ ok: false, reason: w.reason }, 401, cookieTok(req) ? { 'set-cookie': setCookie('') } : {});
   }
   // My account (owner, Dec 21 2026): the signed-in member's own plan, renewal, devices and, on POST, his own key.
