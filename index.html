@@ -15103,7 +15103,7 @@ function tracePick(old,r,lt){
  return {first,update:changed?snap:prev?.update};
 }
 function dayTicketLabel(r){
- if(nbaSelective(r)&&!sigRec(r)&&r.entry?.active&&r.entry.pool!=='pick')return r.entry.pool==='watch'?'Watch only · excluded from record':'Projection only';
+ if(nbaSelective(r)&&!sigRec(r)&&r.entry?.active&&nbaPoolOf(r)!=='pick')return nbaPoolOf(r)==='watch'?'Watch only · excluded from record':'Projection only';
  const a=sigTicket(r),c=r.entry?.close;
  if(!a)return r.entry?.first?'Withdrawn':'No official pick';
  const over=a.side==='O',price=over?a.oA:a.oB;
@@ -15259,17 +15259,47 @@ function sigGame(r,o){
  return {r:{...r,...o,y},k:r.mkt,mkt:r.mkt,type:r.mkt,tier:o.tier,p:o.model,price,un:true,who:r.game,hit:a?y===1:y===0,adm:1,pick:r.mkt==='ml'?team+' ML':r.mkt==='sp'?team+' '+signed(line):(a?'Over ':'Under ')+line};
 }
 // the pick that counts: Shuzon's override if he set one before the game, else the model's locked pick
-const nbaSelective=r=>r?.sport==='NBA'&&r.kind==='ou'&&Number.isFinite(Date.parse(r.start))&&scDay(new Date(r.start))>='2027-01-03';
+// Selective NBA props count from NBA_SEL_FROM (same date as SELECT_FROM in data.mjs). Dec 31 and Jan 1 are re-scored with the same rule (Melo, Jan 2 2027) and
+// always labeled back-tested: the rule was chosen on those two nights.
+const NBA_SEL_FROM='2027-01-02',NBA_RE_FROM='2026-12-31',NBA_RE={sig:'',m:new Map(),all:new Map()};
+const nbaSelective=r=>r?.sport==='NBA'&&r.kind==='ou'&&Number.isFinite(Date.parse(r.start))&&scDay(new Date(r.start))>=NBA_RE_FROM;
+const nbaRescored=r=>nbaSelective(r)&&scDay(new Date(r.start))<NBA_SEL_FROM;
+const nbaPoolOf=r=>nbaRescored(r)?nbaRePool(r):r.entry?.pool;
+// the pick as it was posted that night: the saved ticket, or the record itself when no ticket was kept
+function nbaPosted(r){
+ if(!r.entry)return nbaPickBase(r);
+ const a=r.entry.active;if(!a)return null;
+ return {p:a.model,price:a.side==='O'?a.oA:a.oB,pick:a.side==='O'?'Over ':'Under '};
+}
+function nbaRePool(r){   // same test as nbaPoolScore / nbaPoolDay in data.mjs: 2.5-8 points over the price, 5%+ EV, best EV per player a night
+ const recs=[PRED.list,SRC.recs||[]],sig=recs.map(x=>x.length).join()+'|'+(SRC.at||'');
+ if(NBA_RE.sig!==sig||!NBA_RE.m.has(r.k)){
+  const all=NBA_RE.all;for(const x of [...recs.flat(),r])if(nbaRescored(x))all.set(x.k,x);
+  const pool=[],used=new Set(),m=new Map();
+  for(const x of all.values()){
+   m.set(x.k,'projection');
+   const t=x.pid&&['nba_pts','nba_ast','nba_3pm','nba_pa'].includes(x.market)?nbaPosted(x):null;
+   if(!t||!Number.isFinite(t.price)||Math.abs(t.price)<100||!(t.p>0&&t.p<1))continue;
+   const dec=1+(t.price>0?t.price/100:-100/t.price),gap=t.p-1/dec,ev=t.p*dec-1;
+   if(gap<.025-1e-10||gap>=.08-1e-10||ev<.05-1e-10)continue;
+   pool.push({x,ev,watch:gap<.03-1e-10,id:scDay(new Date(x.start))+':'+x.pid});
+  }
+  pool.sort((a,b)=>b.ev-a.ev||String(a.x.k).localeCompare(String(b.x.k)));
+  for(const w of [false,true])for(const q of pool){if(q.watch!==w||used.has(q.id))continue;used.add(q.id);m.set(q.x.k,w?'watch':'pick')}
+  NBA_RE.sig=sig;NBA_RE.m=m;
+ }
+ return NBA_RE.m.get(r.k);
+}
 const sigTicket=r=>{
  const o=sigRec(r);
  if(o)return o.off?null:o;
- if(nbaSelective(r)&&r.entry?.pool!=='pick')return null;
+ if(nbaSelective(r)&&nbaPoolOf(r)!=='pick')return null;
  return r.entry?.active;
 };
 function nbaDisplayPool(r,side,line,price){
  const rec=PRED.byK.get(r.id);
  const start=rec?.start||REG.events.get('NBA:'+r.eventId)?.start||pfRowSim(r)?.ev?.start;
- if(!start||scDay(new Date(start))<'2027-01-03')return;
+ if(!start||scDay(new Date(start))<NBA_SEL_FROM)return;
  const a=rec?.entry?.active;
  if(!a||a.side!==side||a.line!==line||a[side==='O'?'oA':'oB']!==price)return null;
  return rec.entry.pool||null;
@@ -15285,7 +15315,7 @@ function dayOfficial(r){
 function daySignal(r,sport,base){
  if(r.sport!==sport)return null;
  if(r.kind==='game'){const o=sigRec(r);return o?sigGame(r,o):base(r)}
- if(!r.entry&&!sigRec(r))return nbaSelective(r)?null:base(r);
+ if(!r.entry&&!sigRec(r))return nbaSelective(r)&&nbaPoolOf(r)!=='pick'?null:base(r);
  const official=dayOfficial(r);
  if(!official||official.y===null)return null;
  const a=sigTicket(r), over=a.side==='O';
@@ -15295,7 +15325,7 @@ function nbaPick(r){return daySignal(r,'NBA',nbaPickBase)}
 function nflPick(r){return daySignal(r,'NFL',nflPickBase)}
 function dayGraded(r){
  if(r.kind==='game'&&sigRec(r))return !!sigGame(r,sigRec(r));
- if(!r.entry&&!sigRec(r))return !nbaSelective(r)&&(r.y===0||r.y===1);
+ if(!r.entry&&!sigRec(r))return (!nbaSelective(r)||nbaPoolOf(r)==='pick')&&(r.y===0||r.y===1);
  if(r.y===undefined||!sigTicket(r))return false;
  const copy=dayOfficial(r);
  return copy?.y===0||copy?.y===1;
@@ -26447,32 +26477,33 @@ function selScore([w,l,u]){
 function selPair(title,official,combined){
  return '<div class="inset stack"><div class="b">'+title+'</div><div class="row between"><span>Official signals</span><span>'+selScore(official)+'</span></div><div class="row between"><span>Including watchlist</span><span>'+selScore(combined)+'</span></div></div>';
 }
-function selRecap(day,sport){
- const pair=NBA_REPLAY.days[day];
- if(!pair||(sport&&sport!=='NBA'))return '';
- return selPair('NBA props · Back-tested',...pair)+'<p class="xs muted">Replay using rounded probabilities. The rules were chosen on these two nights. Original posted results follow.</p>';
+// watchlist pick, graded. Research only
+function selWatch(r){
+ if(!nbaSelective(r)||r.y===undefined||sigRec(r)||nbaPoolOf(r)!=='watch')return null;
+ const t=nbaPosted(r),line=r.entry?r.entry.active.line:r.line;
+ if(!t||r.act==null||r.act===''||!Number.isFinite(+r.act)||+r.act===line)return null;
+ return {hit:t.pick.startsWith('Over')?+r.act>line:+r.act<line,price:t.price};
+}
+function selTally(rows){
+ const sum=xs=>{const z=srcSum(xs);return [z.w,z.l,z.u]},off=rows.filter(dayGraded).map(nbaPick).filter(Boolean);
+ return {off,official:sum(off),combined:sum([...off,...rows.map(selWatch).filter(Boolean)])};
+}
+function selRecap(day,sport,rows){
+ if(day<NBA_RE_FROM||day>=NBA_SEL_FROM||(sport&&sport!=='NBA'))return '';
+ const xs=(rows||[]).filter(nbaRescored),t=selTally(xs);if(!t.off.length)return '';
+ const was=srcSum(xs.filter(r=>r.y!==undefined).map(r=>{const p=nbaPosted(r),line=r.entry?r.entry.active?.line:r.line;return p&&r.act!=null&&r.act!==''&&Number.isFinite(+r.act)&&+r.act!==line?{hit:p.pick.startsWith('Over')?+r.act>line:+r.act<line,price:p.price}:null}).filter(Boolean));
+ return selPair('NBA props · Back-tested',t.official,t.combined)+'<p class="xs muted">Re-scored with the rules that started Jan 2, 2027, which were chosen on these two nights. As first posted: '+selScore([was.w,was.l,was.u])+'</p>';
 }
 function selLiveProps(recs){
- const official=[],watch=[];
- for(const r of recs||[]){
-  if(!nbaSelective(r)||r.y===undefined)continue;
-  if(r.entry?.pool==='watch'&&!sigRec(r)){
-    const a=r.entry.active;
-    if(!a||r.act==null||r.act===''||!Number.isFinite(+r.act)||+r.act===a.line)continue;
-    const over=a.side==='O';
-    watch.push({hit:over?+r.act>a.line:+r.act<a.line,price:over?a.oA:a.oB});
-  }else if(dayGraded(r)){
-    const x=nbaPick(r);if(x)official.push(x);
-  }
- }
- const sum=xs=>{const z=srcSum(xs);return [z.w,z.l,z.u]};
- return selPair('NBA props · Live from Jan 3, 2027',sum(official),sum([...official,...watch]));
+ const t=selTally((recs||[]).filter(r=>nbaSelective(r)&&!nbaRescored(r)));
+ return selPair('NBA props · Live from Jan 2, 2027',t.official,t.combined);
 }
-function selHistory(){
- const R=NBA_REPLAY;
- return selPair('NBA props · Back-tested',R.rows.at(-1).slice(1),R.combined)+
- '<p class="xs muted">Dec 31, 2026 – Jan 1, 2027 · In-sample replay using rounded probabilities. These games informed the selection rules. Watchlist results are excluded from the official record.</p>'+
- '<details><summary class="xs">Back-tested by market</summary><table class="src-tb"><tbody>'+R.rows.map(([lab,w,l,u])=>'<tr><td>'+lab+'</td><td>'+selScore([w,l,u])+'</td></tr>').join('')+'</tbody></table></details>';
+function selHistory(recs){
+ const R=NBA_REPLAY,t=selTally((recs||[]).filter(nbaRescored)),live=new Set(t.off.map(x=>scDay(new Date(x.r.start)))).size===2;   // both nights loaded: the saved picks themselves, else the stored numbers
+ const rows=live?[...NBA_ROWS.map(([l,ks])=>{const z=srcSum(t.off.filter(x=>ks.includes(x.k)));return [l,z.w,z.l,z.u]}).filter(x=>x[1]+x[2]),['Total',...t.official]]:R.rows;
+ return selPair('NBA props · Back-tested',rows.at(-1).slice(1),live?t.combined:R.combined)+
+ '<p class="xs muted">Dec 31, 2026 – Jan 1, 2027, re-scored. These games informed the selection rules. Watchlist results are excluded from the official record.</p>'+
+ '<details><summary class="xs">Back-tested by market</summary><table class="src-tb"><tbody>'+rows.map(([lab,w,l,u])=>'<tr><td>'+lab+'</td><td>'+selScore([w,l,u])+'</td></tr>').join('')+'</tbody></table></details>';
 }
 function nbaPickBase(r) {
   if (r.sport !== 'NBA' || scDay(new Date(r.start)) < NBA_SIG_FROM) return null;
@@ -26485,7 +26516,7 @@ function nbaPickBase(r) {
 }
 function nbaCardHtml(recs) {
   const xs = (recs || []).filter(r=>!nbaSelective(r)).filter(dayGraded).map(nbaPick).filter(Boolean);
-  return selHistory()+selLiveProps(recs)+'<details><summary class="xs">Previous NBA props through Jan 2 and game lines</summary>'+sigCard('NBA', [...NBA_ROWS.map(([l, ks]) => [l, xs.filter(x => ks.includes(x.k) && !sigFav(x))]), ['Spread favorites', xs.filter(sigFav)]], NBA_LEGACY_REPLAY)+'</details>';
+  return selLiveProps(recs)+selHistory(recs)+'<details><summary class="xs">Previous NBA props (Nov 2 – Dec 29) and game lines</summary>'+sigCard('NBA', [...NBA_ROWS.map(([l, ks]) => [l, xs.filter(x => ks.includes(x.k) && !sigFav(x))]), ['Spread favorites', xs.filter(sigFav)]], NBA_LEGACY_REPLAY)+'</details>';
 }
 function nflCardHtml(recs) {
   const xs = (recs || []).filter(dayGraded).map(nflPick).filter(Boolean);
@@ -26922,7 +26953,7 @@ function rpHtml(plays, day) {
   const U = v => srcSum(v), uTx = v => { const S = U(v); return `<span class="mono">${S.w}-${S.l}</span> <span class="mono ${S.u > 0.05 ? 'green' : S.u < -0.05 ? 'rose' : ''}">${srcU(S.u)}</span>`; };
   const line = x => `<div class="rc-line"><span class="xs">${x.hit ? '✅' : '❌'} <b>${esc(x.pick)}</b> <span class="mono">${x.price ? fmtOdds(x.price) : ''}</span>${x.pv ? ` <span class="pf-proven" title="${x.pv.who ? esc(`Proven player: the model was ${pvRec(x.pv)} on his props before this game`) : `Proven spot: this stat / side / line size hit ${pct(x.pv.hit, 0)} vs the books' ${pct(x.pv.books, 0)} over ${x.pv.n} graded picks in the 30 days before`}">PROVEN</span>` : ''} <span class="muted">· ${esc(x.who)}${x.had ? ` · ${esc(x.had)}` : ''} · model ${pct(x.p, 0)}</span></span></div>`;
   const by = Object.keys(RC_SPORTS).map(k => [RC_SPORTS[k], plays.filter(x => x.r.sport === k)]).filter(([, v]) => v.length);
-  return `<div class="inset stack" style="margin-top:.5rem"><div class="row between"><div><div class="b">Signals · ${uTx(plays)}</div></div>${plays.some(x => x.r.sport !== 'WCBB') ? '<button type="button" class="btn-go" data-rpx="1">Make X image</button>' : ''}</div>
+  return `<div class="inset stack" style="margin-top:.5rem"><div class="row between"><div><div class="b">Signals · ${uTx(plays)}</div></div>${plays.some(x => x.r.sport !== 'WCBB') && !plays.some(x => nbaRescored(x.r)) ? '<button type="button" class="btn-go" data-rpx="1">Make X image</button>' : ''}</div>
     ${by.map(([lab, v]) => `<div class="row between" style="margin-top:.35rem"><span class="b">${lab}</span><span class="xs">${uTx(v)}</span></div>${(L => L.length > 25 ? `${rcBySt(v, uTx)}<details class="rc-all"><summary class="xs">Show all ${L.length}</summary>${L.join('')}</details>` : L.join(''))([...v].sort((a, b) => b.hit - a.hit).map(line))}`).join('')}</div>`;
 }
 // 1600×900 image (X shows 16:9 in full): record on the left, what hit on the right
@@ -27292,7 +27323,7 @@ function renderRecap() {
   $('recapStatus').innerHTML = `${fmtDay(RECAP.day)} · ${games.size} game${games.size === 1 ? '' : 's'} ${nPend ? ' · some games not final yet' : ''}${GR.busy ? ' · checking final scores…' : ''}`;
   if ($('recapPlays')) { if (!RECAP.we || Date.now() - RECAP.weAt > 10 * 60e3) { RECAP.weAt = Date.now(); RECAP.we ||= []; serverJSON('/api/data/we').then(l => { if (Array.isArray(l)) { RECAP.we = l; if (APP.view === 'recap') renderRecap(); } }).catch(() => {}); }
     const sig = recapSignals(all.filter(r => dayKey(r.start) === RECAP.day), RECAP.day, o.sport);
-    $('recapPlays').innerHTML = selRecap(RECAP.day,o.sport)+rpHtml(sig, RECAP.day)+dayAudit(all.filter(r=>dayKey(r.start)===RECAP.day&&(!o.sport||r.sport===o.sport))); $('recapPlays').onclick = e => { if (e.target.closest('[data-rpx]')) rpOpen(sig, RECAP.day); };
+    $('recapPlays').innerHTML = selRecap(RECAP.day,o.sport,all.filter(r=>dayKey(r.start)===RECAP.day))+rpHtml(sig, RECAP.day)+dayAudit(all.filter(r=>dayKey(r.start)===RECAP.day&&(!o.sport||r.sport===o.sport))); $('recapPlays').onclick = e => { if (e.target.closest('[data-rpx]')) rpOpen(sig, RECAP.day); };
   $('recapSpot').innerHTML = rsHtml(rows); $('recapSpot').onclick = e => { const rs = e.target.closest('[data-rsx]'); if (rs) rsOpen(rs.dataset.rsx, rows, RECAP.day); }; }
   $('recapTally').innerHTML = Object.keys(tally).length ? Object.entries(tally).map(([k, [w, l]]) => `<div class="inset"><div class="xs muted">${k}: model's pick</div><div class="lg b mono">${w}-${l} <span class="xs ${w / (w + l) >= 0.5 ? 'green' : 'rose'}">${pct(w / (w + l), 0)}</span></div></div>`).join('') : '';
   if (!games.size) {

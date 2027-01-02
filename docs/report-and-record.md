@@ -204,3 +204,10 @@ Idea: score each stat + side + line group and stat + side + odds group weekly fr
 - The model's % never changes. A pick against the model shows the line on the pill instead of a %, no EV and no grade; the Model box shows the real %.
 - No tag on the card (his choice); How to use says the team sometimes changes signals before games. Keep that sentence while overrides count in the record.
 - Test: `tests/mock/sigov.cjs`.
+
+## Selective NBA props (Melo, pushed Jan 2 2027)
+- **Rule** (`nbaPoolScore` / `nbaPoolDay` in `data.mjs`): a signal on points, assists, threes or pts + ast, 2.5-8 points over the price's own %, EV 5%+. Best EV per player a night = the pick; a gap of 2.5-3 points = watchlist, never in the record. Nobody is capped. Shuzon's override still wins.
+- **Live from Jan 2 2027** (Melo; first written as Jan 3): `SELECT_FROM` in `data.mjs` = `NBA_SEL_FROM` in `index.html`; change both together.
+- **Dec 31 and Jan 1 are re-scored with it** (Melo, Jan 2): `nbaRePool` picks from the saved tickets, so the recap, report card, charts and NBA card all follow. Always labeled back-tested, with the first posted record under it, and no X image on those two nights. The saved records themselves are not changed.
+- **In-sample:** the rule was chosen on those same two nights (stored replay 52-27 +19.5u from rounded card %; the page's own count from saved tickets can differ a little). Judge it on live picks only.
+- Game lines and NBA props before Dec 31 keep the old rules. Test: `tests/mock/nbaresel.cjs`.

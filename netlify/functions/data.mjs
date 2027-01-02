@@ -82,7 +82,7 @@ function settleEntry(old,r,now){
 }
 
 // Only automatic NBA prop tickets. Previously settled days use their original rules.
-const SELECT_FROM='2027-01-03';
+const SELECT_FROM='2027-01-02';   // = NBA_SEL_FROM in index.html
 function nbaPoolScore(r){
  const a=r.entry?.active;
  if(!a||!r.pid||!['nba_pts','nba_ast','nba_3pm','nba_pa'].includes(r.market)||!['O','U'].includes(a.side))return null;
