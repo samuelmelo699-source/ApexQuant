@@ -137,3 +137,7 @@ History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run ol
 - **Prices:** a posted under when a book has one, else an estimate from the books' overs at that line (median, ~4.5% vig off, 3+ books), always marked ≈ with "Market" in place of "Needs". Never shown as a book's price. Why judges an estimated one without a price.
 - Cards don't name the Kalshi contract (Melo, Jan 1 2027: "we don't need to include this"); they show the usual Alt tag. We don't load Kalshi's prices.
 - Not in Citizen Locks or any record, and not backtested. Test: `tests/mock/altunders.cjs`.
+
+## Closed card shows each number once (Melo, Jan 2 2027)
+- "we don't need the season or L10 part if it's already on the card preview once … expanded card view … should have as much unique relevant data." The last 10 stays beside the dots; the Last 10 box is gone and the slider row shows L10 only after the line is moved. The open panel keeps L5 / L10 / L15 / season.
+- Good until / Picked at under the pill: `docs/report-and-record.md`. Test: `tests/mock/gooduntil.cjs`.
