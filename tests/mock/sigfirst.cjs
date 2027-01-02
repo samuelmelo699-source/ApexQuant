@@ -1,0 +1,15 @@
+// Prop Finder: signals lead each stat's top 10, no separate Signals group
+const open = require('./base.cjs');
+(async () => { let bad = 0; const ok = (n, c, x = '') => { console.log(c ? 'ok  ' : 'FAIL', n, c ? '' : JSON.stringify(x)); if (!c) bad++; };
+for (const W of [390, 1280]) { const { page, browser, errors } = await open(W, { route: () => null }); await page.waitForTimeout(2000);
+  const o = await page.evaluate(() => { document.querySelectorAll('#boot,.boot,.splash').forEach(e => e.remove()); APP.sport = 'NBA'; STORE.propBook ||= {}; const start = ovToday() + 'T23:30:00-05:00', rows = [];
+    for (const [m, lab, n] of [['nba_pts', 'Points', 14], ['nba_ast', 'Assists', 6]]) for (let i = 0; i < n; i++) { const sig = i === n - 1 || i === n - 3, moved = sig && i === n - 1, id = m + i, r = { id: `NBA:e1:${id}:${m}`, eventId: 'e1', sport: 'NBA', playerId: id, name: (sig ? 'Sig ' : 'Plain ') + i, team: 'CHI', game: 'CHI @ MIA', slot: 'S1', market: m, label: 'NBA ' + lab, mean: 26 - i * .2, fair: 26 - i * .2, sd: 6, dist: 'normal', status: 'verified', mx: { min: 34 }, nx: { st: 1 } };
+      STORE.propBook[r.id] = { line: moved ? 21.5 : 20.5, over: -110, under: -110, auto: true, overBook: 'FanDuel', underBook: 'FanDuel', t: Date.now() }; rows.push(r);
+      PRED.byK.set(r.id, { k: r.id, sport: 'NBA', kind: 'ou', start, pid: id, market: m, entry: { action: 'original', pool: sig ? 'pick' : 'projection', active: { side: 'O', line: 20.5, oA: -110, oB: -110, tier: 'lean', model: .6, at: 1, priceAt: 1 } } }); }
+    window.propFinderRows = () => rows; window.logAll = () => []; document.querySelector('#viewNav [data-view="props"]').click(); Object.assign(STORE.pf, { sub: 'props', top10: true, priced: false, proven: false, side: 'all' });
+    const draw = () => { PFP.html = ''; PFL.n = 60; pfRenderOnce(true); PFL.n = 60; PFP.html = ''; pfRenderOnce(true); return [...document.querySelectorAll('#pfBody .pf-game')].map(g => ({ h: g.querySelector('.pf-gh').innerText.replace(/\s+/g, ' '), c: [...g.querySelectorAll('.pf-row')].map(e => (e.querySelector('.pf-rank')?.innerText || '') + ' ' + (/Sig \d+/.test(e.innerText) ? 'S' : 'p') + (/OVER|UNDER/.test(e.querySelector('.pf-pick')?.innerText || '') ? '+' : '')) })); };
+    const t = draw(); STORE.pf.top10 = false; const g = draw(); return { t, g, wide: document.documentElement.scrollWidth > innerWidth }; });
+  ok(`${W} one group per stat, no Signals group`, o.t.length === 2 && /Points top 10/i.test(o.t[0].h) && /Assists top 6/i.test(o.t[1].h), o.t.map(x => x.h));
+  ok(`${W} signals are #1 and #2 in each stat, badge on`, o.t.every(x => x.c[0] === '#1 S+' && x.c[1] === '#2 S+' && x.c.slice(2).every(c => / p$/.test(c))) && o.t[0].c.length === 10 && o.t[0].c[9].startsWith('#10'), o.t);
+  ok(`${W} top 10 off: first in the game`, o.g.length === 1 && o.g[0].c.slice(0, 4).every(c => /S\+/.test(c)) && !o.g[0].c.slice(4).some(c => /S/.test(c)), o.g); ok(`${W} clean`, !o.wide && !errors.length, errors); await browser.close(); }
+console.log(bad ? 'FOUND ' + bad : 'sigfirst ok'); process.exit(bad ? 1 : 0); })();

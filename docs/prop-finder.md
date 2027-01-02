@@ -141,3 +141,6 @@ History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run ol
 ## Closed card shows each number once (Melo, Jan 2 2027)
 - "we don't need the season or L10 part if it's already on the card preview once … expanded card view … should have as much unique relevant data." The last 10 stays beside the dots; the Last 10 box is gone and the slider row shows L10 only after the line is moved. The open panel keeps L5 / L10 / L15 / season.
 - "Play at" under the pill: `docs/report-and-record.md`. Test: `tests/mock/playat.cjs`.
+
+## Signals come first inside each stat (Melo, Jan 2 2027)
+- NBA and NFL: each stat's top 10 lists its signals first, then the rest, both in the chosen sort. With Top 10 off, signals come first in each game. No separate "Signals" group (it was live for an hour: "not its own separate signals stat"). A saved NBA play whose line moved still counts as a signal here. Test: `tests/mock/sigfirst.cjs`.
