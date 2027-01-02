@@ -81,6 +81,57 @@ function settleEntry(old,r,now){
  return {...next,first:prev?.first||ticket,previous:active||prev?.previous,active:ticket,action:active||wait?'flipped':prev?'added':'original'};
 }
 
+// Only automatic NBA prop tickets. Previously settled days use their original rules.
+const SELECT_FROM='2027-01-03';
+function nbaPoolScore(r){
+ const a=r.entry?.active;
+ if(!a||!r.pid||!['nba_pts','nba_ast','nba_3pm','nba_pa'].includes(r.market)||!['O','U'].includes(a.side))return null;
+ const o=a.side==='O'?a.oA:a.oB,p=a.model;
+ if(!Number.isFinite(o)||Math.abs(o)<100||!Number.isFinite(p)||p<=0||p>=1)return null;
+ const decimal=1+(o>0?o/100:-100/o),gap=p-1/decimal,ev=p*decimal-1;
+ if(gap<.025-1e-10||gap>=.08-1e-10||ev<.05-1e-10)return null;
+ return {ev,gap,watch:gap<.03-1e-10};
+}
+function nbaPoolDay(cur,now){
+ const used=new Set(),pool=[],changed=[],statuses=new Map();
+ for(const r of Object.values(cur)){
+  if(r?.sport!=='NBA'||r.kind!=='ou'||!r.entry)continue;
+  const start=Date.parse(r.start);
+  if(!(start>now)||r.y!==undefined){
+   if(['pick','watch'].includes(r.entry.pool)){used.add(String(r.pid))}
+   continue;
+  }
+  const score=nbaPoolScore(r);
+  statuses.set(r,'projection');
+  if(!score)continue;
+  const a=r.entry.active;
+  if(!(a.at<start&&a.priceAt<start))continue;
+  // A new promotion needs a recent quote at the recorded price. Keep original published lines.
+  const close=r.entry.close,field=a.side==='O'?'oA':'oB';
+  const fresh=close?.line===a.line&&close[field]===a[field]&&now-close.priceAt<=900000&&close.priceAt<=now+30000;
+  if(r.entry.pool!=='pick'&&!fresh)continue;
+  pool.push({r,...score});
+ }
+ pool.sort((a,b)=>b.ev-a.ev||String(a.r.k).localeCompare(String(b.r.k)));
+ for(const {r,watch} of pool){
+  const id=String(r.pid);
+  if(watch||used.has(id))continue;
+  statuses.set(r,'pick');used.add(id);
+ }
+ // Research only. Never displace an official pick or duplicate a player.
+ for(const {r,watch} of pool){
+  const id=String(r.pid);
+  if(!watch||used.has(id))continue;
+  statuses.set(r,'watch');used.add(id);
+ }
+ for(const [r,pool] of statuses){
+  if(r.entry.pool===pool)continue;
+  r.entry={...r.entry,pool,poolAt:now};
+  changed.push(r);
+ }
+ return changed;
+}
+
 function mergePred(old, r) {
   if(r.kind==='ou'&&['NBA','NFL'].includes(r.sport)&&(r.observation||old?.entry)){
     const now=Date.now(),start=Date.parse(old?.start||r.start);
@@ -167,10 +218,38 @@ export default async (req) => {
     const index = await getJSON(st, 'preds/index', {}), upd = await getJSON(st, 'preds/upd', {});
     let n = 0;
     for (const [day, recs] of byDay) {
+      if(day<SELECT_FROM||!recs.some(r=>r.sport==='NBA'&&r.kind==='ou')){
       const cur = await getJSON(st, `preds/${day}`, {}); let nd = 0;
       for (const r of recs) { const old = cur[r.k]; const m = mergePred(old, r); if(r.observation)entries[r.k]=m?.entry||null; if (m !== old) { cur[r.k] = m; nd++; } }
       if (!nd) continue;   // nothing new for that day: no write, no new stamp
       n += nd; await st.setJSON(`preds/${day}`, cur);
+      index[day] = Object.keys(cur).length; upd[day] = Date.now();
+        continue;
+      }
+      // Retry the entire day against the latest version if two recorders write together.
+      let cur,nd,ok=false;
+      const path='preds/'+day;
+      for(let attempt=0;attempt<5;attempt++){
+        const snapshot=await st.getWithMetadata(path,{type:'json',consistency:'strong'});
+        cur=snapshot?.data||{};nd=0;
+        for(const incoming of recs){
+          const r={...incoming},old=cur[r.k];
+          if(day>=SELECT_FROM&&r.sport==='NBA'&&r.kind==='ou'&&!old?.entry&&!r.observation)delete r.entry;
+          const merged=mergePred(old,r);
+          if(merged!==old){cur[r.k]=merged;nd++}
+        }
+        const changes=nd&&day>=SELECT_FROM&&recs.some(r=>r.sport==='NBA'&&r.kind==='ou'&&!graded(r))?nbaPoolDay(cur,Date.now()):[];
+        if(nd){
+          const result=await st.setJSON(path,cur,snapshot?.etag?{onlyIfMatch:snapshot.etag}:{onlyIfNew:true});
+          if(result?.modified===false)continue;
+        }
+        for(const r of recs)if(r.observation)entries[r.k]=cur[r.k]?.entry||null;
+        for(const r of changes)entries[r.k]=r.entry;
+        ok=true;break;
+      }
+      if(!ok)return json({error:'retry_predictions'},409);
+      if(!nd)continue;
+      n+=nd;
       index[day] = Object.keys(cur).length; upd[day] = Date.now();
     }
     if (!n) return json({ ok: true, merged: 0, entries });
