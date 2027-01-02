@@ -3070,8 +3070,6 @@ body.tp.hy.bk #view-props .pf-card,body.tp.hy.bk #view-outliers>.card{gap:7px!im
 .pbar i{height:7px;background:#ffffff0c;position:relative}.pbar i b{height:100%;position:absolute;background:#77dcb6;border-radius:2px}
 .pbar strong,.pcols b{text-align:right}
 @media(min-width:1100px){
-#recapPlays:has(>.pulse:not([hidden])){display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px}
-#recapPlays>.pulse{grid-area:1/2}#recapPlays>:not(.pulse){grid-column:1}#recapPlays>.pulse+.inset{grid-row:1}
 body.tp.hy.bk #view-props .pf-card{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center}
 #view-props .pf-card>*{grid-column:1/-1;min-width:0}
 #view-props .pf-card>#ppTabs{grid-column:1/-1}#view-props .pf-card>#pfPiecesBar{grid-column:1/-1;justify-self:start}
@@ -27239,7 +27237,6 @@ function renderRecap() {
   if ($('recapPlays')) { if (!RECAP.we || Date.now() - RECAP.weAt > 10 * 60e3) { RECAP.weAt = Date.now(); RECAP.we ||= []; serverJSON('/api/data/we').then(l => { if (Array.isArray(l)) { RECAP.we = l; if (APP.view === 'recap') renderRecap(); } }).catch(() => {}); }
     const sig = recapSignals(all.filter(r => dayKey(r.start) === RECAP.day), RECAP.day, o.sport);
     $('recapPlays').innerHTML = rpHtml(sig, RECAP.day)+dayAudit(all.filter(r=>dayKey(r.start)===RECAP.day&&(!o.sport||r.sport===o.sport))); $('recapPlays').onclick = e => { if (e.target.closest('[data-rpx]')) rpOpen(sig, RECAP.day); };
-    mcPulse('recapPlays',RECAP.day,o.sport,sig);
   $('recapSpot').innerHTML = rsHtml(rows); $('recapSpot').onclick = e => { const rs = e.target.closest('[data-rsx]'); if (rs) rsOpen(rs.dataset.rsx, rows, RECAP.day); }; }
   $('recapTally').innerHTML = Object.keys(tally).length ? Object.entries(tally).map(([k, [w, l]]) => `<div class="inset"><div class="xs muted">${k}: model's pick</div><div class="lg b mono">${w}-${l} <span class="xs ${w / (w + l) >= 0.5 ? 'green' : 'rose'}">${pct(w / (w + l), 0)}</span></div></div>`).join('') : '';
   if (!games.size) {
