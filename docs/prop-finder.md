@@ -144,3 +144,7 @@ History and design notes, moved out of CLAUDE.md on Dec 22 2026. Sections run ol
 
 ## Signals come first inside each stat (Melo, Jan 2 2027)
 - NBA and NFL: each stat's top 10 lists its signals first, then the rest, both in the chosen sort. With Top 10 off, signals come first in each game. No separate "Signals" group (it was live for an hour: "not its own separate signals stat"). A saved NBA play whose line moved still counts as a signal here. Test: `tests/mock/sigfirst.cjs`.
+
+## Citizen Locks card: all-time record and day arrows (Melo, Jan 2 2027)
+- **All time and 7 days count every night again.** From Dec 31 they only counted NBA nights from Dec 31 on, so the record looked reset after New Year's. "All time includes back-tested Dec 23–30" stays under it on NBA. Lock rules, picks and prices unchanged.
+- **‹ › jump to the nearest day with picks for that sport** (`pvrStep`; tonight is always a stop), and switching sport lands on that sport's closest earlier day. Test: `tests/mock/lockdays.cjs`.
