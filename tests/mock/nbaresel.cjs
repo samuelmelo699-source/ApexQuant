@@ -18,7 +18,7 @@ const open = require('./base.cjs');
   const w = JSON.stringify;
   ok('old nights are re-scored, new ones use the server pool', w(o.pool) === w(['pick', 'projection', 'projection', 'projection', 'watch', 'pick', 'pick', 'projection', '']), o.pool);
   ok('only picks count', w(o.pick) === w([true, false, false, false, false, true, true, false, false]), o.pick); ok('recap lists them', w(o.rc) === '[1,1,1]', o.rc);
-  ok('recap says back-tested and keeps the first record', /Back-tested/.test(o.top[0]) && /Official signals 1–0/.test(o.top[0]) && /watchlist 2–0/.test(o.top[0]) && /As first posted: 2–3/.test(o.top[0]) && o.top[1] === '', o.top);
+  ok('recap says back-tested, without the first record', /Back-tested/.test(o.top[0]) && /Official signals 1–0/.test(o.top[0]) && /watchlist 2–0/.test(o.top[0]) && !/first posted/i.test(o.top[0]) && o.top[1] === '', o.top);
   ok('no share image on re-scored nights', w(o.img) === '[false,true]', o.img);
   ok('NBA card', /Live from Jan 2, 2027 Official signals 1–0/.test(o.card) && /Back-tested Official signals 1–1/.test(o.card), o.card.slice(0, 500)); ok('stored numbers until both nights load', /52–27/.test(o.none), o.none.slice(0, 300));
   ok('no sideways scroll', o.w); ok('no errors', !errors.length, errors); await browser.close(); console.log(bad ? 'FOUND ' + bad : 'nbaresel ok'); process.exit(bad ? 1 : 0); })();

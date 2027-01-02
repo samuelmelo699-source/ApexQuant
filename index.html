@@ -26514,8 +26514,7 @@ function selTally(rows){
 function selRecap(day,sport,rows){
  if(day<NBA_RE_FROM||day>=NBA_SEL_FROM||(sport&&sport!=='NBA'))return '';
  const xs=(rows||[]).filter(nbaRescored),t=selTally(xs);if(!t.off.length)return '';
- const was=srcSum(xs.filter(r=>r.y!==undefined).map(r=>{const p=nbaPosted(r),line=r.entry?r.entry.active?.line:r.line;return p&&r.act!=null&&r.act!==''&&Number.isFinite(+r.act)&&+r.act!==line?{hit:p.pick.startsWith('Over')?+r.act>line:+r.act<line,price:p.price}:null}).filter(Boolean));
- return selPair('NBA props · Back-tested',t.official,t.combined)+'<p class="xs muted">Re-scored with the rules that started Jan 2, 2027, which were chosen on these two nights. As first posted: '+selScore([was.w,was.l,was.u])+'</p>';
+ return selPair('NBA props · Back-tested',t.official,t.combined);
 }
 function selLiveProps(recs){
  const t=selTally((recs||[]).filter(r=>nbaSelective(r)&&!nbaRescored(r)));
