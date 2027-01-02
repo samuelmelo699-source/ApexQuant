@@ -1,4 +1,4 @@
-// DvP badge: Good / Even / Bad matchup for the pick, grey "helps over / under" for the defense; Prop Finder and Parlay Pieces
+// DvP badge: the rank, colored for the pick, grey "helps over / under" for the defense; Prop Finder and Parlay Pieces
 const open = require('./base.cjs');
 (async () => { let bad = 0; const ok = (n, c, x = '') => { console.log(c ? 'ok  ' : 'FAIL', n, c ? '' : JSON.stringify(x)); if (!c) bad++; };
 for (const W of [320, 390, 1280]) { const { page, browser, errors } = await open(W, { route: () => null }); await page.waitForTimeout(1800);
@@ -10,6 +10,6 @@ for (const W of [320, 390, 1280]) { const { page, browser, errors } = await open
     $('pfBody').innerHTML = `<div class="pf-game">${rows.map(pfCard).join('')}</div><div class="pc-grid">${P.map(ppCard).join('')}</div>`; scrollTo(0, 0);
     const tx = s => [...document.querySelectorAll(s)].map(e => e.innerText.replace(/\s+/g, ' ') + '|' + (e.querySelector('.pf-dvp').className.split(' ')[1]));
     return { f: tx('.pf-row .pf-dvpw'), p: tx('.pc .pf-dvpw'), cut: [...document.querySelectorAll('.pf-dvpw')].filter(e => { const c = e.closest('.pf-row,.pc').getBoundingClientRect(), q = e.getBoundingClientRect(); return q.right > c.right - 4; }).length, tip: document.querySelector('.pf-row .pf-dvpw').title, wide: document.documentElement.scrollWidth > innerWidth }; });
-  ok(`${W} prop finder`, o.f.join() === 'Good matchup helps over|g,Bad matchup helps over|r,Bad matchup helps under|r,Good matchup helps under|g,Even matchup|n', o.f); ok(`${W} pieces`, o.p.join() === 'Good matchup helps over|g,Bad matchup helps over|r,Bad matchup helps under|r', o.p);
+  ok(`${W} prop finder`, o.f.join() === 'DvP #3 helps over|g,DvP #3 helps over|r,DvP #28 helps under|r,DvP #28 helps under|g,DvP #15|n', o.f); ok(`${W} pieces`, o.p.join() === 'DvP #3 helps over|g,DvP #3 helps over|r,DvP #28 helps under|r', o.p);
   ok(`${W} rank in the tooltip`, /#3 of 30/.test(o.tip), o.tip); ok(`${W} fits`, !o.cut && !o.wide && !errors.length, [o.cut, o.wide, errors]); await page.waitForTimeout(300); await page.locator('#pfBody').screenshot({ path: `/tmp/dt_${W}.png` }); await browser.close(); }
 console.log(bad ? 'FOUND ' + bad : 'dvptag ok'); process.exit(bad ? 1 : 0); })();

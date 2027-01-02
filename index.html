@@ -10962,7 +10962,7 @@ const HELP = [
     <ul><li><b>Player props</b>: one line per player and stat, priced −400 to −175 unless you change the odds. Threes are measured by how much they normally swing, so 0.5 lines don't always lead.</li>
     <li><b>Alternate lines</b>: one spread and one total for every game (NBA, NFL, NCAAB). Tap <b>Load alternate lines</b> once and every game fills in. Each line is the one priced about halfway between Gameday's fair odds and your odds limit.</li>
     <li><b>Alternate unders</b>: player prop unders above the main line, picked and ordered the same way. Most books don't post these, so a price with <b>≈</b> is our estimate from the books' overs at that line. Check the real price before you bet.</li>
-    <li><b>On the card</b>: the line vs the projection, the last 10, <b>matchup</b> (tonight's defense vs his position: green = good for this pick, red = bad; the grey note says which side that defense helps), <b>Model</b> (its chance at that exact line), <b>Fair odds</b>, <b>Careful</b> (halfway between the model and the books) and <b>Needs</b> (what the price needs to break even). Careful turns <span style="color:#22c55e">green</span> when it beats Needs.</li>
+    <li><b>On the card</b>: the line vs the projection, the last 10, <b>DvP</b> (tonight's defense rank vs his position; #1 allows the most; green = good for this pick, red = bad; the grey note says which side that defense helps), <b>Model</b> (its chance at that exact line), <b>Fair odds</b>, <b>Careful</b> (halfway between the model and the books) and <b>Needs</b> (what the price needs to break even). Careful turns <span style="color:#22c55e">green</span> when it beats Needs.</li>
     <li><b>Top 2 / 3 / 4 legs</b>: the best cards from different games, added up for you.</li>
     <li><b>Proven only</b>: players the model has been right about 60%+ of the time this season. Their picks are saved before the game as <b>Citizen Locks</b>, a graded record you can share as an image. Locks need more: 65%+ over 12+ games in the NBA, or 6+ games in the NFL with one pick per player. From Dec 31, an NBA lock also needs a 65%+ model chance on the pick itself.</li></ul>
     <p class="muted">Even good legs lose: four 75% legs all hit about 32% of the time.</p>`, 'props'],
@@ -14587,11 +14587,11 @@ function pfDvp(r) {
 }
 // green = good for the pick, red = bad: an under wants a tough defense, so its color flips (owner, Dec 29 2026: Prop Finder and Parlay Pieces match)
 const dvpPickCls = (rank, n, under) => { const c = olRkCls(rank, n); return under ? { g: 'r', l: 'o', n: 'n', o: 'l', r: 'g' }[c] : c; };
-// the badge on Prop Finder and Parlay Pieces (Melo, Jan 2 2027: "#3" meant opposite things on overs and unders): the matchup for THIS pick in color,
-// then in grey which side the defense helps, whatever the pick. The rank and numbers are in the tooltip and the open card
+// the badge on Prop Finder and Parlay Pieces (Melo, Jan 2 2027: "#3" meant opposite things on overs and unders): the rank (#1 allows the most), colored for THIS pick,
+// then in grey which side the defense helps, whatever the pick. "Good matchup" instead of the rank was live for minutes: he wants the rank
 function dvpTag(me, under, title = '') {
   const c = { g: 'g', l: 'g', n: 'n', o: 'r', r: 'r' }[dvpPickCls(me.rank, me.n, under)], soft = (me.rank - 1) / Math.max(1, me.n - 1) < .5;
-  return `<span class="pf-dvpw"${title ? ` title="${title}"` : ''}><span class="pf-dvp ${c}">${{ g: 'Good', n: 'Even', r: 'Bad' }[c]} matchup</span>${c === 'n' ? '' : `<small class="pf-dvph">helps ${soft ? 'over' : 'under'}</small>`}</span>`;
+  return `<span class="pf-dvpw"${title ? ` title="${title}"` : ''}><span class="pf-dvp ${c}">DvP <b>#${me.rank}</b></span>${c === 'n' ? '' : `<small class="pf-dvph">helps ${soft ? 'over' : 'under'}</small>`}</span>`;
 }
 function pfDvpBadge(r, side = 'O') {
   const D = pfDvp(r), me = D?.rows?.find(x => x.hl) || D?.rows?.find(x => x.fp);
