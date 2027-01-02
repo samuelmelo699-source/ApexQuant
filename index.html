@@ -9676,6 +9676,11 @@ function tuneW(key) { return 1; }   // the model % is never mixed with the books
 const blendP = (pModel, pMkt, w) => pMkt === null || pMkt === undefined || w >= 0.999 ? pModel : w * pModel + (1 - w) * pMkt;
 
 function propEval(row) {
+  if(!pfRenderCache)return pfComputeEval(row);
+  if(!pfRenderCache.has(row))pfRenderCache.set(row,pfComputeEval(row));
+  return pfRenderCache.get(row);
+}
+function pfComputeEval(row) {
   if (row.binary) {   // yes/no props (anytime TD): one price, from STORE.tdBook
     const o = STORE.tdBook[row.id] ?? null, ev = o ? evPerDollar(row.prob, 1 - row.prob, o) : null, au = STORE.tdAuto?.[row.id];
     return { line: null, p: { over: row.prob, under: 1 - row.prob }, p0: null, tw: 1, evO: ev, evU: null, best: ev != null ? { side: 'Yes', ev } : null, priced: Boolean(o),
@@ -12969,20 +12974,27 @@ function pfSubPaint() {
 // the page jumped, photos flashed and a card under your finger could move. `pfPaint` skips a redraw that changes nothing,
 // ⚡ Progressive Prop Finder list (owner, Dec 9 2026: "sluggish"): a full slate is 400+ cards (~36 elements each), so only the
 // first PF_STEP are built; a sentinel at the bottom adds PF_MORE more when it scrolls into view. Resets when the filters change.
+const pfPhoneMedia=window.matchMedia('(max-width: 820px), (pointer: coarse)');
+const pfCompact=()=>pfPhoneMedia.matches;
 const PF_STEP = 60, PF_MORE = 80, PFL = { n: PF_STEP, sig: '', io: null };
 function pfLimit(rows, sig) {
-  if (sig !== PFL.sig) { PFL.sig = sig; PFL.n = PF_STEP; }
+  const small=pfCompact();sig=(small?'small:':'wide:')+sig; if (sig !== PFL.sig) { PFL.sig = sig; PFL.n = small?12:PF_STEP; }
   return rows.length > PFL.n ? rows.slice(0, PFL.n) : rows;
 }
 function pfMoreHtml(total) { return total > PFL.n ? `<div class="pf-loadmore" data-pfmore>Showing ${PFL.n} of ${total} · <button type="button" class="pf-more-b">Show more</button></div>` : ''; }
 function pfMoreWatch() {
-  const el = $('pfBody')?.querySelector('[data-pfmore]'); if (!el) return;
-  PFL.io?.disconnect();
+  PFL.io?.disconnect();PFL.io=null;
+  const el=$('pfBody')?.querySelector('[data-pfmore]');
+  if(!el || (pfCompact() && PFL.n>=36))return;
+
   if (!('IntersectionObserver' in window)) return;
-  PFL.io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { PFL.io.disconnect(); pfShowMore(); } }, { rootMargin: '900px 0px' });
+  PFL.io = new IntersectionObserver((es,observer)=>{
+    if(observer!==PFL.io || APP.view!=='props' || !el.isConnected || !es.some(e=>e.isIntersecting))return;
+    observer.disconnect(); PFL.io=null; pfShowMore();
+  }, {rootMargin:pfCompact()?'300px 0px':'900px 0px'});
   PFL.io.observe(el);
 }
-function pfShowMore() { PFL.n += PF_MORE; PFP.html = ''; renderPropFinder(true); }
+function pfShowMore() { PFL.n += pfCompact()?12:PF_MORE; PFP.html = ''; renderPropFinder(true); }
 // waits while you're scrolling / touching / typing in the list, and keeps the card at the top of the screen in place.
 const PFP = { html: '', touch: 0, timer: null };
 function pfBusy() { const a = document.activeElement; return PFP.drag || Date.now() - PFP.touch < 1500 || (a && $('pfBody').contains(a) && a.type !== 'range' && /INPUT|SELECT|TEXTAREA/.test(a.tagName)); }
@@ -13107,7 +13119,7 @@ document.addEventListener('touchend',e=>{
 },{passive:true});
 
 const MV_EASE = 'cubic-bezier(.2,.78,.25,1)', MV_RM = matchMedia('(prefers-reduced-motion: reduce)'), MV = { nums: new Map(), t: 0 };
-const mvOn = () => !MV_RM.matches && !document.hidden && typeof Element!=="undefined" && Boolean(Element.prototype.animate);
+const mvOn = () => !pfCompact() && !MV_RM.matches && !document.hidden && typeof Element!=="undefined" && Boolean(Element.prototype.animate);
 const mvSeen = r => r.bottom > 0 && r.top < innerHeight && r.width > 0;
 function mvEnter(el, transform, opacity, ms, travel=0){
  if(!mvOn())return;
@@ -13165,7 +13177,58 @@ function mvNums(root) {
     el.animate([{ transform: `translateY(${up ? 18 : -18}%)`, opacity: 0, color: '#f5d27a' }, { transform: 'none', opacity: 1, color: '#f5d27a', offset: .35 }, { transform: 'none', opacity: 1, color: c }], { duration: 180, easing: 'ease-out' }); }
   if (MV.nums.size > 800) MV.nums.clear(); for (const [k, v] of next) MV.nums.set(k, v);
 }
-document.addEventListener('DOMContentLoaded', () => { for (const id of ['ueWrap', 'seGameday', 'tsBody']) { const r = $(id); if (!r) continue; let q = false; new MutationObserver(() => { if (q) return; q = true; requestAnimationFrame(() => { q = false; mvNums(r); }); }).observe(r, { childList: true, characterData: true, subtree: true }); } });
+// Phone feedback is local to the pressed control or the score that changed.
+const mcTouchStyles=document.createElement('style');
+mcTouchStyles.textContent=`
+.mc-share-notice{position:fixed;bottom:calc(24px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border:1px solid #e9c36880;border-radius:20px;background:#10131a;color:#f1d49b;padding:10px 16px;font:600 14px system-ui;pointer-events:none;z-index:2147483646;white-space:nowrap}
+@media (max-width:820px),(pointer:coarse){
+  #pfBody .mc-signal-group>.pf-gh{
+    background:linear-gradient(95deg,#e9c36814,transparent 80%);
+    border-inline-start:2px solid #e9c368;padding-inline-start:10px;
+  }
+  #pfBody .mc-signal-group>.pf-gh b{color:#f1d49b;letter-spacing:.035em}
+  #pfBody .pf-shot{min-width:36px;min-height:36px}
+  #pfBody .pf-shot:disabled{opacity:.5}
+  #mcPlayerWhy::backdrop{backdrop-filter:none;-webkit-backdrop-filter:none;background:#030507dc}
+  .mc-skel,.pf-quick i,.gd-tag.live i,.gd-dot{animation:none!important}
+  #pfBody .pf-row,#pfBody .mc-card,#pfBody .pf-game{transition:none!important;animation:none!important}
+  :is(#viewNav,#pfChips,#pfBody,#olStatChips,.clip-act) button:enabled:active{opacity:.72}
+  @media (prefers-reduced-motion:no-preference){
+    :is(#viewNav,#pfChips,#pfBody,#olStatChips,.clip-act) button{
+      transition:scale 80ms ease-out,opacity 90ms ease-out,color 110ms ease-out,background-color 110ms ease-out!important
+    }
+        :is(#viewNav,#pfChips,#pfBody,#olStatChips,.clip-act) button:enabled:active{scale:.97;transition-duration:0ms!important}
+    :is(#viewNav,#pfChips) button:enabled:active{background-color:#e9c36826!important;color:#f1d49b!important}
+    #mcPlayerWhy[open],#shotModal .shot-in{animation:mcTapOpen 125ms ease-out both!important}
+  }
+  @media (prefers-reduced-motion:reduce){
+    #mcPlayerWhy[open],#shotModal .shot-in,#viewNav button,#pfBody button,#pfChips button{animation:none!important;transition:none!important}
+  }
+}
+@keyframes mcTapOpen{from{opacity:.65;translate:0 3px}to{opacity:1;translate:0 0}}`;
+document.head.appendChild(mcTouchStyles);
+function mcMobileScores(root,changes){
+  if(root.id!=='seGameday'||document.hidden||MV_RM.matches||!root.getClientRects().length)return;
+  const scores=new Set();
+  for(const change of changes){
+    const cell=change.target.nodeType===3?change.target.parentElement:change.target;
+    if(!cell?.matches('.gd-sc[data-nk]')||!cell.isConnected||!cell.animate)continue;
+    scores.add(cell);
+    if(scores.size===4)break;
+  }
+  for(const cell of scores)cell.animate([{color:'#f1d49b'},{}],{duration:180,easing:'ease-out'});
+}
+document.addEventListener('DOMContentLoaded',()=>{
+  for(const id of ['ueWrap','seGameday','tsBody']){
+    const r=$(id);if(!r)continue;
+    let q=false;
+    new MutationObserver(changes=>{
+      if(pfCompact()){mcMobileScores(r,changes);return}
+      if(q||!mvOn())return;
+      q=true;requestAnimationFrame(()=>{q=false;if(mvOn())mvNums(r)});
+    }).observe(r,{childList:true,characterData:true,subtree:true});
+  }
+});
 function pfPaint(html, now = false) {
   clearTimeout(PFP.timer);
   const body = $('pfBody'); if (html === PFP.html && body.firstChild) return;
@@ -13174,7 +13237,7 @@ function pfPaint(html, now = false) {
   let anc = null, top = 0;
   for (const el of body.querySelectorAll('[data-pfrow],.st-card,.lb-card,.pf-gh')) { const r = el.getBoundingClientRect(); if (r.bottom > 60) { anc = el; top = r.top; break; } }
   const key = anc && (anc.dataset.pfrow ? `[data-pfrow="${CSS.escape(anc.dataset.pfrow)}"]` : null);
-  const before = now && mvOn() ? mvRects(body) : null, had = body.querySelector('.sk');
+  const before = now && !pfCompact() && mvOn() ? mvRects(body) : null, had = body.querySelector('.sk');
   PFP.html = html; mcPatch(body, html); pfMoreWatch();
   if (before?.size) mvGlide(body, before); else if (had && mvOn()) mvFade(body);
   if (key) { const n = body.querySelector(key); if (n) { const d = n.getBoundingClientRect().top - top; if (Math.abs(d) > 1) window.scrollBy(0, d); } }
@@ -13292,7 +13355,34 @@ document.addEventListener('click', e => { const g = e.target.closest('[data-nmgo
   if (x) { STORE.nmx = 1; $('nmHint').classList.add('hidden'); save(); return; }
   STORE.se = { ...(STORE.se || {}), sub: 'gameday' }; save(); document.querySelector('#viewNav [data-view="slate"]').click(); window.scrollTo({ top: 0 }); });
 document.addEventListener('click', e => { const b = e.target.closest('[data-fltx]'); if (!b) return; (b.closest('#view-outliers') ? olFltOff : pfFltOff)(b.dataset.fltx); });
+var pfRefreshTimer, pfRenderCache;
+function pfSignalOrder(rows, signals) {
+  return rows.filter(r=>signals.has(r)).concat(rows.filter(r=>!signals.has(r)));
+}
 function renderPropFinder(now = true) {
+  if(!now && pfRefreshTimer)return;
+  clearTimeout(pfRefreshTimer);pfRefreshTimer=null;
+  if(!now){
+    const small=pfCompact(), started=Date.now();
+    const refresh=()=>{
+      pfRefreshTimer=null;
+      if(APP.view!=='props')return;
+      if(small && PFP.html && Date.now()-PFP.touch<220 && Date.now()-started<1200){
+        pfRefreshTimer=setTimeout(refresh,120);return;
+      }
+      pfRenderOnce(false);
+    };
+    pfRefreshTimer=setTimeout(refresh,small?180:100);
+    return;
+  }
+  return pfRenderOnce(true);
+}
+function pfRenderOnce(now){
+  const previous=pfRenderCache;
+  pfRenderCache=new Map();
+  try {return pfRenderBody(now)} finally {pfRenderCache=previous}
+}
+function pfRenderBody(now) {
   if (!STORE.rc?.T || Date.now() - (STORE.rc.at || 0) > RC_TTL) rcEnsure().catch(() => {});   // user actions draw at once; background refreshes pass false
 
   pfSubPaint();
@@ -13407,13 +13497,29 @@ function renderPropFinder(now = true) {
     document.querySelectorAll('[data-lbview]').forEach(b => b.classList.toggle('on', b.dataset.lbview === (lbView ? 'board' : 'cards')));
     rows = rows.sort((a, b) => Math.abs(sGap(b)) - Math.abs(sGap(a))); }
   let t10 = null;
+  const signalRows=new Set(), prioritize=!strongTab&&!['pieces','stacked','owed'].includes(P0.sub)&&['NBA','NFL'].includes(APP.sport);
+  const sortedSignals=[];
+  function isSignal(r){
+    const L=lean(r), x=evaluate(r);
+    if(prioritize && (!x.priced || !(pfNflRow(r)||r.binary&&APP.sport==='NFL')))return false;
+    const k=pfTierRow(r,L.p,L.side==='O'?x.evO:x.evU).k;
+    return k==='strong'||(prioritize||APP.sport==='NFL')&&k==='lean';
+  }
+  if(prioritize){
+    for(const r of rows)if(isSignal(r)){signalRows.add(r);sortedSignals.push(r)}
+    rows=pfSignalOrder(rows,signalRows);
+  }
   if (STORE.pf.top10 && pfCtl('pfTop10')) { const n0 = rows.length; t10 = new Map(); for (const r of rows) { const a = t10.get(r.market) || []; if (a.length < 10) a.push(r); t10.set(r.market, a); } rows = markets.filter(([k]) => t10.has(k)).flatMap(([k]) => t10.get(k)); FL.push({ k: 'top10', x: 1, dflt: 1, label: 'Top 10 per stat', hides: n0 - rows.length }); }
+  if(prioritize && t10){
+    const included=new Set(rows);
+    rows=sortedSignals.filter(r=>included.has(r)).concat(rows.filter(r=>!signalRows.has(r)));
+  }
   // market chips (drive the hidden market select), view switch, summary
   $('pfChips').innerHTML = !markets.length ? '' : `<button type="button" class="pf-chip ${!mk.value ? 'on' : ''}" data-pfmk="">All</button>${markets.map(([k, l]) => `<button type="button" class="pf-chip ${mk.value === k ? 'on' : ''}" data-pfmk="${k}">${esc(l)}</button>`).join('')}`;
   const view = 'cards';   // owner, Dec 11 2026: Table view removed, cards only
-  const priced = rows.filter(r => evaluate(r).priced).length, strong = rows.filter(r => { const L = PF_HL.lean.get(r.id), x = evaluate(r), k = pfTierRow(r, L.p, L.side === 'O' ? x.evO : x.evU).k; return k === 'strong' || APP.sport === 'NFL' && k === 'lean'; }).length;
+  const priced=rows.filter(r=>evaluate(r).priced).length, strong=rows.filter(r=>prioritize?signalRows.has(r):isSignal(r)).length;
   const own = ['pieces', 'stacked', 'owed'].includes(STORE.pf.sub);   // these build their own list: the prop counts below aren't theirs
-  $('pfSummary').innerHTML = all.length && own ? pfqNote(all) + pfRunHtml() : all.length ? `<span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span class="pf-s-x"><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 ${APP.sport === 'NFL' ? 'signals' : 'strong'}</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> best in game</span>` + pfqNote(all) + pfRunHtml() : '';
+  $('pfSummary').innerHTML = all.length && own ? pfqNote(all) + pfRunHtml() : all.length ? `<span><b>${new Set(rows.map(r => r.game)).size}</b> games</span><span class="pf-s-x"><b>${priced}</b> with Vegas lines</span><span class="pf-s-strong"><b>${strong}</b> 🟢 ${prioritize || APP.sport === 'NFL' ? 'signals' : 'strong'}</span><span class="pf-s-best"><b>${rows.filter(r => PF_HL.best.has(r.id)).length}</b> best in game</span>` + pfqNote(all) + pfRunHtml() : '';
   if (!own || !all.length) fltPaint('pfActive', { n: all.length ? rows.length : null, total: pool.length, noun: strongTab ? 'Spotlight props' : 'props', list: FL, scope: `${APP.sport}|${STORE.pf.sub}`, key: rows.map(r => r.id).sort().join() });
   if (provenWait && all.length) { fltPaint('pfActive', { n: null }); pfPaint(skel(6, 'card', 'Loading the graded track record that decides which players are proven…'), now); return; }
   if (!own && pool.length && !rows.length) { pfPaint(fltEmpty(FL, 'props'), now); return; }
@@ -13428,7 +13534,17 @@ function renderPropFinder(now = true) {
   if (STORE.pf.sub === 'pieces' && !all.length && pvrHtml()) { fltPaint('pfActive', { n: null }); pfPaint(pvrHtml(), now); return; }
   if (STORE.pf.sub === 'pieces' && pvrTabOn()) { fltPaint('pfActive', { n: null }); pfPaint(pvrHtml(), now); return; }
   if (STORE.pf.sub === 'pieces' && all.length) { pfPaint(pvrHtml() + ppHtml(all, FL.filter(f => f.k !== 'side')), now); return; }
-  pfPaint(!all.length ? `<div class="pf-empty">${APP.loading || !eventsForSport().length ? skel(4,'card','Loading players and projections…') : 'No games with loaded rosters yet. They fill in by themselves as the rosters load.'}</div>` : view === 'table' ? propTable(lim.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(lim.filter(r => r.binary), true)}` : '') + pfMoreHtml(rows.length) : t10 ? propCardsByStat(rows, markets) : propCards(lim) + pfMoreHtml(rows.length), now);
+  pfPaint(!all.length ? `<div class="pf-empty">${APP.loading || !eventsForSport().length ? skel(4,'card','Loading players and projections…') : 'No games with loaded rosters yet. They fill in by themselves as the rosters load.'}</div>` : view === 'table' ? propTable(lim.filter(r => !r.binary), true) + (rows.some(r => r.binary) ? `<div class="pf-gh" style="margin-top:.8rem"><b>Anytime TD</b></div>${tdTable(lim.filter(r => r.binary), true)}` : '') + pfMoreHtml(rows.length) : (() => {
+    const visible=t10&&!pfCompact()?rows:lim;
+    const first=visible.filter(r=>signalRows.has(r)), rest=visible.filter(r=>!signalRows.has(r));
+    const ranked=r=>pfCard(r).replace('<div class="pf-who">','<div class="pf-who"><span class="pf-rank">#'+(1+t10.get(r.market).indexOf(r))+'</span>');
+    const groups=()=>markets.map(([k,l])=>{
+      const tail=rest.filter(r=>r.market===k);
+      return tail.length?'<div class="pf-game"><div class="pf-gh"><b>'+esc(l)+'</b><span>'+tail.length+' shown · all games</span></div>'+tail.map(ranked).join('')+'</div>':'';
+    }).join('');
+    const lead=first.length?'<div class="pf-game mc-signal-group"><div class="pf-gh"><b>Signals</b></div>'+first.map(r=>t10?ranked(r):pfCard(r)).join('')+'</div>':'';
+    return lead+(rest.length?(t10?(signalRows.size?groups():propCardsByStat(rest,markets)):propCards(rest)):'')+(t10&&!pfCompact()?'':pfMoreHtml(rows.length));
+  })(), now);
 }
 /* =====================================================================
    🧩 PARLAY BUILDER (Prop Finder sub-tab, Nov 2026)
@@ -24836,17 +24952,25 @@ function saveFinals() {
 }
 // Saves the log to this device; when the phone's storage is full, keeps the newest records (halving until it fits) instead of
 // failing silently and saving nothing. The full log stays in memory and on the server (owner, Dec 18 2026 stability audit).
+function pfNewest(list){
+  const times=new Map();
+  const stamp=r=>{
+    if(!times.has(r.start))times.set(r.start,+new Date(r.start));
+    return times.get(r.start);
+  };
+  return list.sort((a,b)=>stamp(b)-stamp(a));
+}
 function predStore() {
   let list = PRED.list;
-  if (PRED.fit && list.length > PRED.fit) list = list.slice().sort((a, b) => new Date(b.start) - new Date(a.start)).slice(0, PRED.fit);
+  if (PRED.fit && list.length > PRED.fit) list = pfNewest(list.slice()).slice(0, PRED.fit);
   for (let i = 0; i < 5; i++) {
     try { localStorage.setItem(PRED_KEY, JSON.stringify(list.map(r => { if (!r.f || r.y === undefined || r.su !== predSig(r)) return r; const { f, ...x } = r; return x; }))); PRED.fit = list.length < PRED.list.length ? list.length : 0; return; }
-    catch { list = (i ? list : list.slice().sort((a, b) => new Date(b.start) - new Date(a.start))).slice(0, Math.floor(list.length / 2)); }
+    catch { list = (i ? list : pfNewest(list.slice())).slice(0, Math.floor(list.length / 2)); }
   }
 }
 function savePreds() {
   if (!PRED.dirty || RESTORING) return; PRED.dirty = false;
-  if (PRED.list.length > 15000) { PRED.list.sort((a, b) => new Date(b.start) - new Date(a.start)); PRED.list.length = 15000; PRED.byK = new Map(PRED.list.map(r => [r.k, r])); }
+  if (PRED.list.length > 15000) { pfNewest(PRED.list); PRED.list.length = 15000; PRED.byK = new Map(PRED.list.map(r => [r.k, r])); }
   predStore();
   if (SERVER?.on) { clearTimeout(PSYNC.timer); PSYNC.timer = setTimeout(predsPush, 3000); }   // share with your other devices
 }
@@ -26046,7 +26170,7 @@ function ocPaint() {
 /* ---------- grade everything that has finished ---------- */
 async function gradeAll(force = false) {
   if (GR.busy) return 0;
-  GR.busy = true; GR.msg = 'Checking final scores…'; renderReport();
+  GR.busy = true; GR.msg = 'Checking final scores…'; if(APP.view==='tracker' && force)renderReport();
   let betsDone = 0, predsDone = 0, manual = 0;
   try {
     const due = x => Date.now() > new Date(x.start).getTime() + (x.sport === 'NBA' || x.sport === 'NHL' ? 2.5 : 3.2) * 3600e3;
@@ -26838,7 +26962,8 @@ async function recapLogAll() {
   if (RECAP.busy || document.hidden) return;
   RECAP.busy = true;
   try {
-    const now = Date.now();
+    const now=Date.now();
+    let lastYield=performance.now();
     for (const sp of coreSports) {
       const last = REG.schedSync[sp];
       if (!last || now - new Date(last).getTime() > 2 * 3600e3) { try { await fetchSchedule(sp); } catch { continue; } }
@@ -26846,6 +26971,11 @@ async function recapLogAll() {
         if (ev.sport !== sp || ev.state !== 'pre') continue;
         const t = new Date(ev.start).getTime(); if (t <= now || t - now > 30 * 3600e3) continue;
         if (APP.simCache.has(`${sp}:${ev.eventId}`)) continue;   // already simulated on screen (with player props): logged from there
+        if(performance.now()-lastYield>=8 && t-Date.now()>120000 && !document.hidden){
+          await new Promise(resolve=>setTimeout(resolve,0));
+          lastYield=performance.now();
+          if(REG.events.get(sp+':'+ev.eventId)!==ev || ev.state!=='pre' || APP.simCache.has(sp+':'+ev.eventId))continue;
+        }
         try { RECAP.sims.set(`${sp}:${ev.eventId}`, simulate(ev, paramsFor(ev, 4000))); } catch {}
       }
     }
@@ -27024,7 +27154,9 @@ const SHOT = { lib: null, last: null };
 function shotLib() {
   if (window.html2canvas) return Promise.resolve(window.html2canvas);
   return SHOT.lib ||= new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
-    s.onload = () => res(window.html2canvas); s.onerror = () => { SHOT.lib = null; rej(new Error('image tool failed to load')); }; document.head.appendChild(s); });
+    const fail=()=>{clearTimeout(timer);s.remove();SHOT.lib=null;rej(new Error('Image tool unavailable. Please retry.'))};
+    const timer=setTimeout(fail,8000);
+    s.onload=()=>{clearTimeout(timer);window.html2canvas?res(window.html2canvas):fail()};s.onerror=fail; document.head.appendChild(s); });
 }
 // owner, Dec 17 2026: the card's buttons stay in the image (it should look like the app); an open Why panel and the line editor stay out
 const SHOT_SKIP = '.sg-hov, .pf-whybox, .pf-edit, .pf-adjsm, .pf-loadmore, .nx-why';
@@ -27032,17 +27164,45 @@ const SHOT_SKIP = '.sg-hov, .pf-whybox, .pf-edit, .pf-adjsm, .pf-loadmore, .nx-w
    cit = Citizens (black + gold), team = the player's team colors (needs his game), pb = Playbook (chalkboard).
    Each share picks one at random, never the same one twice in a row (SHOT.last). ctx = {ev, team, stat, rank}. */
 const SHOT_STYLES = ['cit', 'team', 'pb'];
+async function shotBound(task){
+  let timer;
+  try{return await Promise.race([task,new Promise((_,reject)=>{
+    timer=setTimeout(()=>reject(new Error('Card capture timed out. Please retry.')),10000)
+  })])}finally{clearTimeout(timer)}
+}
 async function cardShot(el, name, extra = [], ctx = {}) {
-  const btn = el.querySelector('[data-pfshot], [data-olshot]'); if (btn) btn.disabled = true;
+  if(SHOT.busy)return;
+  const btn=el.querySelector('[data-pfshot],[data-olshot],[data-ppshot]');
+  const stage=document.createElement('div');
+  stage.style.cssText='position:fixed;left:-5000px;top:0;width:424px;pointer-events:none';
+  stage.inert=true;
+  const notice=document.createElement('div');
+  notice.className='mc-share-notice';notice.setAttribute('role','status');
+  notice.textContent='Preparing image…';
+  document.body.appendChild(notice);
+  SHOT.busy=true;
+  if(btn)btn.disabled=true;
   try {
-    const h2c = await shotLib(), sc = Math.max(2, Math.min(3, window.devicePixelRatio || 2));
+    // Freeze only the selected cards before any background redraw can replace them.
+    const roots=[el,...extra].filter(Boolean).map(source=>{
+      const copy=source.cloneNode(true);
+      copy.querySelectorAll(SHOT_SKIP).forEach(n=>n.remove());
+      copy.querySelectorAll('img').forEach(im=>im.loading='eager');
+      copy.style.cssText+=';width:100%!important;box-sizing:border-box;content-visibility:visible!important;animation:none!important;transform:none!important';
+      stage.appendChild(copy);
+      return copy;
+    });
+    document.body.appendChild(stage);
+    const sc=2, shots=[];
+    const [h2c,faces]=await Promise.all([shotLib(),shotFaces(roots,sc).catch(()=>new Map())]);
+    for(const root of roots)for(const img of root.querySelectorAll('img[data-shotid]'))img.removeAttribute('src');
     // laid out at phone width (windowWidth 520 → the phone card layout), so the image is compact enough for a post;
     // parts that sit beside the card (an Outlier card's open Why / Books) are drawn the same way and stacked under it
-    const shots = [], roots = [el, ...extra].filter(Boolean), faces = await shotFaces(roots, sc).catch(() => new Map());
-    for (const e of roots) shots.push(await h2c(e, { backgroundColor: null, scale: sc, useCORS: true, logging: false, windowWidth: 520, windowHeight: 1000, ignoreElements: n => n.matches?.(SHOT_SKIP),
+    // Skip unrelated body branches before html2canvas clones the page.
+    for (const e of roots) shots.push(await shotBound(h2c(e, { backgroundColor: null, scale: sc, useCORS: true, logging: false, windowWidth: 520, windowHeight: 1000, imageTimeout:2500, ignoreElements: n => (n.parentElement===document.body && n!==stage) || n.matches?.(SHOT_SKIP),
       onclone: d => { shotFacesSwap(d, faces); d.querySelectorAll('.pf-btns button, .mc-actions button').forEach(b => { b.disabled = false; b.classList.remove('on'); b.removeAttribute('aria-expanded'); });
         // html2canvas draws inset box-shadows as dark smudges (the stat box row came out banded): use a plain border instead
-        const st = d.createElement('style'); st.textContent = '.sg-btn::after{display:none!important}.mx-stats,.nx-stats{box-shadow:none!important;border:1px solid rgba(255,255,255,.08)!important}'; d.head.appendChild(st); } }));
+        const st = d.createElement('style'); st.textContent = '.sg-btn::after{display:none!important}.mx-stats,.nx-stats{box-shadow:none!important;border:1px solid rgba(255,255,255,.08)!important}'; d.head.appendChild(st); } })));
     const gap = Math.round(8 * sc), card = document.createElement('canvas');
     card.width = Math.max(...shots.map(c => c.width)); card.height = shots.reduce((a, c) => a + c.height, 0) + gap * (shots.length - 1);
     { const C = card.getContext('2d'); let y = 0; for (const c of shots) { C.drawImage(c, 0, y); y += c.height + gap; } }
@@ -27051,15 +27211,19 @@ async function cardShot(el, name, extra = [], ctx = {}) {
     const cv = await shotFrame(style, card, sc, ctx);
     shotModal(cv, String(name).replace(/[^\w-]+/g, '-').slice(0, 60) + '.png');
   } catch (e) { console.warn('card image', e); alert('Could not make the image: ' + (e?.message || e)); }
-  finally { if (btn) btn.disabled = false; document.querySelectorAll('img[data-shotid]').forEach(i => i.removeAttribute('data-shotid')); }
+  finally { notice.remove();stage.remove(); SHOT.busy=false; if(btn)btn.disabled=false; }
 }
 // an image the canvas may read: straight from the source when it allows it (CORS), else ESPN images through our own /api/hs copy
 const SHOT_IMG = new Map();
 const shotImg = src => { if (!src) return Promise.resolve(null); src = espnFull(src);   // shared card images keep the full-size photo
   if (SHOT_IMG.has(src)) return SHOT_IMG.get(src);
-  const load = s => new Promise(res => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i.naturalWidth ? i : null); i.onerror = () => res(null); i.src = s; });
+  const load=s=>new Promise(res=>{const i=new Image();i.crossOrigin='anonymous';
+    const done=v=>{clearTimeout(timer);i.onload=i.onerror=null;res(v)};
+    const timer=setTimeout(()=>done(null),2000);
+    i.onload=()=>done(i.naturalWidth?i:null);i.onerror=()=>done(null);i.src=s;});
   const p = (/^https:\/\/a\.espncdn\.com\//.test(src) ? load('/api/hs?u=' + encodeURIComponent(src)).then(i => i || load(src)) : load(src));
-  SHOT_IMG.set(src, p); return p; };
+  if(SHOT_IMG.size>=64)SHOT_IMG.delete(SHOT_IMG.keys().next().value);
+  SHOT_IMG.set(src,p);p.then(im=>{if(!im&&SHOT_IMG.get(src)===p)SHOT_IMG.delete(src)}); return p; };
 /* 🧑 Headshots in card images (owner, Dec 17 2026: "make sure that in the new sharable images, the headshots of the players are
    visible properly"). html2canvas can't draw the face the way the page does (photo 150% wide, sitting on the disc's bottom,
    translateX, object-fit) and can't read ESPN's cross-site photo at all, so the faces came out blank or squashed. Before the
@@ -27156,16 +27320,34 @@ function shotModal(cv, name) {
   const box = document.createElement('div'); box.className = 'clip-modal'; box.id = 'shotModal';
   box.innerHTML = `<div class="clip-in stack shot-in"><div class="row between"><b>Card image</b><button type="button" class="btn-ghost" data-shotclose>✕</button></div></div>`;
   cv.className = 'shot-cv'; box.firstElementChild.appendChild(cv);
-  const canCopy = !!(navigator.clipboard && window.ClipboardItem), canShare = !!navigator.canShare;
+  const canCopy = !!(navigator.clipboard && window.ClipboardItem), canShare = !!navigator.canShare && !!navigator.share;
   const act = document.createElement('div'); act.className = 'clip-act';
   act.innerHTML = `<button type="button" class="btn-go" data-shotsave>⬇ Save image</button>${canCopy ? '<button type="button" class="btn-ghost" data-shotcopy>Copy</button>' : ''}${canShare ? '<button type="button" class="btn-ghost" data-shotshare>Share</button>' : ''}<span class="xs muted" data-shotmsg></span>`;
   box.firstElementChild.appendChild(act); document.body.appendChild(box);
-  const blob = () => new Promise(res => cv.toBlob(res, 'image/png')), msg = t => { const m = box.querySelector('[data-shotmsg]'); if (m) m.textContent = t; };
+  const msg=t=>{const m=box.querySelector('[data-shotmsg]');if(m)m.textContent=t};
+  const buttons=act.querySelectorAll('button');
+  buttons.forEach(b=>b.disabled=true);
+  let png;
+  msg('Preparing image…');
+  try{cv.toBlob(data=>{
+    if(!data){msg('Image creation failed. Close and retry.');return}
+    png=data;buttons.forEach(b=>b.disabled=false);msg('');
+  },'image/png')}catch{msg('Image unavailable. Close and retry.')}
   box.addEventListener('click', async e => {
     if (e.target === box || e.target.closest('[data-shotclose]')) box.remove();
-    else if (e.target.closest('[data-shotsave]')) { const a = document.createElement('a'); a.href = URL.createObjectURL(await blob()); a.download = name; a.click(); msg('Saved'); }
-    else if (e.target.closest('[data-shotcopy]')) { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob() })]); msg('Copied: paste it into your post'); } catch { msg('Copy not allowed here: use Save'); } }
-    else if (e.target.closest('[data-shotshare]')) { const f = new File([await blob()], name, { type: 'image/png' }); try { if (navigator.canShare({ files: [f] })) await navigator.share({ files: [f] }); else msg('Sharing images not supported here: use Save'); } catch {} }
+    else if(!png)return;
+    else if(e.target.closest('[data-shotsave]')){
+      const a=document.createElement('a'),url=URL.createObjectURL(png);
+      a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    }
+    else if (e.target.closest('[data-shotcopy]')) { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); msg('Copied: paste it into your post'); } catch { msg('Copy not allowed here: use Save'); } }
+    else if(e.target.closest('[data-shotshare]')){
+      try{
+        const files=[new File([png],name,{type:'image/png'})];
+        if(!navigator.canShare({files}))return msg('Use Save image on this device.');
+        await navigator.share({files});
+      }catch(error){if(error.name!=='AbortError')msg('Sharing failed. Use Save image or Copy.')}
+    }
   });
 }
 async function rpOpen(plays, day) {
@@ -27313,18 +27495,26 @@ async function rsOpen(mode, recs, day) {
 }
 
 function renderRecap() {
-  if (!$('recapBody')) return;
+  if (APP.view!=='recap'||!$('recapBody')) return;
   const o = STORE.recap;
   const today = dayKey(new Date().toISOString());
-  const all = PRED.list.filter(r => r.start && dayKey(r.start) <= today);
-  const days = [...new Set([...all.map(r => dayKey(r.start)), ...Object.keys(PSYNC.index).filter(d => d <= today)])].sort().reverse().slice(0, 45);
-  if (!RECAP.day || !days.includes(RECAP.day)) RECAP.day = days.find(d => all.some(r => dayKey(r.start) === d && (r.y === 0 || r.y === 1))) || days[0] || today;
+  const all=[], byDate=new Map(), gradedDays=new Set();
+  for(const r of PRED.list){
+    if(!r.start)continue;
+    const key=dayKey(r.start);if(!(key<=today))continue;
+    all.push(r);
+    if(!byDate.has(key))byDate.set(key,[]);
+    byDate.get(key).push(r);
+    if(r.y===0||r.y===1)gradedDays.add(key);
+  }
+  const days = [...new Set([...byDate.keys(), ...Object.keys(PSYNC.index).filter(d => d <= today)])].sort().reverse().slice(0, 45);
+  if (!RECAP.day || !days.includes(RECAP.day)) RECAP.day = days.find(d => gradedDays.has(d)) || days[0] || today;
   const fmtDay = d => new Date(d + 'T12:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
   $('recapDay').innerHTML = days.length ? days.map(d => `<option value="${d}">${d === today ? 'Today · ' : ''}${fmtDay(d)}</option>`).join('') : `<option value="${today}">Today</option>`;
   $('recapDay').value = RECAP.day; $('recapSport').value = o.sport; $('recapProps').checked = o.props; $('recapSearch').value = o.q;
   const q = normName(o.q);
   if (SERVER.on && !PSYNC.loaded.has(RECAP.day)) predsPull([RECAP.day, nextDayKey(RECAP.day)]).then(() => { if (APP.view === 'recap') renderRecap(); });
-  const rows = all.filter(r => dayKey(r.start) === RECAP.day && (!o.sport || r.sport === o.sport));
+  const rows=(byDate.get(RECAP.day)||[]).filter(r=>!o.sport||r.sport===o.sport);
   // group by game / fight
   const games = new Map();
   for (const r of rows) { const k = `${r.sport}:${r.eid}`; if (!games.has(k)) games.set(k, { sport: r.sport, game: r.game, start: r.start, recs: [] }); games.get(k).recs.push(r); }
@@ -27822,6 +28012,13 @@ function bind() {
     }
     // start the new page at its top (the tab bar stays pinned above it)
     if (changed) { const h = document.querySelector('header'), top = h ? h.offsetTop + h.offsetHeight : 0; if (window.scrollY > top) window.scrollTo({ top, behavior: 'auto' }); }
+    if(changed&&pfCompact()){
+      // Release generated lists only. Their inputs, source data and event containers stay intact.
+      const inactive=[];
+      if(APP.view!=='recap')inactive.push('recapBody','recapPlays');
+      if(APP.view!=='tracker')inactive.push('rcBody','dayReviewLog');
+      for(const id of inactive){const panel=$(id);if(panel?.firstChild)panel.replaceChildren()}
+    }
     if (APP.view === 'sim') { renderSetup(); refreshPlayerViews(); }
     if (APP.view === 'slate') renderSlate();
     if (APP.view === 'props') { refreshAllSims(); renderPropFinder(); autoFillSoon(); }
@@ -27831,7 +28028,7 @@ function bind() {
     if (APP.view === 'analyzer') openParlay();
     if (APP.view === 'testing') openTesting();
     if (APP.view === 'breakdown') openBreakdown();
-    if (APP.view === 'recap') { renderRecap(); gradeAll(false).then(renderRecap); }
+    if (APP.view === 'recap') { renderRecap(); gradeAll(false); }
     if (APP.view === 'tracker') { updateGameCloses(); renderTracker(); renderReport(); renderTT(); gradeAll(false); }
     if (APP.view === 'ratings') openRatings();
     if (APP.view === 'intl') openIntl();
