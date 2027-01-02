@@ -4496,7 +4496,7 @@ async function hpLoad() {
         ${gm ? `<div class="hp-tile"><em>Spread + ML leans</em><b>${hpPct(R.games[0], gm)}</b><span>${gm.toLocaleString()} graded</span></div>` : ''}
         <div class="hp-tile"><em>Picks graded</em><b>${R.n.toLocaleString()}</b><span>wins and losses alike</span></div></div>
       ${R.proven.length ? `<div class="hp-proven"><div class="xs b">🏅 Where the model beats the books</div>${R.proven.map(c => c.who ? `<div class="hp-pv"><span>${esc(c.who)} · ${esc(c.team)}</span><b>${Math.round(c.hit * 100)}%</b><em>books ${Math.round(c.books * 100)}% · ${c.w}–${c.n - c.w}</em></div>` : `<div class="hp-pv"><span>${esc(c.stat)} ${c.side.toLowerCase()}s · ${esc(c.line)} lines</span><b>${Math.round(c.hit * 100)}%</b><em>books ${Math.round(c.books * 100)}% · ${c.n}</em></div>`).join('')}</div>` : ''}</section>` : '';
-  const sgs = `<section class="hp-card c-purple g-full hp-sig"><div class="hp-h"><h2>Model signals <span>· back-tested</span></h2></div><div class="hp-tiles t3">${[['🏀 NBA', 'Props, spreads, moneylines, totals', NBA_REPLAY], ['🏈 NFL', 'Props + moneylines', NFL_REPLAY], ['🎓 NCAAB', 'Spreads, unders, moneylines', CBS_REPLAY]].map(([n, what, R]) => { const [, w, l, u] = R.rows.at(-1); return `<div class="hp-tile"><em>${n}</em><b>${w.toLocaleString()}–${l.toLocaleString()}</b><span>${hpPct(w, w + l)} · ${u > 0 ? '+' : ''}${u.toFixed(1)}u</span><span>${what}</span><span>${R.from} – ${R.to}</span></div>`; }).join('')}</div><div class="xs muted">Back-tested: today's rules run on past games, heavy favorites left out. Not picks we posted.</div></section>`;
+  const sgs = `<section class="hp-card c-purple g-full hp-sig"><div class="hp-h"><h2>Model signals <span>· back-tested</span></h2></div><div class="hp-tiles t3">${[['🏀 NBA', 'Selective props · In-sample', NBA_REPLAY], ['🏈 NFL', 'Props + moneylines', NFL_REPLAY], ['🎓 NCAAB', 'Spreads, unders, moneylines', CBS_REPLAY]].map(([n, what, R]) => { const [, w, l, u] = R.rows.at(-1); return `<div class="hp-tile"><em>${n}</em><b>${w.toLocaleString()}–${l.toLocaleString()}</b><span>${hpPct(w, w + l)} · ${u > 0 ? '+' : ''}${u.toFixed(R===NBA_REPLAY?2:1)}u</span><span>${what}</span>${R===NBA_REPLAY?'<span>Including watchlist · '+selScore(R.combined)+'</span>':''}<span>${R.from} – ${R.to}</span></div>`; }).join('')}</div><div class="xs muted">Back-tested on past games. NBA selection rules were chosen using these same two nights. These results are separate from posted picks.</div></section>`;
   const inv = G.invite ? `<a class="hp-dj" href="${esc(G.invite)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20.3 4.4A19.6 19.6 0 0 0 15.4 3l-.6 1.3a18 18 0 0 0-5.6 0L8.6 3a19.6 19.6 0 0 0-4.9 1.5C.6 9.1-.3 13.6.1 18.1a19.7 19.7 0 0 0 6 3l1.3-2a12.7 12.7 0 0 1-2-1l.5-.4a14 14 0 0 0 12.2 0l.5.4c-.6.4-1.3.7-2 1l1.3 2a19.6 19.6 0 0 0 6-3c.5-5.2-.8-9.7-3.6-13.7ZM8.3 15.3c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Zm7.4 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Z"/></svg>Join the Discord</a>` : '';
   const posts = G.posts || [];
   // 💬 the Discord's last 7 days (owner, Dec 8 2026: one clean banner — text + a designed visual, no chart, no per-capper list)
@@ -14619,7 +14619,7 @@ const nflTdSig = (p, price) => false;   // anytime TD: no rule yet (p = the mode
 // Both are signals and tracked. Since Nov 3: Strong 160-90 +56.0u, Lean 83-64 +11.7u; the picks just UNDER a cutoff went 124-168 −61.7u, so they get no label
 const NFL_LEAN = .03, PF_SIG_T = { k: 'strong', t: '· Strong' }, PF_LEAN_T = { k: 'lean', t: '· Lean' }, nflSigTier = (...a) => (o => o ? !o.off && o.side === a[1].side ? o.tier === 'strong' ? PF_SIG_T : PF_LEAN_T : PF_PROJ_T : null)(sigOv(a[0])) || (a[0]?.nx ? nbaSigTier(...a) : nflSigRow(...a) == null ? PF_PROJ_T : nflSigRow(...a, NFL_LEAN) == null ? PF_LEAN_T : PF_SIG_T);
 const PF_PROJ_T = { k: 'proj', t: '· Projection' };
-function nbaSigOf(r, L, line, price) { if (line == null || pfThin(r)) return null; const q = probAtLineRaw(r, line), o = L.side === 'O'; return nbaSig(r.market, o, line, (o ? q.over : q.under) / Math.max(1e-9, q.over + q.under), price, r.nx); }
+function nbaSigOf(r, L, line, price) { if (line == null || pfThin(r)) return null; const pool=nbaDisplayPool(r,L.side,line,price);if(pool!==undefined)return pool==='pick'?PRED.byK.get(r.id).entry.active.tier:null; const q = probAtLineRaw(r, line), o = L.side === 'O'; return nbaSig(r.market, o, line, (o ? q.over : q.under) / Math.max(1e-9, q.over + q.under), price, r.nx); }
 function nbaSigTier(r, L, line, price) { const k = nbaSigOf(r, L, line, price); return k === 'strong' ? PF_SIG_T : k === 'lean' ? PF_LEAN_T : PF_PROJ_T; }
 function nflSigRow(r, L, line, price, back = 0) {   // undefined = not NFL, or no rules for this stat yet: the card stays as it was
   const ov = pfNflRow(r) && line != null && sigOv(r); if (ov) { if (ov.off || ov.side !== L.side) return null; const q = probAtLine(r, line); return (ov.side === 'O' ? q.over : q.under) / Math.max(1e-9, q.over + q.under); }
@@ -14654,7 +14654,7 @@ function pfCard(r) {
       ${pfMeta(r, r.label, L.side)}${(t => t ? `<div class="pf-blowrow">${t}</div>` : '')(pfBlowTag(r))}</div>
     <div class="pf-proj" data-pfadj="${esc(r.id)}"><div class="pf-nums"><span class="pf-big">${r.mean.toFixed(1)}</span><span class="pf-vs">vs</span><span class="pf-line">${line ?? '—'}</span>${bk?.line != null ? `<span class="sb-vtag">${bk.auto ? 'VEGAS' : 'YOURS'}</span>` : '<span class="pf-mtag">model</span>'}</div>${spl != null ? `<div class="pf-typ" title="Split signal: his average (${r.mean.toFixed(1)}) is ${r.mean > line ? 'above' : 'below'} the line, but his typical night (median ${spl.toFixed(1)}) is ${spl > line ? 'above' : 'below'} it — a few big games pull the average up. The % follows the typical night.">typical night ${spl.toFixed(1)}</div>` : ''}
       <div class="pf-gauge"><span class="pf-gl"></span><span class="pf-gp ${r.mean >= (line ?? r.mean) ? 'up' : 'dn'}" style="left:${pos.toFixed(1)}%"></span></div></div>
-    <div class="pf-pick">${sg === null ? sgd ? sigBtn('sg-hov', 'Add signal', sgd) : '' : `${sgd ? sigBtn(`pf-pill ${tier.k} sd-${L.side}`, `${L.side === 'O' ? 'OVER' : 'UNDER'} ${against ? line : pct(P, 0)}`, sgd) : `<span class="pf-pill ${tier.k} sd-${L.side}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${against ? line : pct(P, 0)}</span>`}<span class="pf-tier2">${tier.t.replace(/^\S+ /, '')}</span>${sg ? '' : pfTrueHtml(r, L, price)}`}</div>
+    <div class="pf-pick">${sg===null&&r.nx&&!sigOv(r)&&nbaDisplayPool(r,L.side,line,price)==='watch'?'<span class="pf-tier2" title="Research only. Excluded from the official record.">Watch only</span>':''}${sg === null ? sgd ? sigBtn('sg-hov', 'Add signal', sgd) : '' : `${sgd ? sigBtn(`pf-pill ${tier.k} sd-${L.side}`, `${L.side === 'O' ? 'OVER' : 'UNDER'} ${against ? line : pct(P, 0)}`, sgd) : `<span class="pf-pill ${tier.k} sd-${L.side}">${L.side === 'O' ? 'OVER' : 'UNDER'} ${against ? line : pct(P, 0)}</span>`}<span class="pf-tier2">${tier.t.replace(/^\S+ /, '')}</span>${sg ? '' : pfTrueHtml(r, L, price)}`}</div>
     <div class="pf-price">${price ? `<b class="mono">${fmtOdds(price)}</b><span>${esc(book || 'book')}</span>` : '<span class="muted">no price yet</span>'}</div>
     <div class="pf-ev ${ev == null || sg === null ? '' : ev > 0 ? 'up' : 'dn'}">${ev == null ? '<span class="muted">—</span>' : `${ev > 0 ? '+' : ''}${(ev * 100).toFixed(1)}%`}<span>EV</span></div>
     <div class="pf-hit">${dots ? `<div class="pf-dots">${dots}</div><span>L10 ${hit}</span>` : '<span class="muted">no logs</span>'}</div>
@@ -15103,7 +15103,8 @@ function tracePick(old,r,lt){
  return {first,update:changed?snap:prev?.update};
 }
 function dayTicketLabel(r){
- const a=r.entry?.active,c=r.entry?.close;
+ if(nbaSelective(r)&&!sigRec(r)&&r.entry?.active&&r.entry.pool!=='pick')return r.entry.pool==='watch'?'Watch only · excluded from record':'Projection only';
+ const a=sigTicket(r),c=r.entry?.close;
  if(!a)return r.entry?.first?'Withdrawn':'No official pick';
  const over=a.side==='O',price=over?a.oA:a.oB;
  const points=c?(c.line-a.line)*(over?1:-1):null;
@@ -15258,7 +15259,21 @@ function sigGame(r,o){
  return {r:{...r,...o,y},k:r.mkt,mkt:r.mkt,type:r.mkt,tier:o.tier,p:o.model,price,un:true,who:r.game,hit:a?y===1:y===0,adm:1,pick:r.mkt==='ml'?team+' ML':r.mkt==='sp'?team+' '+signed(line):(a?'Over ':'Under ')+line};
 }
 // the pick that counts: Shuzon's override if he set one before the game, else the model's locked pick
-const sigTicket=r=>{const o=sigRec(r);return o?(o.off?null:o):r.entry?.active};
+const nbaSelective=r=>r?.sport==='NBA'&&r.kind==='ou'&&Number.isFinite(Date.parse(r.start))&&scDay(new Date(r.start))>='2027-01-03';
+const sigTicket=r=>{
+ const o=sigRec(r);
+ if(o)return o.off?null:o;
+ if(nbaSelective(r)&&r.entry?.pool!=='pick')return null;
+ return r.entry?.active;
+};
+function nbaDisplayPool(r,side,line,price){
+ const rec=PRED.byK.get(r.id);
+ const start=rec?.start||REG.events.get('NBA:'+r.eventId)?.start||pfRowSim(r)?.ev?.start;
+ if(!start||scDay(new Date(start))<'2027-01-03')return;
+ const a=rec?.entry?.active;
+ if(!a||a.side!==side||a.line!==line||a[side==='O'?'oA':'oB']!==price)return null;
+ return rec.entry.pool||null;
+}
 function dayOfficial(r){
  if(!r.entry&&!sigRec(r))return r;
  const a=sigTicket(r);
@@ -15270,7 +15285,7 @@ function dayOfficial(r){
 function daySignal(r,sport,base){
  if(r.sport!==sport)return null;
  if(r.kind==='game'){const o=sigRec(r);return o?sigGame(r,o):base(r)}
- if(!r.entry&&!sigRec(r))return base(r);
+ if(!r.entry&&!sigRec(r))return nbaSelective(r)?null:base(r);
  const official=dayOfficial(r);
  if(!official||official.y===null)return null;
  const a=sigTicket(r), over=a.side==='O';
@@ -15280,7 +15295,7 @@ function nbaPick(r){return daySignal(r,'NBA',nbaPickBase)}
 function nflPick(r){return daySignal(r,'NFL',nflPickBase)}
 function dayGraded(r){
  if(r.kind==='game'&&sigRec(r))return !!sigGame(r,sigRec(r));
- if(!r.entry&&!sigRec(r))return r.y===0||r.y===1;
+ if(!r.entry&&!sigRec(r))return !nbaSelective(r)&&(r.y===0||r.y===1);
  if(r.y===undefined||!sigTicket(r))return false;
  const copy=dayOfficial(r);
  return copy?.y===0||copy?.y===1;
@@ -24810,6 +24825,11 @@ async function predsPush() {
       if (!res.ok) break;
       const ack=await res.json();
       for(const [i,r] of chunk.entries())if(sent[i]===predSig(r)&&r.observation&&ack.entries&&Object.hasOwn(ack.entries,r.k))r.entry=ack.entries[r.k]||{active:null};
+      if(ack.entries)for(const [key,entry] of Object.entries(ack.entries)){
+        const local=PRED.byK.get(key);
+        if(entry?.pool&&local?.entry&&local.entry.active?.at===entry.active?.at&&
+           (entry.poolAt||0)>(local.entry.poolAt||0))local.entry={...local.entry,pool:entry.pool,poolAt:entry.poolAt};
+      }
       chunk.forEach((r,j)=>{if(predSig(r)===sent[j])r.su=sent[j]});
       PRED.dirty = true;
     }
@@ -24823,7 +24843,7 @@ function mergePredLocal(r) {
   if (r.ov) old.ov = r.ov; else delete old.ov;
   const og = old.y !== undefined, rg = r.y !== undefined;
   if (og && !rg) return false;
-  if(r.observation&&r.t===old.t&&r.entry){old.entry=r.entry;old.su=predSig(old);}
+  if(r.observation&&r.t===old.t&&r.entry){const changed=old.entry?.pool!==r.entry.pool;old.entry=r.entry;old.su=predSig(old);if(changed)return true;}
   if (old.y === null && /^not in box score/.test(old.why || '') && (r.y === 0 || r.y === 1)) { Object.assign(old, r); delete old.why; old.su = predSig(old); return true; }   // re-graded with the NFL game roster
   if ((rg && !og) || (!og && (r.t || 0) > (old.t || 0))) { const f = predKeepFirst(old, r); Object.assign(old, r); if (f) old.f = f; old.su = predSig(old); return true; }
   return false;
@@ -26417,7 +26437,43 @@ function nflPickBase(r) {
 }
 // 🏀 NBA signals (Melo, Dec 30 2026): the same as the NFL's, from games on NBA_SIG_FROM on, only records logged with the new formulas (`nx`, `nf`)
 const NBA_SIG_FROM = '2026-12-31', NBA_ROWS = [['Points', ['nba_pts']], ['Rebounds', ['nba_reb']], ['Assists', ['nba_ast']], ['Threes', ['nba_3pm']], ['Combos', ['nba_pra', 'nba_pr', 'nba_pa', 'nba_ra']], ['Spread underdogs', ['sp']], ['Moneylines', ['ml']], ['Totals', ['tot']]];
-const NBA_REPLAY = { from: 'Nov 2', to: 'Dec 29', rows: [['Points', 1430, 1182, 122.1], ['Rebounds', 1719, 1320, 96.6], ['Assists', 1067, 719, 104.9], ['Threes', 829, 510, 9.9], ['Combos', 3033, 2493, 208.9], ['Spread underdogs', 81, 47, 29.2], ['Moneylines', 46, 38, 27.0], ['Totals', 44, 26, 15.0], ['Total', 8249, 6335, 613.6]] };
+const NBA_LEGACY_REPLAY = { from: 'Nov 2', to: 'Dec 29', rows: [['Points', 1430, 1182, 122.1], ['Rebounds', 1719, 1320, 96.6], ['Assists', 1067, 719, 104.9], ['Threes', 829, 510, 9.9], ['Combos', 3033, 2493, 208.9], ['Spread underdogs', 81, 47, 29.2], ['Moneylines', 46, 38, 27.0], ['Totals', 44, 26, 15.0], ['Total', 8249, 6335, 613.6]] };
+// Frozen in-sample replay of 731 graded prop observations (rounded card percentages).
+const NBA_REPLAY = {"from":"Dec 31, 2026","to":"Jan 1, 2027","rows":[["Points",25,14,8.6438281],["Assists",11,2,8.2429839],["Threes made",3,2,0.0838509],["Pts + Ast",13,9,2.5388682],["Total",52,27,19.5095311]],"days":{"2026-12-31":[[32,15,14.0729254],[35,17,14.8548803]],"2027-01-01":[[20,12,5.4366057],[21,12,6.3889867]]},"combined":[56,29,21.243867]};
+function selU(u){return (u>=0?'+':'−')+Math.abs(u).toFixed(2)+'u'}
+function selScore([w,l,u]){
+ return w+l?'<span class="mono">'+w+'–'+l+'</span> <b class="mono '+(u>0?'green':u<0?'rose':'')+'">'+selU(u)+'</b>':'No graded picks yet';
+}
+function selPair(title,official,combined){
+ return '<div class="inset stack"><div class="b">'+title+'</div><div class="row between"><span>Official signals</span><span>'+selScore(official)+'</span></div><div class="row between"><span>Including watchlist</span><span>'+selScore(combined)+'</span></div></div>';
+}
+function selRecap(day,sport){
+ const pair=NBA_REPLAY.days[day];
+ if(!pair||(sport&&sport!=='NBA'))return '';
+ return selPair('NBA props · Back-tested',...pair)+'<p class="xs muted">Replay using rounded probabilities. The rules were chosen on these two nights. Original posted results follow.</p>';
+}
+function selLiveProps(recs){
+ const official=[],watch=[];
+ for(const r of recs||[]){
+  if(!nbaSelective(r)||r.y===undefined)continue;
+  if(r.entry?.pool==='watch'&&!sigRec(r)){
+    const a=r.entry.active;
+    if(!a||r.act==null||r.act===''||!Number.isFinite(+r.act)||+r.act===a.line)continue;
+    const over=a.side==='O';
+    watch.push({hit:over?+r.act>a.line:+r.act<a.line,price:over?a.oA:a.oB});
+  }else if(dayGraded(r)){
+    const x=nbaPick(r);if(x)official.push(x);
+  }
+ }
+ const sum=xs=>{const z=srcSum(xs);return [z.w,z.l,z.u]};
+ return selPair('NBA props · Live from Jan 3, 2027',sum(official),sum([...official,...watch]));
+}
+function selHistory(){
+ const R=NBA_REPLAY;
+ return selPair('NBA props · Back-tested',R.rows.at(-1).slice(1),R.combined)+
+ '<p class="xs muted">Dec 31, 2026 – Jan 1, 2027 · In-sample replay using rounded probabilities. These games informed the selection rules. Watchlist results are excluded from the official record.</p>'+
+ '<details><summary class="xs">Back-tested by market</summary><table class="src-tb"><tbody>'+R.rows.map(([lab,w,l,u])=>'<tr><td>'+lab+'</td><td>'+selScore([w,l,u])+'</td></tr>').join('')+'</tbody></table></details>';
+}
 function nbaPickBase(r) {
   if (r.sport !== 'NBA' || scDay(new Date(r.start)) < NBA_SIG_FROM) return null;
   if (r.kind === 'game') { if (!r.nf || !Number.isFinite(r.p)) return null; const [aw, hm] = String(r.game).split(' @ ');
@@ -26428,8 +26484,8 @@ function nbaPickBase(r) {
   return k ? { r, price, p: a ? r.p : 1 - r.p, tier: k, k: r.market, type: 'prop', hit: (a ? r.y : 1 - r.y) === 1, who: r.player, pick: `${a ? 'Over' : 'Under'} ${r.line} ${String(r.lab || '').replace(/^NBA /, '')}` } : null;
 }
 function nbaCardHtml(recs) {
-  const xs = (recs || []).filter(dayGraded).map(nbaPick).filter(Boolean);
-  return sigCard('NBA', [...NBA_ROWS.map(([l, ks]) => [l, xs.filter(x => ks.includes(x.k) && !sigFav(x))]), ['Spread favorites', xs.filter(sigFav)]], NBA_REPLAY);
+  const xs = (recs || []).filter(r=>!nbaSelective(r)).filter(dayGraded).map(nbaPick).filter(Boolean);
+  return selHistory()+selLiveProps(recs)+'<details><summary class="xs">Previous NBA props through Jan 2 and game lines</summary>'+sigCard('NBA', [...NBA_ROWS.map(([l, ks]) => [l, xs.filter(x => ks.includes(x.k) && !sigFav(x))]), ['Spread favorites', xs.filter(sigFav)]], NBA_LEGACY_REPLAY)+'</details>';
 }
 function nflCardHtml(recs) {
   const xs = (recs || []).filter(dayGraded).map(nflPick).filter(Boolean);
@@ -27236,7 +27292,7 @@ function renderRecap() {
   $('recapStatus').innerHTML = `${fmtDay(RECAP.day)} · ${games.size} game${games.size === 1 ? '' : 's'} ${nPend ? ' · some games not final yet' : ''}${GR.busy ? ' · checking final scores…' : ''}`;
   if ($('recapPlays')) { if (!RECAP.we || Date.now() - RECAP.weAt > 10 * 60e3) { RECAP.weAt = Date.now(); RECAP.we ||= []; serverJSON('/api/data/we').then(l => { if (Array.isArray(l)) { RECAP.we = l; if (APP.view === 'recap') renderRecap(); } }).catch(() => {}); }
     const sig = recapSignals(all.filter(r => dayKey(r.start) === RECAP.day), RECAP.day, o.sport);
-    $('recapPlays').innerHTML = rpHtml(sig, RECAP.day)+dayAudit(all.filter(r=>dayKey(r.start)===RECAP.day&&(!o.sport||r.sport===o.sport))); $('recapPlays').onclick = e => { if (e.target.closest('[data-rpx]')) rpOpen(sig, RECAP.day); };
+    $('recapPlays').innerHTML = selRecap(RECAP.day,o.sport)+rpHtml(sig, RECAP.day)+dayAudit(all.filter(r=>dayKey(r.start)===RECAP.day&&(!o.sport||r.sport===o.sport))); $('recapPlays').onclick = e => { if (e.target.closest('[data-rpx]')) rpOpen(sig, RECAP.day); };
   $('recapSpot').innerHTML = rsHtml(rows); $('recapSpot').onclick = e => { const rs = e.target.closest('[data-rsx]'); if (rs) rsOpen(rs.dataset.rsx, rows, RECAP.day); }; }
   $('recapTally').innerHTML = Object.keys(tally).length ? Object.entries(tally).map(([k, [w, l]]) => `<div class="inset"><div class="xs muted">${k}: model's pick</div><div class="lg b mono">${w}-${l} <span class="xs ${w / (w + l) >= 0.5 ? 'green' : 'rose'}">${pct(w / (w + l), 0)}</span></div></div>`).join('') : '';
   if (!games.size) {
