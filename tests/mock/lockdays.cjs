@@ -11,6 +11,6 @@ for (const W of [390, 1280]) { const { page, browser, errors } = await open(W); 
     PVR.day = '2027-01-01'; APP.sport = 'NFL'; o.sw = pvrDay(); APP.sport = 'NBA'; PVR.day = '2027-01-01'; renderPropFinder(true); o.wide = document.documentElement.scrollWidth > innerWidth; return o; });
   ok(`${W} NFL jumps week to week`, o.nfl.join() === ['2026-12-27', '2026-12-20', 'off', '2026-12-27', o.today, 'off'].join(), o.nfl); ok(`${W} NFL all time`, /12-2$/.test(o.nflAll), o.nflAll);
   ok(`${W} NBA steps`, o.nba.join() === '2026-12-31,2026-12-27,2026-12-23,off', o.nba); ok(`${W} NBA all time covers every night`, /,29-3$/.test(o.nbaAll) && /,29-3$/.test(o.old), [o.nbaAll, o.old]);
-  ok(`${W} back-tested part named`, o.bt === 'All time includes back-tested Dec 23–30: 24-1' && o.bt2 === 'Back-tested, Dec 23–30: 24-1', [o.bt, o.bt2]); ok(`${W} sport switch`, o.sw === '2026-12-27', o.sw); ok(`${W} clean`, !o.wide && !errors.length, errors);
+  ok(`${W} back-tested line only on those nights`, !o.bt && o.bt2 === 'Back-tested, Dec 23–30: 24-1', [o.bt, o.bt2]); ok(`${W} sport switch`, o.sw === '2026-12-27', o.sw); ok(`${W} clean`, !o.wide && !errors.length, errors);
   await page.waitForTimeout(300); await page.locator('.pvr').first().screenshot({ path: `/tmp/ld_${W}.png` }).catch(() => {}); await browser.close(); }
 console.log(bad ? 'FOUND ' + bad : 'lockdays ok'); process.exit(bad ? 1 : 0); })();
